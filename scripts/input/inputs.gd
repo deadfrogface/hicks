@@ -229,6 +229,13 @@ func start_capture(pid: int, action: String) -> void:
 		return
 	_capture = {"pid": pid, "action": action, "dev": device_of(pid) if is_joined(pid) else -999}
 
+## Kante verschlucken (z.B. das X, mit dem ein Controller zurückkehrt, soll kein Menüpunkt auslösen).
+func _consume(dev: int, action: String) -> void:
+	for i in 2:
+		var st: Dictionary = _prev[i].get(dev, {}).duplicate()
+		st[action] = true
+		_prev[i][dev] = st
+
 func cancel_capture() -> void:
 	if not _capture.is_empty():
 		_capture = {}
@@ -314,6 +321,7 @@ func _join(dev: int) -> int:
 		if not connected[0] and dev != KEYBOARD:
 			slots[0] = dev
 			connected[0] = true
+			_consume(dev, "confirm")
 			device_returned.emit(0)
 			_update_lost_pause()
 		return 0
@@ -322,6 +330,7 @@ func _join(dev: int) -> int:
 		if slots[pid] != null and not connected[pid] and dev != KEYBOARD:
 			slots[pid] = dev
 			connected[pid] = true
+			_consume(dev, "confirm")
 			device_returned.emit(pid)
 			rumble(pid, 0.4, 0.6, 0.25)
 			_update_lost_pause()
@@ -451,6 +460,8 @@ func _on_joy_changed(dev: int, is_conn: bool) -> void:
 		device_returned.emit(pid)
 	else:
 		device_lost.emit(pid)
+		if not _capture.is_empty() and _capture.dev == dev:
+			cancel_capture()
 	_update_lost_pause()
 
 # ---------- Controller verloren: Spiel pausieren ----------
