@@ -83,6 +83,17 @@ func _draw() -> void:
 		if hr > 0.75 and fmod(t * 8.0, 1.0) > 0.5:
 			hc = Color.WHITE
 		_bar(o + Vector2(66, 40), Vector2(140, 16), hr, hc, a)
+		# Score + Hitze-Multi
+		var sc := int(UiUtil.prop(p, ["score"], 0))
+		var mult := int(p.heat_mult()) if p.has_method("heat_mult") else 1
+		draw_string(font, o + Vector2(0, -8), str(sc), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(col, a))
+		if mult > 1:
+			var ms := 26 + int(6 * sin(t * 12))
+			draw_string(font, o + Vector2(font.get_string_size(str(sc), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 12, -8), "x%d" % mult, HORIZONTAL_ALIGNMENT_LEFT, -1, ms, Color("ff5a1f") if mult == 2 else Color("ff1f1f"))
+		var g := UiUtil.game()
+		if g and g.has_method("is_solo") and g.is_solo():
+			for li in int(UiUtil.prop(g, ["solo_lives"], 0)):
+				draw_circle(o + Vector2(slot_w - 12 - li * 22, -16), 8, col)
 		if p.is_in_group("downed") and p.has_method("revive_progress"):
 			var rp: float = clamp(float(p.revive_progress()), 0.0, 1.0)
 			draw_arc(o + Vector2(36, 35), 26, -PI / 2, -PI / 2 + TAU * rp, 32, Color("7dff6b"), 5)

@@ -43,3 +43,25 @@ static func prop(obj: Object, names: Array, default_value = null):
 
 static func player_color(pid: int) -> Color:
 	return COLORS[posmod(pid, 4)]
+
+const SAVE := "user://hicks_save.cfg"
+
+static func load_best() -> Dictionary:
+	var c := ConfigFile.new()
+	c.load(SAVE)
+	return {"score": int(c.get_value("best", "score", 0)), "wave": int(c.get_value("best", "wave", 0))}
+
+## Speichert neuen Rekord, gibt true zurück wenn Score-Rekord.
+static func save_best(score: int, wave: int) -> bool:
+	var b := load_best()
+	var c := ConfigFile.new()
+	c.load(SAVE)
+	var rec: bool = score > int(b.score)
+	c.set_value("best", "score", max(score, b.score))
+	c.set_value("best", "wave", max(wave, b.wave))
+	c.save(SAVE)
+	return rec
+
+static func game() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.get_first_node_in_group("game") if tree else null

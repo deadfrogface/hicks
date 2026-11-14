@@ -26,6 +26,9 @@ func _process(delta: float) -> void:
 	_qa_shot()
 	if UiUtil.any_pressed("confirm"):
 		UiUtil.mode = "solo" if sel == 0 else "coop"
+		var inp := UiUtil.autoload("Inputs")
+		if inp and "solo" in inp:
+			inp.solo = sel == 0
 		UiUtil.sfx("burp")
 		if ResourceLoader.exists(MAIN_SCENE):
 			get_tree().change_scene_to_file(MAIN_SCENE)
@@ -51,6 +54,12 @@ func _draw() -> void:
 		var x := font.get_string_size(title.substr(0, i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(font, base + Vector2(x, 0) + off + Vector2(6, 6), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5))
 		draw_string(font, base + Vector2(x, 0) + off, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiUtil.player_color(i))
+	# Rekord
+	var best := UiUtil.load_best()
+	if best.score > 0:
+		var bt := "★ %d   ~ %d" % [best.score, best.wave]
+		var bw := font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+		draw_string(font, Vector2(sz.x / 2 - bw / 2, sz.y * 0.48), bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d"))
 	# Chili + Wasser Icons
 	_draw_chili(Vector2(sz.x * 0.12, sz.y * 0.6), 1.0 + hic * 0.3)
 	_draw_drop(Vector2(sz.x * 0.88, sz.y * 0.6), 1.0)

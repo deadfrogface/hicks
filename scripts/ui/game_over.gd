@@ -5,6 +5,8 @@ var had_players := false
 var t := 0.0
 var wave := 0
 var cooldown := 0.0
+var score := 0
+var record := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -38,6 +40,9 @@ func _show() -> void:
 	var hud := get_parent().get_node_or_null("HUD")
 	if hud:
 		wave = int(hud.get("wave"))
+	var g := UiUtil.game()
+	score = int(g.total_score()) if g and g.has_method("total_score") else 0
+	record = UiUtil.save_best(score, wave)
 	UiUtil.sfx("explode")
 	var fx := UiUtil.autoload("Fx")
 	if fx and fx.has_method("shake"):
@@ -57,8 +62,11 @@ func _draw() -> void:
 		var wt := "%d" % wave
 		var ww := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
 		draw_string(font, Vector2(sz.x / 2 - ww / 2, sz.y * 0.58), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color.WHITE)
+	var st := ("★ " if record else "") + str(score)
+	var sw := font.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
+	draw_string(font, Vector2(sz.x / 2 - sw / 2, sz.y * 0.66), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color("ffd94d") if record else Color.WHITE)
 	if cooldown <= 0.0:
-		var c := Vector2(sz.x / 2, sz.y * 0.75)
+		var c := Vector2(sz.x / 2, sz.y * 0.8)
 		draw_circle(c, 30, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 		draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
 		draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 5)
