@@ -104,6 +104,11 @@ func think(delta: float) -> Vector3:
 			return Vector3.ZERO
 	return Vector3.ZERO
 
+func take_damage(amount: float, source = null) -> void:
+	if source is Object and not is_instance_valid(source): source = null
+	super.take_damage(amount, source)
+	if not dead: sfx("pretzel_hit")
+
 func die() -> void:
 	if dead: return
 	for m in _mates():
