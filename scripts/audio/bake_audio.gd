@@ -73,9 +73,20 @@ func _save(w: AudioStreamWAV, path: String) -> bool:
 func _save_bus_layout() -> void:
 	BusSetup.ensure()
 	var layout := AudioServer.generate_bus_layout()
-	var err := ResourceSaver.save(layout, BUS_LAYOUT)
+	var tmp := "user://_hicks_bus_layout_tmp.tres"
+	var err := ResourceSaver.save(layout, tmp)
 	if err != OK:
 		push_error("bake: failed to save bus layout (%d)" % err)
+		return
+	# only overwrite when the content changed (sub-resource ids are random per save)
+	var new_txt := FileAccess.get_file_as_string(tmp)
+	var old_txt := FileAccess.get_file_as_string(BUS_LAYOUT) if FileAccess.file_exists(BUS_LAYOUT) else ""
+	var re := RegEx.create_from_string("_[A-Za-z0-9]{5}\"")
+	if re.sub(new_txt, "\"", true) != re.sub(old_txt, "\"", true):
+		var f := FileAccess.open(BUS_LAYOUT, FileAccess.WRITE)
+		f.store_string(new_txt)
+		f.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 
 
 func _stat_line(key: String, b: PackedFloat32Array) -> String:
