@@ -13,6 +13,14 @@ var _last_beat := -1
 var _beat_n := 0
 var _bar_kick := 0.0
 var _sx: Node
+## Attract-Parade: alle ~7 s laeuft ein Gegner hinter der Buehne durch und wird weggehickst.
+const PARADE := [["build_pretzel", "animate_pretzel"], ["build_popcorn_tuete", "animate_popcorn_tuete"], ["build_rutsch_kugel", "animate_rutsch_kugel"], ["build_laternen_geist", "animate_laternen_geist"], ["build_zausel", "animate_zausel"]]
+var _pz: Node3D
+var _pz_anim := ""
+var _pz_t := 0.0
+var _pz_next := 2.5
+var _pz_i := 0
+var _pz_hit := false
 
 func _ready() -> void:
 	var cam := Camera3D.new()
@@ -43,6 +51,8 @@ func _ready() -> void:
 	var wall_b := FxModels.toon(Color(0.3, 0.62, 0.6))
 	for i in 9:
 		FxModels.box(self, "Tile%d" % i, Vector3(1.9, 1.9, 0.2), Vector3(-8.0 + i * 2.0, 2.0 + (i % 2) * 2.0 - 1.0, -4.0), wall_a if i % 2 == 0 else wall_b)
+	FxModels.box(self, "Ledge", Vector3(18, 1.0, 1.1), Vector3(0, 0.5, -3.0), FxModels.toon(Color(0.35, 0.16, 0.42)))
+	FxModels.box(self, "LedgeTrim", Vector3(18, 0.12, 0.12), Vector3(0, 1.0, -2.45), FxModels.toon(Color(1.0, 0.8, 0.2)))
 	for i in 4:
 		var f := FxModels.outline(FxModels.player(Fx.player_color(i)), 0.03)
 		f.position = Vector3(-2.7 + i * 1.8, 0.0, 0.3 * (1 - abs(i - 1.5) / 1.5))
@@ -113,7 +123,47 @@ func _process(d: float) -> void:
 		_last_beat = b
 		for k in _spots.size():
 			_spots[k].light_color = cols[(b + k) % cols.size()]
+	_parade(d)
 	for k in _spots.size():
 		var sp := _spots[k]
 		sp.light_energy = 0.4 + kick * 1.4 + _bar_kick * 1.2
 		sp.position.x = -4.0 + k * 4.0 + sin(_t * 0.9 + k * 2.1) * 1.5
+
+func _parade(d: float) -> void:
+	if not is_instance_valid(_pz):
+		_pz = null
+		_pz_next -= d
+		if _pz_next > 0.0: return
+		var e: Array = PARADE[_pz_i % PARADE.size()]
+		_pz_i += 1
+		if not Fx.has_method(e[0]): return
+		var m = Fx.call(e[0])
+		if not (m is Node3D): return
+		_pz = m
+		_pz_anim = e[1]
+		_pz_t = 0.0
+		_pz_hit = false
+		add_child(_pz)
+		_pz.position = Vector3(-7.5, 1.0, -3.0)
+		_pz.rotation.y = -PI * 0.5
+		return
+	_pz_t += d
+	var x := -7.5 + _pz_t * 2.4
+	if not _pz_hit:
+		_pz.position.x = x
+		if Fx.has_method(_pz_anim): Fx.call(_pz_anim, _pz, 0, _pz_t * 3.0)
+		if x > -0.5 + float(_pz_i % 3) * 1.2:
+			_pz_hit = true
+			var i := _pz_i % _figs.size()
+			_hop[i] = 1.0
+			_next_hop[i] = randf_range(2.0, 4.0)
+			Fx._hicks_bubbles(_figs[i].global_position + Vector3.UP * 1.3, Fx.player_color(i))
+			var at := _pz.global_position + Vector3.UP * 0.8
+			if not FxModels._HL:
+				add_child(FxBurst3D.make(at, Fx.player_color(i), 16, 1.0, false))
+				add_child(FxBurst3D.ring(at, Fx.player_color(i), 2.5, 0.25))
+			var tw := _pz.create_tween()
+			tw.tween_property(_pz, "scale", Vector3(1.35, 0.6, 1.35), 0.08)
+			tw.tween_property(_pz, "scale", Vector3(0.01, 1.6, 0.01), 0.14)
+			tw.tween_callback(_pz.queue_free)
+			_pz_next = randf_range(4.0, 7.0)
