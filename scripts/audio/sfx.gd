@@ -257,6 +257,8 @@ const GAIN_DB := {
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -1.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -1.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
+	"zapfenmoewe_spawn": -4.0, "zapfenmoewe_tell": -3.0, "zapfenmoewe_hit": -6.0, "zapfenmoewe_die": -1.0,
+	"eiszapfen_tell": -3.0, "eiszapfen_impact": -2.0,
 	"powerup_turbo": -2.0, "powerup_schild": -2.0, "shield_break": 0.0,
 	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
@@ -289,6 +291,8 @@ const ALIASES := {
 	"popcorn_tuete_die": "popcorn_die", "popcorn_burst": "popcorn_die",
 	"rk_spawn": "rutschkugel_spawn", "rk_tell": "rutschkugel_tell", "rk_roll": "rutschkugel_roll", "rk_bounce": "rutschkugel_bounce",
 	"rk_hit": "rutschkugel_hit", "rk_die": "rutschkugel_die", "rutsch_kugel_roll": "rutschkugel_roll",
+	"zm_spawn": "zapfenmoewe_spawn", "zm_tell": "zapfenmoewe_tell", "zm_hit": "zapfenmoewe_hit", "zm_die": "zapfenmoewe_die",
+	"ez_tell": "eiszapfen_tell", "ez_impact": "eiszapfen_impact", "icicle_tell": "eiszapfen_tell", "icicle_impact": "eiszapfen_impact",
 	"powerup_shield": "powerup_schild", "shield_on": "powerup_schild",
 	"schild_break": "shield_break", "shield_broken": "shield_break", "shield_pop": "shield_break",
 	"lg_spawn": "laternengeist_spawn", "lg_blink": "laternengeist_blink", "lg_tell": "laternengeist_tell",
@@ -386,6 +390,7 @@ const VOICE_LIMIT := {
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
+	"zapfenmoewe_spawn": 2, "zapfenmoewe_tell": 2, "zapfenmoewe_hit": 2, "zapfenmoewe_die": 2, "eiszapfen_tell": 3, "eiszapfen_impact": 3,
 	"powerup_turbo": 2, "powerup_schild": 2, "shield_break": 3,
 	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
@@ -404,7 +409,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
@@ -468,6 +473,8 @@ var _vs_seen_pending := false
 ## Rutsch-Kugel (Gegner rk_* -> rutschkugel_*): spawn, tell (0.7 s wind-up crunch), roll (1.2 s one-shot;
 ## loop_start("rk_roll", node) = node-bound icy roll loop), bounce (glassy, play("rk_bounce", pos, speed)
 ## -> pitch), hit, die (ice shards).
+## Zapfen-Moewe (zm_* -> zapfenmoewe_spawn/tell/hit/die) + Eiszapfen (icicle.gd / versus hazard, ez_* ->
+## eiszapfen_tell (0.9 s creak/crack warning, positional) / eiszapfen_impact (max 3 voices, 60 ms apart)).
 ## Versus power-ups (player.powerup / take_damage): powerup_turbo (howling riser + whoosh), powerup_schild
 ## (warm swell + glass ping), shield_break (glass shatter + energy collapse) – pitch toward the player's voice;
 ## turbo/schild run a quiet loop on the player while active.

@@ -38,6 +38,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"rutschkugel_spawn", "rutschkugel_tell", "rutschkugel_roll", "rutschkugel_bounce", "rutschkugel_hit",
 	"rutschkugel_die",
 	"powerup_turbo", "powerup_schild", "shield_break",
+	"zapfenmoewe_spawn", "zapfenmoewe_tell", "zapfenmoewe_hit", "zapfenmoewe_die", "eiszapfen_tell", "eiszapfen_impact",
 	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
@@ -162,6 +163,8 @@ const CATEGORY := {
 	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
 	"mod_eiszeit": "jingle", "mod_nachtschicht": "jingle", "mod_glaskanone": "jingle", "mod_dauerhicks": "jingle",
 	"mod_turbo": "jingle", "mod_gurkenregen": "jingle", "mod_generic": "jingle",
+	"zapfenmoewe_spawn": "voice", "zapfenmoewe_tell": "voice", "zapfenmoewe_hit": "impact", "zapfenmoewe_die": "impact",
+	"eiszapfen_tell": "ambient", "eiszapfen_impact": "impact",
 	"powerup_turbo": "ui", "powerup_schild": "ui", "shield_break": "impact",
 	"laternengeist_spawn": "voice", "laternengeist_blink": "voice", "laternengeist_tell": "ambient", "laternengeist_shot": "impact", "laternengeist_hit": "impact",
 	"laternengeist_die": "impact", "laternengeist_ember_hit": "impact",
@@ -4555,3 +4558,103 @@ func _gen_mod_generic(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Arra
 	for n in [60, 64, 67, 72]:
 		Synth.mix_into(b, _trumpet(Synth.midi_hz(n), int(0.4 * R), true), int(0.15 * R), 0.13)
 	return Synth.fade_tail(b, 0.08)
+
+
+## ---- Zapfen-Möwe + Eiszapfen (eisdiele / versus hazard) ---------------------------------------------
+## Gull screech "kyaah": nasal saw/pulse with an arched pitch contour + flutter, band-passed.
+func _gull(f0: float, dur: float, peak: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var n := int(dur * R)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / R
+		var f := f0 * (1.0 + peak * sin(PI * minf(k * 1.3, 1.0))) * (1.0 - 0.25 * maxf(k - 0.6, 0.0)) * (1.0 + 0.03 * sin(TAU * 28.0 * t))
+		ph = fmod(ph + f / R, 1.0)
+		var e := minf(t / 0.015, 1.0) * minf(float(n - i) / (0.06 * R), 1.0)
+		b[i] = (Synth.osc(1, ph, 0.18) * 0.6 + Synth.osc(3, ph) * 0.4 + rng.randf_range(-0.15, 0.15)) * e
+	return Synth.resonate(b, 2600.0, 2200.0, 1800.0)
+
+
+## Wing flaps: soft low air thumps.
+func _flaps(rng: RandomNumberGenerator, count: int, gap: float) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(count * gap + 0.12)
+	for i in count:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.09, 0.01, 0.05, 1.0, rng), 500.0, 250.0, 400.0), int(i * gap * R), 0.7)
+	return b
+
+
+## Spawn (~0.8 s): screech "kyaah-ka" + wing flaps.
+func _gen_zapfenmoewe_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var f: float = [1050.0, 1180.0, 960.0][v % 3]
+	Synth.mix_into(b, _gull(f, 0.38, 0.45, rng), 0, 0.55)
+	Synth.mix_into(b, _gull(f * 1.1, 0.16, 0.3, rng), int(0.44 * R), 0.4)
+	Synth.mix_into(b, _flaps(rng, 4, 0.13), int(0.1 * R), 0.4)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Tell (0.45 s, dive): descending whistle (wind over wings) + short urgent squawk at the start.
+func _gen_zapfenmoewe_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.45)
+	var f: float = [2400.0, 2600.0, 2200.0][v % 3]
+	Synth.mix_into(b, Synth.sweep(0.43, f, f * 0.45, 0, 0.03, 0.4), 0, 0.3)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.43, 0.05, 0.35, 1.0, rng), 3500.0, 1200.0, 900.0), 0, 0.35)
+	Synth.mix_into(b, _gull(f * 0.5, 0.1, 0.2, rng), 0, 0.3)
+	return Synth.fade_tail(b, 0.01)
+
+
+## Hit: feather puff + small squawk.
+func _gen_zapfenmoewe_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.25)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.003, 0.06, 1.0, rng), 1800.0, 900.0, 1600.0), 0, 0.6)
+	Synth.mix_into(b, _gull([1300.0, 1450.0, 1200.0][v % 3], 0.09, 0.15, rng), int(0.03 * R), 0.35)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Die (~1.0 s): falling screech + feather burst + ice breaking (the carried icicle shatters).
+func _gen_zapfenmoewe_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.0)
+	var f: float = [1100.0, 1250.0, 1000.0][v % 3]
+	var sc := _gull(f, 0.6, 0.35, rng)
+	for i in sc.size():   # pitch already arched; add a droop in level/brightness
+		sc[i] *= 1.0 - 0.5 * float(i) / sc.size()
+	Synth.mix_into(b, sc, 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.2, 0.002, 0.1, 1.0, rng), 1600.0, 800.0, 1500.0), 0, 0.4)
+	var at := int(0.35 * R)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.15, 0.0005, 0.05, 1.0, rng), 3500.0, 1500.0, 3000.0), at, 0.5)
+	for i in 8:
+		Synth.mix_into(b, _ice_ping(rng, rng.randf_range(2200.0, 5000.0), 0.05), at + int((0.02 + 0.045 * i) * R), 0.18)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Icicle tell (~0.9 s, from above): high glassy creaking/cracking that gets denser + a thin falling whistle at the end.
+func _gen_eiszapfen_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.92)
+	var t := 0.0
+	while t < 0.7:
+		var k := t / 0.7
+		Synth.mix_into(b, _ice_ping(rng, rng.randf_range(3200.0, 5500.0) + 300.0 * v, 0.03), int(t * R), 0.1 + 0.15 * k)
+		if rng.randf() < 0.35:
+			Synth.mix_into(b, Synth.resonate(Synth.noise(0.015, 0.0005, 0.006, 1.0, rng), 4500.0, 3000.0, 2500.0), int(t * R), 0.15 + 0.2 * k)
+		t += lerpf(0.11, 0.035, k) * rng.randf_range(0.7, 1.3)
+	Synth.mix_into(b, Synth.sweep(0.25, 3400.0, 1500.0, 0, 0.02, 0.2), int(0.66 * R), 0.12)   # falls
+	return Synth.fade_tail(b, 0.01)
+
+
+## Icicle impact: sharp crack + glass shatter + shard tinkles, short low thud.
+func _gen_eiszapfen_impact(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.1, 0.0003, 0.035, 1.0, rng), 4200.0, 2000.0, 3500.0), 0, 0.6)
+	Synth.mix_into(b, Synth.sweep(0.12, 220.0 + 20.0 * v, 70.0, 0, 0.001, 0.04), 0, 0.5)
+	for i in 7:
+		Synth.mix_into(b, _ice_ping(rng, rng.randf_range(2500.0, 5800.0), 0.04), int((0.02 + 0.05 * i + rng.randf_range(0.0, 0.02)) * R), 0.2 * (1.0 - 0.08 * i))
+	return Synth.fade_tail(b, 0.03)
