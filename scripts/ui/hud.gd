@@ -50,8 +50,14 @@ func _draw() -> void:
 	for p in players:
 		var pid := _pid(p)
 		var col := UiUtil.player_color(pid)
-		var corner := [Vector2(16, 16), Vector2(sz.x - slot_w - 16, 16), Vector2(16, sz.y - 86), Vector2(sz.x - slot_w - 16, sz.y - 86)]
-		var o: Vector2 = corner[posmod(pid, 4)]
+		var o: Vector2
+		var ss := _split()
+		if ss:
+			var r: Rect2 = ss.rect_for(pid)
+			o = r.position + Vector2(16, r.size.y - 86)
+		else:
+			var corner := [Vector2(16, 16), Vector2(sz.x - slot_w - 16, 16), Vector2(16, sz.y - 86), Vector2(sz.x - slot_w - 16, sz.y - 86)]
+			o = corner[posmod(pid, 4)]
 		var hp := float(UiUtil.prop(p, ["hp"], 0.0))
 		var max_hp := float(UiUtil.prop(p, ["max_hp", "hp_max", "MAX_HP"], 100.0))
 		var heat := float(UiUtil.prop(p, ["heat"], 0.0))
@@ -89,3 +95,11 @@ func _bar(pos: Vector2, size: Vector2, ratio: float, col: Color, a: float) -> vo
 	draw_rect(Rect2(pos, size), Color(0.1, 0.1, 0.1, 0.8 * a))
 	draw_rect(Rect2(pos, Vector2(size.x * clamp(ratio, 0.0, 1.0), size.y)), Color(col, a))
 	draw_rect(Rect2(pos, size), Color(1, 1, 1, 0.5 * a), false, 2.0)
+
+func _split() -> Node:
+	var cs := get_tree().current_scene
+	if cs == null:
+		return null
+	for n in cs.find_children("*", "SplitScreen", true, false):
+		return n
+	return null
