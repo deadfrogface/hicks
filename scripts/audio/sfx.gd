@@ -256,6 +256,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -1.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -1.0,
+	"powerup_turbo": -2.0, "powerup_schild": -2.0, "shield_break": 0.0,
 	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
@@ -287,6 +288,8 @@ const ALIASES := {
 	"popcorn_tuete_die": "popcorn_die", "popcorn_burst": "popcorn_die",
 	"rk_spawn": "rutschkugel_spawn", "rk_tell": "rutschkugel_tell", "rk_roll": "rutschkugel_roll", "rk_bounce": "rutschkugel_bounce",
 	"rk_hit": "rutschkugel_hit", "rk_die": "rutschkugel_die", "rutsch_kugel_roll": "rutschkugel_roll",
+	"powerup_shield": "powerup_schild", "shield_on": "powerup_schild",
+	"schild_break": "shield_break", "shield_broken": "shield_break", "shield_pop": "shield_break",
 	"lg_spawn": "laternengeist_spawn", "lg_blink": "laternengeist_blink", "lg_tell": "laternengeist_tell",
 	"lg_shot": "laternengeist_shot", "lg_hit": "laternengeist_hit", "lg_die": "laternengeist_die",
 	"lg_ember_hit": "laternengeist_ember_hit", "lg_irrlicht": "laternengeist_irrlicht", "lg_irrlicht_loop": "laternengeist_irrlicht",
@@ -381,6 +384,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
+	"powerup_turbo": 2, "powerup_schild": 2, "shield_break": 3,
 	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
 	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
@@ -398,7 +402,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
@@ -462,6 +466,9 @@ var _vs_seen_pending := false
 ## Rutsch-Kugel (Gegner rk_* -> rutschkugel_*): spawn, tell (0.7 s wind-up crunch), roll (1.2 s one-shot;
 ## loop_start("rk_roll", node) = node-bound icy roll loop), bounce (glassy, play("rk_bounce", pos, speed)
 ## -> pitch), hit, die (ice shards).
+## Versus power-ups (player.powerup / take_damage): powerup_turbo (howling riser + whoosh), powerup_schild
+## (warm swell + glass ping), shield_break (glass shatter + energy collapse) – pitch toward the player's voice;
+## turbo/schild run a quiet loop on the player while active.
 ## Laternen-Geist (lantern_ghost.gd): lg_spawn, lg_blink (glassy out/in teleport), lg_tell, lg_shot
 ## (+ hum loop "laternengeist_irrlicht" auto-attached to the new lantern_ember orb), lg_ember_hit, lg_hit, lg_die.
 ## Mini-boss rage (enemy_base.check_rage -> Sfx "miniboss_rage"): growl + brass stab (music duck -3 dB);
@@ -578,6 +585,8 @@ const LOOPS := {
 	"laternengeist_irrlicht": {"limit": 4, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "laternengeist_irrlicht_loop"},
 	"zw_cloud": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "zw_cloud_loop"},
 	"steam_hiss": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "steam_hiss_loop"},
+	"turbo": {"limit": 4, "db": -2.0, "cat": "ambient", "duration": 6.0, "stream": "turbo_loop"},
+	"schild": {"limit": 4, "db": -2.0, "cat": "ambient", "duration": 8.0, "stream": "schild_loop"},
 	"rutschkugel_roll": {"limit": 3, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream": "scoop_roll_loop"},   # only via loop_start(); play() = one-shot
 	"scoop_roll": {"limit": 3, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream": "scoop_roll_loop"},
 	"grillmeister_sizzle": {"limit": 1, "db": 2.0, "cat": "ambient", "duration": 2.0, "stream": "grill_sizzle_loop"},
@@ -1127,6 +1136,11 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var arr: Array = _bank[key]
 		stream = arr[_rng.randi() % arr.size()]
 		pitch = _rng.randf_range(0.88, 1.15)   # every volley a bit different
+	elif (key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break") and _bank.has(key):
+		var arr: Array = _bank[key]   # pid-aware: pitch toward the player's voice; turbo/schild start the active loop on the player
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.3) * _rng.randf_range(0.98, 1.02) if player_id >= 0 else _rng.randf_range(0.97, 1.03)
+		_powerup_loop(key, pos)
 	elif key == "rutschkugel_bounce" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id >= 0: speed in m/s (9 = dash) -> pitch
 		stream = arr[_rng.randi() % arr.size()]
@@ -1212,7 +1226,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var arr: Array = _bank[key]
 		stream = arr[_rng.randi() % arr.size()]
 		pitch = _rng.randf_range(0.95, 1.05)
-		if player_id >= 0 and (key == "shot" or key == "burp"):
+		if player_id >= 0 and (key == "shot" or key == "burp" or key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break"):
 			pitch *= lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.35)
 	else:
 		push_warning("Sfx: unknown sound '%s'" % sfx_name)
@@ -1248,6 +1262,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pl.volume_db = vol
 		pl.global_position = p3
 		pl.play()
+		if profile_enabled:
+			_prof["p:" + key] = int(_prof.get("p:" + key, 0)) + 1
 	else:
 		# global (UI, or legacy Vector2/Node2D callers)
 		var pl: AudioStreamPlayer = _acquire(_pool, key, active)
@@ -1255,6 +1271,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pl.pitch_scale = pitch
 		pl.volume_db = vol
 		pl.play()
+		if profile_enabled:
+			_prof["p:" + key] = int(_prof.get("p:" + key, 0)) + 1
 
 
 func play_hicks(player_id: int = 0, pos = null) -> void:
@@ -2299,6 +2317,37 @@ func music_versus_match_win(pid: int = 0) -> void:
 	_play_jingle("versus_match_win", maxi(pid, 0) % 4)
 
 
+## ---- Versus power-ups --------------------------------------------------------------------------
+## powerup_turbo/_schild start a quiet loop on the player (duration = Core's 6 s / 8 s, refreshed on re-pickup,
+## node-bound = freed-safe); shield_break and powerup_changed(kind, false) stop it early.
+var _pu_loops := {}   # "turbo:<instance id>" -> loop handle
+
+
+func _powerup_loop(key: String, node) -> void:
+	if not (node is Node3D) or not is_instance_valid(node):
+		return
+	var kind := "turbo" if key == "powerup_turbo" else "schild"
+	var id := "%s:%d" % [kind, node.get_instance_id()]
+	if key == "shield_break":
+		if _pu_loops.has("schild:%d" % node.get_instance_id()):
+			loop_stop(int(_pu_loops["schild:%d" % node.get_instance_id()]))
+			_pu_loops.erase("schild:%d" % node.get_instance_id())
+		return
+	_pu_loops[id] = loop_start(kind, node, 6.0 if kind == "turbo" else 8.0)
+	if node.has_signal("powerup_changed") and not node.has_meta("_sfx_pu_hooked"):
+		node.set_meta("_sfx_pu_hooked", true)
+		node.connect("powerup_changed", _on_powerup_changed.bind(node))
+
+
+func _on_powerup_changed(kind, on, node) -> void:
+	if on == true or not is_instance_valid(node):
+		return
+	var id := "%s:%d" % [String(kind), node.get_instance_id()]
+	if _pu_loops.has(id):
+		loop_stop(int(_pu_loops[id]))
+		_pu_loops.erase(id)
+
+
 ## ---- Laternen-Geist ----------------------------------------------------------------------------
 ## Orb (lantern_ember.gd) gets a positional hum loop bound to the node (freed-safe via loop_start).
 func _lg_attach(pos = null) -> void:
@@ -2662,7 +2711,7 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 	var L := {"h": _loop_next, "key": key, "node": weakref(node) if node else null, "pos": pos,
 		"p3": null, "p2": null, "t": now, "until": now + duration if duration > 0.0 else -1.0,
 		"g": 0.0, "out": false, "pitch": _rng.randf_range(0.95, 1.05), "vol": 1.0}
-	if node and key == "frost" and _as_pid(node) >= 0:
+	if node and (key == "frost" or key == "turbo" or key == "schild") and _as_pid(node) >= 0:
 		var hp: float = HICKS_PITCH[_as_pid(node) % HICKS_PITCH.size()]
 		L.pitch = sqrt(hp) * _rng.randf_range(0.98, 1.02)   # teeth chatter in the player's colour
 	_loop_next += 1

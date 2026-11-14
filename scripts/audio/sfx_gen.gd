@@ -37,6 +37,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"popcorn_spawn", "popcorn_tell", "popcorn_pop", "popcorn_hit", "popcorn_die",
 	"rutschkugel_spawn", "rutschkugel_tell", "rutschkugel_roll", "rutschkugel_bounce", "rutschkugel_hit",
 	"rutschkugel_die",
+	"powerup_turbo", "powerup_schild", "shield_break",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
@@ -117,7 +118,9 @@ const LOUDNESS_DB := {
 	"roll_loop": -25.0,
 	"hiss_loop": -26.0,
 	"cloud_loop": -27.0,
-	"irrlicht_loop": -27.0,  # lantern ghost will-o'-wisp orb hum (per orb, positional)
+	"irrlicht_loop": -27.0,
+	"turbo_loop": -29.0,     # versus turbo power-up active (per player)
+	"schild_loop": -31.0,    # versus shield active (per player)  # lantern ghost will-o'-wisp orb hum (per orb, positional)
 	"stats_loop": -22.0,    # game-over / stats screen loop (calm, whole-loop RMS)
 	"mb_layer": -21.0,      # mini-boss music layer (whole-loop RMS), sits on top of the arena music    # zuckerwatte sticky cloud loop     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
 	"grill_loop": -24.0,    # grill plate sizzle loop (hazard)   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
@@ -155,6 +158,7 @@ const CATEGORY := {
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
 	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
+	"powerup_turbo": "ui", "powerup_schild": "ui", "shield_break": "impact",
 	"laternengeist_spawn": "voice", "laternengeist_blink": "voice", "laternengeist_tell": "ambient", "laternengeist_shot": "impact", "laternengeist_hit": "impact",
 	"laternengeist_die": "impact", "laternengeist_ember_hit": "impact",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
@@ -201,6 +205,7 @@ const MUSIC_TRACKS := {
 	"scoop_roll_loop": 600,
 	"steam_hiss_loop": 600,
 	"zw_cloud_loop": 600,
+	"turbo_loop": 300, "schild_loop": 300,   # versus power-up loops (~1.74 s)
 	"laternengeist_irrlicht_loop": 600,   # lantern ghost orb hum (~3.5 s)
 	# mini-boss music layers (sample-locked extra stem of the arena music, same tempo/key/stage):
 	# mb_sk (Suppenkasper, kueche), mb_zw (Zuckerwatte-Zausel) + mb_gm (Grillmeister, nachtmarkt), mb_ek (Eiskoenig, eisdiele)
@@ -2626,6 +2631,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.hiss_loop
 		elif key == "zw_cloud_loop":
 			target = LOUDNESS_DB.cloud_loop
+		elif key == "turbo_loop" or key == "schild_loop":
+			target = LOUDNESS_DB[key]
 		elif key == "laternengeist_irrlicht_loop":
 			target = LOUDNESS_DB.irrlicht_loop
 		elif key == "stats_loop":
@@ -2679,6 +2686,10 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_roll_bed(out, rng)
 	elif track == "steam_hiss_loop":
 		_hiss_bed(out, rng)
+	elif track == "turbo_loop":
+		_turbo_bed(out, rng)
+	elif track == "schild_loop":
+		_schild_bed(out, rng)
 	elif track == "laternengeist_irrlicht_loop":
 		_irrlicht_bed(out, rng)
 	elif track == "zw_cloud_loop":
@@ -4362,3 +4373,85 @@ func _gen_rutschkugel_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Ar
 		var at := 0.03 + 0.05 * i + rng.randf_range(0.0, 0.03)
 		Synth.mix_into(b, _ice_ping(rng, rng.randf_range(2000.0, 5200.0) * (1.0 - 0.02 * i), 0.05), int(at * R), 0.22 * (1.0 - 0.05 * i))
 	return Synth.fade_tail(b, 0.04)
+
+
+## ---- Versus power-ups (Core player.powerup) -----------------------------------------------------
+## Turbo pickup (~0.8 s): engine-like saw riser that "howls" up + whoosh + small exhaust pop. Pid pitch at runtime.
+func _gen_powerup_turbo(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.8)
+	var f0: float = [110.0, 123.0, 98.0][v % 3]
+	var n := int(0.55 * R)
+	var ph := 0.0
+	var ph2 := 0.0
+	var tone := PackedFloat32Array()
+	tone.resize(n)
+	for i in n:
+		var k := float(i) / n
+		var f := f0 * pow(6.0, k * k)
+		ph = fmod(ph + f / R, 1.0)
+		ph2 = fmod(ph2 + f * 1.5 / R, 1.0)
+		var e := minf(k / 0.1, 1.0) * (1.0 - maxf(k - 0.85, 0.0) / 0.15)
+		tone[i] = tanh((Synth.osc(3, ph) * 0.6 + Synth.osc(1, ph2, 0.3) * 0.3) * 1.8) * e
+	Synth.mix_into(b, tone, 0, 0.35)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.3, 0.25, 1.0, rng), 600.0, 5000.0, 1500.0), int(0.15 * R), 0.45)   # whoosh
+	Synth.mix_into(b, Synth.sweep(0.08, 180.0, 60.0, 0, 0.001, 0.03), int(0.55 * R), 0.45)   # exhaust pop
+	return Synth.fade_tail(b, 0.04)
+
+
+## Shield on (~0.9 s): warm energy swell (detuned major chord, slow attack) + glass ping on top.
+func _gen_powerup_schild(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.9)
+	var r: int = 57 + [0, 2, -3][v % 3]
+	Synth.mix_into(b, _soft_pad([float(r), float(r + 4), float(r + 7), float(r + 12)], int(0.85 * R), 0.35, 0.4), 0, 0.55)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.5, 0.35, 0.1, 1.0, rng), 800.0, 3000.0, 600.0), 0, 0.2)
+	Synth.mix_into(b, _bell(Synth.midi_hz(r + 31), 0.5, 0.18), int(0.36 * R), 0.22)
+	Synth.mix_into(b, Synth.sweep(0.05, Synth.midi_hz(r + 43), Synth.midi_hz(r + 43), 0, 0.001, 0.02), int(0.36 * R), 0.1)
+	return Synth.fade_tail(b, 0.05)
+
+
+## Shield break (~0.7 s): glass shatter (pings + crack) + energy collapse (pad sweeping down, filtered).
+func _gen_shield_break(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.7)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.0005, 0.04, 1.0, rng), 4500.0, 2500.0, 3500.0), 0, 0.55)
+	for i in 9:
+		Synth.mix_into(b, Synth.sweep(0.08, rng.randf_range(2500.0, 6000.0), 2000.0, 0, 0.0005, 0.03), int((0.01 + 0.035 * i + rng.randf_range(0.0, 0.02)) * R), 0.2)
+	var f := Synth.midi_hz(69 + [0, 2, -3][v % 3])
+	Synth.mix_into(b, Synth.sweep(0.55, f, f * 0.3, 2, 0.005, 0.3), 0, 0.35)
+	Synth.mix_into(b, Synth.sweep(0.55, f * 1.26, f * 0.38, 2, 0.005, 0.3), 0, 0.2)
+	Synth.mix_into(b, Synth.sweep(0.15, 140.0, 45.0, 0, 0.001, 0.06), 0, 0.4)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Turbo active loop (~1.7 s): soft high engine whine + air rush (whole-cycle terms -> seamless).
+func _turbo_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var L := float(n) / R
+	var f1 := roundf(220.0 * L) / L
+	var f2 := roundf(331.0 * L) / L
+	var wob := roundf(7.0 * L) / L
+	var lp := 0.0
+	var hp := 0.0
+	for i in n:
+		var t := float(i) / R
+		var r := rng.randf_range(-1.0, 1.0)
+		lp += (r - lp) * 0.3
+		hp = r - lp
+		out[i] += (sin(TAU * f1 * t) * 0.3 + sin(TAU * f2 * t) * 0.15) * (0.8 + 0.2 * sin(TAU * wob * t)) + hp * 0.25
+
+
+## Shield active loop (~1.7 s): quiet warm hum + slow shimmer.
+func _schild_bed(out: PackedFloat32Array, _rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var L := float(n) / R
+	var f1 := roundf(220.0 * L) / L
+	var f2 := roundf(277.2 * L) / L
+	var f3 := roundf(330.0 * L) / L
+	var sh := roundf(2.0 * L) / L
+	for i in n:
+		var t := float(i) / R
+		out[i] += (sin(TAU * f1 * t) * 0.4 + sin(TAU * f2 * t) * 0.25 + sin(TAU * f3 * t) * 0.2) * (0.7 + 0.3 * sin(TAU * sh * t)) + sin(TAU * f3 * 4.0 * t) * 0.05 * (0.5 + 0.5 * sin(TAU * sh * 2.0 * t))
