@@ -573,11 +573,13 @@ var _hicks_count := {}
 
 func _physics_process(delta: float) -> void:
 	_boss_arena(delta)
+	_burp_watch()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
 	_hook_t = 0.25
-	for p in get_tree().get_nodes_in_group("players"):
+	_players = get_tree().get_nodes_in_group("players")
+	for p in _players:
 		if p is Node3D and p.has_signal("hiccup") and not p.is_connected("hiccup", _on_hiccup):
 			p.connect("hiccup", _on_hiccup)
 			if p.has_signal("died"):
@@ -803,11 +805,11 @@ func _dust() -> CPUParticles3D:
 	p.color_ramp = g
 	return p
 
-## Hicks-Blasen in Spielerfarbe, steigen aus dem Kopf
+## Hicks-Blasen in Spielerfarbe, steigen aus dem Kopf (Pool, restart statt neu bauen)
 var _bubble_mesh: SphereMesh
-func _hicks_bubbles(pos: Vector3, col: Color) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
+var _bubble_pool: Array[CPUParticles3D] = []
+var _bubble_i := 0
+func _bubble_emitter() -> CPUParticles3D:
 	if _bubble_mesh == null:
 		_bubble_mesh = SphereMesh.new()
 		_bubble_mesh.radius = 0.09
@@ -819,35 +821,216 @@ func _hicks_bubbles(pos: Vector3, col: Color) -> void:
 		mt.vertex_color_use_as_albedo = true
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_bubble_mesh.material = mt
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.explosiveness = 0.85
-	p.amount = 10
-	p.lifetime = 0.8
-	p.position = pos
-	p.mesh = _bubble_mesh
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 0.25
-	p.direction = Vector3.UP
-	p.spread = 40.0
-	p.initial_velocity_min = 1.5
-	p.initial_velocity_max = 3.0
-	p.gravity = Vector3(0, 1.0, 0)
-	p.damping_min = 1.0
-	p.damping_max = 2.0
+	_bubble_pool = _bubble_pool.filter(func(q: CPUParticles3D) -> bool: return is_instance_valid(q))
+	if _bubble_pool.size() < 8:
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.explosiveness = 0.85
+		p.amount = 12
+		p.lifetime = 0.8
+		p.mesh = _bubble_mesh
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = 0.25
+		p.direction = Vector3.UP
+		p.spread = 40.0
+		p.initial_velocity_min = 1.5
+		p.initial_velocity_max = 3.2
+		p.gravity = Vector3(0, 1.0, 0)
+		p.damping_min = 1.0
+		p.damping_max = 2.0
+		p.tangential_accel_min = -3.0
+		p.tangential_accel_max = 3.0
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = 1.3
+		var cv := Curve.new()
+		cv.add_point(Vector2(0, 0.6))
+		cv.add_point(Vector2(0.7, 1.4))
+		cv.add_point(Vector2(0.85, 1.7))
+		cv.add_point(Vector2(1, 0.0))
+		p.scale_amount_curve = cv
+		p.color_ramp = Gradient.new()
+		_fx_parent().add_child(p)
+		_bubble_pool.append(p)
+		return p
+	_bubble_i = (_bubble_i + 1) % _bubble_pool.size()
+	return _bubble_pool[_bubble_i]
+
+func _hicks_bubbles(pos: Vector3, col: Color) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var p := _bubble_emitter()
+	p.global_position = pos
 	var g := Gradient.new()
-	g.set_color(0, col.lightened(0.5))
-	g.add_point(0.5, Color(col.r, col.g, col.b, 0.8))
+	g.set_color(0, Color(1, 1, 1, 0.95))
+	g.add_point(0.35, col.lightened(0.4))
 	g.set_color(g.get_point_count() - 1, Color(col.r, col.g, col.b, 0.0))
 	p.color_ramp = g
+	p.restart()
+
+# ---------------- Burp-Dash ----------------
+var _players: Array = []
+var _dash_prev := {}
+func _burp_watch() -> void:
+	for p in _players:
+		if not is_instance_valid(p) or not (p is Node3D) or p.get("dash_t") == null:
+			continue
+		var d: float = p.get("dash_t")
+		var id: int = p.get_instance_id()
+		var prev: float = _dash_prev.get(id, 0.0)
+		_dash_prev[id] = d
+		if d > prev + 0.05:
+			var v: Vector3 = p.get("vel") if p.get("vel") is Vector3 else Vector3.ZERO
+			burp_cloud((p as Node3D).global_position, v)
+
+var _burp_mesh: SphereMesh
+## Gruene Ruelps-Wolke hinter dem Dash: dicke Gasballen, wachsen, driften nach hinten, verblassen
+func burp_cloud(pos: Vector3, dash_vel: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _burp_mesh == null:
+		_burp_mesh = SphereMesh.new()
+		_burp_mesh.radius = 0.22
+		_burp_mesh.height = 0.4
+		_burp_mesh.radial_segments = 8
+		_burp_mesh.rings = 4
+		var mt := StandardMaterial3D.new()
+		mt.vertex_color_use_as_albedo = true
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.roughness = 1.0
+		mt.emission_enabled = true
+		mt.emission = Color(0.25, 0.4, 0.05)
+		_burp_mesh.material = mt
+	var back := -dash_vel.normalized() if dash_vel.length() > 0.1 else Vector3.BACK
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.7
+	p.amount = 14
+	p.lifetime = 0.9
+	p.local_coords = false
+	p.mesh = _burp_mesh
+	p.position = pos + Vector3.UP * 0.8
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.35
+	p.direction = back + Vector3.UP * 0.3
+	p.spread = 35.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 3.5
+	p.gravity = Vector3(0, 0.6, 0)
+	p.damping_min = 2.0
+	p.damping_max = 4.0
+	p.angular_velocity_min = -90.0
+	p.angular_velocity_max = 90.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.2
 	var cv := Curve.new()
-	cv.add_point(Vector2(0, 0.6))
-	cv.add_point(Vector2(0.7, 1.4))
-	cv.add_point(Vector2(1, 0.2))
+	cv.add_point(Vector2(0, 0.3))
+	cv.add_point(Vector2(0.3, 1.2))
+	cv.add_point(Vector2(1, 1.6))
 	p.scale_amount_curve = cv
+	var g := Gradient.new()
+	g.set_color(0, Color(0.85, 1.0, 0.45, 0.9))
+	g.add_point(0.5, Color(0.6, 0.85, 0.3, 0.6))
+	g.set_color(g.get_point_count() - 1, Color(0.45, 0.6, 0.25, 0.0))
+	p.color_ramp = g
 	_fx_parent().add_child(p)
 	p.emitting = true
 	get_tree().create_timer(1.3, true, false, true).timeout.connect(p.queue_free)
+
+# ---------------- Maulwurf-Krater ----------------
+var _crater_mat: StandardMaterial3D
+## Erdkrater + Erdbrocken-Fontaene beim Eingraben/Auftauchen. big=true beim Auftauchen.
+func mole_crater(pos: Vector3, big: bool = false) -> void:
+	var par := _fx_parent()
+	var floor_y := 0.03
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, floor_y, pos.z)
+	root.rotation.y = randf() * TAU
+	par.add_child(root)
+	var mt := StandardMaterial3D.new()
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.vertex_color_use_as_albedo = true
+	mt.roughness = 1.0
+	mt.albedo_color = Color(1, 1, 1, 1)
+	var hl := DisplayServer.get_name() == "headless"
+	var hole := MeshInstance3D.new()
+	if not hl:
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.0 if big else 0.8
+		cm.bottom_radius = cm.top_radius
+		cm.height = 0.02
+		cm.radial_segments = 14
+		cm.rings = 1
+		hole.mesh = cm
+	var hm := StandardMaterial3D.new()
+	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hm.albedo_color = Color(0.22, 0.14, 0.08, 0.95)
+	hm.roughness = 1.0
+	hole.material_override = hm
+	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(hole)
+	var rim := Color(0.48, 0.33, 0.2)
+	var n := 9 if big else 7
+	for i in n:
+		var a := TAU * float(i) / float(n) + randf_range(-0.2, 0.2)
+		var r := (1.0 if big else 0.8) + randf_range(-0.05, 0.15)
+		var b := MeshInstance3D.new()
+		if not hl:
+			var bm := BoxMesh.new()
+			var sz := randf_range(0.22, 0.38)
+			bm.size = Vector3(sz, sz * 0.6, sz)
+			b.mesh = bm
+		hm = mt.duplicate()
+		hm.albedo_color = rim.darkened(randf_range(0.0, 0.25))
+		b.material_override = hm
+		b.position = Vector3(cos(a) * r, 0.06, sin(a) * r)
+		b.rotation = Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(b)
+	root.scale = Vector3(0.3, 1, 0.3)
+	var tw := root.create_tween()
+	tw.tween_property(root, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.5)
+	tw.tween_property(root, "scale", Vector3(0.01, 0.2, 0.01), 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(root.queue_free)
+	if hl:
+		return
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = 22 if big else 14
+	p.lifetime = 0.9
+	p.position = Vector3(pos.x, 0.3, pos.z)
+	var m := BoxMesh.new()
+	m.size = Vector3(0.14, 0.14, 0.14)
+	m.material = _dirt_mat()
+	p.mesh = m
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.5
+	p.direction = Vector3.UP
+	p.spread = 50.0
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 7.0 if big else 5.0
+	p.gravity = Vector3(0, -18, 0)
+	p.angular_velocity_min = -400.0
+	p.angular_velocity_max = 400.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.6
+	var g := Gradient.new()
+	g.set_color(0, Color(0.55, 0.38, 0.22))
+	g.set_color(g.get_point_count() - 1, Color(0.35, 0.24, 0.14))
+	p.color_ramp = g
+	par.add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.2, true, false, true).timeout.connect(p.queue_free)
+	par.add_child(FxBurst3D.make(Vector3(pos.x, 0.4, pos.z), Color(0.7, 0.6, 0.48, 0.7), 8, 0.9, true))
+	shake(0.25 if big else 0.12)
+
+func _dirt_mat() -> StandardMaterial3D:
+	if _crater_mat == null:
+		_crater_mat = StandardMaterial3D.new()
+		_crater_mat.vertex_color_use_as_albedo = true
+		_crater_mat.roughness = 1.0
+	return _crater_mat
 
 # ---------------- Lama-Spucke ----------------
 const SPIT_COL := Color(0.72, 0.95, 0.5)
