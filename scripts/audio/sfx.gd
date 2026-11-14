@@ -113,7 +113,11 @@
 ##     Sfx.announce(kind: String, arg := -1)   # kind: "wave" (arg = wave n), "boss",
 ##         "last_player" (arg = pid -> ends with that player's hicks), "revive" (arg = pid)
 ##     = play("announce_wave", null, n) / "announce_boss" / "announce_last_player" / "announce_revive"
-##     aliases: wave_start, boss_intro, last_player, revive
+##     aliases: wave_start, boss_intro, last_player (announce("revive") still works)
+##   Revive: play("revive", player, pid) – rising hiccup arp + pad swell in the player's colour;
+##     automatic via player.gd revive() -> announce("revive", pid) and, if present,
+##     game signal player_revived(player|pid) / revived (has_signal, freed-safe, 0.5 s dedupe per pid).
+##     aliases: player_revive, revived, player_revived
 ##   PLAYER_VOICES (P1..P4): hicks pitch + timbre per pid – see sfx_gen.gd PLAYER_VOICES:
 ##     P1 "hic" mid/round | P2 "hiip" high/squeaky | P3 "hupp" low/buzzy | P4 "heck" nasal/raspy.
 ##     mega_hicks, overheat one-shots (whistle) and the kettle loop use the same colour.
@@ -217,7 +221,7 @@ const GAIN_DB := {
 	"grill_burn": -3.0, "stall_creak": -3.0, "stall_crash": 0.0,
 	"grillmeister_throw": -2.0, "grillmeister_sizzle": 0.0, "grillmeister_tell": -2.0, "grillmeister_intro": 0.0,
 	"grillmeister_die": 1.0, "grillmeister_hit": -4.0,
-	"chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
+	"revive": -1.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
 	"whale_spawn": 1.0, "whale_spout": 0.0, "whale_steam": 0.0, "whale_dive": 0.0, "whale_crash": 1.0,
@@ -257,7 +261,8 @@ const ALIASES := {
 	"barrel_destroy": "barrel_break", "prop_splash": "puddle_splat", "barrel_splash": "puddle_splat",
 	"water_splash": "puddle_splat", "prop_wobble": "crate_hit", "crate_destroy": "crate_break", "combo_hit": "combo_tick",
 	"wave_start": "announce_wave", "boss_intro": "announce_boss", "last_player": "announce_last_player",
-	"revive": "announce_revive", "announce_last": "announce_last_player",
+	"announce_last": "announce_last_player",
+	"player_revive": "revive", "revived": "revive", "player_revived": "revive", "revive_sfx": "revive",
 	"mole_burrow": "mole_dig", "mole_hide": "mole_dig", "mole_tunnel": "mole_dig", "mole_dig_in": "mole_dig",
 	"mole_up": "mole_emerge", "mole_surface": "mole_emerge", "mole_out": "mole_emerge",
 	"mole_warning": "mole_warn", "mole_rumble": "mole_warn", "mole_charge": "mole_warn", "mole_grumble": "mole_warn",
@@ -285,7 +290,7 @@ const VOICE_LIMIT := {
 	"sprint_start": 4, "pickup": 3, "pickle_pickup": 2,
 	"grill_burn": 3, "stall_creak": 2, "stall_crash": 2, "grillmeister_throw": 3, "grillmeister_sizzle": 2,
 	"grillmeister_tell": 1, "grillmeister_intro": 1, "grillmeister_die": 1, "grillmeister_hit": 3,
-	"chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
+	"revive": 2, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
 	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
 	"whale_die": 1, "whale_suck": 2, "whale_stinger": 1,
@@ -304,7 +309,7 @@ const MIN_INTERVAL := {
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["grillmeister_intro", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "grillmeister_intro", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -327,6 +332,9 @@ var _amb_duck_db := 0.0
 const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
 const CHAIN_MULTI_SIGNALS := ["hicks_chain_multi", "chain_multi"]
+const REVIVE_SIGNALS := ["player_revived", "revived"]
+const REVIVE_DEDUPE := 0.5         # s per pid (announce hook + signal for the same revive)
+var _revive_last := {}
 const CHAIN_DEDUPE_MS := 150  # hicks_chain + hicks_chain_multi same event: multi wins
 var _chain_pending: Array = []
 var _chain_multi_ms := -100000
@@ -774,6 +782,11 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pitch = _rng.randf_range(0.96, 1.04)
 		if _interval_peek(key):
 			_duck(stream, FLAMBE_DUCK_DB)
+	elif key == "revive" and _bank.has(key):
+		var arr: Array = _bank[key]   # player colour: sung a bit higher/lower per voice
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.4) if player_id >= 0 else 1.0
+		player_id = -1
 	elif key == "chain_chord" and _bank.has(key):
 		var arr: Array = _bank[key]   # v = length-2, built in C -> transpose to the music's key
 		stream = arr[clampi(maxi(player_id, 2) - 2, 0, arr.size() - 1)]
@@ -1076,6 +1089,8 @@ func set_heat(player_id: int, heat: float, pos_or_node = null) -> void:
 func announce(kind: String, arg := -1) -> void:
 	var k := kind.to_lower()
 	k = ANNOUNCE_KINDS.get(k, ALIASES.get(k, k))
+	if k == "announce_revive":   # player.gd:401 revive() -> revive sound at the player (after it rejoined "players")
+		call_deferred("_on_revived", arg)
 	if not k.begins_with("announce_"):
 		push_warning("Sfx: unknown announce '%s'" % kind)
 		return
@@ -1994,6 +2009,9 @@ func _update_game_hooks(delta: float) -> void:
 	for sn in CHAIN_MULTI_SIGNALS:
 		if g.has_signal(sn) and not g.is_connected(sn, _on_chain_multi):
 			g.connect(sn, _on_chain_multi)
+	for sn in REVIVE_SIGNALS:
+		if g.has_signal(sn) and not g.is_connected(sn, _on_revived):
+			g.connect(sn, _on_revived)
 	if g.has_signal("arena_changed") and not g.is_connected("arena_changed", _on_arena):
 		g.connect("arena_changed", _on_arena)
 	var an = g.get("arena_name")
@@ -2065,7 +2083,7 @@ func _as_pid(x) -> int:
 		return x
 	if x is float:
 		return int(x)
-	if x is Object and is_instance_valid(x) and "pid" in x:
+	if typeof(x) == TYPE_OBJECT and is_instance_valid(x) and "pid" in x:
 		var v = x.get("pid")
 		if v is int or v is float:
 			return int(v)
@@ -2105,6 +2123,28 @@ func _on_chain(a = 2, b = null, c = null) -> void:
 		play_chain(a.size(), a, b if b is Vector3 else null)
 	else:
 		play_chain(int(a) if (a is int or a is float) else 2, b if b is Array else [], c if c is Vector3 else (b if b is Vector3 else null))
+
+
+## Revive: (player Node | pid [, ...]) – freed-safe, pid-aware, positional; once per pid per REVIVE_DEDUPE.
+func _on_revived(a = null, b = null) -> void:
+	var nd := _live_node(a)
+	var pid := _as_pid(nd) if nd else _as_pid(a)
+	if pid < 0 and _live_node(b):
+		nd = _live_node(b)
+		pid = _as_pid(nd)
+	if nd == null and pid >= 0:
+		nd = _player_node(pid)
+		if nd == null:
+			var v = _player_nodes.get(pid)
+			nd = _live_node(v.get_ref()) if v is WeakRef else null
+	if pid < 0:
+		return   # freed node / garbage: nothing to attach it to
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_revive_last.get(pid, -100.0)) < REVIVE_DEDUPE:
+		return
+	_revive_last[pid] = now
+	var pos = nd if nd is Node3D and nd.is_inside_tree() else null
+	play("revive", pos, pid)
 
 
 func _flush_chain() -> void:
