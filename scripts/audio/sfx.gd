@@ -1698,7 +1698,7 @@ func _rate_ok(key: String) -> bool:
 		_frame = f
 		_frame_counts.clear()
 	var c: int = _frame_counts.get(key, 0)
-	if c >= (4 if key == "mega_hicks" else MAX_SAME_PER_FRAME):   # 4 players may MEGA at once
+	if c >= (4 if key == "mega_hicks" or key == "emote" else MAX_SAME_PER_FRAME):   # 4 players may MEGA/emote at once
 		return false
 	_frame_counts[key] = c + 1
 	return true
