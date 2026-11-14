@@ -1005,6 +1005,7 @@ func _frost_hook() -> void:
 ## 1x Hinweis beim Wechsel, leises Rutsch-Rumble wenn Bewegung und Eingabe auseinanderlaufen.
 var _ice_hint_shown := false
 var _ice_acc := 0.0
+var _cannon_warned := {}
 func _traction(n) -> float:
 	if n is Node and n.get("traction") is float: return n.traction
 	var g := _game_node()
@@ -1021,6 +1022,18 @@ func _ice_tick(d: float) -> void:
 		_ice_hint_shown = true
 		if tutorial_enabled and joined_pids().size() > bots.size():
 			_show_hint("EISDIELE! Glatt - frueh bremsen, Softeis friert ein!", Color(0.6, 0.85, 1.0), 3.5)
+	# Softeis-Kanone zielt (tell >= 0): Ziel bekommt 1x Warn-Rumble pro Schuss
+	for c in _group("eis_hazards"):
+		if not is_instance_valid(c) or c.get("tell") == null: continue
+		var tl: float = c.tell
+		var id: int = c.get_instance_id()
+		if tl >= 0.0 and not _cannon_warned.get(id, false):
+			_cannon_warned[id] = true
+			var tg = c.get("target")
+			if is_instance_valid(tg) and tg.get("pid") != null and not bots.has(int(tg.pid)):
+				rumble_event(int(tg.pid), "softeis_tell")
+		elif tl < 0.0:
+			_cannon_warned[id] = false
 	_ice_acc += d
 	if _ice_acc < 0.12: return
 	_ice_acc = 0.0
@@ -1547,7 +1560,8 @@ const RUMBLE_PATTERNS := {
 	"flambe_tell": [[0.15, 0.0, 0.1, 0.05], [0.3, 0.1, 0.1, 0.05], [0.5, 0.2, 0.12, 0.0]],   # anschwellen
 	"flambe": [[1.0, 1.0, 0.18, 0.0], [0.5, 0.6, 0.25, 0.0]],   # Stichflamme
 	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],
-	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],   # Kufen-Surren beim Rutschen   # Kettenblitz-Zap
+	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],   # Kufen-Surren beim Rutschen
+	"softeis_tell": [[0.0, 0.2, 0.06, 0.1], [0.0, 0.35, 0.06, 0.1], [0.2, 0.5, 0.08, 0.0]],   # Kanone lädt auf dich   # Kettenblitz-Zap
 	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
 }
 var _pattern_gen := [0, 0, 0, 0]
@@ -1555,9 +1569,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.1, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.1, "softeis_tell": 0.8, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
