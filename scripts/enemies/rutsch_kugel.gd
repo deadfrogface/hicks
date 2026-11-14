@@ -74,7 +74,7 @@ func think(delta: float) -> Vector3:
 				_bounced = true
 				if gp.x <= a.position.x or gp.x >= a.end.x: dir.x = -dir.x
 				if gp.z <= a.position.y or gp.z >= a.end.y: dir.z = -dir.z
-				sfx("rk_bounce"); fx_shake(0.15)
+				call_al("Sfx", "play", ["rk_bounce", global_position, 9]); fx_shake(0.15)
 			if timer <= 0.0:
 				state = S.WALK
 				timer = randf_range(3.0, 4.0) * rage_k()
