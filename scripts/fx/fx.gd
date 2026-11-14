@@ -1,0 +1,339 @@
+extends Node
+## Autoload "Fx": Screenshake, Partikel, Hit-Flash und Draw-Helfer.
+## Alles per Code, keine Assets.
+
+const PLAYER_COLORS := [
+	Color(1.0, 0.82, 0.25),  # P1 Senfgelb
+	Color(0.35, 0.85, 1.0),  # P2 Himmelblau
+	Color(1.0, 0.4, 0.7),    # P3 Pink
+	Color(0.55, 1.0, 0.45),  # P4 Gurkengruen
+]
+const COL_BG := Color(0.12, 0.08, 0.16)
+const COL_FLOOR_A := Color(0.2, 0.13, 0.24)
+const COL_FLOOR_B := Color(0.17, 0.11, 0.21)
+const COL_WALL := Color(0.95, 0.55, 0.3)
+const COL_OUTLINE := Color(0.06, 0.03, 0.08)
+const COL_CHILI := Color(0.95, 0.15, 0.1)
+const COL_WATER := Color(0.3, 0.7, 1.0)
+const COL_COUGH := Color(0.6, 0.75, 0.35, 0.55)
+
+var _trauma := 0.0
+var _shake_offset := Vector2.ZERO
+var _time := 0.0
+var _hitstop_left := 0.0
+var _rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.randomize()
+
+func player_color(pid: int) -> Color:
+	return PLAYER_COLORS[posmod(pid, PLAYER_COLORS.size())]
+
+# ---------------- Screenshake / Hitstop ----------------
+
+## amt ~ 0.1 (klein) bis 1.0 (riesig)
+func shake(amt: float) -> void:
+	_trauma = clampf(_trauma + amt, 0.0, 1.2)
+
+## Kurzes Einfrieren fuer fette Treffer (Sekunden Echtzeit)
+func hitstop(dur: float = 0.05) -> void:
+	_hitstop_left = maxf(_hitstop_left, dur)
+	Engine.time_scale = 0.05
+
+func _process(delta: float) -> void:
+	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
+	_time += real_dt
+	if _hitstop_left > 0.0:
+		_hitstop_left -= real_dt
+		if _hitstop_left <= 0.0:
+			Engine.time_scale = 1.0
+	_trauma = maxf(_trauma - real_dt * 1.6, 0.0)
+	var p := _trauma * _trauma
+	var off := Vector2.ZERO
+	if p > 0.0:
+		off = Vector2(sin(_time * 71.0) + _rng.randf_range(-0.5, 0.5),
+				cos(_time * 63.0) + _rng.randf_range(-0.5, 0.5)) * 22.0 * p
+	_apply_shake(off)
+
+func _apply_shake(off: Vector2) -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var cam := vp.get_camera_2d()
+	if cam:
+		cam.offset += off - _shake_offset
+	else:
+		var t := vp.canvas_transform
+		t.origin += off - _shake_offset
+		vp.canvas_transform = t
+	_shake_offset = off
+
+# ---------------- Partikel ----------------
+
+func _fx_parent() -> Node:
+	var s := get_tree().current_scene
+	return s if s else get_tree().root
+
+## Konfetti-/Funken-Explosion
+func burst(pos: Vector2, color: Color = Color.WHITE, n: int = 12) -> void:
+	var b := FxBurst.new()
+	b.setup(pos, color, n, 1.0)
+	_fx_parent().add_child(b)
+
+## Grosse Explosion (Chili-Tod, Boss): Ring + Feuer + Rauch + Shake
+func explosion(pos: Vector2, radius: float = 120.0) -> void:
+	var r := FxRing.new()
+	r.setup(pos, Color(1, 0.85, 0.4), radius)
+	_fx_parent().add_child(r)
+	var b := FxBurst.new()
+	b.setup(pos, Color(1, 0.45, 0.1), 40, radius / 60.0)
+	_fx_parent().add_child(b)
+	var s := FxBurst.new()
+	s.setup(pos, Color(0.35, 0.3, 0.35, 0.8), 16, radius / 90.0, true)
+	_fx_parent().add_child(s)
+	shake(0.8)
+	hitstop(0.08)
+
+## Kleiner Ring, z.B. beim Hicksen oder Wasser trinken
+func ring(pos: Vector2, color: Color, radius: float = 40.0) -> void:
+	var r := FxRing.new()
+	r.setup(pos, color, radius)
+	r.life = 0.25
+	_fx_parent().add_child(r)
+
+## Comic-Wort ("HICKS!", "HATSCHI!", "BURP") das hochploppt
+func pop_text(pos: Vector2, text: String, color: Color = Color.WHITE) -> void:
+	var t := FxPopText.new()
+	t.setup(pos, text, color)
+	_fx_parent().add_child(t)
+
+## Weisser Treffer-Blitz auf einem CanvasItem
+func hit_flash(node: Node) -> void:
+	if not (node is CanvasItem) or not is_instance_valid(node):
+		return
+	var ci := node as CanvasItem
+	ci.modulate = Color(4, 4, 4, 1)
+	var tw := ci.create_tween()
+	tw.tween_property(ci, "modulate", Color.WHITE, 0.12)
+
+# ---------------- Draw-Helfer ----------------
+# Alle Helfer zeichnen um (0,0) des uebergebenen CanvasItems.
+# Aufruf aus _draw(): Fx.draw_player(self, pid, aim, heat, squash)
+
+func _outline_circle(ci: CanvasItem, p: Vector2, r: float, c: Color) -> void:
+	ci.draw_circle(p, r + 3.0, COL_OUTLINE)
+	ci.draw_circle(p, r, c)
+
+## Spielerfigur: runder Kerl mit Knarre. heat 0..1, squash 0..1 (direkt nach Hicks = 1)
+func draw_player(ci: CanvasItem, pid: int, aim: Vector2, heat: float = 0.0, squash: float = 0.0, alive: bool = true) -> void:
+	var base := player_color(pid)
+	var hot := base.lerp(Color(1.0, 0.15, 0.05), clampf(heat, 0.0, 1.0) * 0.8)
+	if heat > 0.8:
+		hot = hot.lerp(Color.WHITE, (sin(_time * 30.0) * 0.5 + 0.5) * (heat - 0.8) * 2.5)
+	if not alive:
+		hot = Color(0.3, 0.3, 0.3, 0.6)
+	var a := aim.normalized() if aim.length() > 0.1 else Vector2.RIGHT
+	var sq := 1.0 + squash * 0.35
+	var wob := sin(_time * 8.0 + pid) * 0.04
+	# Schatten
+	ci.draw_set_transform(Vector2(0, 14), 0.0, Vector2(1.0, 0.35))
+	ci.draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
+	# Koerper (gequetscht beim Hicks)
+	ci.draw_set_transform(Vector2(0, -squash * 4.0), 0.0, Vector2(sq + wob, 1.0 / sq - wob))
+	_outline_circle(ci, Vector2.ZERO, 16.0, hot)
+	ci.draw_circle(Vector2(-5, -6), 5.0, hot.lightened(0.35))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Augen schauen in Zielrichtung
+	var eye_off := a * 4.0
+	for side: float in [-1.0, 1.0]:
+		var ep := Vector2(side * 6.0, -4.0) + eye_off
+		ci.draw_circle(ep, 4.5, Color.WHITE)
+		var pupil := 2.2 if squash < 0.5 else 1.0
+		ci.draw_circle(ep + a * 1.8, pupil, COL_OUTLINE)
+	# Mund: offen beim Hicks
+	if squash > 0.3:
+		ci.draw_circle(Vector2(0, 7) + a * 2.0, 3.0 + squash * 2.0, COL_OUTLINE)
+	else:
+		ci.draw_arc(Vector2(0, 5), 5.0, 0.3, PI - 0.3, 8, COL_OUTLINE, 2.0)
+	# Knarre
+	var gun_root := a * 14.0
+	var gun_tip := a * (28.0 - squash * 6.0)
+	ci.draw_line(gun_root, gun_tip, COL_OUTLINE, 9.0)
+	ci.draw_line(gun_root, gun_tip, Color(0.55, 0.55, 0.65), 5.0)
+	ci.draw_circle(gun_tip, 4.0, COL_OUTLINE)
+	# Hitze-Dampf
+	if heat > 0.5 and alive:
+		for i in 3:
+			var ph := fmod(_time * 1.5 + i * 0.33, 1.0)
+			ci.draw_circle(Vector2(sin(_time * 3.0 + i * 2.0) * 8.0, -22.0 - ph * 18.0),
+					3.0 + ph * 4.0, Color(1, 1, 1, (1.0 - ph) * 0.4 * heat))
+
+## Hustenbaer. cough 0..1 (Aufblasen vor dem Spucken)
+func draw_bear(ci: CanvasItem, cough: float = 0.0, facing: Vector2 = Vector2.RIGHT) -> void:
+	var c := Color(0.55, 0.35, 0.2)
+	var puff := 1.0 + cough * 0.25
+	var f := facing.normalized() if facing.length() > 0.1 else Vector2.RIGHT
+	ci.draw_set_transform(Vector2(0, 18), 0.0, Vector2(1.0, 0.35))
+	ci.draw_circle(Vector2.ZERO, 22.0, Color(0, 0, 0, 0.35))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2(puff, puff))
+	_outline_circle(ci, Vector2(-14, -16), 7.0, c)
+	_outline_circle(ci, Vector2(14, -16), 7.0, c)
+	_outline_circle(ci, Vector2.ZERO, 22.0, c)
+	ci.draw_circle(Vector2(-14, -16), 3.5, c.darkened(0.3))
+	ci.draw_circle(Vector2(14, -16), 3.5, c.darkened(0.3))
+	# kraenkliche gruene Wangen
+	ci.draw_circle(Vector2(-11, 4), 4.0, Color(0.6, 0.8, 0.3, 0.6))
+	ci.draw_circle(Vector2(11, 4), 4.0, Color(0.6, 0.8, 0.3, 0.6))
+	# Augen (muede)
+	for side: float in [-1.0, 1.0]:
+		var ep := Vector2(side * 8.0, -5.0) + f * 3.0
+		ci.draw_circle(ep, 3.0, COL_OUTLINE)
+		ci.draw_line(ep + Vector2(-4, -3), ep + Vector2(4, -2), COL_OUTLINE, 2.0)
+	# Schnauze
+	ci.draw_circle(Vector2(0, 6) + f * 4.0, 8.0, Color(0.85, 0.7, 0.5))
+	ci.draw_circle(Vector2(0, 3) + f * 5.0, 3.0, COL_OUTLINE)
+	if cough > 0.2:
+		ci.draw_circle(Vector2(0, 10) + f * 6.0, 2.0 + cough * 4.0, COL_OUTLINE)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Hustenwolke (Projektil/Flaeche), life 0..1
+func draw_cough_cloud(ci: CanvasItem, radius: float = 18.0, life: float = 1.0) -> void:
+	var a := clampf(life, 0.0, 1.0)
+	for i in 5:
+		var ang := i * TAU / 5.0 + _time * 0.8
+		var p := Vector2(cos(ang), sin(ang)) * radius * 0.45
+		var col := COL_COUGH
+		col.a *= a
+		ci.draw_circle(p, radius * 0.6, col)
+	var core := COL_COUGH.darkened(0.2)
+	core.a *= a
+	ci.draw_circle(Vector2.ZERO, radius * 0.5, core)
+
+## Niesgespenst. charge 0..1 (blinzeln -> Hatschi), dashing = rammt gerade
+func draw_ghost(ci: CanvasItem, charge: float = 0.0, dashing: bool = false, facing: Vector2 = Vector2.RIGHT) -> void:
+	var c := Color(0.92, 0.95, 1.0, 0.92)
+	var f := facing.normalized() if facing.length() > 0.1 else Vector2.RIGHT
+	var bob := sin(_time * 4.0) * 3.0
+	var stretch := Vector2(1.4, 0.75) if dashing else Vector2(1.0 - charge * 0.15, 1.0 + charge * 0.2)
+	var rot := f.angle() if dashing else 0.0
+	ci.draw_set_transform(Vector2(0, 20), 0.0, Vector2(1.0, 0.3))
+	ci.draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.25))
+	ci.draw_set_transform(Vector2(0, bob), rot, stretch)
+	var pts := PackedVector2Array()
+	for i in 13:
+		var ang := PI + i * PI / 12.0
+		pts.append(Vector2(cos(ang), sin(ang)) * 18.0)
+	for i in 7:
+		var x := 18.0 - i * 6.0
+		var y := 16.0 + (4.0 if i % 2 == 0 else -2.0) + sin(_time * 10.0 + i) * 2.0
+		pts.append(Vector2(x, y))
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	ci.draw_colored_polygon(pts, c)
+	ci.draw_polyline(outline, COL_OUTLINE, 3.0)
+	# Augen: blinzeln immer schneller je naeher am Niesen
+	var blink := charge > 0.3 and sin(_time * (8.0 + charge * 30.0)) > 0.3
+	for side: float in [-1.0, 1.0]:
+		var ep := Vector2(side * 6.0, -3.0)
+		if blink or charge > 0.95:
+			ci.draw_line(ep + Vector2(-4, 0), ep + Vector2(4, 0), COL_OUTLINE, 2.5)
+		else:
+			ci.draw_circle(ep, 3.5, COL_OUTLINE)
+	# rote Nase, schwillt an
+	ci.draw_circle(Vector2(0, 4), 3.0 + charge * 4.0, Color(1.0, 0.35, 0.4))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Boss "Das Zwerchfell": pulsierende Fleischkuppel. hp 0..1, rage 0..1
+func draw_diaphragm(ci: CanvasItem, hp: float = 1.0, rage: float = 0.0, radius: float = 90.0) -> void:
+	var pulse := 1.0 + sin(_time * (3.0 + rage * 8.0)) * (0.05 + rage * 0.07)
+	var c := Color(0.85, 0.35, 0.4).lerp(Color(1.0, 0.1, 0.15), rage)
+	ci.draw_set_transform(Vector2(0, radius * 0.4), 0.0, Vector2(1.0, 0.3))
+	ci.draw_circle(Vector2.ZERO, radius, Color(0, 0, 0, 0.35))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2(pulse, 1.0 / pulse))
+	# Kuppel
+	var pts := PackedVector2Array()
+	for i in 33:
+		var ang := PI + i * PI / 32.0
+		var wob := sin(ang * 6.0 + _time * 4.0) * 4.0
+		pts.append(Vector2(cos(ang), sin(ang) * 0.75) * (radius + wob))
+	pts.append(Vector2(radius, radius * 0.2))
+	pts.append(Vector2(-radius, radius * 0.2))
+	var ol := pts.duplicate()
+	ol.append(pts[0])
+	ci.draw_colored_polygon(pts, c)
+	ci.draw_polyline(ol, COL_OUTLINE, 5.0)
+	# Muskelfasern
+	for i in 9:
+		var x := -radius * 0.8 + i * radius * 0.2
+		var top := -sqrt(maxf(radius * radius - x * x, 0.0)) * 0.7
+		ci.draw_line(Vector2(x, top + 6.0), Vector2(x * 0.8, radius * 0.15), c.darkened(0.25), 3.0)
+	# grosses boeses Auge
+	var look := Vector2(sin(_time * 1.3), cos(_time * 0.9)) * 8.0
+	ci.draw_circle(Vector2(0, -radius * 0.35), radius * 0.22, Color.WHITE)
+	ci.draw_circle(Vector2(0, -radius * 0.35) + look, radius * 0.1, COL_OUTLINE)
+	ci.draw_line(Vector2(-radius * 0.3, -radius * 0.6), Vector2(radius * 0.05, -radius * 0.5 + rage * 8.0), COL_OUTLINE, 5.0)
+	ci.draw_line(Vector2(radius * 0.3, -radius * 0.6), Vector2(-radius * 0.05, -radius * 0.5 + rage * 8.0), COL_OUTLINE, 5.0)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# HP-Balken
+	var w := radius * 1.6
+	ci.draw_rect(Rect2(-w / 2 - 2, radius * 0.4 - 2, w + 4, 12), COL_OUTLINE)
+	ci.draw_rect(Rect2(-w / 2, radius * 0.4, w * clampf(hp, 0.0, 1.0), 8), Color(1, 0.3, 0.35))
+
+## Chili-Pickup
+func draw_chili(ci: CanvasItem) -> void:
+	var bob := sin(_time * 4.0) * 3.0
+	ci.draw_set_transform(Vector2(0, 12), 0.0, Vector2(1.0, 0.3))
+	ci.draw_circle(Vector2.ZERO, 10.0, Color(0, 0, 0, 0.3))
+	ci.draw_set_transform(Vector2(0, bob), sin(_time * 2.0) * 0.3, Vector2.ONE)
+	var pts := PackedVector2Array([Vector2(-4, -10), Vector2(6, -8), Vector2(9, 0), Vector2(4, 10), Vector2(-2, 14), Vector2(-3, 6), Vector2(-7, -2)])
+	var ol := pts.duplicate()
+	ol.append(pts[0])
+	ci.draw_colored_polygon(pts, COL_CHILI)
+	ci.draw_polyline(ol, COL_OUTLINE, 2.5)
+	ci.draw_line(Vector2(0, -10), Vector2(3, -16), Color(0.3, 0.8, 0.2), 3.0)
+	ci.draw_circle(Vector2(-2, -4), 2.0, Color(1, 0.7, 0.6))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Wasser-Pickup (Glas)
+func draw_water(ci: CanvasItem) -> void:
+	var bob := sin(_time * 4.0 + 1.0) * 3.0
+	ci.draw_set_transform(Vector2(0, 12), 0.0, Vector2(1.0, 0.3))
+	ci.draw_circle(Vector2.ZERO, 10.0, Color(0, 0, 0, 0.3))
+	ci.draw_set_transform(Vector2(0, bob), 0.0, Vector2.ONE)
+	var glass := PackedVector2Array([Vector2(-8, -12), Vector2(8, -12), Vector2(6, 12), Vector2(-6, 12)])
+	var water := PackedVector2Array([Vector2(-7, -3 + sin(_time * 5.0)), Vector2(7, -3 - sin(_time * 5.0)), Vector2(6, 11), Vector2(-6, 11)])
+	ci.draw_colored_polygon(glass, Color(0.8, 0.9, 1.0, 0.35))
+	ci.draw_colored_polygon(water, COL_WATER)
+	var ol := glass.duplicate()
+	ol.append(glass[0])
+	ci.draw_polyline(ol, COL_OUTLINE, 2.5)
+	ci.draw_circle(Vector2(-3, 3), 1.5, Color(1, 1, 1, 0.8))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Spieler-Projektil (Hicks-Kugel)
+func draw_bullet(ci: CanvasItem, pid: int = 0, dir: Vector2 = Vector2.RIGHT) -> void:
+	var c := player_color(pid)
+	var d := dir.normalized() if dir.length() > 0.01 else Vector2.RIGHT
+	ci.draw_line(-d * 12.0, Vector2.ZERO, Color(c, 0.4), 6.0)
+	ci.draw_circle(Vector2.ZERO, 6.0, COL_OUTLINE)
+	ci.draw_circle(Vector2.ZERO, 4.0, c.lightened(0.4))
+
+## Arena-Boden + Wand. rect in lokalen Koordinaten
+func draw_arena(ci: CanvasItem, rect: Rect2, tile: float = 64.0) -> void:
+	ci.draw_rect(rect.grow(400.0), COL_BG)
+	var nx := int(ceil(rect.size.x / tile))
+	var ny := int(ceil(rect.size.y / tile))
+	for y in ny:
+		for x in nx:
+			var r := Rect2(rect.position + Vector2(x, y) * tile, Vector2(tile, tile)).intersection(rect)
+			ci.draw_rect(r, COL_FLOOR_A if (x + y) % 2 == 0 else COL_FLOOR_B)
+	# Kruemel/Flecken fuer Charakter (deterministisch)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1337
+	for i in 40:
+		var p := rect.position + Vector2(rng.randf() * rect.size.x, rng.randf() * rect.size.y)
+		ci.draw_circle(p, rng.randf_range(2.0, 6.0), Color(0.3, 0.2, 0.32, 0.6))
+	# Wand
+	ci.draw_rect(rect.grow(10.0), COL_OUTLINE, false, 14.0)
+	ci.draw_rect(rect.grow(6.0), COL_WALL, false, 6.0)
