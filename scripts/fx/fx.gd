@@ -606,6 +606,7 @@ func _physics_process(delta: float) -> void:
 	_boss_arena(delta)
 	_burp_watch()
 	_frost_tick(delta)
+	_sprint_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
@@ -941,6 +942,65 @@ func _hicks_bubbles(pos: Vector3, col: Color) -> void:
 # ---------------- Pfefferminz-Frost am Spieler ----------------
 var _mints: Array = []
 var _frost := {}   # player instance id -> [amount, shell MeshInstance3D, snow CPUParticles3D]
+## Sprint: Staubwolken an den Fuessen + Speedlines in Spielerfarbe (lazy pro Spieler, 1 Emitter)
+var _sprint := {}
+func _sprint_tick() -> void:
+	if FxModels._HL:
+		return
+	for p in _players:
+		if not is_instance_valid(p) or not (p is Node3D):
+			continue
+		var on: bool = p.get("sprinting") == true
+		var id: int = p.get_instance_id()
+		var em: CPUParticles3D = _sprint.get(id) as CPUParticles3D
+		if em == null or not is_instance_valid(em):
+			if not on:
+				continue
+			em = _sprint_emitter(int(p.get("pid")) if p.get("pid") != null else 0)
+			(p as Node3D).add_child(em)
+			_sprint[id] = em
+		em.emitting = on
+
+func _sprint_emitter(pid: int) -> CPUParticles3D:
+	var e := CPUParticles3D.new()
+	e.name = "SprintDust"
+	e.amount = 16
+	e.lifetime = 0.45
+	e.local_coords = false
+	e.position = Vector3(0, 0.12, 0)
+	e.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	e.emission_sphere_radius = 0.25
+	e.direction = Vector3.UP
+	e.spread = 60.0
+	e.initial_velocity_min = 0.4
+	e.initial_velocity_max = 1.2
+	e.gravity = Vector3(0, 0.6, 0)
+	e.damping_min = 2.0
+	e.damping_max = 3.0
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.5))
+	sc.add_point(Vector2(1, 1.4))
+	e.scale_amount_curve = sc
+	var g := Gradient.new()
+	var c := player_color(pid)
+	g.set_color(0, Color(0.95, 0.88, 0.75, 0.75))
+	g.add_point(0.4, Color(c.r, c.g, c.b, 0.5))
+	g.set_color(g.get_point_count() - 1, Color(c.r, c.g, c.b, 0.0))
+	e.color_ramp = g
+	var m := SphereMesh.new()
+	m.radius = 0.13
+	m.height = 0.26
+	m.radial_segments = 6
+	m.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	m.material = mat
+	e.mesh = m
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return e
+
 func _frost_tick(dt: float) -> void:
 	if _mints.is_empty() and _frost.is_empty():
 		var any := false
