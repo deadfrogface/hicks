@@ -926,6 +926,188 @@ static func grill(size: Vector2) -> Node3D:
 	root.add_child(sm)
 	return root
 
+## 3. Arena "Eisdiele" (ab W21): Theke mit Eisvitrine (Nord), 3 Softeis-Maschinen, Riesen-Waffeln,
+## Sonnenschirme an den Seiten, Eiszapfen an den Banden, kuehle Lichter, Schneeflocken. Deko ausserhalb rect.
+static func eisdiele(rect: Rect2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Eisdiele"
+	var c := rect.get_center()
+	var size := rect.size
+	var flavors := [Color(1, 0.75, 0.82), Color(0.55, 0.35, 0.2), Color(0.98, 0.96, 0.85), Color(0.6, 0.9, 0.55), Color(1, 0.85, 0.35), Color(0.65, 0.5, 0.9)]
+	var white := toon(Color(0.96, 0.97, 0.98))
+	var mint := toon(Color(0.55, 0.88, 0.8))
+	var pink := toon(Color(1, 0.6, 0.72))
+	var waffle := toon(Color(0.86, 0.6, 0.3))
+	# Theke Nord
+	var th := Node3D.new(); th.name = "Theke"; th.position = Vector3(c.x, 0, rect.position.y - 3.0); root.add_child(th)
+	box(th, "Base", Vector3(size.x * 0.7, 1.1, 1.6), Vector3(0, 0.55, 0), mint)
+	box(th, "Stripe", Vector3(size.x * 0.7 + 0.02, 0.2, 1.62), Vector3(0, 0.8, 0), pink)
+	box(th, "Top", Vector3(size.x * 0.72, 0.1, 1.8), Vector3(0, 1.15, 0), white)
+	var glass := mat(Color(0.8, 0.95, 1.0, 0.25), 0.05)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var gl := box(th, "Glass", Vector3(size.x * 0.66, 0.7, 0.06), Vector3(0, 1.55, 0.55), glass)
+	gl.rotation.x = -0.35
+	gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tubs := int(size.x * 0.66 / 1.1)
+	for i in tubs:
+		var x := -size.x * 0.33 + 0.55 + i * 1.1
+		box(th, "Tub%d" % i, Vector3(0.9, 0.12, 0.8), Vector3(x, 1.22, 0), toon(Color(0.75, 0.8, 0.85)))
+		sphere(th, "Scoop%d" % i, 0.38, Vector3(x, 1.32, 0), toon(flavors[i % flavors.size()]), Vector3(1.1, 0.55, 0.9))
+	# Softeis-Maschinen (mit drehendem Softeis-Swirl oben)
+	for k in 3:
+		var m := Node3D.new(); m.name = "SoftMachine%d" % k
+		m.position = Vector3(c.x - size.x * 0.25 + k * size.x * 0.25, 0, rect.position.y - 5.2)
+		root.add_child(m)
+		box(m, "Body", Vector3(1.4, 2.4, 1.2), Vector3(0, 1.2, 0), white)
+		box(m, "Panel", Vector3(1.0, 0.5, 0.04), Vector3(0, 1.7, 0.62), toon(flavors[k * 2 % flavors.size()]))
+		cyl(m, "Nozzle", 0.1, 0.18, 0.35, Vector3(0, 0.95, 0.7), mat(Color(0.75, 0.78, 0.82), 0.25))
+		var sp := Node3D.new(); sp.name = "Spin%d" % k; sp.position = Vector3(0, 2.4, 0); m.add_child(sp)
+		var sc := cyl(sp, "Cone", 0.35, 0.05, 0.9, Vector3(0, 0.45, 0), waffle)
+		sc.rotation.x = PI
+		for j in 3:
+			sphere(sp, "Swirl%d" % j, 0.42 - j * 0.11, Vector3(0.05 * (j % 2), 1.0 + j * 0.26, 0), toon(flavors[(k + j) % flavors.size()]), Vector3(1, 0.6, 1))
+	# Riesen-Waffeln in den Ecken
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var w := Node3D.new(); w.name = "BigCone"
+		w.position = Vector3(c.x + corner.x * (size.x * 0.5 + 2.6), 0, c.y + corner.y * (size.y * 0.5 + 2.6))
+		root.add_child(w)
+		cyl(w, "Cone", 0.9, 0.1, 2.6, Vector3(0, 1.3, 0), waffle)
+		sphere(w, "Ball", 1.0, Vector3(0, 2.9, 0), toon(flavors[int(corner.x + 1 + (corner.y + 1) * 2) % flavors.size()]))
+		sphere(w, "Cherry", 0.25, Vector3(0.2, 3.95, 0), toon(Color(0.9, 0.1, 0.15)))
+	# Sonnenschirme Ost/West
+	for i in 3:
+		for side: float in [-1.0, 1.0]:
+			var u := Node3D.new(); u.name = "Parasol"
+			u.position = Vector3(c.x + side * (size.x * 0.5 + 3.2), 0, c.y - size.y * 0.3 + i * size.y * 0.3)
+			root.add_child(u)
+			cyl(u, "Pole", 0.06, 0.06, 2.8, Vector3(0, 1.4, 0), white)
+			cyl(u, "Shade", 0.05, 1.6, 0.5, Vector3(0, 2.8, 0), pink if (i + int(side)) % 2 == 0 else mint)
+			cyl(u, "Table", 0.7, 0.7, 0.08, Vector3(0, 0.75, 0), white)
+			cyl(u, "Leg", 0.08, 0.12, 0.75, Vector3(0, 0.37, 0), white)
+	# Eiszapfen an den Banden (Nord + Sued)
+	var ice := mat(Color(0.8, 0.95, 1.0), 0.1, 0.3)
+	for zs: float in [rect.position.y - 0.3, rect.end.y + 0.3]:
+		var n := int(size.x / 1.3)
+		for i in n:
+			var h := 0.35 + fmod(float(i) * 0.37, 0.4)
+			var z := cyl(root, "Icicle", 0.12, 0.01, h, Vector3(rect.position.x + 0.6 + i * 1.3, 1.1 - h * 0.5, zs), ice)
+			z.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Kuehle Lichter
+	for i in 4:
+		var l := OmniLight3D.new()
+		l.light_color = [Color(0.6, 0.85, 1.0), Color(1, 0.7, 0.85)][i % 2]
+		l.light_energy = 1.4
+		l.omni_range = 12.0
+		l.position = Vector3(c.x - size.x * 0.375 + i * size.x * 0.25, 4.0, rect.position.y - 1.5 if i % 2 == 0 else rect.end.y + 1.5)
+		root.add_child(l)
+	var sg := Label3D.new()
+	sg.text = "EISDIELE"
+	sg.font_size = 160
+	sg.outline_size = 24
+	sg.modulate = Color(1, 0.55, 0.75)
+	sg.outline_modulate = Color(0.1, 0.05, 0.2)
+	sg.position = Vector3(c.x, 4.2, rect.position.y - 5.9)
+	root.add_child(sg)
+	if not _HL:
+		var snow := CPUParticles3D.new()
+		snow.name = "Snow"
+		snow.amount = 60
+		snow.lifetime = 6.0
+		snow.preprocess = 6.0
+		snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		snow.emission_box_extents = Vector3(size.x * 0.6, 0.2, size.y * 0.6)
+		snow.position = Vector3(c.x, 8.0, c.y)
+		snow.direction = Vector3.DOWN
+		snow.spread = 15.0
+		snow.gravity = Vector3(0.3, -0.5, 0)
+		snow.initial_velocity_min = 0.6
+		snow.initial_velocity_max = 1.2
+		snow.scale_amount_min = 0.5
+		snow.scale_amount_max = 1.0
+		var qm := QuadMesh.new(); qm.size = Vector2(0.09, 0.09)
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		smat.albedo_color = Color(1, 1, 1, 0.85)
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		qm.material = smat
+		snow.mesh = qm
+		root.add_child(snow)
+	merge_tree(root)
+	return root
+
+## Kugel-Kumpel (Gegner): rollende Eiskugel mit Gesicht, flavor 0..5, teilt sich (r = Radius)
+static func kugel_kumpel(r: float = 0.6, flavor: int = 0) -> Node3D:
+	var flavors := [Color(1, 0.75, 0.82), Color(0.55, 0.35, 0.2), Color(0.98, 0.96, 0.85), Color(0.6, 0.9, 0.55), Color(1, 0.85, 0.35), Color(0.65, 0.5, 0.9)]
+	var root := Node3D.new()
+	root.name = "KugelKumpel"
+	root.set_meta("r", r)
+	var roll := Node3D.new(); roll.name = "Roll"; roll.position.y = r; root.add_child(roll)
+	var col: Color = flavors[flavor % flavors.size()]
+	sphere(roll, "Ball", r, Vector3.ZERO, toon(col))
+	for i in 7:
+		var a := float(i) * 2.4
+		var v := Vector3(cos(a) * sin(1.0 + i * 0.3), cos(1.0 + i * 0.3), sin(a) * sin(1.0 + i * 0.3)).normalized()
+		var spr := box(roll, "Sprinkle%d" % i, Vector3(r * 0.22, r * 0.06, r * 0.06), v * r * 0.98, toon([Color(1, 0.2, 0.3), Color(0.2, 0.6, 1), Color(1, 0.9, 0.2)][i % 3]))
+		spr.basis = Basis.looking_at(v, Vector3.UP if absf(v.y) < 0.9 else Vector3.RIGHT)
+	# Gesicht bleibt aufrecht (nicht im Roll-Pivot)
+	var face := Node3D.new(); face.name = "Mouth"; face.position = Vector3(0, r, 0); root.add_child(face)
+	for ex: float in [-0.3, 0.3]:
+		sphere(face, "Eye%d" % int(ex * 10), r * 0.2, Vector3(ex * r, r * 0.25, -r * 0.88), toon(Color(1, 1, 1)))
+		sphere(face, "Pupil%d" % int(ex * 10), r * 0.1, Vector3(ex * r, r * 0.25, -r * 1.02), toon(Color(0.05, 0.05, 0.1)))
+	sphere(face, "Grin", r * 0.22, Vector3(0, -r * 0.15, -r * 0.92), toon(Color(0.3, 0.05, 0.1)), Vector3(1.6, 0.6, 0.5))
+	sphere(face, "Cheek", r * 0.14, Vector3(r * 0.55, 0, -r * 0.8), toon(col.darkened(0.2)))
+	return root
+
+## roll_speed in m/s (Rollwinkel), split 0..1 = Quetschen/Wackeln vor dem Teilen
+static func animate_kugel_kumpel(model: Node3D, roll_speed: float, split: float, t: float, dt: float) -> void:
+	if not is_instance_valid(model): return
+	var r: float = model.get_meta("r", 0.6)
+	var roll := model.get_node_or_null("Roll") as Node3D
+	if roll:
+		roll.rotation.x -= roll_speed / maxf(r, 0.05) * dt
+		var sq := 1.0 + sin(t * 30.0) * 0.12 * split
+		roll.scale = Vector3(sq + 0.15 * split, 1.0 / sq, sq + 0.15 * split)
+	var face := model.get_node_or_null("Mouth") as Node3D
+	if face:
+		face.position.y = r + absf(sin(t * 8.0)) * r * 0.08
+		face.position.x = sin(t * 30.0) * 0.05 * split
+
+## Softeis-Kanone (Gegner-Hazard): Maschine auf Sockel, drehbarer Kopf "Spin" mit Rohr "Gun" (zielt -z)
+static func softeis_kanone() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SofteisKanone"
+	var white := toon(Color(0.96, 0.97, 0.98))
+	cyl(root, "Base", 0.7, 0.8, 0.4, Vector3(0, 0.2, 0), toon(Color(0.55, 0.88, 0.8)))
+	box(root, "Body", Vector3(1.0, 1.1, 1.0), Vector3(0, 0.95, 0), white)
+	box(root, "Band", Vector3(1.02, 0.18, 1.02), Vector3(0, 0.75, 0), toon(Color(1, 0.6, 0.72)))
+	var head := Node3D.new(); head.name = "Spin"; head.position = Vector3(0, 1.6, 0); root.add_child(head)
+	sphere(head, "Dome", 0.5, Vector3.ZERO, white, Vector3(1, 0.8, 1))
+	var gun := cyl(head, "Gun", 0.16, 0.22, 0.9, Vector3(0, 0, -0.55), mat(Color(0.75, 0.78, 0.82), 0.25))
+	gun.rotation.x = PI / 2
+	var mz := cyl(head, "Muzzle", 0.26, 0.2, 0.12, Vector3(0, 0, -1.0), toon(Color(1, 0.6, 0.72)))
+	mz.rotation.x = PI / 2
+	for j in 3:
+		sphere(head, "Swirl%d" % j, 0.3 - j * 0.08, Vector3(0, 0.4 + j * 0.18, 0), toon(Color(0.98, 0.96, 0.85)), Vector3(1, 0.6, 1))
+	return root
+
+## Eisflaeche (Gegner-Hazard): flache, glaenzende Scheibe r, mit Funkeln
+static func ice_patch(r: float = 2.0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "IcePatch"
+	var m := mat(Color(0.75, 0.92, 1.0, 0.7), 0.05, 0.25)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.metallic = 0.3
+	var d := cyl(root, "Ice", r, r, 0.04, Vector3(0, 0.03, 0), m)
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hl := mat(Color(1, 1, 1, 0.6), 0.0, 0.6)
+	hl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for i in 3:
+		var s := box(root, "Shine%d" % i, Vector3(r * (0.9 - i * 0.2), 0.01, 0.08), Vector3(-r * 0.2 + i * 0.25, 0.06, -r * 0.2 + i * r * 0.18), hl)
+		s.rotation.y = 0.7
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
 ## 2. Arena "Nachtmarkt" (ab W11): Buden mit Streifen-Markisen aussen, Lampion-Ketten ueber den Banden,
 ## warme Omni-Lichter (ohne Schatten). Nur Deko ausserhalb des Felds; Boden/Banden tauscht arena_theme.gd.
 static func nachtmarkt(rect: Rect2) -> Node3D:

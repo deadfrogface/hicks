@@ -534,6 +534,18 @@ func build_arena_nachtmarkt(size: Vector2 = Vector2(32, 18)) -> Node3D:
 	var a := FxModels.arena(size)
 	a.call("set_theme", "nachtmarkt", true)
 	return a
+## Ab W21: Eisdiele (Frost-Boden, Theke, Softeis-Maschinen, Schnee)
+func build_arena_eisdiele(size: Vector2 = Vector2(32, 18)) -> Node3D:
+	var a := FxModels.arena(size)
+	a.call("set_theme", "eisdiele", true)
+	return a
+## Eisdiele-Gegner/Hazards (Gegner bindet an): Kugel-Kumpel rollt (r, flavor), Kanone (Kopf "Spin" drehen), Eisflaeche
+func build_kugel_kumpel(r: float = 0.6, flavor: int = -1) -> Node3D:
+	return FxModels.outline(FxModels.kugel_kumpel(r, flavor if flavor >= 0 else randi() % 6), 0.03)
+func animate_kugel_kumpel(model: Node3D, roll_speed: float = 0.0, split: float = 0.0) -> void:
+	FxModels.animate_kugel_kumpel(model, roll_speed, split, _time, get_physics_process_delta_time())
+func build_softeis_kanone() -> Node3D: return FxModels.outline(FxModels.softeis_kanone(), 0.03)
+func build_ice_patch(r: float = 2.0) -> Node3D: return FxModels.ice_patch(r)
 func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), 0.03)
 func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), 0.03)
 ## Core-Hook Hicks-Kette

@@ -1,57 +1,67 @@
 extends Node3D
-## Arena-Thema: "cantine" (W1-10) / "nachtmarkt" (ab W11). Haengt an der Arena-Wurzel (Fx.build_arena).
-## Nachtmarkt wird erst beim ersten Wechsel gebaut (spart Nodes in W1-10).
-## Fx.set_arena_theme(name) oder automatisch ueber waves.wave_started(n).
-const NIGHT_WAVE := 11
+## Arena-Thema an der Arena-Wurzel (Fx.build_arena): "cantine"/"kueche" (W1-10), "nachtmarkt" (ab W11),
+## "eisdiele" (ab W21). Deko wird erst beim ersten Wechsel gebaut. Core tauscht ueber Fx.build_arena_<name>.
 var theme := "cantine"
 var rect := Rect2()
-var _night: Node3D = null
+var _deco := {}            # theme -> Node3D
 var _keep := ["Floor", "OuterFloor", "Wall0", "Wall1", "Wall2", "Wall3"]
 var _wall_mats := {}
 var _lamps: Array[Node3D] = []
+var _spin: Array[Node3D] = []
 var _t := 0.0
+# Thema -> [wand, boden_a, boden_b, kachel_m, frost, sun_e, sun_col, amb_col, amb_e, glow, banner, banner_col]
+const T := {
+	"cantine": [null, Color(0.6, 0.58, 0.52), Color(0.32, 0.5, 0.48), 1.5, 0.0, 0.9, Color(1.0, 0.92, 0.8), Color(0.55, 0.45, 0.7), 0.35, 0.4, "KANTINE!", Color.WHITE],
+	"nachtmarkt": [Color(0.42, 0.24, 0.14), Color(0.34, 0.29, 0.26), Color(0.24, 0.2, 0.2), 0.9, 0.0, 0.3, Color(0.65, 0.7, 0.95), Color(0.42, 0.34, 0.5), 0.5, 0.8, "NACHTMARKT!", Color(1, 0.7, 0.2)],
+	"eisdiele": [Color(0.9, 0.55, 0.7), Color(0.62, 0.78, 0.88), Color(0.38, 0.6, 0.78), 1.2, 1.0, 0.7, Color(0.85, 0.93, 1.0), Color(0.55, 0.62, 0.85), 0.4, 0.6, "EISDIELE!", Color(0.5, 0.85, 1.0)],
+}
 
 func set_theme(name: String, instant := false) -> void:
-	if name == theme:
+	if name == "kueche":
+		name = "cantine"
+	if name == theme or not T.has(name):
 		return
 	theme = name
-	var night := name == "nachtmarkt"
-	if night and _night == null:
-		_night = FxModels.nachtmarkt(rect)
-		add_child(_night)
-		_lamps.clear()
-		for n in _night.find_children("LString*", "Node3D", false, false):
+	var cfg: Array = T[name]
+	if name != "cantine" and not _deco.has(name):
+		var d: Node3D = FxModels.nachtmarkt(rect) if name == "nachtmarkt" else FxModels.eisdiele(rect)
+		add_child(d)
+		_deco[name] = d
+		for n in d.find_children("LString*", "Node3D", false, false):
 			_lamps.append(n as Node3D)
-	if _night:
-		_night.visible = night
+		for n in d.find_children("Spin*", "Node3D", true, false):
+			_spin.append(n as Node3D)
+	for k in _deco:
+		(_deco[k] as Node3D).visible = k == name
 	var cant := get_node_or_null("Cantine") as Node3D
 	if cant:
 		for c in cant.get_children():
 			if c is Node3D and not _keep.has(String(c.name)) and not String(c.name).begins_with("Prop_"):
-				(c as Node3D).visible = not night
+				(c as Node3D).visible = name == "cantine"
 		for wn: String in ["Wall0", "Wall1", "Wall2", "Wall3"]:
 			var w := cant.get_node_or_null(wn) as MeshInstance3D
 			if w == null:
 				continue
 			if not _wall_mats.has(wn):
 				_wall_mats[wn] = w.material_override
-			w.material_override = FxModels.toon(Color(0.42, 0.24, 0.14)) if night else _wall_mats[wn]
+			w.material_override = FxModels.toon(cfg[0]) if cfg[0] != null else _wall_mats[wn]
 		var fl := cant.get_node_or_null("Floor") as MeshInstance3D
 		if fl and fl.material_override is ShaderMaterial:
 			var sm := fl.material_override as ShaderMaterial
-			sm.set_shader_parameter("col_a", Color(0.34, 0.29, 0.26) if night else Color(0.6, 0.58, 0.52))
-			sm.set_shader_parameter("col_b", Color(0.24, 0.2, 0.2) if night else Color(0.32, 0.5, 0.48))
-			sm.set_shader_parameter("tiles", rect.size / (0.9 if night else 1.5))
+			sm.set_shader_parameter("col_a", cfg[1])
+			sm.set_shader_parameter("col_b", cfg[2])
+			sm.set_shader_parameter("tiles", rect.size / float(cfg[3]))
+			sm.set_shader_parameter("frost", cfg[4])
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	var we := get_node_or_null("Env") as WorldEnvironment
 	var props := {}
 	if sun:
-		props[[sun, "light_energy"]] = 0.3 if night else 0.9
-		props[[sun, "light_color"]] = Color(0.65, 0.7, 0.95) if night else Color(1.0, 0.92, 0.8)
+		props[[sun, "light_energy"]] = cfg[5]
+		props[[sun, "light_color"]] = cfg[6]
 	if we and we.environment:
-		props[[we.environment, "ambient_light_color"]] = Color(0.42, 0.34, 0.5) if night else Color(0.55, 0.45, 0.7)
-		props[[we.environment, "ambient_light_energy"]] = 0.5 if night else 0.35
-		props[[we.environment, "glow_intensity"]] = 0.8 if night else 0.4
+		props[[we.environment, "ambient_light_color"]] = cfg[7]
+		props[[we.environment, "ambient_light_energy"]] = cfg[8]
+		props[[we.environment, "glow_intensity"]] = cfg[9]
 	if instant or not is_inside_tree():
 		for k in props:
 			(k[0] as Object).set(k[1], props[k])
@@ -59,16 +69,14 @@ func set_theme(name: String, instant := false) -> void:
 	var tw := create_tween().set_parallel(true)
 	for k in props:
 		tw.tween_property(k[0], k[1], props[k], 0.8)
-	if true:
-		Fx.pop_text(Vector3(rect.get_center().x, 2.5, rect.get_center().y), "NACHTMARKT!" if night else "KANTINE!", Color(1, 0.7, 0.2) if night else Color.WHITE)
-		Fx.shake(0.3)
-
-func _on_wave(n: int) -> void:
-	set_theme("nachtmarkt" if n >= NIGHT_WAVE else "cantine", n <= 1)
+	Fx.pop_text(Vector3(rect.get_center().x, 2.5, rect.get_center().y), cfg[10], cfg[11])
+	Fx.shake(0.3)
 
 func _process(d: float) -> void:
-	if _night == null or not _night.visible:
-		return
 	_t += d
-	for i in _lamps.size():
-		_lamps[i].rotation.x = sin(_t * 1.3 + i * 1.7) * 0.06
+	if _deco.has("nachtmarkt") and (_deco["nachtmarkt"] as Node3D).visible:
+		for i in _lamps.size():
+			_lamps[i].rotation.x = sin(_t * 1.3 + i * 1.7) * 0.06
+	if _deco.has("eisdiele") and (_deco["eisdiele"] as Node3D).visible:
+		for i in _spin.size():
+			_spin[i].rotation.y = _t * (1.2 + 0.3 * i)

@@ -9,6 +9,8 @@ uniform vec3 col_b : source_color = vec3(0.17, 0.11, 0.21);
 uniform float boss = 0.0;
 uniform vec2 boss_pos = vec2(0.0);
 uniform float boss_r = 3.0;
+// Eisdiele: 0..1 Frost-Glanz (Eisschimmer, Funkel-Glints, Haarrisse)
+uniform float frost = 0.0;
 varying vec2 wpos;
 
 void vertex() {
@@ -44,6 +46,19 @@ void fragment() {
 		float crack = (1.0 - smoothstep(0.0, 0.05, rays)) * smoothstep(boss_r + 6.0, boss_r, dist);
 		c = mix(c, vec3(0.25, 0.02, 0.05), crack * boss);
 		EMISSION = vec3(1.0, 0.15, 0.1) * crack * boss * (0.6 + 0.4 * sin(TIME * 5.0));
+	}
+	if (frost > 0.001) {
+		vec3 icy = mix(c, vec3(0.78, 0.9, 1.0), 0.3);
+		float streak = 0.5 + 0.5 * sin((wpos.x + wpos.y) * 0.35 + TIME * 0.4);
+		c = mix(c, icy, frost * (0.3 + 0.3 * streak));
+		vec2 sg = wpos * 2.2;
+		float sh = hash(floor(sg));
+		float tw = pow(max(0.0, sin(TIME * (1.5 + sh * 3.0) + sh * 40.0)), 24.0);
+		float glint = step(0.88, sh) * (1.0 - smoothstep(0.05, 0.2, length(fract(sg) - 0.5))) * tw;
+		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		float cr = abs(sin(wpos.x * 1.7 + sin(wpos.y * 0.9) * 2.0) * sin(wpos.y * 1.3 + wpos.x * 0.4));
+		c = mix(c, vec3(1.0), (1.0 - smoothstep(0.0, 0.03, cr)) * frost * 0.35);
+		EMISSION += (vec3(0.8, 0.95, 1.0) * glint * 1.6 + vec3(0.5, 0.7, 0.9) * fres * 0.12 * streak) * frost;
 	}
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
