@@ -16,7 +16,9 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"highscore", "barrel_hit", "barrel_break", "crate_hit", "crate_break", "combo_tick",
 	"mint_spawn", "mint_frost_hit", "mint_die", "emote",
 	"whale_suck", "whale_steam", "whale_spawn", "whale_spout", "whale_hit", "whale_die", "whale_stinger",
-	"whale_dive", "whale_crash"]
+	"whale_dive", "whale_crash",
+	"sprint_start", "pickup", "pickle_pickup",
+	"pretzel_whistle", "pretzel_die", "pretzel_spawn", "pretzel_hit", "pretzel_dash", "pretzel_rage"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -46,6 +48,7 @@ const PLAYER_VOICES := [
 const HICKS_PITCH := [1.0, 1.45, 0.68, 1.15]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
+const PICKLE_VARIANTS := 4
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
 const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
@@ -59,7 +62,8 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
 	"emote": 12,
-	"whale_stinger": 4}   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"whale_stinger": 4,
+	"pickle_pickup": 8}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -74,7 +78,8 @@ const LOUDNESS_DB := {
 	"kettle_loop": -20.0,   # per-player >=90 % kettle whistle + alarm loop
 	"dazed_loop": -22.0,
 	"frost_loop": -24.0,
-	"suck_loop": -20.0,     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
+	"suck_loop": -20.0,
+	"sprint_loop": -27.0,   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
 	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
@@ -90,7 +95,10 @@ const CATEGORY := {
 	"emote": "voice", "mint_spawn": "ambient",
 	"whale_suck": "ambient", "whale_steam": "ambient", "whale_spawn": "voice", "whale_spout": "ambient",
 	"whale_hit": "impact", "whale_die": "impact", "whale_stinger": "jingle",
-	"whale_dive": "ambient", "whale_crash": "impact", "mint_frost_hit": "impact", "mint_die": "impact",
+	"whale_dive": "ambient", "whale_crash": "impact",
+	"sprint_start": "ambient", "pickup": "ambient", "pickle_pickup": "voice",
+	"pretzel_whistle": "voice", "pretzel_die": "impact", "pretzel_spawn": "voice", "pretzel_hit": "impact",
+	"pretzel_dash": "ambient", "pretzel_rage": "voice", "mint_frost_hit": "impact", "mint_die": "impact",
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
@@ -116,7 +124,8 @@ const MUSIC_TRACKS := {
 	"endless_s5_heat": 1693, "endless_s6_heat": 1642,
 	# wasabi whale boss (wave 15): heavier/slower than boss_p*, D "in" pentatonic, taiko, wobble bass
 	"whale_p1": 2600, "whale_p2": 2400, "whale_p3": 2200, "whale_p4": 2000,
-	"whale_suck_loop": 700,   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
+	"whale_suck_loop": 700,
+	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
 ## Boss key per phase in semitones over E (P3 F, P4 F#); stingers use the same root.
@@ -159,10 +168,25 @@ static func hicks_keys() -> Array:
 	return out
 
 
+## Pickle-mode hiccup keys per player: [["hicks_pickle_p0_v0", ...], ...]
+static func hicks_pickle_keys() -> Array:
+	var out := []
+	for p in HICKS_PLAYERS:
+		var arr := []
+		for v in PICKLE_VARIANTS:
+			arr.append("hicks_pickle_p%d_v%d" % [p, v])
+		out.append(arr)
+	return out
+
+
 ## Generate the float buffer for a variant key (e.g. "boss_v2", "hicks_p1_v4").
 func make(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
+	if key.begins_with("hicks_pickle_p"):
+		var pp := key.split("_")   # hicks, pickle, pN, vM
+		var h := _gen_hicks_pickle(rng, int(pp[2].substr(1)), int(pp[3].substr(1)))
+		return Synth.fade_tail(Synth.loudness(Synth.fade_head(h, 0.0005), LOUDNESS_DB.voice, PEAK_CEILING), 0.005)
 	if key.begins_with("hicks_p"):
 		var parts := key.split("_")   # hicks, pN, vM
 		var p := int(parts[1].substr(1))
@@ -1078,6 +1102,165 @@ func _gen_whale_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Arra
 	return b
 
 
+## Pickle hiccup: faster, higher, shorter, with a sour squeak ("hik-iih"). Player voice.
+func _gen_hicks_pickle(rng: RandomNumberGenerator, p: int, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var vc: Dictionary = PLAYER_VOICES[p % PLAYER_VOICES.size()]
+	var mul: float = HICKS_PITCH[p % HICKS_PITCH.size()] * rng.randf_range(1.28, 1.4)
+	var dur: float = rng.randf_range(float(vc.dur[0]), float(vc.dur[1])) * 0.6
+	var b := Synth.buf(dur + 0.16)
+	Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul, p, dur), 0.85), 0)
+	# sour squeak: narrow, wobbly high glide right after the stop
+	var f0 := float(vc.f0[0]) * mul * rng.randf_range(3.6, 4.2)
+	var n := int(rng.randf_range(0.06, 0.09) * R)
+	var sq := PackedFloat32Array()
+	sq.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		ph = fmod(ph + f0 * (1.0 - 0.18 * k) * (1.0 + 0.06 * sin(TAU * 38.0 * t)) / R, 1.0)
+		sq[i] = (sin(TAU * ph) + 0.3 * Synth.osc(1, ph, 0.2)) * minf(t / 0.004, 1.0) * (1.0 - k)
+	Synth.mix_into(b, sq, int(dur * 0.85 * R), 0.32 if v % 2 == 0 else 0.22)
+	return b
+
+
+## Sprint loop in player p's voice: 16 quick cartoon tippy-steps + 4 pant cycles ("hah-hh") per loop.
+func _sprint_bed(out: PackedFloat32Array, rng: RandomNumberGenerator, p: int) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var vc: Dictionary = PLAYER_VOICES[p % PLAYER_VOICES.size()]
+	var mul: float = HICKS_PITCH[p % HICKS_PITCH.size()]
+	for st in 16:
+		var at := st * n / 16
+		var f := (380.0 if st % 2 == 0 else 330.0) * rng.randf_range(0.95, 1.05)
+		var tap := Synth.sweep(0.04, f, f * 0.5, 0, 0.001, 0.012)
+		Synth.mix_into(tap, Synth.noise(0.012, 0.0005, 0.003, 0.6, rng), 0, 0.5)
+		Synth.mix_wrap(out, tap, at, 0.55)
+	var f0: float = (float(vc.f0[0]) + float(vc.f0[1])) * 0.5 * mul * 0.85
+	var vw: Array = vc.vowels[0]
+	for c in 4:
+		var at := c * n / 4
+		# exhale "hah": breathy voiced, falling
+		var fc := func(x: float) -> float: return f0 * (1.05 - 0.15 * x)
+		var hah := _voiced(rng, p, 0.17, fc, 700.0 * sqrt(mul), 1300.0 * sqrt(mul), float(vw[0]) * 1.2, float(vw[1]) * 0.8, 0.02, 7.0)
+		var br := Synth.resonate(Synth.noise(0.18, 0.01, 0.07, 1.0, rng), 1300.0 * sqrt(mul), 900.0, 600.0)
+		Synth.mix_wrap(out, hah, at, 0.28)
+		Synth.mix_wrap(out, br, at, 0.35)
+		# inhale "hh": unvoiced, higher
+		var inh := Synth.resonate(Synth.noise(0.12, 0.04, 0.04, 1.0, rng), 2000.0 * sqrt(mul), 2600.0 * sqrt(mul), 900.0)
+		Synth.mix_wrap(out, inh, at + n / 8, 0.3)
+
+
+func _gen_sprint_start(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.resonate(Synth.noise(0.32, 0.02, 0.14, 1.0, rng), 500.0 + 100.0 * v, 2400.0, 700.0)
+	Synth.mix_into(b, Synth.sweep(0.18, 300.0, 900.0, 2, 0.005, 0.06), 0, 0.15)   # cartoon zip
+	for st in 3:
+		Synth.mix_into(b, Synth.sweep(0.035, 420.0, 200.0, 0, 0.001, 0.01), int(st * 0.05 * Synth.RATE), 0.4)
+	return b
+
+
+## Generic pickup: bright plop + tiny sparkle.
+func _gen_pickup(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.sweep(0.12, 380.0 + 40.0 * v, 900.0, 0, 0.002, 0.05)
+	Synth.mix_into(b, _bell(1760.0 * (1.0 + 0.06 * v), 0.25, 0.08), int(0.05 * Synth.RATE), 0.3)
+	Synth.mix_into(b, Synth.noise(0.01, 0.0005, 0.003, 0.7, rng), 0, 0.4)
+	return b
+
+
+## Pickle jar: lid "PLOPP" (vacuum pop), lip smack, then a sour "ääh-üüh" in player voice.
+func _gen_pickle_pickup(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var p := (v / 2) % PLAYER_VOICES.size()
+	var vc: Dictionary = PLAYER_VOICES[p]
+	var mul: float = HICKS_PITCH[p]
+	var b := Synth.buf(1.25)
+	Synth.mix_into(b, Synth.noise(0.05, 0.002, 0.02, 0.9, rng), 0, 0.3)                    # lid twist hiss
+	Synth.mix_into(b, Synth.sweep(0.09, 1100.0, 260.0, 0, 0.0008, 0.03), int(0.04 * R), 1.0)   # PLOPP
+	Synth.mix_into(b, Synth.noise(0.006, 0.0002, 0.002, 1.0, rng), int(0.04 * R), 0.8)
+	for sm in 2:                                                                            # smack
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.015, 0.0005, 0.004, 1.0, rng), 1500.0, 1200.0, 500.0), int((0.2 + sm * 0.09) * R), 0.7)
+	var f0: float = (float(vc.f0[0]) + float(vc.f0[1])) * 0.5 * mul * (1.1 if v % 2 == 0 else 0.95)
+	var fc := func(x: float) -> float: return f0 * (1.15 - 0.35 * x + 0.06 * sin(TAU * 9.0 * x))
+	var aeh := _voiced(rng, p, 0.6, fc, 620.0 * sqrt(mul), 1850.0 * sqrt(mul), 300.0 * sqrt(mul), 1700.0 * sqrt(mul), 0.04, 8.0)
+	Synth.mix_into(b, aeh, int(0.38 * R), 0.9)
+	return b
+
+
+## Pretzel squad whistle: cheeky two-tone signal "fiu-FIET" (v: interval / contour).
+func _gen_pretzel_whistle(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.6)
+	var f1 := rng.randf_range(1700.0, 1900.0)
+	var f2: float = f1 * float([1.335, 1.5, 1.26][v % 3])
+	var notes := [[0.0, 0.13, f1 * 0.92, f1], [0.19, 0.24, f2, f2 * (0.9 if v != 1 else 1.05)]]
+	for nt in notes:
+		var n := int(float(nt[1]) * R)
+		var ph := 0.0
+		var lp := 0.0
+		var tone := PackedFloat32Array()
+		tone.resize(n)
+		for i in n:
+			var t := float(i) / R
+			var k := float(i) / n
+			ph = fmod(ph + lerpf(nt[2], nt[3], k) * (1.0 + 0.008 * sin(TAU * 11.0 * t)) / R, 1.0)
+			lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.3
+			tone[i] = (sin(TAU * ph) + lp * 0.12) * minf(t / 0.01, 1.0) * minf((float(nt[1]) - t) / 0.03, 1.0)
+		Synth.mix_into(b, tone, int(float(nt[0]) * R), 0.8)
+	return b
+
+
+## Crunchy pretzel death: sharp cracks, crumbs trickling, salt grains tinkling.
+func _gen_pretzel_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.0)
+	for c in 3 + v:
+		var at := int(rng.randf_range(0.0, 0.09) * R)
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.0003, 0.008, 1.0, rng), rng.randf_range(1800.0, 3200.0), 1500.0, 900.0), at, 1.0)
+	Synth.mix_into(b, Synth.sweep(0.08, 260.0, 120.0, 0, 0.001, 0.03), 0, 0.5)                    # body knack
+	for k in 40:                                                                                 # crumbs
+		var t := 0.08 + pow(rng.randf(), 1.6) * 0.75
+		Synth.mix_into(b, Synth.noise(0.004, 0.0002, 0.0012, 0.8, rng), int(t * R), rng.randf_range(0.15, 0.4) * (1.0 - t))
+	for g in 7:                                                                                  # salt grains
+		var t := rng.randf_range(0.12, 0.7)
+		Synth.mix_into(b, _bell(rng.randf_range(5500.0, 8500.0), 0.12, 0.03), int(t * R), 0.12)
+	return b
+
+
+## Squad appears: whistle + crunchy hop-steps.
+func _gen_pretzel_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.9)
+	Synth.mix_into(b, _gen_pretzel_whistle(rng, (v + 1) % 3), 0, 0.8)
+	for st in 4:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.001, 0.01, 0.9, rng), 1400.0, 1000.0, 600.0), int((0.5 + st * 0.08) * Synth.RATE), 0.5)
+	return b
+
+
+func _gen_pretzel_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.resonate(Synth.noise(0.06, 0.0005, 0.018, 1.0, rng), 2200.0 + 300.0 * v, 1400.0, 900.0)
+	Synth.mix_into(b, Synth.sweep(0.06, 300.0, 160.0, 0, 0.001, 0.02), 0, 0.5)
+	return b
+
+
+## Dash: quick rising whoosh + crunchy scrape.
+func _gen_pretzel_dash(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.resonate(Synth.noise(0.4, 0.05, 0.15, 1.0, rng), 400.0, 2200.0 + 200.0 * v, 600.0)
+	for c in 6:
+		Synth.mix_into(b, Synth.noise(0.01, 0.0005, 0.003, 0.8, rng), int(rng.randf_range(0.0, 0.3) * Synth.RATE), 0.3)
+	return b
+
+
+## Rage: angry crunchy "grrr" + upward squeal whistle.
+func _gen_pretzel_rage(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.75)
+	var fc := func(x: float) -> float: return 110.0 * (1.0 + 0.2 * x) * (1.0 + 0.1 * float(v))
+	var gr := _voiced(rng, 3, 0.45, fc, 550.0, 1300.0, 650.0, 1500.0, 0.08, 23.0, 0.6, 31.0)
+	Synth.mix_into(b, gr, 0, 0.8)
+	Synth.mix_into(b, Synth.sweep(0.18, 1500.0, 2600.0, 0, 0.005, 0.07), int(0.48 * R), 0.35)
+	return b
+
+
 ## MEGA-HICKS: hic – hic – HIIICK (rising), the last one low and fat with sub-bass,
 ## distortion and a short explosion/shockwave. v = 2*player + k (player voice pitch).
 func _gen_mega_hicks(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
@@ -1675,6 +1858,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.frost_loop
 		elif key == "whale_suck_loop":
 			target = LOUDNESS_DB.suck_loop
+		elif key.begins_with("sprint_p"):
+			target = LOUDNESS_DB.sprint_loop
 		if key == "whale_p4":
 			target += 1.0
 		if key == "boss_p4":
@@ -1706,6 +1891,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_whale(out, STEP, rng, int(track.substr(7)))
 	elif track == "whale_suck_loop":
 		_suck_bed(out, rng)
+	elif track.begins_with("sprint_p"):
+		_sprint_bed(out, rng, track.substr(8).to_int())
 	elif track == "ambient":
 		_ambient_bed(out, rng)
 	elif track == "steam":

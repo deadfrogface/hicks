@@ -27,6 +27,8 @@ func _initialize() -> void:
 	var all_keys := []
 	for p_keys in SfxGen.hicks_keys():
 		all_keys.append_array(p_keys)
+	for p_keys in SfxGen.hicks_pickle_keys():
+		all_keys.append_array(p_keys)
 	var groups := SfxGen.sfx_keys()
 	for n in groups:
 		all_keys.append_array(groups[n])
