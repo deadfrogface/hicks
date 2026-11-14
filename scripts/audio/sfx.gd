@@ -224,7 +224,7 @@ const GAIN_DB := {
 const ALIASES := {
 	"gm_spawn": "grillmeister_intro", "gm_intro": "grillmeister_intro", "gm_throw": "grillmeister_throw",
 	"gm_flambe_tell": "grillmeister_tell", "gm_flambe": "grillmeister_sizzle", "gm_sizzle": "grillmeister_sizzle",
-	"gm_die": "grillmeister_die", "gm_hit": "grillmeister_hit",
+	"gm_die": "grillmeister_die", "gm_hit": "grillmeister_hit", "sausage_land": "grill_burn",
 	"grillmaster_intro": "grillmeister_intro", "grillmaster_spawn": "grillmeister_intro", "grillmaster_throw": "grillmeister_throw",
 	"grillmaster_sizzle": "grillmeister_sizzle", "grillmaster_die": "grillmeister_die", "grillmaster_hit": "grillmeister_hit",
 	"grillmaster_tell": "grillmeister_tell", "grill_boss_intro": "grillmeister_intro", "grill_boss_throw": "grillmeister_throw",
