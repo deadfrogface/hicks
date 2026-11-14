@@ -29,6 +29,13 @@
 ##       (e.g. player.gd's Sfx.play(..., self, pid)), else global. 4 players share a gain.
 ##   play("overheat", pos, pid)   # one-shot: steam burst (>=70 %) or kettle+alarm (>=90 %)
 ##   play("mega_hicks", pos, pid) # hic-hic-HIIICK + sub/boom; player voice; priority, ducks music
+##   Burp mole: play("mole_dig"/"mole_emerge"/"mole_warn"(0.8 s, ends right before the burst)/
+##       "mole_burp"(priority, light duck), node)
+##   Sfx.loop_start(name: String, node_or_pos = null, duration: float = 0.0) -> int   # handle, -1 = unknown
+##       positional loop that follows the Node3D and stops by itself when the node leaves the tree
+##       (or after `duration` s if > 0). Same node + same name -> returns the running handle.
+##       Loops: "mole_dazed" (max 3 at once, oldest is replaced). play("mole_dazed", node) = 1.8 s loop.
+##   Sfx.loop_stop(handle_or_node_or_name) -> void   # int handle, Node (all its loops) or loop name
 ##       Hiccups: player base pitch, random +-11 %, ~10 % squeaky/deep outliers,
 ##       never the same variant twice in a row per player.
 ##   play("boss_stinger", null, phase)  # phase 1..4 stinger (ducks the music briefly)
@@ -108,9 +115,16 @@ const GAIN_DB := {
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
 	"mega_hicks": 1.0, "overheat": -4.0,
+	"mole_dig": -3.0, "mole_emerge": 0.0, "mole_warn": -1.0, "mole_burp": 1.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"mole_burrow": "mole_dig", "mole_hide": "mole_dig", "mole_tunnel": "mole_dig", "mole_dig_in": "mole_dig",
+	"mole_up": "mole_emerge", "mole_surface": "mole_emerge", "mole_out": "mole_emerge",
+	"mole_warning": "mole_warn", "mole_rumble": "mole_warn", "mole_charge": "mole_warn", "mole_grumble": "mole_warn",
+	"mole_pop": "mole_burp", "mole_burst": "mole_burp", "mole_ruelps": "mole_burp", "mole_rulps": "mole_burp",
+	"burp_mole": "mole_burp", "mole_shock": "mole_burp", "mole_blast": "mole_burp", "mole_shockwave": "mole_burp",
+	"mole_daze": "mole_dazed", "mole_stun": "mole_dazed", "mole_stunned": "mole_dazed", "mole_dizzy": "mole_dazed",
 	"spit": "llama_spit", "lama_spit": "llama_spit", "llama": "llama_spit",
 	"puddle": "puddle_splat", "splat": "puddle_splat", "spit_land": "puddle_splat",
 	"puddle_sizzle": "puddle_step", "puddle_bubble": "puddle_step",
@@ -127,6 +141,7 @@ const VOICE_LIMIT := {
 	"puddle_step": 2, "elite_spawn": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
+	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
 }
 const VOICE_LIMIT_DEFAULT := 4
 ## Density ducking: each doubling of already-playing same-name voices lowers a new one by this.
@@ -135,8 +150,9 @@ const DENSITY_DB_PER_DOUBLING := 2.5
 const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
+	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks"]
+const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp"]
 ## Overheat loops (per player)
 const OH_ON := 0.70
 const OH_OFF := 0.62
@@ -147,6 +163,14 @@ const OH_KETTLE_DB := -9.0
 const OH_SHARE_DB_PER_DOUBLING := 3.0   # several overheating players share one gain
 const OH_SMOOTH := 0.15
 const MEGA_DUCK_DB := -4.0
+const MOLE_DUCK_DB := -3.0
+## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
+const LOOPS := {
+	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
+}
+const LOOP_FADE_IN := 0.08
+const LOOP_FADE_OUT := 0.15
+const LOOP_DENSITY_DB := 2.0
 const PRIORITY_BOOST_DB := 1.5
 ## Per-sound density ducking override (dB per doubling of same-name voices).
 const DENSITY_OVERRIDE := {"shot": 3.5}
@@ -198,6 +222,10 @@ var _amb_intensity := 0.5
 var _dyn_duck_db := 0.0
 var _player_nodes := {}        # pid -> WeakRef(Node3D)
 var _oh := {}                  # pid -> overheat loop state
+var _loops := []               # active loops: {h, key, node(WeakRef|null), pos, p3, p2, t, until, g, out}
+var _loop_free3: Array[AudioStreamPlayer3D] = []
+var _loop_free2: Array[AudioStreamPlayer] = []
+var _loop_next := 1
 var _sfx_env := 0.0
 var _duck_db := 0.0            # tweened by stingers
 var _wave_boost_db := 0.0
@@ -310,6 +338,7 @@ func _process(delta: float) -> void:
 	_update_fades(delta)
 	_update_ambient(delta)
 	_update_overheat(delta)
+	_update_loops(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
 		save_settings()
 
@@ -337,6 +366,8 @@ func _exit_tree() -> void:
 		for k in ["steam3", "steam2", "kettle3", "kettle2"]:
 			st[k].stop()
 			st[k].stream = null
+	for L in _loops.duplicate():
+		_loop_release(L, true)
 	if _save_due > 0.0:
 		save_settings()
 
@@ -389,6 +420,19 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		stream = arr[mini((2 if urgent else 0) + _rng.randi() % 2, arr.size() - 1)]
 		pitch = _rng.randf_range(0.95, 1.05)
 		player_id = -1
+	elif LOOPS.has(key):
+		loop_start(key, pos, float(LOOPS[key].get("duration", 2.0)))
+		return
+	elif key == "mole_warn" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = 1.0   # exact length: must end right before the burst
+	elif key == "mole_burp" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = _rng.randf_range(0.94, 1.04)
+		if _interval_peek(key):
+			_duck(stream, MOLE_DUCK_DB)
 	elif key == "boss_stinger" and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[clampi(player_id, 1, arr.size()) - 1]
@@ -642,6 +686,8 @@ func stop_all() -> void:
 		st.kv = 0.0
 		for k in ["steam3", "steam2", "kettle3", "kettle2"]:
 			st[k].stop()
+	for L in _loops.duplicate():
+		_loop_release(L, true)
 
 
 # ---------------------------------------------------------------- loading
@@ -966,6 +1012,163 @@ func _oh_drive(st: Dictionary, k: String, lin: float, db: float, pitch: float, p
 		use.play(_rng.randf_range(0.0, 5.0))
 
 
+# ---------------------------------------------------------------- generic loops
+
+func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) -> int:
+	var key: String = ALIASES.get(loop_name.to_lower(), loop_name.to_lower())
+	if not LOOPS.has(key):
+		push_warning("Sfx: unknown loop '%s'" % loop_name)
+		return -1
+	var node: Node3D = null
+	var pos = null
+	if node_or_pos is Node3D and is_instance_valid(node_or_pos):
+		node = node_or_pos
+		if not node.is_inside_tree():
+			return -1
+	elif node_or_pos is Vector3:
+		pos = node_or_pos
+	var now := Time.get_ticks_msec() / 1000.0
+	if node:
+		for L in _loops:
+			if L.key == key and not L.out and L.node != null and L.node.get_ref() == node:
+				L.until = now + duration if duration > 0.0 else -1.0
+				return L.h
+	var cfg: Dictionary = LOOPS[key]
+	var same := _loops.filter(func(L): return L.key == key and not L.out)
+	if same.size() >= int(cfg.get("limit", 3)):
+		same.sort_custom(func(a, b): return a.t < b.t)
+		_loop_release(same[0], true)
+	var L := {"h": _loop_next, "key": key, "node": weakref(node) if node else null, "pos": pos,
+		"p3": null, "p2": null, "t": now, "until": now + duration if duration > 0.0 else -1.0,
+		"g": 0.0, "out": false, "pitch": _rng.randf_range(0.95, 1.05)}
+	_loop_next += 1
+	if node or pos != null:
+		L.p3 = _loop_free3.pop_back() if not _loop_free3.is_empty() else _new_loop3()
+	else:
+		L.p2 = _loop_free2.pop_back() if not _loop_free2.is_empty() else _new_loop2()
+	if node:
+		node.tree_exiting.connect(_on_loop_node_exit.bind(L.h), CONNECT_ONE_SHOT)
+	_loops.append(L)
+	if not _music.has(key) and _render_queue.has(key):   # fallback: render it next
+		_render_queue.erase(key)
+		_render_queue.push_front(key)
+	return L.h
+
+
+func loop_stop(what) -> void:
+	for L in _loops.duplicate():
+		if L.out:
+			continue
+		var hit := false
+		if what is int:
+			hit = L.h == what
+		elif what is String or what is StringName:
+			hit = L.key == ALIASES.get(String(what).to_lower(), String(what).to_lower())
+		elif what is Object and L.node != null:
+			hit = L.node.get_ref() == what
+		if hit:
+			_loop_release(L, false)
+
+
+func loop_count(loop_name: String = "") -> int:
+	var key: String = ALIASES.get(loop_name.to_lower(), loop_name.to_lower())
+	return _loops.filter(func(L): return not L.out and (key == "" or L.key == key)).size()
+
+
+func _on_loop_node_exit(h: int) -> void:
+	loop_stop(h)
+
+
+func _new_loop3() -> AudioStreamPlayer3D:
+	var p3 := AudioStreamPlayer3D.new()
+	p3.bus = _sfx_bus
+	p3.attenuation_model = attenuation_model
+	p3.unit_size = unit_size
+	p3.max_distance = max_distance
+	p3.panning_strength = panning_strength
+	p3.max_db = max_db
+	p3.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+	add_child(p3)
+	return p3
+
+
+func _new_loop2() -> AudioStreamPlayer:
+	var p2 := AudioStreamPlayer.new()
+	p2.bus = _sfx_bus
+	add_child(p2)
+	return p2
+
+
+## fade out (or cut when `hard`), then return the player to the free list
+func _loop_release(L: Dictionary, hard: bool) -> void:
+	L.out = true
+	if L.node != null:
+		var n = L.node.get_ref()
+		if n is Node and is_instance_valid(n):
+			var cb := _on_loop_node_exit.bind(L.h)
+			if n.tree_exiting.is_connected(cb):
+				n.tree_exiting.disconnect(cb)
+	if hard:
+		L.g = 0.0
+		_loop_finish(L)
+
+
+func _loop_finish(L: Dictionary) -> void:
+	if L.p3:
+		L.p3.stop()
+		L.p3.stream = null
+		_loop_free3.append(L.p3)
+	if L.p2:
+		L.p2.stop()
+		L.p2.stream = null
+		_loop_free2.append(L.p2)
+	_loops.erase(L)
+
+
+func _update_loops(delta: float) -> void:
+	if _loops.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var counts := {}
+	for L in _loops:
+		if not L.out:
+			counts[L.key] = int(counts.get(L.key, 0)) + 1
+	for L in _loops.duplicate():
+		var node: Node3D = null
+		if L.node != null:
+			var n = L.node.get_ref()
+			if n is Node3D and is_instance_valid(n) and n.is_inside_tree():
+				node = n
+			elif not L.out:
+				_loop_release(L, false)
+		if not L.out and L.until > 0.0 and now >= L.until:
+			_loop_release(L, false)
+		if L.out:
+			L.g -= delta / LOOP_FADE_OUT
+			if L.g <= 0.0:
+				_loop_finish(L)
+				continue
+		else:
+			L.g = minf(L.g + delta / LOOP_FADE_IN, 1.0)
+		var pl: Node = L.p3 if L.p3 else L.p2
+		if not _music.has(L.key):
+			continue
+		if pl.stream != _music[L.key]:
+			pl.stream = _music[L.key]
+		if L.p3:
+			if node:
+				L.p3.global_position = node.global_position + Vector3.UP * 0.8
+			elif L.pos != null:
+				L.p3.global_position = L.pos
+		var cfg: Dictionary = LOOPS[L.key]
+		var cat := get_category_volume(String(cfg.get("cat", "ambient")))
+		var dens := LOOP_DENSITY_DB * log(maxf(int(counts.get(L.key, 1)), 1)) / log(2.0)
+		pl.volume_db = float(cfg.get("db", 0.0)) + sfx_volume_db - dens + linear_to_db(maxf(cat * L.g, 0.0001))
+		pl.pitch_scale = L.pitch
+		if not pl.playing:
+			pl.play(_rng.randf_range(0.0, maxf(pl.stream.get_length() - 0.05, 0.0)))
+
+
 func _is_priority(key: String) -> bool:
 	return key in PRIORITY or key.begins_with("ui_")
 
@@ -992,6 +1195,13 @@ func _update_dyn_duck(delta: float) -> void:
 	target = minf(target, -DYN_DUCK_MAX_DB * clampf((voices - 3) / 9.0, 0.0, 1.0))
 	var tc2 := DYN_DUCK_ATTACK if target < _dyn_duck_db else DYN_DUCK_RELEASE
 	_dyn_duck_db += (target - _dyn_duck_db) * clampf(delta / tc2, 0.0, 1.0)
+
+
+## would _interval_ok pass? (no side effect)
+func _interval_peek(key: String) -> bool:
+	if not MIN_INTERVAL.has(key):
+		return true
+	return Time.get_ticks_msec() - int(_last_play.get(key, -100000)) >= int(MIN_INTERVAL[key] * 1000.0)
 
 
 func _interval_ok(key: String) -> bool:
