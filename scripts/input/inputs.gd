@@ -202,7 +202,7 @@ func _raw(dev: int, a: String) -> bool:
 			return true
 	return false
 
-const PAD_NAMES := {"b:0": "✕", "b:1": "○", "b:2": "□", "b:3": "△", "b:4": "SHARE", "b:6": "OPTIONS", "b:7": "L3", "b:8": "R3", "b:9": "L1", "b:10": "R1", "b:11": "↑", "b:12": "↓", "b:13": "←", "b:14": "→", "b:15": "TOUCH", "t:4": "L2", "t:5": "R2"}
+const PAD_NAMES := {"b:0": "X", "b:1": "O", "b:2": "[]", "b:3": "/\\", "b:4": "SHARE", "b:6": "OPTIONS", "b:7": "L3", "b:8": "R3", "b:9": "L1", "b:10": "R1", "b:11": "DP-hoch", "b:12": "DP-runter", "b:13": "DP-links", "b:14": "DP-rechts", "b:15": "TOUCH", "t:4": "L2", "t:5": "R2"}
 func code_label(code: String) -> String:
 	if PAD_NAMES.has(code):
 		return PAD_NAMES[code]
@@ -234,7 +234,7 @@ func _capture_input(e: InputEvent) -> void:
 		if e.button_index == JOY_BUTTON_START:
 			cancel_capture(); return
 		if e.button_index == JOY_BUTTON_A:
-			return   # ✕ bleibt Bestätigen
+			return   # X bleibt Bestätigen
 		code = "b:%d" % e.button_index
 	elif e is InputEventJoypadMotion and (dev == -999 or e.device == dev) and e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and e.axis_value > 0.6:
 		code = "t:%d" % e.axis
@@ -430,7 +430,7 @@ func _update_lost_pause() -> void:
 	var names := []
 	for pid in lost:
 		names.append("P%d" % (pid + 1))
-	(_lost_layer.get_node("Msg") as Label).text = "*hicks* Controller weg: %s\nWieder anstecken und ✕ drücken\n(Enter = ohne weiterspielen)" % ", ".join(names)
+	(_lost_layer.get_node("Msg") as Label).text = "*hicks* Controller weg: %s\nWieder anstecken und X drücken\n(Enter = ohne weiterspielen)" % ", ".join(names)
 
 func _lost_input_check() -> void:
 	if _lost_paused and Input.is_physical_key_pressed(KEY_ENTER):
