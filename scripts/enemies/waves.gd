@@ -25,6 +25,8 @@ const STALL := preload("res://scripts/enemies/market_stall.gd")
 const SCOOP := preload("res://scenes/enemies/scoop_buddy.tscn")
 const LANTERN := preload("res://scenes/enemies/lantern_ghost.tscn")
 const RUTSCH := preload("res://scenes/enemies/rutsch_kugel.tscn")
+const MOEWE := preload("res://scenes/enemies/zapfen_moewe.tscn")
+const VS_HAZ := preload("res://scripts/enemies/vs_hazard.gd")
 const POPCORN := preload("res://scenes/enemies/popcorn_bag.tscn")
 const EISKOENIG := preload("res://scenes/enemies/eiskoenig.tscn")
 const SUPPENKASPER := preload("res://scenes/enemies/suppenkasper.tscn")
@@ -51,8 +53,17 @@ var pending := 0   # angekuendigte, noch nicht gespawnte Gegner
 
 func _ready() -> void:
 	add_to_group("waves")
+	call_deferred("_vs_hazard")
 	if autostart:
 		call_deferred("start")
+
+## VERSUS: Eiszapfen-Regen anhaengen (aus in Coop).
+func _vs_hazard() -> void:
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or g.get("versus") != true: return
+	for c in get_children():
+		if c.get_script() == VS_HAZ: return
+	add_child(VS_HAZ.new())
 
 func start() -> void:
 	if not is_inside_tree():
@@ -244,6 +255,7 @@ func _pick_kind(n: int) -> String:
 	if _arena() == "nachtmarkt": w["popcorn"] = clampf(0.3 + (n - 6) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if _arena() == "nachtmarkt": w["lantern"] = clampf(0.3 + (n - 6) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if _arena() == "eisdiele": w["rutsch"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
+	if _arena() == "eisdiele": w["moewe"] = clampf(0.25 + (n - 11) * 0.025, 0.25, 0.45) * (0.6 if is_solo() else 1.0)
 	if _arena() == "eisdiele": w["scoop"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if n >= 6: w["pretzel"] = clampf(0.1 + (n - 6) * 0.03, 0.1, 0.3) * (0.5 if is_solo() else 1.0)
 	var total := 0.0
@@ -286,7 +298,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85), "lantern": Color(1, 0.7, 0.25), "popcorn": Color(0.95, 0.3, 0.3), "rutsch": Color(0.7, 0.9, 1.0)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85), "lantern": Color(1, 0.7, 0.25), "popcorn": Color(0.95, 0.3, 0.3), "rutsch": Color(0.7, 0.9, 1.0), "moewe": Color(0.92, 0.95, 1.0)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(_tel_ring.bind(pos, col))
@@ -341,6 +353,10 @@ func _spawn(kind: String, at = null) -> Node:
 		"popcorn":
 			e = POPCORN.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
+		"moewe":
+			e = MOEWE.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
+			e.dmg_mult = 0.7 if is_solo() else 1.0
 		"rutsch":
 			e = RUTSCH.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
