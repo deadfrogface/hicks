@@ -50,6 +50,23 @@
 ##   Sfx.sfx_volume_db / Sfx.music_volume_db : float          # extra per-player offsets
 ##   Layout reference: res://audio/default_bus_layout.tres (project.godot not changed).
 ##
+## Mixer categories (internal gains on top of the buses; linear 0..1, 0 = silent):
+##   "voice", "impact", "ambient", "ui", "jingle" (SFX by SfxGen.CATEGORY), "music" (all
+##   music players), "ambience" (the arena ambience loop).
+##   Sfx.set_category_volume(cat: String, linear: float) -> void
+##   Sfx.get_category_volume(cat: String) -> float
+##   Bus volumes incl. Master: set_bus_volume("Master" | "SFX" | "Music" | "Ambient", linear)
+##   Sfx.save_settings() -> void / Sfx.load_settings() -> void   # user://audio.cfg
+##       Loaded automatically at startup; set_bus_volume/set_category_volume autosave
+##       (debounced) while `autosave_settings` is true.
+##
+## Arena ambience (Ambient bus, well below the music):
+##   Sfx.ambient(on: bool) -> void                 # 1.5 s fade in/out, seamless loop
+##   Sfx.ambient_intensity(x: float) -> void       # 0..1 (default 0.5): -9 dB .. +3 dB
+##
+## Throttling: besides voice limits, MIN_INTERVAL spaces out repeated triggers of the same
+## sound (e.g. puddle_step from several puddles/players, elite_spawn for a whole wave).
+##
 ## 3D tuning (split-screen with up to 4 listeners -> gentle falloff), see @export vars below.
 extends Node
 
@@ -98,6 +115,15 @@ const VOICE_LIMIT := {
 const VOICE_LIMIT_DEFAULT := 4
 ## Density ducking: each doubling of already-playing same-name voices lowers a new one by this.
 const DENSITY_DB_PER_DOUBLING := 2.5
+## Minimum seconds between two triggers of the same sound (extra calls are dropped).
+const MIN_INTERVAL := {
+	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
+	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03,
+}
+const CATEGORIES := ["voice", "impact", "ambient", "ui", "jingle", "music", "ambience"]
+const SETTINGS_PATH := "user://audio.cfg"
+const SETTINGS_BUSES := ["Master", "SFX", "Music", "Ambient"]
+const AMBIENT_FADE := 1.5
 const XFADE := 0.45               # equal-power crossfade (s) for music switches
 const MUSIC_FADE_OUT := 0.6       # music(false) / game over fade (s)
 const SFX_BUS := &"SFX"
@@ -124,6 +150,15 @@ const DUCK_DB := -10.0
 
 var sfx_volume_db := 0.0
 var music_volume_db := -6.0
+var ambient_volume_db := -3.0
+var autosave_settings := true
+var _cat_vol := {}              # category -> linear 0..1
+var _last_play := {}            # sound -> ticks msec of last trigger
+var _save_due := -1.0
+var _ambient_player: AudioStreamPlayer
+var _amb_x := 0.0               # fade position 0..1
+var _amb_dir := 0.0
+var _amb_intensity := 0.5
 var _duck_db := 0.0            # tweened by stingers
 var _wave_boost_db := 0.0
 var _wave := 1
@@ -206,6 +241,12 @@ func _ready() -> void:
 	add_child(_jingle_player)
 	_load_bank()
 	_load_music()
+	_ambient_player = AudioStreamPlayer.new()
+	_ambient_player.bus = &"Ambient" if AudioServer.get_bus_index(&"Ambient") != -1 else _music_bus
+	add_child(_ambient_player)
+	if _music.has("ambient"):
+		_ambient_player.stream = _music["ambient"]
+	load_settings()
 
 
 func _process(delta: float) -> void:
@@ -226,6 +267,9 @@ func _process(delta: float) -> void:
 				_music_thread = t
 	_update_music()
 	_update_fades(delta)
+	_update_ambient(delta)
+	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
+		save_settings()
 
 
 func _exit_tree() -> void:
@@ -244,6 +288,11 @@ func _exit_tree() -> void:
 	if _jingle_player:
 		_jingle_player.stop()
 		_jingle_player.stream = null
+	if _ambient_player:
+		_ambient_player.stop()
+		_ambient_player.stream = null
+	if _save_due > 0.0:
+		save_settings()
 
 
 # ---------------------------------------------------------------- public API
@@ -298,10 +347,13 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	else:
 		push_warning("Sfx: unknown sound '%s'" % sfx_name)
 		return
-	if stream == null or not _rate_ok(key):
+	if stream == null or not _rate_ok(key) or not _interval_ok(key):
+		return
+	var cat_lin := get_category_volume(SfxGen.CATEGORY.get(key, "impact"))
+	if cat_lin <= 0.0:
 		return
 	var active := _count_active(key)
-	var vol: float = GAIN_DB.get(key, 0.0) + sfx_volume_db
+	var vol: float = GAIN_DB.get(key, 0.0) + sfx_volume_db + linear_to_db(cat_lin)
 	vol -= DENSITY_DB_PER_DOUBLING * log(1.0 + active) / log(2.0)
 	var p3: Variant = null
 	if pos is Vector3:
@@ -395,7 +447,7 @@ func _play_jingle(key: String) -> void:
 	if not _bank.has(key) or _jingle_player == null:
 		return
 	_jingle_player.stream = _bank[key][0]
-	_jingle_player.volume_db = music_volume_db + 4.0 + GAIN_DB.get(key, 0.0)
+	_jingle_player.volume_db = music_volume_db + 4.0 + GAIN_DB.get(key, 0.0) + linear_to_db(maxf(get_category_volume("jingle"), 0.0001))
 	_jingle_player.play()
 
 
@@ -411,6 +463,87 @@ func set_bus_volume(bus: String, linear: float) -> void:
 	linear = clampf(linear, 0.0, 1.0)
 	AudioServer.set_bus_mute(i, linear <= 0.0)
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(linear, 0.0001)))
+	_queue_save()
+
+
+func set_category_volume(cat: String, linear: float) -> void:
+	if not cat in CATEGORIES:
+		push_warning("Sfx: unknown category '%s'" % cat)
+		return
+	_cat_vol[cat] = clampf(linear, 0.0, 1.0)
+	_queue_save()
+
+
+func get_category_volume(cat: String) -> float:
+	return _cat_vol.get(cat, 1.0)
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	for b in SETTINGS_BUSES:
+		if AudioServer.get_bus_index(b) != -1:
+			cfg.set_value("bus", b, get_bus_volume(b))
+	for c in CATEGORIES:
+		cfg.set_value("category", c, get_category_volume(c))
+	cfg.set_value("ambient", "intensity", _amb_intensity)
+	cfg.save(SETTINGS_PATH)
+	_save_due = -1.0
+
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	var was := autosave_settings
+	autosave_settings = false
+	for b in SETTINGS_BUSES:
+		if cfg.has_section_key("bus", b) and AudioServer.get_bus_index(b) != -1:
+			set_bus_volume(b, float(cfg.get_value("bus", b, 1.0)))
+	for c in CATEGORIES:
+		if cfg.has_section_key("category", c):
+			_cat_vol[c] = clampf(float(cfg.get_value("category", c, 1.0)), 0.0, 1.0)
+	_amb_intensity = clampf(float(cfg.get_value("ambient", "intensity", 0.5)), 0.0, 1.0)
+	autosave_settings = was
+
+
+func _queue_save() -> void:
+	if autosave_settings:
+		_save_due = Time.get_ticks_msec() / 1000.0 + 0.5
+
+
+func ambient(on: bool) -> void:
+	if _ambient_player == null:
+		return
+	if on:
+		if _ambient_player.stream == null and _music.has("ambient"):
+			_ambient_player.stream = _music["ambient"]
+		if not _ambient_player.playing and _ambient_player.stream:
+			_ambient_player.play()
+		_amb_dir = 1.0
+	else:
+		_amb_dir = -1.0
+
+
+func ambient_intensity(x: float) -> void:
+	_amb_intensity = clampf(x, 0.0, 1.0)
+
+
+func _update_ambient(delta: float) -> void:
+	if _ambient_player == null:
+		return
+	if _amb_dir != 0.0:
+		_amb_x = clampf(_amb_x + _amb_dir * delta / AMBIENT_FADE, 0.0, 1.0)
+		if _amb_x <= 0.0 and _amb_dir < 0.0:
+			_amb_dir = 0.0
+			_ambient_player.stop()
+		elif _amb_x >= 1.0 and _amb_dir > 0.0:
+			_amb_dir = 0.0
+	# fallback-rendered stream may arrive later
+	if _amb_x > 0.0 and not _ambient_player.playing and _music.has("ambient"):
+		_ambient_player.stream = _music["ambient"]
+		_ambient_player.play()
+	var g := sin(_amb_x * PI * 0.5) * maxf(get_category_volume("ambience"), 0.0)
+	_ambient_player.volume_db = ambient_volume_db + lerpf(-9.0, 3.0, _amb_intensity) + linear_to_db(maxf(g, 0.0001))
 
 
 func get_bus_volume(bus: String) -> float:
@@ -635,7 +768,7 @@ func _fade_all_out() -> void:
 
 
 func _update_fades(delta: float) -> void:
-	var base := music_volume_db + _wave_boost_db + _duck_db
+	var base := music_volume_db + _wave_boost_db + _duck_db + linear_to_db(maxf(get_category_volume("music"), 0.0001))
 	for mp in _music_players:
 		var x: float = mp.get_meta("x")
 		var dir: float = mp.get_meta("dir")
@@ -655,6 +788,16 @@ func _update_fades(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- internals
+
+func _interval_ok(key: String) -> bool:
+	if not MIN_INTERVAL.has(key):
+		return true
+	var now := Time.get_ticks_msec()
+	if now - int(_last_play.get(key, -100000)) < int(MIN_INTERVAL[key] * 1000.0):
+		return false
+	_last_play[key] = now
+	return true
+
 
 func _rate_ok(key: String) -> bool:
 	var f := Engine.get_process_frames()
