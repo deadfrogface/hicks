@@ -50,6 +50,8 @@ const MUSIC_TRACKS := {
 	"ambient": 2100,   # arena ambience loop (~12.2 s), not a music track
 }
 const BOSS_PHASES := 4
+## Boss key per phase in semitones over E (P3 F, P4 F#); stingers use the same root.
+const BOSS_TRANSPOSE := [0, 0, 1, 2]
 ## Fight stems (baked as fight_<stem>.wav), in the order they fade in with the waves.
 const FIGHT_STEMS := ["base", "lead", "extra", "gag"]
 
@@ -449,7 +451,7 @@ func _gen_boss_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array
 	var phase := v + 1
 	var dur := 1.2 + 0.2 * phase
 	var b := Synth.buf(dur)
-	var root: int = 40 + [0, 1, 3, 6][v % 4]       # E, F, G, A# – more tense per phase
+	var root: int = 40 + BOSS_TRANSPOSE[v % 4]      # same key as the target phase
 	# timpani hits (phase count)
 	for h in phase:
 		var t_at := int(h * 0.12 * R)
@@ -722,6 +724,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 	if not _gain_cache.has(key):
 		var ref := raw if key == track else _render_raw(key)
 		var target: float = LOUDNESS_DB.ambient_loop if key == "ambient" else LOUDNESS_DB.music
+		if key == "boss_p4":
+			target += 1.0   # final phase may be a touch hotter
 		_gain_cache[key] = db_to_linear(target) / maxf(Synth.rms(ref), 0.0001)
 	return _gain_cache[key]
 
@@ -852,7 +856,12 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 
 ## Boss: menacing E-phrygian; same notes per phase, only tempo/density rise.
 func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, phase: int) -> void:
-	# E E F E | E E G F#
+	# E-phrygian riff; phase 3 is +1 semitone (F), phase 4 +2 (F#) – see BOSS_TRANSPOSE.
+	#   P1 reduced: triangle 8th bass, kick on 1+3, sparse lead, no hats
+	#   P2 + 16th square bass chug, four-on-the-floor + snare, 8th hats, full lead
+	#   P3 + high 16th arpeggio, 16th hats, lead an octave up, transposed +1
+	#   P4 + siren, hiccup gags every bar, snare rolls, tritone stabs, transposed +2
+	var tr: int = BOSS_TRANSPOSE[clampi(phase, 1, 4) - 1]
 	var roots := [40, 40, 41, 40, 40, 40, 43, 42]
 	var lead := [
 		[64, 0, 0, 67, 0, 65, 0, 64],
@@ -864,29 +873,60 @@ func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, 
 		[67, 0, 71, 0, 74, 0, 79, 0],
 		[78, 77, 76, 75, 74, 73, 72, 71],
 	]
+	var arp := [0, 7, 12, 13, 12, 7, 0, 7, 12, 15, 13, 12, 7, 12, 13, 7]
 	for bar in 8:
 		var bar_off: int = bar * 16 * STEP
-		var r: int = roots[bar]
+		var r: int = roots[bar] + tr
 		for s in 16:
 			var at: int = bar_off + s * STEP
-			# chugging 16th square bass
-			var bn: int = r - 12 + (7 if s % 8 == 6 else 0)
-			Synth.mix_wrap(out, _chip_note(Synth.midi_hz(bn), STEP - 200, 1, 0.5, false), at, 0.2)
-			if s % 4 == 0 or (s == 14 and phase >= 2) or (s == 7 and phase >= 3):
+			# bass
+			if phase == 1:
+				if s % 2 == 0:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r - 12), STEP * 2 - 250, 2, 0.5, false), at, 0.42)
+			else:
+				var bn: int = r - 12 + (7 if s % 8 == 6 else 0)
+				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(bn), STEP - 200, 1, 0.5, false), at, 0.2)
+				if s % 4 == 0:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r - 24), STEP * 3, 2, 0.5, false), at, 0.3)
+			# drums
+			var kick := (s == 0 or s == 8) if phase == 1 else (s % 4 == 0 or (s == 14 and phase >= 2) or (s == 7 and phase >= 3))
+			if kick:
 				Synth.mix_wrap(out, _kick(), at, 0.7)
-			if s == 4 or s == 12 or (phase >= 4 and s == 15):
+			if phase >= 2 and (s == 4 or s == 12):
 				Synth.mix_wrap(out, _snare(rng), at, 0.34)
-			if phase >= 3 or s % 2 == 0:
-				Synth.mix_wrap(out, _hat(rng, 0.01), at, 0.09)
+			if phase >= 4 and (s >= 13 and bar % 2 == 1):
+				Synth.mix_wrap(out, _snare(rng), at, 0.22)   # rolls
+			if (phase == 2 and s % 2 == 0) or phase >= 3:
+				Synth.mix_wrap(out, _hat(rng, 0.01), at, 0.09 if s % 2 == 0 else 0.06)
+			# high arpeggio
+			if phase >= 3:
+				var an: int = r + 24 + arp[s]
+				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(an), STEP - 150, 1, 0.125, false), at, 0.09)
+		# lead
 		for e in 8:
 			var note: int = lead[bar][e]
-			if note > 0:
-				var tone := _chip_note(Synth.midi_hz(note + (12 if phase >= 4 else 0)), STEP * 2 - 200, 1, 0.25, false)
-				Synth.mix_wrap(out, tone, bar_off + e * 2 * STEP, 0.2)
-		# tritone stab at bar start
-		Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r + 18), STEP * 3, 3, 0.5, false), bar_off, 0.1 + 0.03 * phase)
-		if bar == 7 or (phase >= 3 and bar == 3):
-			_hic_gag(out, bar_off + 14 * STEP, 0.25)
+			if note == 0 or (phase == 1 and e % 2 == 1):
+				continue
+			var oct := 12 if phase >= 3 else 0
+			var tone := _chip_note(Synth.midi_hz(note + tr + oct), STEP * 2 - 200, 1, 0.25, false)
+			Synth.mix_wrap(out, tone, bar_off + e * 2 * STEP, 0.2 if phase < 3 else 0.15)
+		# tritone stab
+		if phase >= 2:
+			Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r + 18), STEP * 3, 3, 0.5, false), bar_off, 0.08 + 0.03 * phase)
+		# gags
+		if phase >= 4 or bar == 7 or (phase >= 3 and bar == 3):
+			_hic_gag(out, bar_off + 14 * STEP, 0.22)
+		if phase >= 4 and bar % 2 == 0:
+			_hic_gag(out, bar_off + 6 * STEP, 0.15)
+	# phase 4 siren: slow up/down square sweep, 2 cycles per loop (seamless)
+	if phase >= 4:
+		var n := out.size()
+		var ph := 0.0
+		for i in n:
+			var k := float(i) / n
+			var f := Synth.midi_hz(76 + tr) * (1.0 + 0.25 * (0.5 - 0.5 * cos(TAU * 4.0 * k)))
+			ph = fmod(ph + f / Synth.RATE, 1.0)
+			out[i] += Synth.osc(1, ph, 0.5) * 0.04 * (0.5 + 0.5 * sin(TAU * 2.0 * k))
 
 
 ## Arena ambience: breathing wind, a slowly beating cafeteria-fridge hum, distant echoed
