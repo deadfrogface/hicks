@@ -37,6 +37,10 @@ func _process(delta: float) -> void:
 			pid = maxi(0, int(inp.any_pressed("pause")))
 		_toggle(not visible)
 		return
+	if visible and UiUtil.any_pressed("back"):
+		UiUtil.sfx("ui_back")
+		_toggle(false)
+		return
 	if not visible:
 		return
 	var d := _nav()
