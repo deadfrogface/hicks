@@ -465,6 +465,9 @@ func build_frog() -> Node3D:
 	var m := FxModels.outline(FxModels.frog())
 	m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
 	return m
+func build_llama() -> Node3D: return FxModels.outline(FxModels.llama())
+func animate_llama(model: Node3D, back: float) -> void:
+	FxModels.animate_llama(model, back, _time)
 func animate_frog(model: Node3D, open: float) -> void:
 	FxModels.animate_frog(model, open, _time)
 

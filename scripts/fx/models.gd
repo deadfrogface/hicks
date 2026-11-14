@@ -753,3 +753,70 @@ static func _flame() -> CPUParticles3D:
 	cv.add_point(Vector2(1, 0.2))
 	p.scale_amount_curve = cv
 	return p
+
+## Spuck-Lama (r 0.8, Front -Z). Kind "Neck" (rotation.x: + = Kopf zurueck), darin "Head"
+static func llama() -> Node3D:
+	var root := Node3D.new()
+	root.name = "LlamaModel"
+	_shadow(root, 0.8)
+	var wool := toon(Color(0.96, 0.9, 0.76))
+	var wool_d := toon(Color(0.85, 0.76, 0.6))
+	var hoof := toon(Color(0.3, 0.22, 0.18))
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position = Vector3(0, 1.2, 0.15)
+	root.add_child(body)
+	sphere(body, "Torso", 0.7, Vector3.ZERO, wool, Vector3(0.95, 0.8, 1.35))
+	# Wollbueschel
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for i in 9:
+		var a := rng.randf() * TAU
+		sphere(body, "Fluff%d" % i, rng.randf_range(0.22, 0.32), Vector3(cos(a) * 0.6, rng.randf_range(-0.15, 0.2), sin(a) * 0.8), wool)
+	# Bunte Decke
+	box(body, "Blanket", Vector3(1.2, 0.08, 0.8), Vector3(0, 0.6, 0.05), toon(Color(0.85, 0.2, 0.35)))
+	for k in 3:
+		box(body, "Stripe%d" % k, Vector3(1.22, 0.09, 0.08), Vector3(0, 0.61, -0.25 + k * 0.25), toon([Color(1, 0.8, 0.2), Color(0.2, 0.7, 0.8), Color(0.4, 0.8, 0.3)][k]))
+	sphere(body, "Tail", 0.18, Vector3(0, 0.25, 0.92), wool)
+	for x: float in [-0.35, 0.35]:
+		for z: float in [-0.45, 0.6]:
+			cyl(root, "Leg", 0.1, 0.12, 0.9, Vector3(x, 0.45, z + 0.15), wool_d)
+			cyl(root, "Hoof", 0.13, 0.13, 0.1, Vector3(x, 0.05, z + 0.15), hoof)
+	var neck := Node3D.new()
+	neck.name = "Neck"
+	neck.position = Vector3(0, 1.55, -0.45)
+	root.add_child(neck)
+	cyl(neck, "NeckMesh", 0.2, 0.26, 1.1, Vector3(0, 0.5, 0), wool)
+	sphere(neck, "NeckFluff", 0.28, Vector3(0, 0.15, 0), wool)
+	var head := Node3D.new()
+	head.name = "Head"
+	head.position = Vector3(0, 1.1, -0.05)
+	neck.add_child(head)
+	sphere(head, "Skull", 0.3, Vector3.ZERO, wool, Vector3(0.9, 0.85, 1.0))
+	sphere(head, "Snout", 0.2, Vector3(0, -0.08, -0.3), toon(Color(0.9, 0.82, 0.68)), Vector3(1.0, 0.8, 1.2))
+	sphere(head, "Lips", 0.12, Vector3(0, -0.15, -0.48), toon(Color(0.55, 0.4, 0.35)), Vector3(1.3, 0.6, 0.6))
+	box(head, "Teeth", Vector3(0.12, 0.08, 0.04), Vector3(0, -0.22, -0.52), mat(Color.WHITE, 0.3))
+	sphere(head, "Fringe", 0.16, Vector3(0, 0.25, -0.05), wool_d, Vector3(1.4, 0.7, 1.0))
+	_eyes(head, 0.07, -0.22, 0.14, 0.08)
+	for side: float in [-1.0, 1.0]:
+		var ear := sphere(head, "Ear", 0.08, Vector3(side * 0.16, 0.34, 0.06), wool_d, Vector3(0.6, 2.0, 0.6))
+		ear.rotation.z = -side * 0.35
+	# Spuckbatzen im Mund (wird beim Zielen sichtbar)
+	var glob := sphere(head, "Glob", 0.1, Vector3(0, -0.12, -0.55), mat(Color(0.6, 0.85, 0.4), 0.1, 0.4))
+	glob.visible = false
+	return root
+
+## back: 0..1 Kopf zurueck (Zielen), <0 nach vorne (Spuck-Rueckstoss)
+static func animate_llama(model: Node3D, back: float, t: float) -> void:
+	if model == null:
+		return
+	var neck := model.get_node_or_null("Neck") as Node3D
+	if neck:
+		neck.rotation.x = lerpf(neck.rotation.x, back * 0.6, 0.3)
+		var glob := neck.get_node_or_null("Head/Glob") as Node3D
+		if glob:
+			glob.visible = back > 0.3
+			glob.scale = Vector3.ONE * (0.8 + sin(t * 25.0) * 0.2)
+	var body := model.get_node_or_null("Body") as Node3D
+	if body:
+		body.position.y = 1.2 + abs(sin(t * 6.0)) * 0.05
