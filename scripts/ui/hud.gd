@@ -10,6 +10,11 @@ var join_time := {}  # pid -> t beim Beitritt
 var boss_seen_max := 0.0
 var solo_started := false
 var leave_prog := {}  # pid -> [progress, t]
+var combo_n := 0          # letzter Combo-Stand (game.combo_changed), global fuer alle Spieler
+var combo_on := false
+var combo_pop := 0.0      # Puls bei +1
+var combo_fade := 0.0     # Ausblenden nach Combo-Ende
+var combo_sig := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -28,6 +33,8 @@ func _process(delta: float) -> void:
 			if n > 0: solo_started = true
 			inp.join_enabled = n == 0 and not solo_started
 	wave_flash = max(0.0, wave_flash - delta)
+	combo_pop = maxf(0.0, combo_pop - delta * 4.0)
+	combo_fade = maxf(0.0, combo_fade - delta)
 	for k in hic_flash.keys():
 		hic_flash[k] = max(0.0, hic_flash[k] - delta * 3.0)
 	_hook_signals()
@@ -47,6 +54,21 @@ func _hook_signals() -> void:
 	if w and w.has_signal("wave_started") and not connected.has(w.get_instance_id()):
 		connected[w.get_instance_id()] = true
 		w.wave_started.connect(_on_wave)
+
+	var g := UiUtil.game()
+	if g and g.has_signal("combo_changed") and not g.combo_changed.is_connected(_on_combo):
+		g.combo_changed.connect(_on_combo)
+		combo_sig = true
+
+func _on_combo(c: int, _pos = null) -> void:
+	if c > 0:
+		combo_n = c
+		combo_on = true
+		combo_pop = 1.0
+		combo_fade = 0.0
+	elif combo_on:
+		combo_on = false
+		combo_fade = 0.6
 
 func _on_wave(n: int) -> void:
 	wave = n
@@ -122,14 +144,7 @@ func _draw() -> void:
 		elif dead:
 			draw_line(o + Vector2(10, 10), o + Vector2(slot_w - 10, 60), Color(1, 0, 0, 0.8), 5)
 	_draw_boss(sz, font)
-	var g := UiUtil.game()
-	var combo := int(UiUtil.prop(g, ["combo"], 0)) if g else 0
-	if combo >= 2:
-		var ct := "%dx COMBO" % combo
-		var cfs := 28 + mini(combo, 20) * 2
-		var cw := font.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
-		var cc := Color("ffd94d").lerp(Color("ff3355"), clampf(combo / 15.0, 0.0, 1.0))
-		draw_string(font, Vector2(sz.x / 2 - cw / 2 + sin(t * 30) * minf(combo, 10), sz.y - 30), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, cc)
+	_draw_combo(sz, font)
 	if wave > 0:
 		var txt := "%d" % wave
 		var fs := 40 + int(wave_flash * 30)
@@ -140,6 +155,33 @@ func _draw() -> void:
 		draw_circle(c, 26, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 		draw_line(c + Vector2(-10, -10), c + Vector2(10, 10), Color.WHITE, 5)
 		draw_line(c + Vector2(-10, 10), c + Vector2(10, -10), Color.WHITE, 5)
+
+## Combo: global (game.combo zaehlt Kills aller Spieler) -> oben mittig unter Welle/Boss,
+## schrumpfender Timer-Balken aus game.combo_left().
+func _draw_combo(sz: Vector2, font: Font) -> void:
+	var g := UiUtil.game()
+	if g == null:
+		return
+	if not combo_sig:
+		var c := int(UiUtil.prop(g, ["combo"], 0))
+		if c != combo_n or (c == 0 and combo_on): _on_combo(c)
+	if combo_n < 2 or not (combo_on or combo_fade > 0.0):
+		return
+	var a := 1.0 if combo_on else combo_fade / 0.6
+	var ct := "%dx COMBO" % combo_n
+	var cfs := 28 + mini(combo_n, 20) + int(combo_pop * 14)
+	var cw := font.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+	var cc := Color("ffd94d").lerp(Color("ff3355"), clampf(combo_n / 15.0, 0.0, 1.0))
+	var y := 156.0
+	var shake := sin(t * 30) * minf(combo_n, 10) * 0.4 if combo_on else 0.0
+	draw_string(font, Vector2(sz.x / 2 - cw / 2 + shake + 2, y + 2), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(0, 0, 0, 0.6 * a))
+	draw_string(font, Vector2(sz.x / 2 - cw / 2 + shake, y), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(cc, a))
+	var left := clampf(float(g.combo_left()), 0.0, 1.0) if combo_on and g.has_method("combo_left") else 0.0
+	var bw := 180.0
+	var bp := Vector2(sz.x / 2 - bw / 2, y + 10)
+	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(0, 0, 0, 0.6 * a))
+	draw_rect(Rect2(bp + Vector2(bw * (1.0 - left) / 2, 0), Vector2(bw * left, 7)), Color(cc.lerp(Color.WHITE, combo_pop * 0.6), a))
+	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(1, 1, 1, 0.4 * a), false, 1.0)
 
 func _bar(pos: Vector2, size: Vector2, ratio: float, col: Color, a: float) -> void:
 	draw_rect(Rect2(pos, size), Color(0.1, 0.1, 0.1, 0.8 * a))
