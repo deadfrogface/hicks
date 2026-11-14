@@ -6,14 +6,22 @@ extends RefCounted
 
 const Synth = preload("res://scripts/audio/synth.gd")
 
-const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die", "boss"]
+const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die", "boss",
+	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost"]
 const HICKS_PITCH := [1.0, 1.3, 0.78, 1.6]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
 const SFX_VARIANTS := 3
-## Music loop: 8 bars x 16 steps x 2400 samples @ 22050 Hz (exact sample-length loop).
-const MUSIC_STEP := 2400
+## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
+const VARIANT_COUNT := {"combo": 8}
+## Music: every track is 8 bars x 16 steps; value = samples per 16th step @ 22050 Hz
+## (title ~138 BPM, fight ~165 BPM, boss phases ~150/170/189/210 BPM).
 const MUSIC_STEPS := 128
+const MUSIC_TRACKS := {
+	"title": 2400, "fight": 2000,
+	"boss_p1": 2200, "boss_p2": 1950, "boss_p3": 1750, "boss_p4": 1575,
+}
+const BOSS_PHASES := 4
 
 
 ## All variant keys of non-hiccup sounds, grouped: {"shot": ["shot_v0", ...], ...}
@@ -23,7 +31,7 @@ static func sfx_keys() -> Dictionary:
 		if n == "hicks":
 			continue
 		var arr := []
-		for v in SFX_VARIANTS:
+		for v in VARIANT_COUNT.get(n, SFX_VARIANTS):
 			arr.append("%s_v%d" % [n, v])
 		d[n] = arr
 	return d
@@ -64,8 +72,8 @@ func make_wav(key: String) -> AudioStreamWAV:
 
 
 ## Music loop as looping AudioStreamWAV (call from main thread).
-func make_music_wav() -> AudioStreamWAV:
-	return Synth.pcm_to_wav(render_music_pcm(), true)
+func make_music_wav(track: String = "title") -> AudioStreamWAV:
+	return Synth.pcm_to_wav(render_music_pcm(track), true)
 
 
 # ---------------------------------------------------------------- generators
@@ -248,19 +256,189 @@ func _gen_boss(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	return Synth.resonate(b, 700.0, 400.0, 300.0)
 
 
+## Pups-Igel fart: buzzy flapping low tone + turbulence. v0 short "pfft", v1 long "prrrt", v2 squeaky "pweee".
+func _gen_igel_fart(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur: float = [0.28, 0.75, 0.55][v % 3] * rng.randf_range(0.9, 1.15)
+	var n := int(dur * R)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var f0 := rng.randf_range(70.0, 110.0) * (1.6 if v == 2 else 1.0)
+	var f_end: float = f0 * [0.8, 1.15, 2.6][v % 3]
+	var flap0 := rng.randf_range(28.0, 45.0)
+	var ph := 0.0
+	var fph := 0.0
+	var lp := 0.0
+	var jit := 0.0
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		jit += (rng.randf_range(-1.0, 1.0) - jit) * 0.05
+		var f := lerpf(f0, f_end, k * k) * (1.0 + jit * 0.3)
+		ph = fmod(ph + f / R, 1.0)
+		fph = fmod(fph + flap0 * (1.0 - 0.4 * k) / R, 1.0)
+		var flap := 0.55 + 0.45 * Synth.osc(1, fph, 0.6)          # lip flapping
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
+		var e := minf(t / 0.015, 1.0) * (1.0 - pow(k, 3.0))
+		b[i] = (Synth.osc(3, ph) * 0.6 + Synth.osc(1, ph, 0.2) * 0.3 + lp * 0.5) * flap * e
+	var f1 := Synth.resonate(b, 400.0, 300.0 if v != 2 else 900.0, 150.0)
+	for i in n:
+		b[i] = f1[i] + b[i] * 0.15
+	# little "pt" at the start
+	for i in int(0.006 * R):
+		b[i] += rng.randf_range(-1.0, 1.0) * exp(-float(i) / (0.0015 * R)) * 0.5
+	return b
+
+
+## Igel roll: short wooden double-clack, repeatable.
+func _gen_igel_roll(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.09)
+	for c in 2:
+		var click := Synth.noise(0.03, 0.0005, 0.004, 0.9, rng)
+		var f := rng.randf_range(1100.0, 2200.0)
+		var res := Synth.resonate(click, f, f * 0.95, 220.0)
+		Synth.mix_into(b, res, int((c * rng.randf_range(0.035, 0.05)) * Synth.RATE), 1.0 - 0.3 * c)
+	return b
+
+
+## Gähn-Frosch yawn: low voiced "haaaoouuh" with opening/closing formants + breath.
+func _gen_frog_yawn(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := rng.randf_range(0.9, 1.3)
+	var n := int(dur * R)
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var f0 := rng.randf_range(85.0, 130.0)
+	var ph := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		var f := f0 * (1.0 + 0.5 * sin(PI * minf(k * 1.3, 1.0))) * (1.0 + 0.015 * sin(TAU * 5.0 * t))
+		ph = fmod(ph + f / R, 1.0)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.4
+		var e := minf(t / 0.12, 1.0) * minf((1.0 - k) / 0.25, 1.0)
+		src[i] = (Synth.osc(3, ph) * 0.7 + lp * (0.25 + 0.4 * k)) * e
+	# formants: F1 opens (300->850) then closes, done in two halves
+	var half := n / 2
+	var a := Synth.resonate(src.slice(0, half), 320.0, 850.0, 110.0)
+	var c := Synth.resonate(src.slice(half), 850.0, 380.0, 110.0)
+	a.append_array(c)
+	var f2 := Synth.resonate(src, 900.0, 1250.0, 180.0)
+	for i in n:
+		src[i] = a[i] + f2[i] * 0.5 + src[i] * 0.03
+	return src
+
+
+## Gähn-Frosch suck: slurpy noise with rising resonance and gurgle, ends with a pop.
+func _gen_frog_suck(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := rng.randf_range(0.4, 0.6)
+	var b := Synth.noise(dur, 0.05, dur, 0.8, rng)
+	var gurgle := rng.randf_range(14.0, 26.0)
+	for i in b.size():
+		var t := float(i) / R
+		b[i] *= 0.6 + 0.4 * sin(TAU * gurgle * t) * sin(TAU * 3.0 * t)
+	var r := Synth.resonate(b, rng.randf_range(250.0, 400.0), rng.randf_range(1400.0, 2000.0), 90.0)
+	var out := Synth.buf(dur + 0.08)
+	Synth.mix_into(out, Synth.normalize(r, 0.8), 0)
+	Synth.mix_into(out, Synth.sweep(0.05, 300.0, 1200.0, 0, 0.001, 0.015), int(dur * R), 0.9)
+	return out
+
+
+## Gähn-Frosch snap: sharp click + fast tongue "thwip" down + jaw clack.
+func _gen_frog_snap(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.18)
+	Synth.mix_into(b, Synth.sweep(0.08, rng.randf_range(1400.0, 2000.0), 200.0, 0, 0.001, 0.03), 0, 0.8)
+	var thw := Synth.resonate(Synth.noise(0.08, 0.001, 0.03, 1.0, rng), 3000.0, 600.0, 400.0)
+	Synth.mix_into(b, Synth.normalize(thw, 0.6), 0)
+	var clack := Synth.resonate(Synth.noise(0.04, 0.0005, 0.006, 1.0, rng), 900.0, 850.0, 150.0)
+	Synth.mix_into(b, Synth.normalize(clack, 0.9), int(0.07 * Synth.RATE))
+	return b
+
+
+## Combo ping: bell-ish two-note blip; variant v = combo level-1 (pentatonic, rising).
+func _gen_combo(_rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var degrees := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
+	var base: float = 76.0 + degrees[mini(v, degrees.size() - 1)]
+	var b := Synth.buf(0.35)
+	var n1 := Synth.sweep(0.25, Synth.midi_hz(base), Synth.midi_hz(base), 0, 0.001, 0.08)
+	var n1s := Synth.sweep(0.12, Synth.midi_hz(base), Synth.midi_hz(base), 1, 0.001, 0.03, 0.25)
+	Synth.mix_into(b, n1, 0, 0.8)
+	Synth.mix_into(b, n1s, 0, 0.25)
+	var n2 := Synth.sweep(0.25, Synth.midi_hz(base + 7), Synth.midi_hz(base + 7), 0, 0.001, 0.09)
+	Synth.mix_into(b, n2, int(0.05 * Synth.RATE), 0.7)
+	if v >= 4:   # sparkle for high combos
+		Synth.mix_into(b, Synth.sweep(0.1, Synth.midi_hz(base + 12), Synth.midi_hz(base + 24), 2, 0.001, 0.04), int(0.09 * Synth.RATE), 0.3)
+	return b
+
+
+## Life lost: sad descending trombone "wah wah wahhh" with vibrato on the last note.
+func _gen_life_lost(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var start := rng.randf_range(58.0, 62.0)
+	var notes := [start, start - 1.0, start - 2.0, start - 3.0]
+	var lens := [0.2, 0.2, 0.2, 0.6]
+	var total := 0.0
+	for l in lens:
+		total += l
+	var n := int(total * R)
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var ph := 0.0
+	var i := 0
+	for j in notes.size():
+		var m := int(lens[j] * R)
+		for q in m:
+			if i >= n:
+				break
+			var t := float(q) / R
+			var vib := 0.0
+			if j == 3:
+				vib = 0.025 * sin(TAU * 6.0 * t) * minf(t / 0.15, 1.0)
+			var f := Synth.midi_hz(notes[j]) * (1.0 + vib) * (1.0 - 0.03 * float(q) / m * (1 if j == 3 else 0))
+			ph = fmod(ph + f / R, 1.0)
+			var e := minf(t / 0.03, 1.0) * minf(float(m - q) / (0.04 * R), 1.0)
+			src[i] = Synth.osc(3, ph) * e
+			i += 1
+	var a := Synth.resonate(src, 600.0, 450.0, 140.0)
+	var c := Synth.resonate(src, 1100.0, 900.0, 220.0)
+	for k in n:
+		src[k] = a[k] + c[k] * 0.6 + src[k] * 0.04
+	return src
+
+
 # ---------------------------------------------------------------- music
 
-## Renders the chiptune loop to PCM16 bytes (runs on a worker thread; no Resources here).
-## 8 bars of 16 steps, 2400 samples per step (~138 BPM) => exact sample-length loop.
-func render_music_pcm() -> PackedByteArray:
-	var R := Synth.RATE
-	var STEP := MUSIC_STEP
-	var STEPS := MUSIC_STEPS
+## Renders a music track to PCM16 bytes (thread-safe; no Resources here).
+## Every track is 8 bars x 16 steps; MUSIC_TRACKS[track] = samples per 16th step,
+## so the loop is an exact sample length and bar boundaries line up across tracks.
+func render_music_pcm(track: String = "title") -> PackedByteArray:
+	if not MUSIC_TRACKS.has(track):
+		track = "title"
+	var STEP: int = MUSIC_TRACKS[track]
 	var out := PackedFloat32Array()
-	out.resize(STEP * STEPS)
+	out.resize(STEP * MUSIC_STEPS)
 	out.fill(0.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
+	if track == "title":
+		_song_title(out, STEP, rng)
+	elif track == "fight":
+		_song_fight(out, STEP, rng)
+	else:
+		_song_boss(out, STEP, rng, int(track.substr(6)))
+	for i in out.size():
+		out[i] = tanh(out[i] * 1.1) * 0.9
+	return Synth.to_pcm16(out)
+
+
+func _hic_gag(out: PackedFloat32Array, at: int, gain: float = 0.25) -> void:
+	Synth.mix_into(out, Synth.sweep(0.07, 500.0, 1300.0, 1, 0.002, 0.03, 0.3), at, gain)
+
+
+## Title: bouncy C-major tune, ~138 BPM.
+func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator) -> void:
 	# chords: C Am F G C Am F G
 	var roots := [36, 33, 41, 43, 36, 33, 41, 43]
 	var lead := [
@@ -298,14 +476,82 @@ func render_music_pcm() -> PackedByteArray:
 				Synth.mix_into(out, _hat(rng, 0.012), at, 0.12)
 			elif s % 4 == 3:
 				Synth.mix_into(out, _hat(rng, 0.03), at, 0.08)
-		# hiccup gag in the music at the end of bars 4 and 8
 		if bar == 3 or bar == 7:
-			var hic := Synth.sweep(0.07, 500.0, 1300.0, 1, 0.002, 0.03, 0.3)
-			Synth.mix_into(out, hic, bar_off + 14 * STEP, 0.25)
-	# gentle soft clip
-	for i in out.size():
-		out[i] = tanh(out[i] * 1.1) * 0.9
-	return Synth.to_pcm16(out)
+			_hic_gag(out, bar_off + 14 * STEP)
+
+
+## Fight: driving A-minor arpeggios, four-on-the-floor, ~165 BPM.
+func _song_fight(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator) -> void:
+	# Am F C G Am F G E
+	var roots := [45, 41, 48, 43, 45, 41, 43, 40]
+	var minor := [true, false, false, false, true, false, false, false]
+	var arp := [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 4, 3, 2, 1]
+	for bar in 8:
+		var bar_off: int = bar * 16 * STEP
+		var r: int = roots[bar]
+		var third := 3 if minor[bar] else 4
+		var tones := [r + 24, r + 24 + third, r + 31, r + 36, r + 36 + third]
+		for s in 16:
+			var at: int = bar_off + s * STEP
+			# 16th arpeggio lead, accent every beat
+			var n: int = tones[arp[(s + bar) % 16] % tones.size()]
+			var g := 0.2 if s % 4 == 0 else 0.13
+			Synth.mix_into(out, _chip_note(Synth.midi_hz(n), STEP - 150, 1, 0.125, s % 8 == 0), at, g)
+			# bass: pumping 8ths, octave on offbeat
+			if s % 2 == 0:
+				var bn: int = r - 12 + (12 if s % 4 == 2 else 0)
+				Synth.mix_into(out, _chip_note(Synth.midi_hz(bn), STEP * 2 - 250, 2, 0.5, false), at, 0.42)
+			if s % 4 == 0:
+				Synth.mix_into(out, _kick(), at, 0.65)
+			if s == 4 or s == 12 or (bar == 7 and s >= 12):
+				Synth.mix_into(out, _snare(rng), at, 0.3)
+			Synth.mix_into(out, _hat(rng, 0.01 if s % 2 == 0 else 0.02), at, 0.08)
+		# counter-melody on long notes in the second half
+		if bar >= 4:
+			var mel := [r + 36 + 7, r + 36 + third]
+			for h in 2:
+				Synth.mix_into(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
+		if bar == 3 or bar == 7:
+			_hic_gag(out, bar_off + 15 * STEP, 0.22)
+
+
+## Boss: menacing E-phrygian; same notes per phase, only tempo/density rise.
+func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, phase: int) -> void:
+	# E E F E | E E G F#
+	var roots := [40, 40, 41, 40, 40, 40, 43, 42]
+	var lead := [
+		[64, 0, 0, 67, 0, 65, 0, 64],
+		[71, 0, 70, 0, 67, 0, 65, 0],
+		[65, 0, 0, 69, 0, 68, 0, 65],
+		[64, 64, 0, 76, 0, 75, 74, 71],
+		[64, 0, 0, 67, 0, 65, 0, 64],
+		[71, 0, 70, 0, 67, 0, 70, 71],
+		[67, 0, 71, 0, 74, 0, 79, 0],
+		[78, 77, 76, 75, 74, 73, 72, 71],
+	]
+	for bar in 8:
+		var bar_off: int = bar * 16 * STEP
+		var r: int = roots[bar]
+		for s in 16:
+			var at: int = bar_off + s * STEP
+			# chugging 16th square bass
+			var bn: int = r - 12 + (7 if s % 8 == 6 else 0)
+			Synth.mix_into(out, _chip_note(Synth.midi_hz(bn), STEP - 200, 1, 0.5, false), at, 0.2)
+			if s % 4 == 0 or (s == 14 and phase >= 2) or (s == 7 and phase >= 3):
+				Synth.mix_into(out, _kick(), at, 0.7)
+			if s == 4 or s == 12 or (phase >= 4 and s == 15):
+				Synth.mix_into(out, _snare(rng), at, 0.34)
+			if phase >= 3 or s % 2 == 0:
+				Synth.mix_into(out, _hat(rng, 0.01), at, 0.09)
+		for e in 8:
+			var note: int = lead[bar][e]
+			if note > 0:
+				var tone := _chip_note(Synth.midi_hz(note + (12 if phase >= 4 else 0)), STEP * 2 - 200, 1, 0.25, false)
+				Synth.mix_into(out, tone, bar_off + e * 2 * STEP, 0.2)
+		# tritone stab at bar start
+		Synth.mix_into(out, _chip_note(Synth.midi_hz(r + 18), STEP * 3, 3, 0.5, false), bar_off, 0.1 + 0.03 * phase)
+		if bar == 7 or (phase >= 3 and bar == 3):
+			_hic_gag(out, bar_off + 14 * STEP, 0.25)
 
 
 func _chip_note(freq: float, samples: int, wave: int, duty: float, hic: bool) -> PackedFloat32Array:
