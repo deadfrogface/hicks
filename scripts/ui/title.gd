@@ -9,12 +9,15 @@ var sel := 0          # 0 = Solo, 1 = Koop, 2 = Daily (Tages-Seed, solo), 3 = Ve
 const N_MODES := 4
 var axis_latch := {}  # device -> bool
 var has_3d := false
+var mod_name := ""
+var mod_desc := ""
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	if OS.get_environment("HICKS_TITLE_SEL") != "":
 		sel = clampi(int(OS.get_environment("HICKS_TITLE_SEL")), 0, N_MODES - 1)
 	UiUtil.apply_opts()
+	_load_mod()
 	_add_3d()
 	var s := UiUtil.autoload("Sfx")
 	if s and s.has_method("music_track"):
@@ -115,9 +118,19 @@ func _draw() -> void:
 		var lbl: String = ["SOLO", "KOOP", "DAILY", "VERSUS"][m]
 		var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 		draw_string(font, mc + Vector2(-lw / 2, 32), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 1.0 if on else 0.5))
+	# Tages-Modifier unter den Karten, wenn DAILY gewaehlt
+	if sel == 2 and mod_name != "":
+		var my := sz.y * 0.63 + 50
+		var t1 := "TAGES-CHALLENGE: " + mod_name
+		var w1 := font.get_string_size(t1, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		var w2 := font.get_string_size(mod_desc, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		var bw := maxf(w1, w2) + 40
+		draw_rect(Rect2(Vector2(sz.x / 2 - bw / 2, my), Vector2(bw, 58)), Color(0.05, 0.1, 0.2, 0.75))
+		draw_string(font, Vector2(sz.x / 2 - w1 / 2, my + 25), t1, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("7af0ff"))
+		draw_string(font, Vector2(sz.x / 2 - w2 / 2, my + 48), mod_desc, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.85))
 	# Knopf-Hinweis: blaues X
 	var a := 0.5 + 0.5 * sin(t * 5)
-	var c := Vector2(sz.x / 2, sz.y * 0.82)
+	var c := Vector2(sz.x / 2, sz.y * (0.9 if sel == 2 and mod_name != "" else 0.82))
 	draw_circle(c, 34, Color(0.25, 0.45, 1, 0.4 + 0.6 * a))
 	draw_line(c + Vector2(-14, -14), c + Vector2(14, 14), Color.WHITE, 6)
 	draw_line(c + Vector2(-14, 14), c + Vector2(14, -14), Color.WHITE, 6)
@@ -151,6 +164,19 @@ func _draw_versus(c: Vector2) -> void:
 	draw_circle(c + Vector2(-36, 0), 13, UiUtil.player_color(0))
 	draw_circle(c + Vector2(36, 0), 13, UiUtil.player_color(1))
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -18), c + Vector2(8, -18), c + Vector2(2, -2), c + Vector2(10, -2), c + Vector2(-6, 20), c + Vector2(-2, 3), c + Vector2(-10, 3)]), Color("fff27a"))
+
+## Tages-Modifier (Core: game.gd DAILY_MODS / daily_mod_for)
+func _load_mod() -> void:
+	if not ResourceLoader.exists("res://scripts/game.gd"): return
+	var gs: Script = load("res://scripts/game.gd")
+	if gs == null: return
+	var mods = gs.get_script_constant_map().get("DAILY_MODS")
+	if not (mods is Dictionary) or not gs.has_method("daily_mod_for"): return
+	var id := OS.get_environment("HICKS_DAILY_MOD")
+	if not mods.has(id): id = str(gs.daily_mod_for(int(Time.get_date_string_from_system().replace("-", ""))))
+	if mods.has(id):
+		mod_name = str(mods[id].get("name", id))
+		mod_desc = str(mods[id].get("desc", ""))
 
 ## Kalenderblatt mit heutigem Datum (Tages-Seed)
 func _draw_daily(c: Vector2, font: Font) -> void:

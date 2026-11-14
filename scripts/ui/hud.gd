@@ -213,6 +213,7 @@ func _draw() -> void:
 	_draw_chain(sz, font)
 	_draw_arena(sz, font)
 	_draw_perks(sz, font)
+	_draw_daily(sz, font)
 	if wave > 0:
 		var txt := "%d" % wave
 		var fs := 40 + int(wave_flash * 30)
@@ -223,6 +224,23 @@ func _draw() -> void:
 		draw_circle(c, 26, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 		draw_line(c + Vector2(-10, -10), c + Vector2(10, 10), Color.WHITE, 5)
 		draw_line(c + Vector2(-10, 10), c + Vector2(10, -10), Color.WHITE, 5)
+
+## Tages-Challenge: Modifier-Name oben mittig, Beschreibung die ersten 8 s
+func _draw_daily(sz: Vector2, font: Font) -> void:
+	var g := UiUtil.game()
+	if g == null or not bool(g.get("daily")): return
+	var id := str(g.get("daily_mod")) if g.get("daily_mod") != null else ""
+	var mods = g.get_script().get_script_constant_map().get("DAILY_MODS") if g.get_script() else null
+	if id == "" or not (mods is Dictionary) or not mods.has(id): return
+	var nm := "TAGES: " + str(mods[id].get("name", id))
+	var w := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var y := 4.0
+	draw_rect(Rect2(Vector2(sz.x / 2 - w / 2 - 10, y), Vector2(w + 20, 22)), Color(0.05, 0.1, 0.2, 0.7))
+	draw_string(font, Vector2(sz.x / 2 - w / 2, y + 17), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("7af0ff"))
+	if t < 8.0:
+		var ds := str(mods[id].get("desc", ""))
+		var dw := font.get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		draw_string(font, Vector2(sz.x / 2 - dw / 2, y + 40), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85 * clampf(8.0 - t, 0, 1)))
 
 ## Combo: global (game.combo zaehlt Kills aller Spieler) -> oben mittig unter Welle/Boss,
 ## schrumpfender Timer-Balken aus game.combo_left().
