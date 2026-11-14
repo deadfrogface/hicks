@@ -723,6 +723,123 @@ static func water() -> Node3D:
 	cyl(spin, "Water", 0.18, 0.15, 0.32, Vector3(0, -0.08, 0), mat(Color(0.3, 0.7, 1.0, 0.85), 0.05, 0.3))
 	return root
 
+static func torus(parent: Node3D, name: String, r_in: float, r_out: float, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	var t := TorusMesh.new()
+	t.inner_radius = r_in
+	t.outer_radius = r_out
+	t.rings = 16
+	t.ring_segments = 8
+	if not _HL:
+		mi.mesh = t
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+## Brezel-Bande: Laugenbrezel mit Salz, rotem Bandana, Glubschaugen, Brauen (Wut)
+static func pretzel() -> Node3D:
+	var root := Node3D.new()
+	root.name = "PretzelModel"
+	_shadow(root, 0.55)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.62
+	root.add_child(body)
+	var dough := toon(Color(0.62, 0.33, 0.12))
+	var crust := toon(Color(0.45, 0.22, 0.08))
+	for sd: float in [-1.0, 1.0]:
+		var lp := torus(body, "Loop%d" % int(sd), 0.19, 0.29, Vector3(sd * 0.22, 0.1, 0), dough)
+		lp.rotation.x = PI / 2
+	var bot := torus(body, "Arc", 0.25, 0.34, Vector3(0, -0.14, 0), dough)
+	bot.rotation.x = PI / 2
+	bot.scale = Vector3(1.35, 0.8, 1.0)
+	var knot := sphere(body, "Knot", 0.14, Vector3(0, 0.02, -0.06), crust, Vector3(1.3, 1.0, 0.8))
+	knot.rotation.z = 0.6
+	var salt := toon(Color(1, 1, 0.97))
+	for i in 9:
+		var a := i * 2.4
+		var sx := box(body, "Salt%d" % i, Vector3(0.045, 0.045, 0.045), Vector3(cos(a) * (0.25 + (i % 3) * 0.1), sin(a) * 0.22 + 0.0, -0.13), salt)
+		sx.rotation = Vector3(a, a * 0.7, 0)
+	# Bandana (die "Bande")
+	var red := toon(Color(0.9, 0.12, 0.12))
+	var band := box(body, "Band", Vector3(0.95, 0.09, 0.08), Vector3(0, 0.3, -0.13), red)
+	band.rotation.z = -0.08
+	var tail := Node3D.new()
+	tail.name = "Knotband"
+	tail.position = Vector3(0.48, 0.3, -0.1)
+	body.add_child(tail)
+	for k in 2:
+		var tb := box(tail, "T%d" % k, Vector3(0.2, 0.06, 0.04), Vector3(0.09, -0.05 - k * 0.06, 0), red)
+		tb.rotation.z = -0.5 - k * 0.4
+	var face := Node3D.new()
+	face.name = "Mouth"
+	face.position = Vector3(0, 0.12, -0.22)
+	body.add_child(face)
+	var white := mat(Color.WHITE, 0.3)
+	var black := mat(OUTLINE, 0.2)
+	for sd: float in [-1.0, 1.0]:
+		var e := sphere(face, "Eye%d" % int(sd), 0.09, Vector3(sd * 0.14, 0.04, 0), white)
+		sphere(e, "Pupil", 0.045, Vector3(0, 0, -0.06), black)
+		var br := box(face, "Brow%d" % int(sd), Vector3(0.15, 0.035, 0.03), Vector3(sd * 0.14, 0.15, -0.02), black)
+		br.rotation.z = sd * 0.2
+	var mo := box(face, "Grin", Vector3(0.16, 0.035, 0.03), Vector3(0, -0.1, -0.02), black)
+	mo.rotation.z = 0.1
+	for sd: float in [-1.0, 1.0]:
+		var ch := sphere(face, "Cheek%d" % int(sd), 0.05, Vector3(sd * 0.25, -0.06, 0.02), mat(Color(1, 0.35, 0.3, 0.0)), Vector3(1.2, 0.7, 0.4))
+		ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+## state: 0 ORBIT, 1 TELL, 2 DASH, 3 RECOVER; rage 0..2 (Brauen, rote Backen, Bandana flattert)
+static func animate_pretzel(model: Node3D, state: int, rage: int, t: float) -> void:
+	var face := model.get_node_or_null("Body/Mouth") as Node3D
+	if face == null:
+		return
+	var r := clampf(float(rage) / 2.0, 0.0, 1.0)
+	var tell := 1.0 if state == 1 else 0.0
+	for sd: float in [-1.0, 1.0]:
+		var br := face.get_node_or_null("Brow%d" % int(sd)) as Node3D
+		if br:
+			br.rotation.z = sd * (0.2 - 0.7 * maxf(r, tell * 0.8))
+			br.position.y = 0.15 - 0.04 * maxf(r, tell)
+		var e := face.get_node_or_null("Eye%d" % int(sd)) as Node3D
+		if e:
+			var sq := 1.0 - 0.55 * tell
+			e.scale = Vector3(1.0, sq, 1.0) * (1.0 + 0.15 * float(state == 2))
+		var ch := face.get_node_or_null("Cheek%d" % int(sd)) as MeshInstance3D
+		if ch:
+			var cm := ch.material_override as StandardMaterial3D
+			if cm:
+				cm.albedo_color.a = 0.8 * r
+	var g := face.get_node_or_null("Grin") as Node3D
+	if g:
+		g.scale = Vector3(1.0 - 0.4 * tell, 1.0 + 1.6 * tell, 1.0)
+	var kb := model.get_node_or_null("Body/Knotband") as Node3D
+	if kb:
+		kb.rotation.z = sin(t * (8.0 + 10.0 * r + 14.0 * float(state == 2))) * (0.25 + 0.3 * float(state == 2))
+
+## Gurkenglas-Pickup: Glas mit 3 Gurken, Deckel, Etikett
+static func gurke() -> Node3D:
+	var root := Node3D.new()
+	root.name = "GurkeModel"
+	_shadow(root, 0.32)
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position.y = 0.5
+	root.add_child(spin)
+	var pk := toon(Color(0.3, 0.6, 0.15))
+	for i in 3:
+		var a := i * TAU / 3.0
+		var c := cyl(spin, "Pickle%d" % i, 0.07, 0.07, 0.36, Vector3(cos(a) * 0.08, -0.02, sin(a) * 0.08), pk)
+		c.rotation.z = 0.15 * cos(a)
+	cyl(spin, "Brine", 0.2, 0.2, 0.34, Vector3(0, -0.04, 0), mat(Color(0.75, 0.9, 0.35, 0.35), 0.05, 0.2))
+	cyl(spin, "Glass", 0.22, 0.22, 0.46, Vector3.ZERO, mat(Color(0.85, 1.0, 0.85, 0.22), 0.05))
+	cyl(spin, "Lid", 0.23, 0.23, 0.08, Vector3(0, 0.26, 0), toon(Color(0.95, 0.75, 0.15)))
+	var lab := cyl(spin, "Label", 0.225, 0.225, 0.14, Vector3(0, 0.0, 0), toon(Color(1.0, 0.95, 0.8)))
+	lab.scale = Vector3(1, 1, 1)
+	return root
+
 ## Pickups drehen/huepfen lassen
 static func animate_pickup(model: Node3D, t: float) -> void:
 	var s := model.get_node_or_null("Spin") as Node3D

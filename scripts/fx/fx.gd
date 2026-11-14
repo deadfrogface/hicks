@@ -499,6 +499,10 @@ func build_ghost() -> Node3D: return FxModels.outline(FxModels.ghost())
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.diaphragm(radius), 0.06)
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
 func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.025)
+func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), 0.025)
+func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), 0.03)
+func animate_pretzel(model: Node3D, state: int = 0, rage: int = 0) -> void:
+	FxModels.animate_pretzel(model, state, rage, _time)
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
@@ -960,6 +964,41 @@ func _sprint_tick() -> void:
 			(p as Node3D).add_child(em)
 			_sprint[id] = em
 		em.emitting = on
+	for p in _players:
+		if not is_instance_valid(p) or not (p is Node3D):
+			continue
+		var sour: bool = p.get("sour_t") != null and float(p.get("sour_t")) > 0.0
+		var sid: int = -p.get_instance_id()
+		var se: CPUParticles3D = _sprint.get(sid) as CPUParticles3D
+		if se == null or not is_instance_valid(se):
+			if not sour:
+				continue
+			se = _sour_emitter()
+			(p as Node3D).add_child(se)
+			_sprint[sid] = se
+		se.emitting = sour
+
+## Sauer (Gurkenglas): gelbgruene Saeure-Tropfen spritzen vom Kopf
+func _sour_emitter() -> CPUParticles3D:
+	var e := _sprint_emitter(0)
+	e.name = "SourFx"
+	e.amount = 12
+	e.lifetime = 0.6
+	e.position = Vector3(0, 1.3, 0)
+	e.spread = 50.0
+	e.initial_velocity_min = 1.5
+	e.initial_velocity_max = 2.5
+	e.gravity = Vector3(0, -6.0, 0)
+	e.damping_min = 0.0
+	e.damping_max = 0.3
+	var g := Gradient.new()
+	g.set_color(0, Color(0.85, 1.0, 0.2, 0.95))
+	g.set_color(1, Color(0.4, 0.85, 0.15, 0.0))
+	e.color_ramp = g
+	var m := e.mesh as SphereMesh
+	m.radius = 0.07
+	m.height = 0.18
+	return e
 
 func _sprint_emitter(pid: int) -> CPUParticles3D:
 	var e := CPUParticles3D.new()
