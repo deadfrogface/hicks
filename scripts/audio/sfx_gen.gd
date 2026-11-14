@@ -14,7 +14,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"mole_dig", "mole_emerge", "mole_warn", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive",
 	"highscore", "barrel_hit", "barrel_break", "crate_hit", "crate_break", "combo_tick",
-	"mint_spawn", "mint_frost_hit", "mint_die"]
+	"mint_spawn", "mint_frost_hit", "mint_die", "emote"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -55,7 +55,8 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"announce_boss": 1,
 	"announce_last_player": 5,   # v = player (hicks colour), 4 = neutral
 	"announce_revive": 5,
-	"highscore": 1, "combo_tick": 2}   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"highscore": 1, "combo_tick": 2,
+	"emote": 12}   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -82,7 +83,7 @@ const CATEGORY := {
 	"mega_hicks": "impact", "overheat": "ambient",
 	"highscore": "jingle", "barrel_hit": "impact", "barrel_break": "impact", "crate_hit": "impact",
 	"crate_break": "impact", "combo_tick": "ui",
-	"mint_spawn": "ambient", "mint_frost_hit": "impact", "mint_die": "impact",
+	"emote": "voice", "mint_spawn": "ambient", "mint_frost_hit": "impact", "mint_die": "impact",
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
@@ -785,6 +786,99 @@ func _gen_ui_pause(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 func _gen_ui_unpause(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var b := Synth.buf(0.22)
 	Synth.mix_into(b, Synth.sweep(0.18, 300.0, 1000.0, 2, 0.002, 0.08), 0, 0.9)
+	return b
+
+
+## Voiced tone in player p's timbre: f_curve(k 0..1) -> Hz, vowel formants glide (f1a,f2a) -> (f1b,f2b).
+func _voiced(rng: RandomNumberGenerator, p: int, dur: float, f_curve: Callable, f1a: float, f2a: float,
+		f1b: float, f2b: float, vib_depth := 0.03, vib_rate := 6.0, trem := 0.0, trem_rate := 0.0) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var vc: Dictionary = PLAYER_VOICES[p % PLAYER_VOICES.size()]
+	var n := int(dur * R)
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var ph := 0.0
+	var duty: float = (float(vc.duty[0]) + float(vc.duty[1])) * 0.5
+	var saw: float = vc.saw
+	var rasp: float = vc.rasp
+	var odd := false
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		var f: float = f_curve.call(k) * (1.0 + vib_depth * sin(TAU * vib_rate * t) * minf(t / 0.08, 1.0))
+		var prev := ph
+		ph = fmod(ph + f / R, 1.0)
+		var x := Synth.osc(3, ph) * saw + (Synth.osc(1, ph, duty) - (2.0 * duty - 1.0)) * (1.0 - saw)
+		if rasp > 0.0:
+			if ph < prev:
+				odd = not odd
+			x *= 1.0 - rasp * (0.5 if odd else 0.0)
+			x += rng.randf_range(-1.0, 1.0) * rasp * 0.25
+		var e := minf(t / 0.012, 1.0) * minf((dur - t) / 0.05, 1.0)
+		if trem > 0.0:
+			e *= 1.0 - trem * (0.5 + 0.5 * sin(TAU * trem_rate * t))
+		src[i] = x * e
+	var a := Synth.resonate(src, f1a, f1b, 90.0)
+	var b := Synth.resonate(src, f2a, f2b, 170.0)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		out[i] = a[i] + b[i] * 0.6 * float(vc.f2_gain) + src[i] * 0.05
+	return Synth.normalize(out, 0.85)
+
+
+## Emote taunt in player voice. v = 3*player + k.
+##   k0 "hic-hic-HUI!": two hiccups + yodel flip (chest -> head voice), "u" -> "i"
+##   k1 giggle: 6-7 fast falling "hi-hi-hi" hiccups with breathy gaps
+##   k2 raspberry: tongue-out lip trill "pfrrrt" + bubbly "blubb-blubb" + cheeky hic
+func _gen_emote(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var p := (v / 3) % PLAYER_VOICES.size()
+	var k := v % 3
+	var vc: Dictionary = PLAYER_VOICES[p]
+	var mul: float = HICKS_PITCH[p]
+	var f0: float = (float(vc.f0[0]) + float(vc.f0[1])) * 0.5 * mul
+	var vw: Array = vc.vowels[0]
+	var b := Synth.buf(1.25)
+	match k:
+		0:
+			Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul, p, 0.11), 0.6), 0)
+			Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul * 1.15, p, 0.11), 0.7), int(0.16 * R))
+			var lo := f0 * 1.05
+			var hi := f0 * rng.randf_range(1.85, 2.05)
+			var fc := func(x: float) -> float:
+				if x < 0.2: return lo
+				if x < 0.27: return lerpf(lo, hi, smoothstep(0.2, 0.27, x))
+				return hi * (1.0 - 0.18 * maxf(0.0, x - 0.8) / 0.2)
+			var hui := _voiced(rng, p, 0.6, fc, 320.0 * sqrt(mul), 800.0 * sqrt(mul), float(vw[0]) * 0.9, float(vw[1]) * 1.1, 0.035, 6.5)
+			Synth.mix_into(b, hui, int(0.36 * R), 1.0)
+		1:
+			var at := 0.0
+			var cnt := 6 + rng.randi() % 2
+			for i in cnt:
+				var m := mul * lerpf(1.4, 0.95, float(i) / (cnt - 1)) * rng.randf_range(0.97, 1.03)
+				var h := Synth.normalize(_hicks_once(rng, m, p, rng.randf_range(0.055, 0.075)), rng.randf_range(0.55, 0.8))
+				Synth.mix_into(b, h, int(at * R))
+				Synth.mix_into(b, Synth.noise(0.05, 0.005, 0.03, 0.7, rng), int((at + 0.06) * R), 0.12)   # breath
+				at += rng.randf_range(0.075, 0.095)
+			# final squeal
+			var sq := func(x: float) -> float: return f0 * 1.6 * (1.0 + 0.35 * sin(PI * x))
+			Synth.mix_into(b, _voiced(rng, p, 0.22, sq, 300.0, 2600.0, 280.0, 3000.0, 0.06, 14.0), int((at + 0.02) * R), 0.7)
+		2:
+			var lipf := 85.0 * sqrt(mul)
+			var lf := func(x: float) -> float: return lipf * (1.0 + 0.25 * sin(PI * x))
+			var rr := _voiced(rng, p, 0.42, lf, 450.0, 1100.0, 380.0, 900.0, 0.08, 9.0, 0.85, 27.0)
+			var spit := Synth.noise(0.42, 0.005, 0.3, 0.6, rng)
+			for i in spit.size():
+				spit[i] *= 0.5 + 0.5 * sin(TAU * 27.0 * float(i) / R)
+			Synth.mix_into(b, rr, 0, 0.9)
+			Synth.mix_into(b, spit, 0, 0.25)
+			var at := int(0.47 * R)
+			for i in 3:
+				var f := f0 * rng.randf_range(1.2, 1.5) * (1.0 - 0.15 * i)
+				Synth.mix_into(b, Synth.sweep(rng.randf_range(0.07, 0.09), f * 1.8, f, 0, 0.003, 0.04), at, 0.7)
+				at += int(rng.randf_range(0.08, 0.1) * R)
+			Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul * 1.25, p, 0.1), 0.7), at + int(0.03 * R))
 	return b
 
 

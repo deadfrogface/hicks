@@ -171,6 +171,18 @@ mint_frost_hit_v2            -1.8    -12.0    -19.2
 mint_die_v0                  -1.9    -12.0    -21.4
 mint_die_v1                  -1.2    -12.0    -21.7
 mint_die_v2                  -2.2    -12.0    -21.7
+emote_v0                     -5.9    -12.0    -16.4
+emote_v1                     -5.9    -12.0    -18.7
+emote_v2                     -6.7    -12.0    -19.2
+emote_v3                     -5.9    -12.0    -20.0
+emote_v4                     -3.0    -12.0    -18.3
+emote_v5                     -3.6    -12.0    -16.8
+emote_v6                     -6.6    -12.0    -16.4
+emote_v7                     -5.7    -12.0    -18.6
+emote_v8                     -4.0    -12.0    -17.4
+emote_v9                     -8.1    -12.0    -20.6
+emote_v10                    -1.8    -12.0    -17.1
+emote_v11                    -4.0    -12.0    -17.9
 music/title                  -1.7    -10.0    -17.0
 music/fight                  -3.2    -12.4    -17.0
 music/fight_base             -5.0    -13.5    -18.5
@@ -215,6 +227,7 @@ music/endless_s6_heat        -6.7    -16.8    -23.9
   victory        jingle    -13.0    0.0   yes   -11.5    +0.5   -4.4    28     1 2.40s 
   highscore      jingle    -13.0    0.0   yes   -11.5    +0.5   -4.5    45     - 3.60s 
   announce_last_player jingle    -13.0    0.0   yes   -11.5    +0.5   -4.3    43     - 2.10s 
+  emote          voice     -12.0    0.0     -   -12.0    +0.0   -1.8     6     - 1.25s 
   hicks          voice     -12.0    0.0     -   -12.0    +0.0   -1.2     6     8 0.56s 
   mole_emerge    impact    -12.0   -1.0     -   -13.0    -1.0   -5.6    51     3 0.60s S
   explode        impact    -12.0   -1.0     -   -13.0    -1.0   -5.7    47     4 1.00s S
