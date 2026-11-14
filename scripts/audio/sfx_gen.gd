@@ -4096,7 +4096,7 @@ func _gen_laternengeist_ember_hit(rng: RandomNumberGenerator, v: int) -> PackedF
 		hs[i] *= 0.3 + 0.7 * float(rng.randf() < 0.25)
 	Synth.mix_into(b, hs, 0, 0.4)
 	for k in 4:   # embers popping
-		Synth.mix_into(b, Synth.sweep(0.008, 2500.0 + 400.0 * k + 150.0 * v, 2000.0, 0, 0.0005, 0.003), int(rng.randf_range(0.0, 0.15) * Synth.RATE), 0.3)
+		Synth.mix_into(b, Synth.sweep(0.008, 2500.0 + 400.0 * k + 150.0 * v, 2000.0, 0, 0.0005, 0.003), int(rng.randf_range(0.0, 0.15) * Synth.RATE), 0.17)   # mix pass: lower crest (st_max hit the soft limit)
 	return Synth.fade_tail(b, 0.02)
 
 

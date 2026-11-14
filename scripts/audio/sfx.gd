@@ -200,6 +200,11 @@
 ##   1.2 s). Music takes min(stinger, density) (not the sum), floor MUSIC_DUCK_FLOOR_DB.
 ##   Ambience follows the same envelope plus AMB_SIDECHAIN_DB extra from SFX density so
 ##   chatter/sizzle never masks hiccups (targets: audio/loudness.txt "mix targets").
+##   Tiers (_tier): 3 = hicks, player feedback, tells/intros/boss attacks, jingles, UI; 2 = enemy hits/spawns/
+##   deaths; 1 = ambient details (TIER_DETAIL / ambient category). Global budget GLOBAL_VOICE_LIMIT voices:
+##   a full budget steals lowest tier first (oldest), never a higher tier (tier 3 may overrun into free
+##   voices); tier 1 is dropped from GLOBAL_SOFT_LIMIT on; tiers 1/2 get TIER_DUCK_DB extra at full budget.
+##   Stinger ducks scale down by STINGER_DENSITY_SCALE while the density duck is already active.
 ##
 ## Throttling: besides voice limits, MIN_INTERVAL spaces out repeated triggers of the same
 ## sound (e.g. puddle_step from several puddles/players, elite_spawn for a whole wave).
@@ -254,13 +259,13 @@ const GAIN_DB := {
 	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
 	"versus_round_start": -2.0, "versus_round_win": -1.0, "versus_round_draw": -2.0, "versus_match_win": 0.0,
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
-	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -1.0,
-	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -1.0,
+	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
+	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
-	"zapfenmoewe_spawn": -4.0, "zapfenmoewe_tell": -3.0, "zapfenmoewe_hit": -6.0, "zapfenmoewe_die": -1.0,
+	"zapfenmoewe_spawn": -4.0, "zapfenmoewe_tell": -3.0, "zapfenmoewe_hit": -6.0, "zapfenmoewe_die": -3.0,
 	"eiszapfen_tell": -3.0, "eiszapfen_impact": -2.0,
 	"powerup_turbo": -2.0, "powerup_schild": -2.0, "shield_break": 0.0,
-	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
+	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -3.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
@@ -398,7 +403,7 @@ const VOICE_LIMIT := {
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
 	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
 	"whale_die": 1, "whale_suck": 2, "whale_stinger": 1,
-	"barrel_hit": 4, "barrel_break": 3, "crate_hit": 4, "crate_break": 3, "combo_tick": 3,
+	"elite_die": 3, "barrel_hit": 4, "barrel_break": 3, "crate_hit": 4, "crate_break": 3, "combo_tick": 3,
 }
 const VOICE_LIMIT_DEFAULT := 4
 ## Density ducking: each doubling of already-playing same-name voices lowers a new one by this.
@@ -412,6 +417,8 @@ const MIN_INTERVAL := {
 	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
+	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
+	"softserve_tell": 0.2, "grillmeister_throw": 0.1, "grillmeister_tell": 0.3,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
 const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win", "stats_done", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
@@ -431,6 +438,7 @@ const EK_DIE_DUCK_DB := -10.0       # eiskoenig_die: short near-silence for the 
 const FLAMBE_DUCK_DB := -3.0       # grillmeister_sizzle (gm_flambe) whoosh
 const DUCK_ATTACK := 0.06          # s, one-pole in dB
 const DUCK_RELEASE := 0.8
+const STINGER_DENSITY_SCALE := 0.4  # at full density duck, stinger ducks are 40 % shallower (fewer pumps)
 const AMB_SIDECHAIN_DB := 1.5      # extra ambience duck at full SFX density
 const NIGHT_AMB_DB := -1.5         # night market bed (crowd chatter) sits lower than the kitchen
 var _duck_reqs: Array = []         # [[amount_db, until_s], ...]
@@ -585,6 +593,23 @@ const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss",
 	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
+## Mix tiers (global voice budget): 3 = hiccups, player feedback, boss/enemy tells + boss attacks, jingles/UI;
+## 2 = enemy hits/spawns/deaths/shots; 1 = ambient details. A full budget steals the lowest tier first (oldest),
+## never a higher tier; tier 1 is dropped above GLOBAL_SOFT_LIMIT, tiers 1/2 get extra density ducking.
+const GLOBAL_VOICE_LIMIT := 18       # voices across both pools (UI excluded)
+const GLOBAL_SOFT_LIMIT := 12        # tier-1 details are dropped from here on
+const TIER_DUCK_DB := {1: 4.0, 2: 3.0}   # extra duck at full budget (linear from 8 voices to the limit)
+const TIER_DUCK_FROM := 8
+const TIER_FEEDBACK := ["hicks", "mega_hicks", "burp", "life_lost", "revive", "pickup", "pickle_pickup", "chili", "water",
+	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp",
+	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_die", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_die",
+	"suppenkasper_throw", "suppenkasper_steam", "suppenkasper_die", "zuckerwatte_puff", "zuckerwatte_split", "zuckerwatte_die",
+	"whale_spawn", "whale_dive", "whale_crash", "whale_spout", "whale_suck", "whale_die", "explode"]
+const TIER_DETAIL := ["puddle_step", "sprint_start", "ice_slide", "scoop_roll", "rutschkugel_roll", "laternengeist_blink",
+	"laternengeist_ember_hit", "stall_creak", "grill_burn", "mole_dig", "frog_suck", "igel_roll", "igel_fart",
+	"zuckerwatte_flock_die", "frog_yawn", "whale_steam", "popcorn_hit", "puddle_splat"]
+const TIER_TELL_SUFFIX := ["_tell", "_warn", "_intro", "_rage", "_whistle", "_stinger"]
+var _tier_cache := {}
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
 const LOOPS := {
 	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
@@ -607,7 +632,7 @@ const LOOP_FADE_OUT := 0.15
 const LOOP_DENSITY_DB := 2.0
 const PRIORITY_BOOST_DB := 1.5
 ## Per-sound density ducking override (dB per doubling of same-name voices).
-const DENSITY_OVERRIDE := {"shot": 3.5}
+const DENSITY_OVERRIDE := {"shot": 3.5, "hicks": 1.5}   # hicks: 8 voices -> -4.8 dB (was -7.9), stays on top in 4P
 const DYN_DUCK_MAX_DB := 4.0
 const DYN_DUCK_START_DB := -20.0   # SFX-bus peak where ducking starts
 const DYN_DUCK_FULL_DB := -8.0     # ... and reaches DYN_DUCK_MAX_DB
@@ -1266,6 +1291,14 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		vol += PRIORITY_BOOST_DB
 	else:
 		vol -= float(DENSITY_OVERRIDE.get(key, DENSITY_DB_PER_DOUBLING)) * log(1.0 + active) / log(2.0)
+	var tier := _tier(key)
+	var gv := _act_voices
+	if tier == 1 and gv >= GLOBAL_SOFT_LIMIT:
+		if profile_enabled:
+			_prof["drop:" + key] = int(_prof.get("drop:" + key, 0)) + 1
+		return
+	if tier < 3:
+		vol -= float(TIER_DUCK_DB[tier]) * clampf(float(gv - TIER_DUCK_FROM) / float(GLOBAL_VOICE_LIMIT - TIER_DUCK_FROM), 0.0, 1.0)
 	_last_stream = stream
 	var p3: Variant = null
 	if pos is Vector3:
@@ -1274,6 +1307,10 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		p3 = (pos as Node3D).global_position
 	if p3 != null:
 		var pl: AudioStreamPlayer3D = _acquire(_pool3d, key, active)
+		if pl == null:
+			if profile_enabled:
+				_prof["drop:" + key] = int(_prof.get("drop:" + key, 0)) + 1
+			return
 		pl.stream = stream
 		pl.pitch_scale = pitch
 		pl.volume_db = vol
@@ -1284,6 +1321,10 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	else:
 		# global (UI, or legacy Vector2/Node2D callers)
 		var pl: AudioStreamPlayer = _acquire(_pool, key, active)
+		if pl == null:
+			if profile_enabled:
+				_prof["drop:" + key] = int(_prof.get("drop:" + key, 0)) + 1
+			return
 		pl.stream = stream
 		pl.pitch_scale = pitch
 		pl.volume_db = vol
@@ -2128,6 +2169,8 @@ func _update_duck(delta: float) -> void:
 			_duck_reqs.remove_at(i)
 		else:
 			target = minf(target, float(r[0]))
+	# stingers duck relative to the density duck: with the music already down, a smaller extra dip is enough
+	target *= 1.0 - STINGER_DENSITY_SCALE * clampf(-_dyn_duck_db / DYN_DUCK_MAX_DB, 0.0, 1.0)
 	var tc := DUCK_ATTACK if target < _duck_db else DUCK_RELEASE
 	_duck_db += (target - _duck_db) * clampf(delta / tc, 0.0, 1.0)
 	if absf(_duck_db) < 0.01 and target == 0.0:
@@ -3484,6 +3527,27 @@ func _update_loops(delta: float) -> void:
 			pl.play(_rng.randf_range(0.0, maxf(pl.stream.get_length() - 0.05, 0.0)))
 
 
+## Mix tier of a sound name (3 protect, 2 normal, 1 detail), cached.
+func _tier(key: String) -> int:
+	var c = _tier_cache.get(key)
+	if c != null:
+		return c
+	var t := 2
+	var cat: String = SfxGen.CATEGORY.get(key, "impact")
+	if key in TIER_DETAIL:
+		t = 1
+	elif key in TIER_FEEDBACK or _is_priority(key) or cat == "jingle" or cat == "ui":
+		t = 3
+	else:
+		for suf in TIER_TELL_SUFFIX:
+			if key.ends_with(suf):
+				t = 3
+		if t == 2 and cat == "ambient":
+			t = 1
+	_tier_cache[key] = t
+	return t
+
+
 func _is_priority(key: String) -> bool:
 	if _prio_set.is_empty():
 		for k in PRIORITY:
@@ -3574,38 +3638,55 @@ func _active_map() -> Dictionary:
 func _acquire(pool: Array, key: String, active: int) -> Node:
 	var limit: int = VOICE_LIMIT.get(key, VOICE_LIMIT_DEFAULT)
 	var pick: Node = null
-	if active < limit:   # common case: first free voice, no scan of the busy ones
+	_active_map()
+	var budget_full := _act_voices >= GLOBAL_VOICE_LIMIT and not key.begins_with("ui_")
+	if active < limit and not budget_full:   # common case: first free voice, no scan of the busy ones
 		for p in pool:
 			if not p.playing:
 				pick = p
 				break
 	if pick == null:
 		var kprio := _is_priority(key)
-		var oldest: Node = null
-		var ot := 0
+		var ktier := _tier(key)
+		var victim: Node = null   # lowest tier, then oldest; never above our own tier
+		var vt := 0
+		var vtier := 99
 		var oldest_same: Node = null
 		var st := 0
-		var any_old: Node = null
-		var at := 0
+		var free: Node = null
 		for p in pool:
 			if not p.playing:
-				if pick == null:
-					pick = p
+				if free == null:
+					free = p
 				continue
 			var t: int = p.get_meta("t", 0)
-			if any_old == null or t < at:
-				any_old = p
-				at = t
-			if (oldest == null or t < ot) and (kprio or not bool(p.get_meta("prio", false))):
-				oldest = p
-				ot = t
 			if (oldest_same == null or t < st) and p.get_meta("key", "") == key:
 				oldest_same = p
 				st = t
+			if bool(p.get_meta("prio", false)) and not kprio:
+				continue
+			var ptier: int = p.get_meta("tier", 2)
+			if ptier > ktier:
+				continue
+			if ptier < vtier or (ptier == vtier and t < vt):
+				victim = p
+				vt = t
+				vtier = ptier
 		if active >= limit and oldest_same != null:
 			pick = oldest_same
-		elif pick == null:
-			pick = oldest if oldest != null else any_old   # everything busy with priority voices: oldest anyway
+		elif budget_full:
+			if victim != null and vtier < ktier:
+				pick = victim
+			elif ktier >= 3 and free != null:
+				pick = free   # tier 3 may overrun the budget while the pool has room
+			else:
+				pick = victim if victim != null else oldest_same
+		elif free != null:
+			pick = free
+		else:
+			pick = victim   # pool exhausted: lowest tier / oldest, else drop
+		if pick == null:
+			return null
 	_active_map()
 	if pick.playing:
 		var ok: String = pick.get_meta("key", "")
@@ -3616,5 +3697,6 @@ func _acquire(pool: Array, key: String, active: int) -> Node:
 	_act_voices += 1
 	pick.set_meta("key", key)
 	pick.set_meta("prio", _is_priority(key))
+	pick.set_meta("tier", _tier(key))
 	pick.set_meta("t", Time.get_ticks_usec())
 	return pick

@@ -24,6 +24,11 @@ const MIX_TARGETS := [
 	"    boss stinger -10) attack 60 ms / release 0.8 s, retrigger extends hold; density duck <= 4 dB",
 	"    (attack 150 ms / release 1.2 s), music = min(stinger, density) floor -8 dB; ambience + 1.5 dB sidechain.",
 	"    Pump check: music-gain swings >= 2 dB within 1.5 s <= 3/min (measured 1.2 / 1.2 / 2.9; before 29 / 17 / 13).",
+	"  Mix pass 2 (4P stress W15 dauerhicks / W23 gurkenregen / W29 glaskanone / Versus, /home/box/audiotest t_mix.gd):",
+	"    tiers 3 hicks+feedback+tells > 2 enemy hits > 1 details; global budget 18 voices (tier 1 dropped from 12),",
+	"    tier 1/2 extra duck 4/3 dB at full budget; hicks density 1.5 dB/doubling; stinger ducks 40 % shallower at full density.",
+	"    measured: peak -3.5/-3.7/-3.5/-3.3 dBFS, pumps 1.3/0/0/0 per min, hicks cross-stolen 25/34/36/2 (before 251/377/471/2),",
+	"    hicks vs. sum of other voices median -16.7/-16.1/-17.4/-11.1 dB (before -21.7/-21.7/-22.6/-10.9), voices p95 19/18/19/12.",
 ]
 const DIR_SFX := "res://audio/sfx/"
 const DIR_MUSIC := "res://audio/music/"
