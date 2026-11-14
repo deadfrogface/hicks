@@ -22,7 +22,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"chain_zap", "chain_chord", "tutorial_prompt", "tutorial_done",
 	"grill_burn", "stall_creak", "stall_crash",
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_intro", "grillmeister_die", "grillmeister_hit",
-	"grillmeister_tell"]
+	"grillmeister_tell", "revive"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -70,6 +70,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"pickle_pickup": 8,
 	"chain_chord": 3,      # v = chain length - 2 (2: fifth, 3: major triad, 4: maj9 + glitter arp), in C
 	"tutorial_prompt": 2, "tutorial_done": 1,
+	"revive": 3,           # rising hiccup arp + warm pad swell (~1 s); player colour via pitch at runtime
 	"grillmeister_intro": 2}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
@@ -106,6 +107,7 @@ const CATEGORY := {
 	"whale_dive": "ambient", "whale_crash": "impact",
 	"sprint_start": "ambient", "pickup": "ambient", "pickle_pickup": "voice",
 	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui",
+	"revive": "jingle",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
 	"grillmeister_throw": "ambient", "grillmeister_sizzle": "ambient", "grillmeister_intro": "jingle",
 	"grillmeister_die": "impact", "grillmeister_hit": "impact", "grillmeister_tell": "ambient",
@@ -1172,6 +1174,45 @@ func _gen_chain_chord(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var arp := [84, 88, 91, 95, 98, 100, 103, 107]
 		for k in arp.size():
 			Synth.mix_into(b, _bell(Synth.midi_hz(arp[k]), 0.35, 0.12), int((0.25 + k * 0.06) * R), 0.18)
+	return b
+
+
+## Revive: rising hiccup arpeggio (all four voices hand it up) over a warm pad swell, in C.
+func _gen_revive(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var arps := [[60, 64, 67, 72], [60, 62, 64, 67, 72], [55, 60, 64, 67, 72]]
+	var arp: Array = arps[clampi(v, 0, 2)]
+	var dur := 1.05
+	var b := Synth.buf(dur + 0.05)
+	# pad: C major (+ octave), detuned sine pairs with soft 2nd/3rd harmonics, slow swell
+	var pad := [48, 55, 60, 64, 67] if v != 2 else [48, 52, 55, 60, 67]
+	var n := int(dur * R)
+	var padb := PackedFloat32Array()
+	padb.resize(n)
+	for m in pad:
+		var f := Synth.midi_hz(m)
+		for det in [0.997, 1.003]:
+			var ph := rng.randf() * TAU
+			var w: float = TAU * f * float(det) / R
+			for i in n:
+				var x: float = ph + w * i
+				padb[i] += (sin(x) + 0.25 * sin(2.0 * x) + 0.08 * sin(3.0 * x)) * 0.1
+	for i in n:
+		var t := float(i) / R
+		var env := smoothstep(0.0, 0.55, t) * clampf((dur - t) / 0.35, 0.0, 1.0)
+		padb[i] *= env * (0.8 + 0.2 * sin(TAU * 4.5 * t))   # gentle shimmer
+	Synth.mix_into(b, padb, 0, 0.55)
+	# hiccup arp: each note a tiny pitched hic + bell glint, rising
+	var step := 0.68 / float(arp.size())
+	for k in arp.size():
+		var f := Synth.midi_hz(arp[k])
+		var pl := k % PLAYER_VOICES.size()
+		var hic := Synth.normalize(_hicks_once(rng, f / 185.0 / float(PLAYER_VOICES[pl].pitch), pl, 0.11), 0.5)
+		var at := int(k * step * R)
+		Synth.mix_into(b, hic, at, 0.55 + 0.08 * k)
+		Synth.mix_into(b, _bell(f * 2.0, 0.5, 0.25), at, 0.12)
+	# final sparkle on the top note
+	Synth.mix_into(b, _bell(Synth.midi_hz(arp[-1] + 12), 0.45, 0.3), int(0.72 * R), 0.15)
 	return b
 
 

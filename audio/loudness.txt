@@ -294,6 +294,9 @@ grillmeister_hit_v2          -4.5    -12.0    -16.7
 grillmeister_tell_v0         -0.6    -14.0    -18.9
 grillmeister_tell_v1         -1.1    -14.0    -18.6
 grillmeister_tell_v2         -0.7    -14.0    -18.9
+revive_v0                    -5.4    -13.0    -18.8
+revive_v1                    -2.4    -13.0    -17.3
+revive_v2                    -3.9    -13.0    -17.7
 music/title                  -1.7    -10.0    -17.0
 music/fight                  -3.2    -12.4    -17.0
 music/fight_base             -5.0    -13.5    -18.5
@@ -372,6 +375,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   elite_die      impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    30     - 1.00s S
   whale_stinger  jingle    -13.0    0.0     -   -13.0    -1.0   -5.1    21     1 2.10s 
   boss           impact    -12.0   -1.0     -   -13.0    -1.0   -3.1    45     - 1.30s S
+  revive         jingle    -13.0    0.0     -   -13.0    -1.0   -2.4     4     - 1.10s 
   barrel_break   impact    -12.0   -1.0     -   -13.0    -1.0   -1.0    12     3 1.20s S
   burp           voice     -12.0   -1.0     -   -13.0    -1.0   -2.0    33     4 0.66s 
   crate_break    impact    -12.0   -1.0     -   -13.0    -1.0   -1.7     5     3 0.95s S

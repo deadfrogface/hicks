@@ -346,4 +346,7 @@ const SFX_KEYS := [
 	"grillmeister_tell_v0",
 	"grillmeister_tell_v1",
 	"grillmeister_tell_v2",
+	"revive_v0",
+	"revive_v1",
+	"revive_v2",
 ]
