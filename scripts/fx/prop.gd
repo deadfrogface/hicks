@@ -60,6 +60,8 @@ func hit(n: int = 1) -> void:
 		return
 	_hp -= n
 	_wob = 1.0
+	if _hp > 0:
+		Sfx.play("prop_hit", self)
 	Fx.hit_flash(_model)
 	if _hp <= 0:
 		_break()
@@ -71,6 +73,7 @@ func blast(pos: Vector3, rad: float) -> void:
 func _break() -> void:
 	_dead_t = RESPAWN
 	_model.visible = false
+	Sfx.play("prop_break", self)
 	var at := global_position + Vector3.UP * 0.6
 	Fx.burst(at, Color(0.6, 0.4, 0.2), 14)
 	if kind == "barrel":

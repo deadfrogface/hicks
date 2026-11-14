@@ -561,6 +561,12 @@ func build_mole() -> Node3D:
 	var m := FxModels.outline(FxModels.mole())
 	m.set_script(load("res://scripts/fx/mole_anim.gd"))
 	return m
+func build_mint_ghost() -> Node3D:
+	var m := FxModels.outline(FxModels.mint_ghost())
+	m.set_script(load("res://scripts/fx/mint_anim.gd"))
+	return m
+func animate_mint_ghost(model: Node3D) -> void:
+	FxModels.animate_mint_ghost(model, _time)
 func animate_mole(model: Node3D, dazed: bool) -> void:
 	FxModels.animate_mole(model, dazed, _time)
 func animate_llama(model: Node3D, back: float) -> void:
@@ -576,11 +582,16 @@ var _hicks_count := {}
 func _physics_process(delta: float) -> void:
 	_boss_arena(delta)
 	_burp_watch()
+	_frost_tick(delta)
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
 	_hook_t = 0.25
 	_players = get_tree().get_nodes_in_group("players")
+	_mints.clear()
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e is Node3D and "AURA_R" in e:
+			_mints.append(e)
 	for p in _players:
 		if p is Node3D and p.has_signal("hiccup") and not p.is_connected("hiccup", _on_hiccup):
 			p.connect("hiccup", _on_hiccup)
@@ -903,6 +914,93 @@ func _hicks_bubbles(pos: Vector3, col: Color) -> void:
 	g.set_color(g.get_point_count() - 1, Color(col.r, col.g, col.b, 0.0))
 	p.color_ramp = g
 	p.restart()
+
+# ---------------- Pfefferminz-Frost am Spieler ----------------
+var _mints: Array = []
+var _frost := {}   # player instance id -> [amount, shell MeshInstance3D, snow CPUParticles3D]
+func _frost_tick(dt: float) -> void:
+	if _mints.is_empty() and _frost.is_empty():
+		return
+	for p in _players:
+		if not is_instance_valid(p) or not (p is Node3D):
+			continue
+		var p3 := p as Node3D
+		var inside := false
+		for m in _mints:
+			if is_instance_valid(m) and not bool(m.get("dead")):
+				var dx: float = (m as Node3D).global_position.x - p3.global_position.x
+				var dz: float = (m as Node3D).global_position.z - p3.global_position.z
+				var r: float = float(m.get("AURA_R"))
+				if dx * dx + dz * dz < r * r:
+					inside = true
+					break
+		var id: int = p3.get_instance_id()
+		var st: Array = _frost.get(id, [])
+		if st.is_empty():
+			if not inside:
+				continue
+			st = [0.0, _frost_shell(p3), null]
+			_frost[id] = st
+		var a: float = st[0]
+		a = move_toward(a, 1.0 if inside else 0.0, dt * (1.2 if inside else 0.6))
+		st[0] = a
+		var shell := st[1] as MeshInstance3D
+		if is_instance_valid(shell):
+			shell.visible = a > 0.02
+			var sm := shell.material_override as StandardMaterial3D
+			sm.albedo_color.a = 0.32 * a
+			var s := 0.9 + a * 0.15 + sin(_time * 7.0) * 0.02
+			shell.scale = Vector3(s, s, s)
+			var sn := shell.get_node_or_null("Snow") as CPUParticles3D
+			if sn:
+				sn.emitting = a > 0.3
+		if a <= 0.0 and not inside:
+			if is_instance_valid(shell):
+				shell.queue_free()
+			_frost.erase(id)
+
+func _frost_shell(p: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "FxFrost"
+	if DisplayServer.get_name() != "headless":
+		var sm := SphereMesh.new()
+		sm.radius = 0.75
+		sm.height = 1.5
+		sm.radial_segments = 16
+		sm.rings = 8
+		mi.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.7, 0.95, 1.0, 0.0)
+	m.rim_enabled = true
+	m.cull_mode = BaseMaterial3D.CULL_BACK
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(0, 0.75, 0)
+	p.add_child(mi)
+	if DisplayServer.get_name() != "headless":
+		var sn := CPUParticles3D.new()
+		sn.name = "Snow"
+		sn.amount = 8
+		sn.lifetime = 0.8
+		sn.local_coords = false
+		sn.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		sn.emission_sphere_radius = 0.6
+		sn.direction = Vector3.UP
+		sn.initial_velocity_min = 0.3
+		sn.initial_velocity_max = 0.8
+		sn.gravity = Vector3(0, -0.5, 0)
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.06, 0.06, 0.06)
+		var bmt := StandardMaterial3D.new()
+		bmt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bmt.albedo_color = Color(0.9, 1.0, 1.0)
+		bm.material = bmt
+		sn.mesh = bm
+		sn.emitting = false
+		mi.add_child(sn)
+	return mi
 
 # ---------------- Burp-Dash ----------------
 var _players: Array = []

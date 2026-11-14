@@ -26,7 +26,7 @@ static func toon(c: Color) -> StandardMaterial3D:
 	return m
 
 ## Perf: statische Mesh-Kinder (ohne eigene Kinder) zu einem Mesh mit 1 Surface pro Material-Look verschmelzen
-const MERGE_SKIP := ["Ball", "Dome", "Glob", "Mouth", "Jaw", "Nose", "Gun", "Muzzle", "Flame", "Steam", "Spin", "Slime", "Lamp", "Stars"]
+const MERGE_SKIP := ["Stripes", "Leaf", "Ball", "Dome", "Glob", "Mouth", "Jaw", "Nose", "Gun", "Muzzle", "Flame", "Steam", "Spin", "Slime", "Lamp", "Stars"]
 
 static func _mat_key(m: Material) -> String:
 	var b := m as BaseMaterial3D
@@ -412,6 +412,67 @@ static func ghost() -> Node3D:
 	_eyes(body, 0.1, -0.42, 0.17, 0.09)
 	sphere(body, "Nose", 0.1, Vector3(0, -0.08, -0.5), mat(Color(1.0, 0.35, 0.4), 0.5))
 	return root
+
+## Pfefferminz-Geist: Minz-Geist mit weissen Bonbon-Streifen, Minzblaettern und Eiszapfen. Kinder: Body, Stripes, Leaf
+static func mint_ghost() -> Node3D:
+	var root := Node3D.new()
+	root.name = "MintGhostModel"
+	_shadow(root, 0.55)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.9
+	root.add_child(body)
+	var m := toon(Color(0.55, 0.98, 0.82, 0.88))
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.emission_enabled = true
+	m.emission = Color(0.1, 0.35, 0.3)
+	sphere(body, "Head", 0.55, Vector3.ZERO, m)
+	cyl(body, "Sheet", 0.55, 0.65, 0.6, Vector3(0, -0.3, 0), m)
+	for i in 8:
+		var a := i * TAU / 8.0
+		sphere(body, "Tail%d" % i, 0.15, Vector3(cos(a) * 0.55, -0.64, sin(a) * 0.55), m)
+	var stripes := Node3D.new()
+	stripes.name = "Stripes"
+	body.add_child(stripes)
+	var wm := toon(Color(1, 1, 1))
+	for i in 5:
+		var a := i * TAU / 5.0
+		var st := box(stripes, "Stripe%d" % i, Vector3(0.12, 0.95, 0.04), Vector3(cos(a) * 0.53, -0.12, sin(a) * 0.53), wm)
+		st.rotation = Vector3(0, -a + PI / 2, 0.45)
+	var ice := mat(Color(0.8, 0.97, 1.0), 0.1, 0.6)
+	for i in 6:
+		var a := i * TAU / 6.0 + 0.3
+		var ic := cyl(body, "Icicle%d" % i, 0.05, 0.0, 0.28, Vector3(cos(a) * 0.62, -0.86, sin(a) * 0.62), ice)
+		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var leaf := Node3D.new()
+	leaf.name = "Leaf"
+	leaf.position = Vector3(0.05, 0.55, 0)
+	body.add_child(leaf)
+	var lg := toon(Color(0.15, 0.7, 0.3))
+	for k in 2:
+		var l := sphere(leaf, "L%d" % k, 0.22, Vector3(-0.15 + k * 0.3, 0.06, 0), lg, Vector3(1.3, 0.18, 0.6))
+		l.rotation.z = 0.5 if k == 0 else -0.5
+	cyl(leaf, "Stalk", 0.03, 0.03, 0.15, Vector3(0, -0.02, 0), lg)
+	_eyes(body, 0.12, -0.46, 0.18, 0.1)
+	# frostige Augenbrauen
+	for x: float in [-0.18, 0.18]:
+		var br := box(body, "Brow%d" % int(x * 10), Vector3(0.2, 0.05, 0.05), Vector3(x, 0.3, -0.5), wm)
+		br.rotation.z = -0.3 * signf(x)
+	return root
+
+static func animate_mint_ghost(model: Node3D, t: float) -> void:
+	var body := model.get_node_or_null("Body") as Node3D
+	if body == null:
+		return
+	body.position.y = 0.9 + sin(t * 3.0) * 0.12
+	var sq := sin(t * 6.0) * 0.04
+	body.scale = Vector3(1.0 + sq, 1.0 - sq, 1.0 + sq)
+	var st := body.get_node_or_null("Stripes") as Node3D
+	if st:
+		st.rotation.y = t * 1.5
+	var lf := body.get_node_or_null("Leaf") as Node3D
+	if lf:
+		lf.rotation.z = sin(t * 5.0) * 0.25
 
 ## charge 0..1 (blinzelt, Nase schwillt), dashing = gestreckt
 static func animate_ghost(model: Node3D, charge: float, dashing: bool, t: float) -> void:
