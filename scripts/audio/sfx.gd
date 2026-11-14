@@ -37,7 +37,13 @@
 ##   ambience crossfades to the night-market loop (crowd babble, lantern hum, wok sizzles). Other
 ##   arena -> back. Hazards: loop_start("grill_sizzle", node, dur) / loop_stop(node), play("grill_burn"),
 ##   play("stall_creak"), play("stall_crash").
-## Eisdiele (arena "eisdiele", W21+): same automatic path as the night market -> ice_s0..s6 music
+## Arena rotation (game.ARENA_CYCLE kueche W1-5 / nachtmarkt W6-10 / eisdiele W11-15, cyclic): every
+##   arena_changed crossfades music family + ambience at the next bar; the new track starts with a
+##   one-bar stinger arena_<target> (v = stage: key + tempo of the target music, ducks music/ambience),
+##   not on the first arena of a game. Arena-bound loops (grill_sizzle, ice_slide, scoop_roll) left
+##   over after a change are released after ARENA_SWEEP_S. music_wave(n) also falls back from a dead
+##   boss's music to fight if nobody switched back.
+## Eisdiele (arena "eisdiele", W11-15 +15k): same automatic path as the night market -> ice_s0..s6 music
 ##   (celesta arp, glockenspiel line, spoon-on-glass tinks; same tempo/stage/heat layer, bar-synced)
 ##   and the eisdiele ambience (fridge hum in the bass budget, waffle-cone cracks), crossfade both ways.
 ##   Players drifting on the ice get an automatic per-player ice_slide loop (velocity vs. stick,
@@ -235,7 +241,7 @@ const GAIN_DB := {
 	"grillmeister_die": 1.0, "grillmeister_hit": -4.0,
 	"eiskoenig_intro": 0.0, "eiskoenig_frost_tell": -1.0, "eiskoenig_frost": 0.0, "eiskoenig_throw": -2.0,
 	"eiskoenig_hit": -4.0, "eiskoenig_die": 1.0,
-	"revive": -1.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
+	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
 	"whale_spawn": 1.0, "whale_spout": 0.0, "whale_steam": 0.0, "whale_dive": 0.0, "whale_crash": 1.0,
@@ -321,7 +327,7 @@ const VOICE_LIMIT := {
 	"grill_burn": 3, "stall_creak": 2, "stall_crash": 2, "grillmeister_throw": 3, "grillmeister_sizzle": 2,
 	"grillmeister_tell": 1, "grillmeister_intro": 1, "grillmeister_die": 1, "grillmeister_hit": 3,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
-	"revive": 2, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
+	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
 	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
 	"whale_die": 1, "whale_suck": 2, "whale_stinger": 1,
@@ -341,7 +347,7 @@ const MIN_INTERVAL := {
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["revive", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -363,6 +369,18 @@ const NIGHT_AMB_DB := -1.5         # night market bed (crowd chatter) sits lower
 var _duck_reqs: Array = []         # [[amount_db, until_s], ...]
 var _amb_duck_db := 0.0
 const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
+## Arena change stinger (arena_<target>, v = stage): starts with the new track on its bar line,
+## ducks music + ambience. Not on the first arena of a game (ARENA_STINGER_QUIET s after the game appears).
+const ARENA_STINGER_DUCK_DB := -6.0
+const ARENA_STINGER_QUIET := 4.0
+const ARENA_STINGER_WAIT := 8.0      # s: no matching track switch by then -> drop it
+## Arena-bound loops: released ARENA_SWEEP_S after leaving their arena if the owner is still around.
+const ARENA_LOOPS := {"grill_sizzle": "night", "ice_slide": "ice", "scoop_roll": "ice"}
+const ARENA_SWEEP_S := 1.5
+var _stinger_pending := ""
+var _stinger_until := 0.0
+var _stinger_ok_after := 0.0
+var _arena_sweep_at := -1.0
 const ICE_ARENAS := ["eisdiele", "ice", "ice_cream", "icecream", "gelateria", "ice_parlour", "ice_parlor"]
 const ICE_AMB_DB := 0.0
 const SLIDE_ON := 0.45            # auto ice-slide loop: drift amount on/off (hysteresis)
@@ -371,8 +389,6 @@ var _ice := false
 var _amb_ice := 0.0
 var _ambient_ice_player: AudioStreamPlayer
 var _slide := {}                  # pid -> loop handle
-var _scoop_acc := 0.0
-var _scoop_seen := {}             # instance id -> true (scoop buddies that got a roll loop)
 const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
 const CHAIN_MULTI_SIGNALS := ["hicks_chain_multi", "chain_multi"]
 const REVIVE_SIGNALS := ["player_revived", "revived"]
@@ -692,13 +708,13 @@ func _process(delta: float) -> void:
 	if prof: _pt("sprint")
 	_update_game_hooks(delta)
 	_update_tutorial()
-	_update_scoops(delta)
 	if prof: _pt("hooks")
 	_update_loops(delta)
 	if prof: _pt("loops")
 	_update_music_heat(delta)
 	if prof: _pt("music_heat")
 	_update_announce()
+	_sweep_arena_loops()
 	_update_highscore()
 	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
@@ -933,6 +949,12 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		stream = arr[clampi(player_id, 1, arr.size()) - 1]
 		player_id = -1
 		_duck(stream)
+	elif key.begins_with("arena_") and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[clampi(player_id, 0, arr.size() - 1)]   # v = stage (key + tempo of the target music)
+		player_id = -1
+		pos = null
+		_duck(stream, ARENA_STINGER_DUCK_DB)
 	elif key == "combo_tick" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var lvl := maxi(player_id, 1) - 1
@@ -1151,7 +1173,20 @@ func music_wave(wave: int) -> void:
 			_request(_track_key("fight"))
 	if not (_music_on and (_last_track == "fight" or _last_track == "boss")):
 		music_track("fight")
+	elif _last_track == "boss" and wave % 5 != 0 and not _boss_alive():
+		music_track("fight")   # safety net: new wave, boss gone but nobody switched back (arena music + stinger follow)
 	_apply_wave(false)
+
+
+## Any live boss (group "bosses" or enemy with boss_phase, like game.is_boss) that is not dead?
+func _boss_alive() -> bool:
+	if not is_inside_tree():
+		return false
+	for grp in ["bosses", "enemies"]:
+		for e in get_tree().get_nodes_in_group(grp):
+			if is_instance_valid(e) and (grp == "bosses" or "boss_phase" in e) and e.get("dead") != true and not e.is_queued_for_deletion():
+				return true
+	return false
 
 
 func set_heat(player_id: int, heat: float, pos_or_node = null) -> void:
@@ -1813,6 +1848,41 @@ func _update_music() -> void:
 		np.set_meta("x", 0.15)                   # short click-free fade-in
 	np.set_meta("dir", 1.0)
 	_music_player = np
+	if _stinger_pending != "":
+		if Time.get_ticks_msec() / 1000.0 > _stinger_until:
+			_stinger_pending = ""   # stale (arena changed long ago) -> no late stinger
+		elif _stinger_pending == _arena_stinger_for(_cur_key):
+			play(_stinger_pending, null, _key_stage(_cur_key))
+			_stinger_pending = ""
+
+
+## Arena stinger key that belongs to a music key ("" for boss/title/...).
+func _arena_stinger_for(k: String) -> String:
+	if k.begins_with("night_s"):
+		return "arena_nachtmarkt"
+	if _is_ice_key(k):
+		return "arena_eisdiele"
+	if k == "fight" or k.begins_with("endless_s"):
+		return "arena_kueche"
+	return ""
+
+
+func _key_stage(k: String) -> int:
+	var i := k.rfind("_s")
+	return clampi(k.substr(i + 2, 1).to_int(), 0, SfxGen.ENDLESS_STAGES) if i >= 0 else 0
+
+
+## Leftover arena-bound loops (grill_sizzle, ice_slide, scoop_roll) after an arena change -> release.
+func _sweep_arena_loops() -> void:
+	if _arena_sweep_at < 0.0 or Time.get_ticks_msec() / 1000.0 < _arena_sweep_at:
+		return
+	_arena_sweep_at = -1.0
+	for L in _loops.duplicate():
+		if L.out or not ARENA_LOOPS.has(L.key):
+			continue
+		var need: String = ARENA_LOOPS[L.key]
+		if (need == "night" and not _night) or (need == "ice" and not _ice):
+			_loop_release(L, false)
 
 
 func _free_music_player() -> AudioStreamPlayer:
@@ -2064,29 +2134,6 @@ func _update_sprint(delta: float) -> void:
 			_sprint.erase(pid)
 
 
-## Eisdiele: scoop buddies (scripts/enemies/scoop_buddy.gd) roll with a scoop_roll loop (auto, 4 Hz scan;
-## limit 3 -> oldest stolen; loop ends with the node).
-func _update_scoops(delta: float) -> void:
-	if not _ice or not is_inside_tree():
-		return
-	_scoop_acc += delta
-	if _scoop_acc < 0.25:
-		return
-	_scoop_acc = 0.0
-	if _scoop_seen.size() > 256:
-		_scoop_seen.clear()
-	for e in get_tree().get_nodes_in_group("enemies"):
-		var id: int = e.get_instance_id()
-		if _scoop_seen.has(id) or not (e is Node3D):
-			continue
-		var sc = e.get_script()
-		if sc == null or not String(sc.resource_path).ends_with("scoop_buddy.gd"):
-			continue
-		_scoop_seen[id] = true
-		if e.get("dead") != true:
-			loop_start("scoop_roll", e)
-
-
 ## Eisdiele: per-player ice slide loop from drift (velocity not where the stick points / gliding).
 func _slide_step(pid: int, n: Node3D) -> void:
 	var v = n.get("vel")
@@ -2180,6 +2227,8 @@ func _update_game_hooks(delta: float) -> void:
 	if g == null or (_game_ref != null and _game_ref.get_ref() == g):
 		return
 	_game_ref = weakref(g)
+	_stinger_ok_after = Time.get_ticks_msec() / 1000.0 + ARENA_STINGER_QUIET
+	_stinger_pending = ""
 	for sn in CHAIN_SIGNALS:
 		if g.has_signal(sn) and not g.is_connected(sn, _on_chain):
 			g.connect(sn, _on_chain)
@@ -2205,6 +2254,7 @@ func set_arena(arena_name: String) -> void:
 	var a := arena_name.to_lower()
 	if a == _arena:
 		return
+	var first := _arena == ""
 	_arena = a
 	var night := a in NIGHT_ARENAS
 	var ice := a in ICE_ARENAS
@@ -2212,6 +2262,13 @@ func set_arena(arena_name: String) -> void:
 		return
 	_night = night
 	_ice = ice
+	var now := Time.get_ticks_msec() / 1000.0
+	_arena_sweep_at = now + ARENA_SWEEP_S
+	if not first and now >= _stinger_ok_after:
+		_stinger_pending = "arena_nachtmarkt" if night else ("arena_eisdiele" if ice else "arena_kueche")
+		_stinger_until = now + ARENA_STINGER_WAIT
+	else:
+		_stinger_pending = ""
 	var need := []
 	if night:
 		need = ["ambient_night", "night_s%d" % _endless_stage]

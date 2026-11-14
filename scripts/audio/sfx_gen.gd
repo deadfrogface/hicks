@@ -25,6 +25,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"grillmeister_tell", "revive",
 	"ice_slide", "softserve_shot", "softserve_hit", "scoop_roll", "scoop_split", "scoop_die",
 	"softserve_tell", "scoop_spawn",
+	"arena_kueche", "arena_nachtmarkt", "arena_eisdiele",
 	"eiskoenig_intro", "eiskoenig_frost_tell", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_hit", "eiskoenig_die"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
@@ -76,6 +77,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"ice_slide": 3, "softserve_shot": 3, "softserve_hit": 3, "scoop_roll": 3, "scoop_split": 3, "scoop_die": 3,
 	"softserve_tell": 3, "scoop_spawn": 3,
 	"eiskoenig_intro": 2,   # v1 a whole tone higher (second appearance, W29)
+	"arena_kueche": 7, "arena_nachtmarkt": 7, "arena_eisdiele": 7,   # v = endless stage 0..6 (key + tempo of the target music)
 	"revive": 3,           # rising hiccup arp + warm pad swell (~1 s); player colour via pitch at runtime
 	"grillmeister_intro": 2}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
@@ -116,6 +118,7 @@ const CATEGORY := {
 	"sprint_start": "ambient", "pickup": "ambient", "pickle_pickup": "voice",
 	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui",
 	"revive": "jingle",
+	"arena_kueche": "jingle", "arena_nachtmarkt": "jingle", "arena_eisdiele": "jingle",
 	"eiskoenig_intro": "jingle", "eiskoenig_frost_tell": "ambient", "eiskoenig_frost": "ambient",
 	"eiskoenig_throw": "ambient", "eiskoenig_hit": "impact", "eiskoenig_die": "impact",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
@@ -3207,6 +3210,83 @@ func _hat(rng: RandomNumberGenerator, decay: float) -> PackedFloat32Array:
 		var x := b[i]
 		b[i] = x - prev
 		prev = x
+	return b
+
+
+## ---- arena change stingers ------------------------------------------------------
+## One bar of the target arena's music (same key A minor + stage transpose, same tempo:
+## v = endless stage 0..6, STEP of the target track) + ring-out tail; played on the bar
+## line where the new track starts. kueche: chip fanfare, nachtmarkt: wok + pipa run + erhu,
+## eisdiele: celesta glissando + glockenspiel + waffle crack.
+func _stinger_step(family: String, v: int) -> int:
+	var k := "fight" if family == "kueche" and v == 0 else ("endless_s%d" % v if family == "kueche" else family + "_s%d" % v)
+	return int(MUSIC_TRACKS.get(k, 2000))
+
+
+func _gen_arena_kueche(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var STEP := _stinger_step("kueche", v)
+	var b := Synth.buf(16.0 * STEP / Synth.RATE + 0.35)
+	var r := 45 + v
+	var run := [r + 24, r + 27, r + 31, r + 36, r + 39, r + 43, r + 48, r + 43]
+	for s in 8:
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(run[s]), STEP - 120, 1, 0.25, false), s * STEP, 0.26 if s % 2 == 0 else 0.2)
+	for s in [0, 4, 8]:
+		Synth.mix_into(b, _kick(), s * STEP, 0.7)
+	Synth.mix_into(b, _snare(rng), 6 * STEP, 0.25)
+	Synth.mix_into(b, _snare(rng), 7 * STEP, 0.32)
+	Synth.mix_into(b, Synth.noise(0.6, 0.002, 0.25, 0.9, rng), 0, 0.14)   # crash
+	# bass: root on 1, octave pickup, final root on 9
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(r - 12), STEP * 4 - 250, 2, 0.5, false), 0, 0.42)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(r), STEP * 2 - 250, 2, 0.5, false), 4 * STEP, 0.35)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(r - 12), STEP * 8, 2, 0.5, false), 8 * STEP, 0.45)
+	# final A-minor stab with the hic blip, then a cheeky high hiccup on the "and" of 4
+	for n in [r + 24, r + 27, r + 31, r + 36]:
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(n), STEP * 6, 1, 0.5, n == r + 36), 8 * STEP, 0.16)
+	Synth.mix_into(b, Synth.sweep(0.07, 520.0, 1500.0, 1, 0.002, 0.03, 0.3), 14 * STEP, 0.35)
+	return b
+
+
+func _gen_arena_nachtmarkt(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var STEP := _stinger_step("night", v)
+	var b := Synth.buf(16.0 * STEP / Synth.RATE + 0.4)
+	var r := 45 + v
+	Synth.mix_into(b, _wok(rng), 0, 0.5)
+	Synth.mix_into(b, _bell(Synth.midi_hz(r + 12), 1.4, 0.7), 0, 0.22)   # gong-ish low bell
+	Synth.mix_into(b, _kick(), 0, 0.6)
+	var pent := [0, 3, 5, 7, 10, 12, 15, 17]   # A minor pentatonic run
+	for s in 8:
+		Synth.mix_into(b, _water_pluck(Synth.midi_hz(r + 24 + pent[s]), STEP * 2), s * STEP, 0.28)
+		if s % 2 == 0:
+			Synth.mix_into(b, _shaker(rng), s * STEP, 0.1)
+	Synth.mix_into(b, _woodblock(true), 4 * STEP, 0.25)
+	Synth.mix_into(b, _woodblock(false), 6 * STEP, 0.2)
+	Synth.mix_into(b, _wok(rng), 8 * STEP, 0.35)
+	Synth.mix_into(b, _kick(), 8 * STEP, 0.6)
+	Synth.mix_into(b, _erhu(Synth.midi_hz(r + 24), Synth.midi_hz(r + 22), STEP * 8), 8 * STEP, 0.3)
+	Synth.mix_into(b, _bell(Synth.midi_hz(r + 48), 0.8, 0.3), 8 * STEP, 0.09)   # lantern bell
+	Synth.mix_into(b, _bell(Synth.midi_hz(r + 55), 0.6, 0.25), 12 * STEP, 0.06)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(r - 12), STEP * 8, 2, 0.5, false), 8 * STEP, 0.35)
+	return b
+
+
+func _gen_arena_eisdiele(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var STEP := _stinger_step("ice", v)
+	var b := Synth.buf(16.0 * STEP / Synth.RATE + 0.5)
+	var r := 45 + v
+	var pent := [0, 3, 7, 10, 12, 15, 19, 22, 24, 27, 31, 36]   # glittering upward glissando (32nds)
+	for i in pent.size():
+		Synth.mix_into(b, _celesta(Synth.midi_hz(r + 36 + pent[i]), 0.5), i * STEP / 2, 0.16)
+	for s in [0, 2, 4, 6, 8, 10, 12, 14]:
+		Synth.mix_into(b, _tink(rng, s % 4 == 0), s * STEP, 0.12 if s % 4 == 0 else 0.08)
+	Synth.mix_into(b, _kick(), 0, 0.45)
+	Synth.mix_into(b, Synth.noise(6.0 * STEP / Synth.RATE, 6.0 * STEP / Synth.RATE, 0.03, 1.0, rng), 2 * STEP, 0.08)   # frost swell
+	# landing on beat 3: glockenspiel A-minor chord + soft kick + bass, waffle-crack punchline
+	for n in [r + 48, r + 51, r + 55, r + 60]:
+		Synth.mix_into(b, _bell(Synth.midi_hz(n), 1.1, 0.5), 8 * STEP, 0.1)
+	Synth.mix_into(b, _celesta(Synth.midi_hz(r + 36), 1.0), 8 * STEP, 0.2)
+	Synth.mix_into(b, _kick(), 8 * STEP, 0.5)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(r - 12), STEP * 8, 2, 0.5, false), 8 * STEP, 0.3)
+	Synth.mix_into(b, _waffle_crack(rng, 0.1), 13 * STEP, 0.45)
 	return b
 
 
