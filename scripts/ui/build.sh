@@ -11,6 +11,6 @@ rm -rf dist/build && mkdir -p dist/build/windows dist/build/linux
 "$GODOT" --headless --export-release "Linux" dist/build/linux/HICKS.x86_64 >/tmp/hicks_export_lin.log 2>&1
 chmod +x dist/build/linux/HICKS.x86_64
 rm -f dist/HICKS_windows.zip dist/HICKS_linux.zip
-(cd dist/build/windows && zip -qr ../../HICKS_windows.zip .)
-(cd dist/build/linux && zip -qr ../../HICKS_linux.zip .)
+python3 -c "import shutil;shutil.make_archive('dist/HICKS_windows','zip','dist/build/windows')"
+python3 -c "import shutil;shutil.make_archive('dist/HICKS_linux','zip','dist/build/linux')"
 ls -la dist/*.zip
