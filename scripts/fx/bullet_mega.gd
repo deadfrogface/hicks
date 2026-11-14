@@ -85,7 +85,7 @@ func _add_trail(b: Node) -> void:
 		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		mt.albedo_color = Color(col.lightened(0.2), 0.55)
+		mt.albedo_color = Color(col.lightened(0.2), 0.4)
 		_trail_mats[key] = mt
 	if _trail_mesh == null:
 		_trail_mesh = CylinderMesh.new()
@@ -109,7 +109,7 @@ func _process(d: float) -> void:
 		var v3: Vector3 = vv if vv is Vector3 else Vector3.ZERO
 		if v3.length_squared() > 0.01:
 			var dir := v3.normalized()
-			var ln := minf(_t * 14.0, 1.6)
+			var ln := minf(_t * 12.0, 1.0)
 			var bx := dir.cross(Vector3.UP).normalized()
 			if bx == Vector3.ZERO:
 				bx = Vector3.RIGHT

@@ -2262,3 +2262,74 @@ static func sticky_cloud(r: float) -> Node3D:
 		f.rotation.y = a
 		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
+
+
+## Laternen-Geist (Nachtmarkt): rote Papierlaterne mit Rippen, gluehender Kern ("Glow"), Gesicht, Quaste, Geisterschweif
+static func laternen_geist() -> Node3D:
+	var root := Node3D.new()
+	root.name = "LaternenGeist"
+	var body := Node3D.new(); body.name = "Body"; body.position.y = 0.6; root.add_child(body)
+	var paper := mat(Color(0.95, 0.3, 0.18), 0.7, 0.6)
+	paper.name = "Paper"
+	var lamp := sphere(body, "Lamp", 0.5, Vector3.ZERO, paper, Vector3(1, 1.15, 1))
+	lamp.name = "Lamp"
+	var rib := toon(Color(0.35, 0.08, 0.06))
+	for i in 3:
+		var _r := torus(body, "Rib%d" % i, 0.46 - absf(i - 1) * 0.1, 0.5 - absf(i - 1) * 0.1, Vector3(0, (i - 1) * 0.28, 0), rib)
+	var capm := toon(Color(0.15, 0.08, 0.06))
+	cyl(body, "CapT", 0.22, 0.28, 0.12, Vector3(0, 0.6, 0), capm)
+	cyl(body, "CapB", 0.28, 0.22, 0.1, Vector3(0, -0.6, 0), capm)
+	cyl(body, "Hook", 0.03, 0.03, 0.2, Vector3(0, 0.75, 0), capm)
+	var glow := mat(Color(1, 0.85, 0.4), 0.2, 3.0)
+	glow.name = "Glow"
+	sphere(body, "Glow", 0.2, Vector3(0, 0, 0.12), glow)
+	var face := Node3D.new(); face.name = "Head"; face.position = Vector3(0, 0.05, -0.5); body.add_child(face)
+	var dark := toon(Color(0.12, 0.03, 0.05))
+	for ex: float in [-0.17, 0.17]:
+		sphere(face, "Eye%d" % int(ex * 100), 0.08, Vector3(ex, 0.08, 0), dark, Vector3(1, 1.3, 0.5))
+		sphere(face, "Shine%d" % int(ex * 100), 0.025, Vector3(ex + 0.03, 0.13, -0.04), toon(Color(1, 1, 0.9)))
+	sphere(face, "Mouth", 0.08, Vector3(0, -0.14, 0.02), dark, Vector3(1.6, 0.7, 0.5))
+	var tas := toon(Color(1, 0.8, 0.2))
+	cyl(body, "Tassel", 0.02, 0.06, 0.35, Vector3(0, -0.82, 0), tas)
+	var tail := Node3D.new(); tail.name = "Tail"; tail.position = Vector3(0, -0.7, 0.15); body.add_child(tail)
+	var wisp := _alpha(Color(1, 0.75, 0.45, 0.35))
+	for i in 3:
+		sphere(tail, "Wisp%d" % i, 0.22 - i * 0.05, Vector3(0, -i * 0.15, i * 0.22), wisp)
+	return root
+
+## state 0 idle (schaukelt), 1 tell (blaeht, flackert), 2 blink (duenn gestaucht); glow 0..1 Kernleuchten
+static func animate_laternen_geist(model: Node3D, state: int, glow: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var b := model.get_node_or_null("Body") as Node3D
+	if b == null: return
+	b.position.y = 0.6 + sin(t * 2.4) * 0.12
+	b.rotation.z = sin(t * 1.7) * 0.12
+	b.rotation.x = sin(t * 2.1) * 0.06
+	var k := Vector3.ONE
+	if state == 1: k = Vector3.ONE * (1.15 + sin(t * 40.0) * 0.04)
+	elif state == 2: k = Vector3(0.35, 1.6, 0.35)
+	b.scale = b.scale.lerp(k, 0.3)
+	var tl := b.get_node_or_null("Tail") as Node3D
+	if tl: tl.rotation.x = sin(t * 5.0) * 0.3
+	var g := b.get_node_or_null("Glow") as MeshInstance3D
+	if g and g.material_override is StandardMaterial3D:
+		var gm := g.material_override as StandardMaterial3D
+		var fl := 0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3)
+		gm.emission_energy_multiplier = (2.0 + glow * 6.0 + (3.0 if state == 1 else 0.0)) * fl
+	var l := b.get_node_or_null("Lamp") as MeshInstance3D
+	if l and l.material_override is StandardMaterial3D:
+		(l.material_override as StandardMaterial3D).emission_energy_multiplier = 0.4 + glow * 1.6 + (1.0 if state == 1 else 0.0)
+
+## Irrlicht: gluehender Kern + Halo + 2 Funken ("Spin")
+static func irrlicht() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Irrlicht"
+	var core := sphere(root, "Core", 0.14, Vector3(0, 0, 0), mat(Color(1, 0.9, 0.55), 0.2, 5.0))
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var halo := sphere(root, "Halo", 0.3, Vector3.ZERO, _alpha(Color(1, 0.6, 0.2, 0.35)))
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sp := Node3D.new(); sp.name = "Spin"; root.add_child(sp)
+	for i in 2:
+		var f := sphere(sp, "Spark%d" % i, 0.05, Vector3(0.32 if i == 0 else -0.32, 0, 0), mat(Color(1, 0.75, 0.3), 0.2, 4.0))
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root

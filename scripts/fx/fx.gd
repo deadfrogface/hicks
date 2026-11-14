@@ -521,6 +521,48 @@ func animate_suppenkasper(model: Node3D, state: int = 0, rage: float = 0.0) -> v
 func build_soup_blob() -> Node3D: return FxModels.outline(FxModels.soup_blob(), 0.03)
 func build_steam_zone(r: float = 1.8) -> Node3D: return _self_anim(FxModels.steam_zone(r), 0.0)
 ## Zuckerwatte-Zausel (Nachtmarkt W8/W23): tier 2 boss, 1 flocke; state 0/1/2, rage
+## Laternen-Geist (Gegner 40ed6fc): Material-Duplikate pro Instanz (Glow/Lamp leuchten einzeln)
+func build_laternen_geist() -> Node3D:
+	var m := FxModels.outline(FxModels.laternen_geist(), 0.03)
+	for nm in ["Body/Glow", "Body/Lamp"]:
+		var mi := m.get_node_or_null(nm) as MeshInstance3D
+		if mi and mi.material_override:
+			mi.material_override = mi.material_override.duplicate()
+	return m
+func animate_laternen_geist(model: Node3D, state: int = 0, glow: float = 0.0) -> void:
+	FxModels.animate_laternen_geist(model, state, glow, _time)
+func build_irrlicht() -> Node3D: return _self_anim(FxModels.irrlicht(), 8.0)
+## Blink: Funkenwolke am Start, Leuchtspur, Ring am Ziel
+func blink(from: Vector3, to: Vector3, col: Color = Color(1, 0.7, 0.25)) -> void:
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(from + Vector3.UP * 1.6, col, 10, 0.6, true))
+	par.add_child(FxBurst3D.ring(to + Vector3.UP * 0.1, Color(col, 0.8), 1.6, 0.25))
+	par.add_child(FxBurst3D.make(to + Vector3.UP * 1.6, col.lightened(0.4), 6, 0.4, false))
+	if FxModels._HL:
+		return
+	var d := to - from
+	var ln := d.length()
+	if ln < 0.1:
+		return
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(0.12, 0.12, 1.0)
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = Color(col.lightened(0.3), 0.8)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	par.add_child(mi)
+	var mid := (from + to) * 0.5 + Vector3.UP * 1.6
+	mi.look_at_from_position(mid, mid + d, Vector3.UP)
+	mi.scale = Vector3(1, 1, ln)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.25)
+	tw.tween_property(mi, "scale", Vector3(0.1, 0.1, ln), 0.25)
+	tw.chain().tween_callback(mi.queue_free)
+
 func build_zausel(tier: int = 2) -> Node3D: return FxModels.outline(FxModels.zausel(tier), 0.03)
 func animate_zausel(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_zausel(model, state, rage, _time)
@@ -987,6 +1029,10 @@ func _physics_process(delta: float) -> void:
 		gm.connect("perk_chosen", _on_perk_chosen)
 	if gm and gm.has_signal("arena_changed") and not gm.is_connected("arena_changed", _on_arena_changed):
 		gm.connect("arena_changed", _on_arena_changed.bind(gm))
+	if gm and gm.has_signal("vs_round_won") and not gm.is_connected("vs_round_won", _on_vs_round_won):
+		gm.connect("vs_round_won", _on_vs_round_won)
+	if gm and gm.has_signal("vs_match_won") and not gm.is_connected("vs_match_won", _on_vs_match_won):
+		gm.connect("vs_match_won", _on_vs_match_won)
 	var wv := get_tree().get_first_node_in_group("waves")
 	if wv and wv.has_signal("boss_spawned") and not wv.is_connected("boss_spawned", _on_boss_spawned):
 		wv.connect("boss_spawned", _on_boss_spawned)
@@ -1236,6 +1282,45 @@ func elite_stomp(pos: Vector3, r: float = 2.8) -> void:
 	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1, 1, 0.8, 0.8), r * 0.6, 0.25))
 	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.3, Color(1, 0.8, 0.2), 14, 0.9, true))
 	par.add_child(FxBurst3D.flash_light(pos + Vector3.UP, Color(1, 0.8, 0.3), 5.0))
+
+## VERSUS: Rundensieg (Saeule, Ring, Konfetti, Blitz in Spielerfarbe), Match-Sieg (+ victory, Kronen-Ring, Zeitlupe)
+func _vs_player(pid: int) -> Node3D:
+	for p in get_tree().get_nodes_in_group("players"):
+		if p is Node3D and is_instance_valid(p) and p.get("pid") == pid:
+			return p as Node3D
+	return null
+func _on_vs_round_won(pid: int, _wins: Dictionary) -> void:
+	if pid < 0:
+		screen_flash(Color(0.6, 0.6, 0.65), 0.4, 0.4)
+		return
+	var col := player_color(pid)
+	screen_flash(col, 0.5, 0.45)
+	shake(0.3)
+	var p := _vs_player(pid)
+	if p:
+		var pos := p.global_position
+		_fx_parent().add_child(FxBurst3D.ring(pos + Vector3.UP * 0.1, Color(col, 0.9), 4.0, 0.5))
+		_fx_parent().add_child(FxBurst3D.make(pos + Vector3.UP, col.lightened(0.3), 24, 1.0, false))
+		confetti(pos, 50)
+		pop_text(pos + Vector3.UP * 2.8, "RUNDE!", col)
+func _on_vs_match_won(pid: int, _wins: Dictionary) -> void:
+	var col := player_color(maxi(pid, 0))
+	screen_flash(Color.WHITE, 0.8, 0.9)
+	shake(0.6)
+	victory(5.0)
+	var p := _vs_player(pid)
+	if p:
+		var pos := p.global_position
+		for i in 3:
+			get_tree().create_timer(0.25 * i, true, false, true).timeout.connect(_vs_ring.bind(pos, col, 3.0 + i * 3.0))
+		pop_text(pos + Vector3.UP * 3.2, "SIEGER!", col)
+	Engine.time_scale = 0.35
+	get_tree().create_timer(0.6, true, false, true).timeout.connect(_vs_slowmo_end)
+func _vs_ring(pos: Vector3, col: Color, r: float) -> void:
+	_fx_parent().add_child(FxBurst3D.ring(pos + Vector3.UP * 0.1, Color(col, 0.9), r, 0.6))
+	_fx_parent().add_child(FxBurst3D.ring(pos + Vector3.UP * 0.12, Color(1, 0.85, 0.2, 0.8), r * 0.7, 0.5))
+func _vs_slowmo_end() -> void:
+	Engine.time_scale = 1.0
 
 ## Rueckstoss: Modell kickt entgegen der Zielrichtung, federt zurueck (nur x/z, y gehoert Core)
 func _recoil(v: Node3D, aim: Vector3) -> void:
