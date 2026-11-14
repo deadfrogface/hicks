@@ -74,7 +74,7 @@ func _process(d: float) -> void:
 func _heartbeat(d: float) -> void:
 	for n in get_tree().get_nodes_in_group("players"):
 		var pid = n.get("pid")
-		if typeof(pid) != TYPE_INT or not is_joined(pid) or is_keyboard(pid) or n.get("dead") == true:
+		if typeof(pid) != TYPE_INT or not is_joined(pid) or is_keyboard(pid) or n.get("dead") == true or n.is_in_group("downed"):
 			continue
 		var h = n.get("heat")
 		var mh = n.get("max_heat")
