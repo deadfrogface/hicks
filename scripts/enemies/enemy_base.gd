@@ -158,13 +158,13 @@ func take_damage(amount: float, source = null) -> void:
 		knockback += flat(global_position - source.global_position).normalized() * 6.0 * knock_mult
 	flash = 0.12
 	call_al("Fx", "hit_flash", [self])
-	sfx("hit")
+	sfx("elite_hit" if has_meta("elite") else "hit")
 	if hp <= 0: die()
 
 func die() -> void:
 	if dead: return
 	dead = true
-	sfx("enemy_die")
+	sfx("elite_die" if has_meta("elite") else "enemy_die")
 	fx_burst(color, 14)
 	died.emit(self)
 	queue_free()

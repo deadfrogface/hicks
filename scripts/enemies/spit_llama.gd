@@ -78,13 +78,19 @@ func think(delta: float) -> Vector3:
 	return Vector3.ZERO
 
 func _spit() -> void:
-	var g := Glob.new()
-	g.from = global_position + Vector3.UP * 2.6
-	g.to = target_pos
-	g.flight = clampf(flat(target_pos - global_position).length() / 14.0, 0.6, 1.1)
-	g.damage = 1.0 * contact_damage / 0.5
-	get_parent().add_child(g)
-	sfx("burp")
+	# Elite-Lama (ab W7 als Elite): Faecher aus 3 Batzen
+	var targets := [target_pos]
+	if has_meta("elite"):
+		var side := flat(target_pos - global_position).normalized().cross(Vector3.UP) * 2.5
+		targets += [target_pos + side, target_pos - side]
+	for tp in targets:
+		var g := Glob.new()
+		g.from = global_position + Vector3.UP * 2.6
+		g.to = tp
+		g.flight = clampf(flat(tp - global_position).length() / 14.0, 0.6, 1.1)
+		g.damage = 1.0 * contact_damage / 0.5
+		get_parent().add_child(g)
+	sfx("llama_spit")
 
 func animate(_delta: float) -> void:
 	var back := 0.0

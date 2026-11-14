@@ -98,7 +98,7 @@ func _begin_wave(n: int) -> void:
 	if n % 5 == 0:
 		to_spawn.append("boss")
 	else:
-		var count := 4 + int(n * 2.5) + (players - 1) * 3
+		var count := 4 + int(n * 2.5) + int((players - 1) * (2.0 + n * 0.12))
 		if is_solo(): count = maxi(3, int(round(count * 0.8)))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
@@ -169,7 +169,7 @@ func _spawn(kind: String, at = null) -> Node:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
-			e.player_scale = 0.85 if is_solo() else 1.0 + 0.6 * (player_count() - 1)
+			e.player_scale = 0.85 if is_solo() else 1.0 + 0.3 * (player_count() - 1)
 			e.spawner = self
 			var c := arena.get_center()
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
@@ -189,19 +189,21 @@ func _spawn(kind: String, at = null) -> Node:
 			e = BEAR.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
 	var pc := player_count()
-	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.1) * (0.8 if is_solo() else 1.0 + (pc - 2) * 0.12)
+	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.1) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.07)
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		e.contact_damage *= 1.0 + maxi(0, wave - 3) * 0.15
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if wave >= 6 and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, 0.3):
+		if wave >= 6 and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, 0.3) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
 			e.set_meta("elite", true)
 			e.add_to_group("elites")
+			var sx := get_node_or_null("/root/Sfx")
+			if sx: sx.play("elite_spawn", e.position)
 	e.died.connect(func(en): enemy_killed.emit(en, en.score))
 	_target().add_child(e)
 	if e.has_meta("elite") and e.get("visual") is Node3D:

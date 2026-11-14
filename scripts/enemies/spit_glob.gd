@@ -8,7 +8,8 @@ var height := 4.0
 var damage := 1.0
 var t := 0.0
 var landed := false
-var glob: MeshInstance3D
+var glob: Node3D
+var puddle: Node3D
 var marker: MeshInstance3D
 var tick := 0.0
 const PUDDLE_R := 1.3
@@ -34,12 +35,17 @@ func _ready() -> void:
 	marker.material_override = _mat(Color(COL.r, COL.g, COL.b, 0.35), true)
 	marker.position.y = 0.03
 	add_child(marker)
-	glob = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.3
-	sm.height = 0.6
-	glob.mesh = sm
-	glob.material_override = _mat(COL)
+	var f := EB.al("Fx")
+	if f and f.has_method("build_spit_glob"):
+		glob = f.build_spit_glob()
+	else:
+		var gm := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.3
+		sm.height = 0.6
+		gm.mesh = sm
+		gm.material_override = _mat(COL)
+		glob = gm
 	glob.top_level = true
 	add_child(glob)
 	glob.global_position = from
@@ -56,29 +62,41 @@ func _physics_process(delta: float) -> void:
 		return
 	tick -= delta
 	if tick <= 0.0:
-		tick = 0.5
+		tick = 0.4
 		for pl in get_tree().get_nodes_in_group("players"):
 			if pl is Node3D and not pl.is_in_group("downed") and pl.get("dead") != true:
 				var d: Vector3 = pl.global_position - global_position
 				d.y = 0.0
 				if d.length() < PUDDLE_R and pl.global_position.y < 1.0:
 					EB.hurt_player(pl, 0.4, self)
+					EB.call_al("Sfx", "play", ["puddle_step", global_position])
 	if t > PUDDLE_LIFE - 0.5:
-		marker.scale = Vector3.ONE * maxf(0.0, (PUDDLE_LIFE - t) * 2.0)
+		var fade := maxf(0.0, (PUDDLE_LIFE - t) * 2.0)
+		if puddle: EB.call_al("Fx", "set_spit_puddle_fade", [puddle, fade])
+		else: marker.scale = Vector3.ONE * fade
 	if t > PUDDLE_LIFE: queue_free()
 
 func _land() -> void:
 	landed = true
 	t = 0.0
-	tick = 0.5
+	tick = 0.4
 	glob.queue_free()
-	marker.material_override = _mat(Color(COL.r * 0.8, COL.g * 0.8, COL.b * 0.6, 0.75))
-	marker.scale = Vector3.ONE
-	EB.call_al("Fx", "burst", [global_position + Vector3.UP * 0.3, COL, 12])
-	EB.call_al("Sfx", "play", ["water", global_position])
+	var f := EB.al("Fx")
+	if f and f.has_method("build_spit_puddle"):
+		puddle = f.build_spit_puddle(PUDDLE_R)
+		add_child(puddle)
+		marker.visible = false
+	else:
+		marker.material_override = _mat(Color(COL.r * 0.8, COL.g * 0.8, COL.b * 0.6, 0.75))
+		marker.scale = Vector3.ONE
+	if f and f.has_method("spit_splash"): f.spit_splash(global_position)
+	else: EB.call_al("Fx", "burst", [global_position + Vector3.UP * 0.3, COL, 12])
+	EB.call_al("Sfx", "play", ["puddle_splat", global_position])
 	for pl in get_tree().get_nodes_in_group("players"):
 		if pl is Node3D and not pl.is_in_group("downed"):
 			var d: Vector3 = pl.global_position - global_position
 			d.y = 0.0
 			if d.length() < PUDDLE_R:
-				EB.hurt_player(pl, damage, global_position)
+				EB.hurt_player(pl, damage, self)
+				if pl.get("pid") != null:
+					EB.call_al("Inputs", "rumble_event", [pl.pid, "spit_hit"])
