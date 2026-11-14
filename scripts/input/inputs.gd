@@ -8,7 +8,8 @@ extends Node
 ##   any_pressed(action) -> int    (pid oder -1; für Menüs, inkl. nicht beigetretener Geräte = -2)
 ##   get_move3/get_aim3(pid, cam=null) -> Vector3 auf XZ (3D, Maus-Zielen per Raycast im eigenen Split-Viewport)
 ##   solo = true: alle Geräte steuern P1, kein weiterer Beitritt
-##   rumble(pid, weak, strong, dur), rumble_event(pid, "hicks"|"hit"|"chili"|...), rumble_enabled, rumble_strength
+##   rumble(pid, weak, strong, dur), rumble_event(pid, "hicks"|"hit"|"chili"|...), rumble_enabled, rumble_strength (0-1, gespeichert)
+##   nav(pid=-1) -> Vector2i Menü-Richtung mit Halte-Wiederholung (Sticks, D-Pad, Pfeile, WASD)
 ##   Umbelegen: start_capture(pid, action) -> Signal rebound(action, label); reset_bindings(); glyph() folgt
 ##   Optionen: swap_sticks, deadzone_scale (0.3-2), calibrate(dev) gegen Stick-Drift (auto bei Join)
 ##   HICKS_BOT=1: alle Spieler werden Test-Bots (set_bot(pid, on))
@@ -89,6 +90,7 @@ func _input(e: InputEvent) -> void:
 
 func _process(d: float) -> void:
 	_poll(0)
+	_nav_tick(d)
 	_lost_input_check()
 	if heat_heartbeat:
 		_heartbeat(d)
@@ -277,6 +279,8 @@ func save_bindings() -> void:
 		c.set_value("key", a, bind_key[a])
 	c.set_value("opts", "swap_sticks", swap_sticks)
 	c.set_value("opts", "deadzone_scale", deadzone_scale)
+	c.set_value("opts", "rumble_enabled", rumble_enabled)
+	c.set_value("opts", "rumble_strength", rumble_strength)
 	c.save(CFG_PATH)
 
 func load_bindings() -> void:
@@ -289,6 +293,10 @@ func load_bindings() -> void:
 	set_block_signals(true)
 	swap_sticks = c.get_value("opts", "swap_sticks", false)
 	deadzone_scale = c.get_value("opts", "deadzone_scale", 1.0)
+	_cfg_loading = true
+	rumble_enabled = c.get_value("opts", "rumble_enabled", true)
+	rumble_strength = c.get_value("opts", "rumble_strength", 1.0)
+	_cfg_loading = false
 	set_block_signals(false)
 
 # ---------- Spieler/Slots ----------
@@ -714,9 +722,74 @@ func glyph(pid: int, action: String) -> String:
 	var codes: Array = (bind_key if kb else bind_pad).get(action, [])
 	return code_label(codes[0]) if not codes.is_empty() else action
 
+# ---------- Menü-Navigation ----------
+## nav(pid=-1) -> Vector2i: Richtung für Menüs, nur im Frame des Drückens bzw. als Wiederholung
+## beim Halten (0,35 s, dann alle 0,11 s). Quellen: beide Sticks (0,5), D-Pad, Pfeile, WASD.
+## pid -1 = jedes Gerät, sonst nur das Gerät dieses Spielers (Solo: alle).
+const NAV_DELAY := 0.35
+const NAV_REPEAT := 0.11
+var _nav_dir := {}   # dev -> Vector2i gehalten
+var _nav_t := {}     # dev -> Restzeit bis Wiederholung
+var _nav_out := {}   # dev -> Vector2i dieses Frames
+
+func _nav_raw(dev: int) -> Vector2i:
+	var v := Vector2.ZERO
+	if dev == KEYBOARD:
+		v.x = float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
+		v.y = float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
+	else:
+		for st in [[JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y], [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]]:
+			var s2 := Vector2(Input.get_joy_axis(dev, st[0]), Input.get_joy_axis(dev, st[1]))
+			if s2.length() > 0.5 and s2.length() > v.length():
+				v = s2
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT): v.x = 1
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT): v.x = -1
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN): v.y = 1
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP): v.y = -1
+	if v == Vector2.ZERO:
+		return Vector2i.ZERO
+	# dominante Achse, keine Diagonalen
+	return Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y)))
+
+func _nav_tick(d: float) -> void:
+	_nav_out.clear()
+	for dev in _devices():
+		var r := _nav_raw(dev)
+		var was: Vector2i = _nav_dir.get(dev, Vector2i.ZERO)
+		if r == Vector2i.ZERO:
+			_nav_dir.erase(dev)
+			continue
+		if r != was:
+			_nav_dir[dev] = r
+			_nav_t[dev] = NAV_DELAY
+			_nav_out[dev] = r
+		else:
+			_nav_t[dev] = float(_nav_t.get(dev, NAV_DELAY)) - d
+			if _nav_t[dev] <= 0.0:
+				_nav_t[dev] = NAV_REPEAT
+				_nav_out[dev] = r
+
+func nav(pid: int = -1) -> Vector2i:
+	if pid >= 0 and not solo:
+		return _nav_out.get(device_of(pid), Vector2i.ZERO)
+	for dev in _nav_out:
+		return _nav_out[dev]
+	return Vector2i.ZERO
+
 # ---------- Rumble ----------
-var rumble_enabled := true
-var rumble_strength := 1.0
+var _cfg_loading := false
+var rumble_enabled := true:
+	set(v):
+		rumble_enabled = v
+		if not _cfg_loading:
+			save_bindings()
+## 0..1, gespeichert. Beim Ändern kurzer Probe-Rumble auf allen Pads.
+var rumble_strength := 1.0:
+	set(v):
+		rumble_strength = clampf(v, 0.0, 1.0)
+		if not _cfg_loading and is_inside_tree():
+			save_bindings()
+			rumble_event_all("pickup")
 
 ## Rumble-Muster pro Ereignis: Liste von [weak, strong, dauer, pause_danach].
 const RUMBLE_PATTERNS := {
