@@ -2,6 +2,17 @@
 # HICKS! Build: Import, Headless-Smoke-Test, Export, ZIP.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# Standard: sauberer HEAD in eigenem Worktree (fremde uncommittete Arbeit stört nicht). DIRTY=1 baut den Arbeitsstand.
+if [ "${DIRTY:-0}" != "1" ] && [ -z "${HICKS_IN_WT:-}" ]; then
+  REPO="$PWD"; WT=/tmp/hicks_clean
+  git worktree remove --force "$WT" 2>/dev/null || rm -rf "$WT"; git worktree prune
+  git worktree add -q --detach "$WT" HEAD
+  [ -d "$REPO/.godot" ] && cp -r "$REPO/.godot" "$WT/" 2>/dev/null || true
+  HICKS_IN_WT=1 bash "$WT/scripts/ui/build.sh"
+  mkdir -p "$REPO/dist"; cp "$WT"/dist/HICKS_*.zip "$REPO/dist/"
+  echo "HEAD $(git rev-parse --short HEAD)"; ls -la "$REPO"/dist/*.zip
+  git worktree remove --force "$WT"; exit 0
+fi
 GODOT="${GODOT:-/home/box/tools/godot/godot}"
 "$GODOT" --headless --import --quit >/tmp/hicks_import.log 2>&1 || true
 echo "== Smoke-Test (5 s) =="
