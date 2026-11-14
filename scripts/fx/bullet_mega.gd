@@ -7,7 +7,7 @@ var _t := 0.0
 func _ready() -> void:
 	var b := get_parent()
 	if b == null or not ("mega" in b) or not bool(b.get("mega")):
-		set_process(false)
+		_add_trail(b)
 		return
 	var col: Color = b.get("color") if b.get("color") is Color else Color.WHITE
 	var ball := get_node_or_null("Ball") as Node3D
@@ -69,8 +69,53 @@ func _ready() -> void:
 	p.scale_amount_curve = cv
 	add_child(p)
 
+## Schweif fuer normale Kugeln: 1 gestreckter Kegel nach hinten, Material pro Farbe geteilt
+static var _trail_mats := {}
+static var _trail_mesh: CylinderMesh
+var _trail: MeshInstance3D
+var _ty := 0.5
+func _add_trail(b: Node) -> void:
+	if b == null or DisplayServer.get_name() == "headless":
+		set_process(false)
+		return
+	var col: Color = b.get("color") if b.get("color") is Color else Color.WHITE
+	var key := col.to_html()
+	if not _trail_mats.has(key):
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mt.albedo_color = Color(col.lightened(0.2), 0.55)
+		_trail_mats[key] = mt
+	if _trail_mesh == null:
+		_trail_mesh = CylinderMesh.new()
+		_trail_mesh.top_radius = 0.11; _trail_mesh.bottom_radius = 0.0; _trail_mesh.height = 1.0
+		_trail_mesh.radial_segments = 6; _trail_mesh.rings = 1
+	_trail = MeshInstance3D.new()
+	_trail.mesh = _trail_mesh
+	_trail.material_override = _trail_mats[key]
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ball := get_node_or_null("Ball") as Node3D
+	_ty = ball.position.y if ball else 0.5
+	_trail.position = Vector3(0, _ty, 0)
+	_trail.scale = Vector3(1, 0.01, 1)
+	add_child(_trail)
+
 func _process(d: float) -> void:
 	_t += d
+	if _trail:
+		var b := get_parent()
+		var vv = b.get("vel") if b else null
+		var v3: Vector3 = vv if vv is Vector3 else Vector3.ZERO
+		if v3.length_squared() > 0.01:
+			var dir := v3.normalized()
+			var ln := minf(_t * 14.0, 1.6)
+			var bx := dir.cross(Vector3.UP).normalized()
+			if bx == Vector3.ZERO:
+				bx = Vector3.RIGHT
+			_trail.global_basis = Basis(bx, dir * ln, bx.cross(dir))
+			_trail.global_position = global_position + Vector3(0, _ty, 0) - dir * ln * 0.5
+		return
 	if _halo:
 		_halo.rotation.z = _t * 14.0
 		var s := 1.0 + sin(_t * 30.0) * 0.12

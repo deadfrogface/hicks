@@ -1134,6 +1134,61 @@ func _on_hiccup(p: Node) -> void:
 		pop_text(p3.global_position, "HICKS!", col)
 	cam_punch(int(p.get("pid")) if p.get("pid") != null else 0, 0.06)
 	_outline_pulse(p.get("visual") as Node3D, col)
+	var av = p.get("aim")
+	var aim: Vector3 = av if av is Vector3 else Vector3.FORWARD
+	_recoil(p.get("visual") as Node3D, aim)
+	_muzzle_cone(p3.global_position + aim * 0.9 + Vector3.UP * 0.9, aim, col)
+
+## Rueckstoss: Modell kickt entgegen der Zielrichtung, federt zurueck (nur x/z, y gehoert Core)
+func _recoil(v: Node3D, aim: Vector3) -> void:
+	if v == null or not is_instance_valid(v):
+		return
+	if v.has_meta("rc_tw"):
+		var old = v.get_meta("rc_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	v.position.x = -aim.x * 0.22
+	v.position.z = -aim.z * 0.22
+	var tw := v.create_tween().set_parallel(true)
+	tw.tween_property(v, "position:x", 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(v, "position:z", 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	v.set_meta("rc_tw", tw)
+
+## Muendungs-Kegel: 1 gepoolter Kegel pro Spieler, entlang aim gestreckt, 0.09 s
+var _muzzles := {}
+func _muzzle_cone(pos: Vector3, aim: Vector3, col: Color) -> void:
+	if FxModels._HL:
+		return
+	var key := col.to_html()
+	var mi = _muzzles.get(key)
+	if not is_instance_valid(mi):
+		var m := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0; cm.bottom_radius = 0.38; cm.height = 1.0; cm.radial_segments = 8; cm.rings = 1
+		m.mesh = cm
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mt.albedo_color = Color(col.lightened(0.6), 0.9)
+		m.material_override = mt
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fx_parent().add_child(m)
+		_muzzles[key] = m
+		mi = m
+	var c3 := mi as MeshInstance3D
+	var dir := Vector3(aim.x, 0, aim.z).normalized()
+	if dir == Vector3.ZERO:
+		dir = Vector3.FORWARD
+	c3.global_position = pos + dir * 0.45
+	c3.global_basis = Basis(dir.cross(Vector3.UP).normalized(), -dir, -Vector3.UP).orthonormalized()
+	c3.scale = Vector3(1.2, 0.9, 1.2)
+	c3.visible = true
+	var mt2 := c3.material_override as StandardMaterial3D
+	mt2.albedo_color.a = 0.9
+	var tw := c3.create_tween().set_parallel(true)
+	tw.tween_property(c3, "scale", Vector3(0.3, 1.4, 0.3), 0.09)
+	tw.tween_property(mt2, "albedo_color:a", 0.0, 0.09)
 
 ## Outline-Puls beim Hicksen: eigene Outline-Kopie pro Spieler, kurz dick + Spielerfarbe
 func _outline_pulse(v: Node3D, col: Color) -> void:
