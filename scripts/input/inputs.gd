@@ -264,6 +264,40 @@ const OLD_CFG_PATH := "user://input.cfg"   # Migration
 var bind_pad := DEFAULT_PAD.duplicate(true)
 var bind_key := DEFAULT_KEY.duplicate(true)
 var _capture := {}   # {pid, action, kb}
+## Rebind-Profile pro Pad (GUID). Kein Profil -> bind_pad (globaler Standard).
+## Hotplug: Lookup läuft live über die GUID des Geräts, ein wieder eingesteckter Pad hat sofort sein Profil.
+signal profile_applied(pid: int, guid: String)
+var pad_profiles := {}   # guid -> {action: [codes]}
+var _guid_cache := {}    # dev -> guid
+var _guid_override := {} # Tests: dev -> guid
+
+func pad_guid(dev: int) -> String:
+	if dev < 0:
+		return ""
+	if _guid_override.has(dev):
+		return _guid_override[dev]
+	if not _guid_cache.has(dev):
+		var g := Input.get_joy_guid(dev)
+		if g == "" or g == "__XINPUT_DEVICE__":
+			g = Input.get_joy_name(dev)   # Fallback, besser als nichts
+		_guid_cache[dev] = g.strip_edges()
+	return _guid_cache[dev]
+
+func _pad_tbl(dev: int) -> Dictionary:
+	var g := pad_guid(dev)
+	return pad_profiles[g] if g != "" and pad_profiles.has(g) else bind_pad
+
+func has_profile(pid: int) -> bool:
+	var dev := device_of(pid)
+	return dev >= 0 and pad_profiles.has(pad_guid(dev))
+
+## Profil dieses Spielers verwerfen -> zurück auf Standard.
+func reset_profile(pid: int) -> void:
+	var dev := device_of(pid)
+	if dev < 0:
+		return
+	pad_profiles.erase(pad_guid(dev))
+	save_bindings()
 
 func _code_on(dev: int, code: String) -> bool:
 	var t := code.substr(0, 1)
@@ -276,7 +310,7 @@ func _code_on(dev: int, code: String) -> bool:
 	return false
 
 func _raw(dev: int, a: String) -> bool:
-	var codes: Array = (bind_key if dev == KEYBOARD else bind_pad).get(a, [])
+	var codes: Array = (bind_key if dev == KEYBOARD else _pad_tbl(dev)).get(a, [])
 	for c in codes:
 		if _code_on(dev, c):
 			return true
@@ -317,14 +351,17 @@ func _capture_input(e: InputEvent) -> void:
 	var dev: int = _capture.dev
 	var code := ""
 	var kb := false
+	var pdev := -1
 	if e is InputEventJoypadButton and e.pressed and (dev == -999 or e.device == dev):
 		if e.button_index == JOY_BUTTON_START:
 			cancel_capture(); return
 		if e.button_index == JOY_BUTTON_A:
 			return   # X bleibt Bestätigen
 		code = "b:%d" % e.button_index
+		pdev = e.device
 	elif e is InputEventJoypadMotion and (dev == -999 or e.device == dev) and e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and e.axis_value > 0.6:
 		code = "t:%d" % e.axis
+		pdev = e.device
 	elif e is InputEventKey and e.pressed and not e.echo and (dev == -999 or dev == KEYBOARD):
 		if e.physical_keycode == KEY_ESCAPE:
 			cancel_capture(); return
@@ -338,7 +375,15 @@ func _capture_input(e: InputEvent) -> void:
 	if code == "":
 		return
 	var act: String = _capture.action
-	var tbl: Dictionary = bind_key if kb else bind_pad
+	var tbl: Dictionary = bind_key
+	if not kb:
+		var g := pad_guid(pdev)
+		if g == "":
+			tbl = bind_pad
+		else:
+			if not pad_profiles.has(g):
+				pad_profiles[g] = bind_pad.duplicate(true)
+			tbl = pad_profiles[g]
 	# Konflikt: andere Aktion mit derselben Taste bekommt die alte Belegung
 	var old: Array = tbl[act].duplicate()
 	for other in REBINDABLE:
@@ -355,6 +400,7 @@ func _capture_input(e: InputEvent) -> void:
 func reset_bindings() -> void:
 	bind_pad = DEFAULT_PAD.duplicate(true)
 	bind_key = DEFAULT_KEY.duplicate(true)
+	pad_profiles.clear()
 	save_bindings()
 
 func save_bindings() -> void:
@@ -371,6 +417,12 @@ func save_bindings() -> void:
 	c.set_value("opts", "rumble_strength", rumble_strength)
 	c.set_value("opts", "aim_assist_strength", aim_assist_strength)
 	c.set_value("opts", "deadzone_pid", deadzone_pid)
+	if c.has_section("pad_profiles"):
+		c.erase_section("pad_profiles")
+	var i := 0
+	for g in pad_profiles:
+		c.set_value("pad_profiles", "p%d" % i, {"guid": g, "bind": pad_profiles[g]})
+		i += 1
 	c.save(CFG_PATH)
 
 func load_bindings() -> void:
@@ -380,6 +432,16 @@ func load_bindings() -> void:
 	for a in REBINDABLE:
 		bind_pad[a] = c.get_value("pad", a, bind_pad[a])
 		bind_key[a] = c.get_value("key", a, bind_key[a])
+	pad_profiles.clear()
+	if c.has_section("pad_profiles"):
+		for k in c.get_section_keys("pad_profiles"):
+			var e = c.get_value("pad_profiles", k)
+			if e is Dictionary and e.get("guid", "") != "" and e.get("bind") is Dictionary:
+				var b: Dictionary = DEFAULT_PAD.duplicate(true)
+				for a in REBINDABLE:
+					if e.bind.get(a) is Array:
+						b[a] = e.bind[a]
+				pad_profiles[e.guid] = b
 	set_block_signals(true)
 	_cfg_loading = true
 	swap_sticks = c.get_value("opts", "swap_sticks", false)
@@ -437,6 +499,8 @@ func _join(dev: int) -> int:
 const PLAYER_COLORS := [Color("ff4d4d"), Color("4dc3ff"), Color("ffd94d"), Color("7dff6b")]
 func _light(pid: int) -> void:
 	var dev = slots[pid]
+	if dev != null and dev != KEYBOARD and pad_profiles.has(pad_guid(dev)):
+		profile_applied.emit(pid, pad_guid(dev))   # Join/Reclaim: Profil aktiv
 	if dev == null or dev == KEYBOARD or dev >= 100 or not Input.has_method("set_joy_light"):
 		return
 	if Input.has_method("has_joy_light") and not Input.call("has_joy_light", dev):
@@ -547,6 +611,7 @@ func is_keyboard(pid: int) -> bool:
 	return device_of(pid) == KEYBOARD
 
 func _on_joy_changed(dev: int, is_conn: bool) -> void:
+	_guid_cache.erase(dev)   # neues Gerät auf derselben ID -> GUID neu lesen
 	var pid := pid_of(dev)
 	if pid == -1:
 		return
@@ -991,7 +1056,8 @@ func glyph(pid: int, action: String) -> String:
 		return "WASD" if kb else "L-Stick"
 	if action == "aim":
 		return "Maus/Pfeile" if kb else "R-Stick"
-	var codes: Array = (bind_key if kb else bind_pad).get(action, [])
+	var tbl: Dictionary = bind_key if kb else (_pad_tbl(device_of(pid)) if is_joined(pid) and device_of(pid) != KEYBOARD else bind_pad)
+	var codes: Array = tbl.get(action, [])
 	return code_label(codes[0]) if not codes.is_empty() else action
 
 # ---------- Menü-Navigation ----------
