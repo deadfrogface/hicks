@@ -1200,7 +1200,7 @@ func _grillmeister_tick() -> void:
 	var hz := _group("hazards")
 	var now_ids := {}
 	for h in hz:
-		if not is_instance_valid(h) or not _script_is(h, "sausage.gd"): continue
+		if not is_instance_valid(h) or not (_script_is(h, "sausage.gd") or _script_is(h, "soup_blob.gd")): continue
 		var id: int = h.get_instance_id()
 		now_ids[id] = true
 		if not _wurst_seen.has(id):
@@ -1235,7 +1235,20 @@ func _grillmeister_tick() -> void:
 	for id in _fc_seen.keys():
 		if not fc_now.has(id): _fc_seen.erase(id)
 	for m in _group("minibosses"):
-		if not is_instance_valid(m) or not _script_is(m, "grill_master.gd"): continue
+		if not is_instance_valid(m): continue
+		if _script_is(m, "suppenkasper.gd"):   # DAMPF!: Ring r3.2 um den Kasper (TELL=1, STEAM=2)
+			var sid: int = m.get_instance_id()
+			var sst: int = int(m.state)
+			if sst == int(_gm_state.get(sid, -1)): continue
+			_gm_state[sid] = sst
+			for pid in joined_pids():
+				var n = _player_node(pid)
+				if not (n is Node3D): continue
+				var dk := _xz(n.global_position).distance_to(_xz(m.global_position))
+				if sst == 1 and dk < 5.0: rumble_event(pid, "flambe_tell")
+				elif sst == 2 and dk < 3.6: rumble_event(pid, "flambe", 0.7)
+			continue
+		if not _script_is(m, "grill_master.gd"): continue
 		var id: int = m.get_instance_id()
 		var st: int = int(m.state)
 		var was: int = int(_gm_state.get(id, -1))
@@ -1513,6 +1526,8 @@ func _dangers() -> Array:
 			for g in _group("market_hazards"):
 				if is_instance_valid(g) and g.get("size") is Vector2:
 					_dz_cache.append([g.global_position, 4.6])
+		elif _script_is(m, "suppenkasper.gd") and int(m.get("state")) in [1, 2]:   # DAMPF!-Ring meiden
+			_dz_cache.append([m.global_position, 4.0])
 	for h in _group("hazards"):
 		if h.is_in_group("ice_hazards"): continue   # Eisflächen schaden nicht, nur glatt
 		var hp = h.get("to")
