@@ -277,6 +277,8 @@ func pad_guid(dev: int) -> String:
 	if _guid_override.has(dev):
 		return _guid_override[dev]
 	if not _guid_cache.has(dev):
+		if not dev in Input.get_connected_joypads():
+			return ""   # virtuell/getrennt: kein Engine-Fehler, nicht cachen
 		var g := Input.get_joy_guid(dev)
 		if g == "" or g == "__XINPUT_DEVICE__":
 			g = Input.get_joy_name(dev)   # Fallback, besser als nichts
