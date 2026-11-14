@@ -428,3 +428,29 @@ func animate_diaphragm(model: Node3D, rage: float) -> void:
 	FxModels.animate_diaphragm(model, rage, _time)
 func animate_pickup(model: Node3D) -> void:
 	FxModels.animate_pickup(model, _time)
+
+# ---- Namen, die Core nutzt (G.fx("make_*")) ----
+func make_player(pid: int) -> Node3D:
+	var m := build_player(pid)
+	m.set_meta("pid", pid)
+	return m
+func make_chili() -> Node3D:
+	var m := build_chili()
+	m.set_script(load("res://scripts/fx/pickup_spin.gd"))
+	return m
+func make_water() -> Node3D:
+	var m := build_water()
+	m.set_script(load("res://scripts/fx/pickup_spin.gd"))
+	return m
+func make_bullet(pid: int) -> Node3D:
+	var m := build_bullet(pid)
+	var b := m.get_node("Ball") as Node3D
+	b.position.y = 0.0  # Core setzt die Hoehe selbst
+	return m
+## rect: Rect2 in x/z (Meter). Kantine mit Deko, ohne Licht/Env.
+func make_arena(rect: Rect2) -> Node3D:
+	return FxModels.cantine(rect)
+func update_player(node: Node3D, heat: float, squash: float, alive: bool = true) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	animate_player(node, int(node.get_meta("pid", 0)), heat, squash, alive)

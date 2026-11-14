@@ -301,31 +301,8 @@ static func bullet(color: Color) -> Node3D:
 
 ## Arena: Schachbrett-Boden, Wand-Bande, Licht, Environment. size in Metern (x, z), zentriert um 0
 static func arena(size: Vector2) -> Node3D:
-	var root := Node3D.new()
+	var root := cantine(Rect2(-size / 2.0, size))
 	root.name = "Arena"
-	var floor_mi := MeshInstance3D.new()
-	floor_mi.name = "Floor"
-	var pm := PlaneMesh.new()
-	pm.size = size
-	floor_mi.mesh = pm
-	var sm := ShaderMaterial.new()
-	sm.shader = load("res://shaders/arena_floor.gdshader")
-	sm.set_shader_parameter("tiles", size / 2.0)
-	floor_mi.material_override = sm
-	root.add_child(floor_mi)
-	var wall := toon(Color(0.95, 0.55, 0.3))
-	var trim := mat(Color(0.06, 0.03, 0.08))
-	var h := 0.8
-	var t := 0.5
-	var specs := [
-		[Vector3(size.x + t * 2, h, t), Vector3(0, h / 2, -size.y / 2 - t / 2)],
-		[Vector3(size.x + t * 2, h, t), Vector3(0, h / 2, size.y / 2 + t / 2)],
-		[Vector3(t, h, size.y), Vector3(-size.x / 2 - t / 2, h / 2, 0)],
-		[Vector3(t, h, size.y), Vector3(size.x / 2 + t / 2, h / 2, 0)],
-	]
-	for i in specs.size():
-		var w := box(root, "Wall%d" % i, specs[i][0], specs[i][1], wall)
-		box(w, "Trim", specs[i][0] * Vector3(1.0, 0.0, 1.0) + Vector3(0.02, 0.1, 0.02), Vector3(0, h / 2, 0), trim)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-60, 30, 0)
@@ -349,3 +326,149 @@ static func arena(size: Vector2) -> Node3D:
 	we.environment = env
 	root.add_child(we)
 	return root
+
+## Alberne Kantine um/auf ein Rect2 (x/z, Meter). Ohne Licht/Env (macht Core).
+## Deko steht ausserhalb der Banden, im Feld nur flache Flecken (keine Kollision noetig).
+static func cantine(rect: Rect2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Cantine"
+	var c := rect.get_center()
+	var size := rect.size
+	# Boden
+	var floor_mi := MeshInstance3D.new()
+	floor_mi.name = "Floor"
+	var pm := PlaneMesh.new()
+	pm.size = size
+	floor_mi.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/arena_floor.gdshader")
+	sm.set_shader_parameter("tiles", size / 1.5)
+	sm.set_shader_parameter("col_a", Color(0.6, 0.58, 0.52))
+	sm.set_shader_parameter("col_b", Color(0.32, 0.5, 0.48))
+	floor_mi.material_override = sm
+	floor_mi.position = Vector3(c.x, 0, c.y)
+	root.add_child(floor_mi)
+	# Aussenboden (dunkler)
+	var outer := box(root, "OuterFloor", Vector3(size.x + 24, 0.1, size.y + 24), Vector3(c.x, -0.06, c.y), toon(Color(0.35, 0.25, 0.3)))
+	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Banden: Tabletts-Rueckgabe-Band in Kantinen-Orange
+	var wall := toon(Color(0.95, 0.55, 0.3))
+	var trim := mat(Color(0.95, 0.95, 0.9), 0.3)
+	var h := 1.2
+	var t := 0.5
+	var specs := [
+		[Vector3(size.x + t * 2, h, t), Vector3(c.x, h / 2, rect.position.y - t / 2)],
+		[Vector3(size.x + t * 2, h, t), Vector3(c.x, h / 2, rect.end.y + t / 2)],
+		[Vector3(t, h, size.y), Vector3(rect.position.x - t / 2, h / 2, c.y)],
+		[Vector3(t, h, size.y), Vector3(rect.end.x + t / 2, h / 2, c.y)],
+	]
+	for i in specs.size():
+		var w := box(root, "Wall%d" % i, specs[i][0], specs[i][1], wall)
+		box(w, "Trim", Vector3(specs[i][0].x + 0.04, 0.12, specs[i][0].z + 0.04), Vector3(0, h / 2, 0), trim)
+	# Essensflecken im Feld
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var stains := [Color(0.7, 0.25, 0.1, 0.45), Color(0.8, 0.65, 0.2, 0.45), Color(0.35, 0.5, 0.2, 0.4)]
+	for i in 14:
+		var s := cyl(root, "Stain%d" % i, 1.0, 1.0, 0.01, Vector3(rng.randf_range(rect.position.x + 2, rect.end.x - 2), 0.015, rng.randf_range(rect.position.y + 2, rect.end.y - 2)), mat(stains[i % 3], 0.2))
+		var r := rng.randf_range(0.4, 1.3)
+		s.scale = Vector3(r, 1, r * rng.randf_range(0.6, 1.0))
+		s.rotation.y = rng.randf() * TAU
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Essensausgabe hinten (Nordseite)
+	var counter_z := rect.position.y - 3.0
+	var steel := mat(Color(0.75, 0.78, 0.82), 0.25)
+	steel.metallic = 0.7
+	box(root, "Counter", Vector3(size.x * 0.6, 1.1, 1.4), Vector3(c.x, 0.55, counter_z), steel)
+	box(root, "SneezeGuard", Vector3(size.x * 0.6, 0.05, 1.0), Vector3(c.x, 1.7, counter_z + 0.2), mat(Color(0.8, 0.95, 1.0, 0.35), 0.05))
+	var foods := [Color(0.85, 0.25, 0.1), Color(0.95, 0.85, 0.3), Color(0.45, 0.65, 0.2), Color(0.6, 0.4, 0.25), Color(0.95, 0.95, 0.85)]
+	for i in 8:
+		var x := c.x - size.x * 0.27 + i * size.x * 0.54 / 7.0
+		box(root, "Tray%d" % i, Vector3(1.4, 0.15, 0.9), Vector3(x, 1.15, counter_z), steel)
+		sphere(root, "Food%d" % i, 0.45, Vector3(x, 1.2, counter_z), mat(foods[i % foods.size()], 0.7), Vector3(1.4, 0.35, 0.9))
+	# Riesiger Chili-Topf mit Dampf
+	var pot_pos := Vector3(c.x + size.x * 0.38, 0, counter_z - 0.5)
+	cyl(root, "Pot", 1.6, 1.4, 2.4, pot_pos + Vector3(0, 1.2, 0), mat(Color(0.25, 0.25, 0.3), 0.3))
+	cyl(root, "Chili", 1.5, 1.5, 0.1, pot_pos + Vector3(0, 2.35, 0), mat(Color(0.85, 0.15, 0.05), 0.4, 0.8))
+	var ladle := cyl(root, "Ladle", 0.06, 0.06, 2.4, pot_pos + Vector3(0.5, 2.8, 0), steel)
+	ladle.rotation.z = 0.5
+	root.add_child(_steam(pot_pos + Vector3(0, 2.5, 0)))
+	# Menue-Tafel
+	var board_pos := Vector3(c.x - size.x * 0.38, 0, counter_z - 0.3)
+	box(root, "Board", Vector3(5.0, 2.8, 0.2), board_pos + Vector3(0, 3.0, 0), mat(Color(0.12, 0.2, 0.15), 0.9))
+	for side: float in [-1.0, 1.0]:
+		box(root, "Leg%d" % int(side), Vector3(0.2, 3.0, 0.2), board_pos + Vector3(side * 2.2, 1.5, 0), toon(Color(0.5, 0.3, 0.15)))
+	var menu := Label3D.new()
+	menu.name = "Menu"
+	menu.text = "HEUTE:\nCHILI SIN CARNE\nmit Extra-Schluckauf\n\nWasser: gratis"
+	menu.font_size = 64
+	menu.outline_size = 0
+	menu.pixel_size = 0.008
+	menu.modulate = Color(0.95, 0.95, 0.9)
+	menu.position = board_pos + Vector3(0, 3.0, 0.12)
+	root.add_child(menu)
+	# Tische + Baenke links und rechts aussen
+	var wood := toon(Color(0.7, 0.45, 0.25))
+	var tray_cols := [Color(0.9, 0.3, 0.3), Color(0.3, 0.6, 0.9), Color(0.95, 0.8, 0.2), Color(0.4, 0.8, 0.4)]
+	for side: float in [-1.0, 1.0]:
+		var x := (rect.end.x + 3.5) if side > 0 else (rect.position.x - 3.5)
+		for j in 3:
+			var z := c.y - size.y * 0.3 + j * size.y * 0.3
+			var tbl := Node3D.new()
+			tbl.name = "Table%d_%d" % [int(side), j]
+			tbl.position = Vector3(x, 0, z)
+			root.add_child(tbl)
+			box(tbl, "Top", Vector3(2.2, 0.12, 4.0), Vector3(0, 0.9, 0), wood)
+			for lx: float in [-0.9, 0.9]:
+				for lz: float in [-1.7, 1.7]:
+					box(tbl, "Leg", Vector3(0.12, 0.9, 0.12), Vector3(lx, 0.45, lz), wood)
+			for bx: float in [-1.5, 1.5]:
+				box(tbl, "Bench", Vector3(0.5, 0.1, 4.0), Vector3(bx, 0.5, 0), wood)
+			box(tbl, "Tray", Vector3(0.8, 0.06, 0.6), Vector3(0.3, 0.99, rng.randf_range(-1.2, 1.2)), mat(tray_cols[(j + int(side)) % 4], 0.5))
+			sphere(tbl, "Bowl", 0.22, Vector3(-0.4, 1.05, rng.randf_range(-1.2, 1.2)), mat(Color.WHITE, 0.3), Vector3(1, 0.5, 1))
+	# Haengelampen
+	for i in 6:
+		var lx := (rect.end.x + 3.5) if i % 2 == 0 else (rect.position.x - 3.5)
+		var lp := Vector3(lx, 4.0, c.y - size.y * 0.3 + int(i / 2) * size.y * 0.3)
+		cyl(root, "Cord%d" % i, 0.02, 0.02, 3.0, lp + Vector3(0, 1.5, 0), mat(Color(0.1, 0.1, 0.1)))
+		cyl(root, "Shade%d" % i, 0.3, 0.9, 0.6, lp, toon(Color(0.95, 0.8, 0.3)))
+		sphere(root, "Bulb%d" % i, 0.2, lp + Vector3(0, -0.3, 0), mat(Color(1, 0.95, 0.7), 0.2, 3.0))
+	return root
+
+static func _steam(pos: Vector3) -> Node3D:
+	if DisplayServer.get_name() == "headless":
+		var n := Node3D.new()
+		n.position = pos
+		return n
+	var p := CPUParticles3D.new()
+	p.name = "Steam"
+	p.position = pos
+	p.amount = 16
+	p.lifetime = 2.5
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.0
+	p.direction = Vector3.UP
+	p.spread = 15.0
+	p.gravity = Vector3(0, 0.6, 0)
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 1.2
+	var m := SphereMesh.new()
+	m.radius = 0.35
+	m.height = 0.7
+	m.radial_segments = 8
+	m.rings = 4
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.35))
+	g.set_color(1, Color(1, 1, 1, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.5))
+	cv.add_point(Vector2(1, 2.0))
+	p.scale_amount_curve = cv
+	return p
