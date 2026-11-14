@@ -35,6 +35,10 @@ func _ready() -> void:
 	if not _scaled: radius = [0.38, 0.55, 0.8][tier - 1]
 	super._ready()
 	if tier == 3: sfx("scoop_spawn")
+	if tier >= 2: call_al("Sfx", "loop_start", ["scoop_roll", self, 9999.0])
+
+func _exit_tree() -> void:
+	if tier >= 2: call_al("Sfx", "loop_stop", [self])
 
 func build_visual() -> void:
 	ball = Node3D.new()
