@@ -25,6 +25,8 @@ var to_spawn: Array = []
 var spawn_timer := 0.0
 var gap := 0.0
 var running := false
+var pending := 0   # angekuendigte, noch nicht gespawnte Gegner
+@export var telegraph := 0.7
 
 func _ready() -> void:
 	add_to_group("waves")
@@ -50,6 +52,7 @@ func start() -> void:
 
 func stop() -> void:
 	running = false
+	pending = 0
 	to_spawn.clear()
 
 func _target() -> Node:
@@ -73,11 +76,11 @@ func _process(delta: float) -> void:
 	if not running: return
 	if to_spawn.size() > 0:
 		spawn_timer -= delta
-		if spawn_timer <= 0 and alive_enemies() < max_alive():
-			_spawn(to_spawn.pop_front())
+		if spawn_timer <= 0 and alive_enemies() + pending < max_alive():
+			_announce(to_spawn.pop_front())
 			spawn_timer = maxf(0.25, 0.9 - wave * 0.04) * (0.7 if is_solo() else 1.0)
 		return
-	if alive_enemies() == 0:
+	if alive_enemies() == 0 and pending == 0:
 		if gap <= 0 and wave > 0:
 			wave_cleared.emit(wave)
 		gap -= delta
@@ -136,7 +139,25 @@ func _edge2() -> Vector2:
 		2: return Vector2(arena.position.x + 1.0, randf_range(arena.position.y, arena.end.y))
 		_: return Vector2(arena.end.x - 1.0, randf_range(arena.position.y, arena.end.y))
 
-func _spawn(kind: String) -> Node:
+## Bodenmarker + Puff, dann erst Gegner spawnen (faire Ansage).
+func _announce(kind: String) -> void:
+	var pos := _edge_point()
+	if kind == "boss" or telegraph <= 0.0:
+		_spawn(kind, pos)
+		return
+	pending += 1
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4)}.get(kind, Color.WHITE)
+	var fx := get_node_or_null("/root/Fx")
+	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
+	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
+		if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2))
+	get_tree().create_timer(telegraph).timeout.connect(func():
+		pending -= 1
+		if running and is_inside_tree():
+			_spawn(kind, pos)
+			if fx and fx.has_method("burst"): fx.burst(pos + Vector3.UP * 0.5, col, 10))
+
+func _spawn(kind: String, at = null) -> Node:
 	var e: Node3D
 	match kind:
 		"boss":
@@ -148,16 +169,16 @@ func _spawn(kind: String) -> Node:
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
 		"ghost":
 			e = GHOST.instantiate()
-			e.position = _edge_point()
+			e.position = at if at is Vector3 else _edge_point()
 		"hedgehog":
 			e = HEDGEHOG.instantiate()
-			e.position = _edge_point()
+			e.position = at if at is Vector3 else _edge_point()
 		"frog":
 			e = FROG.instantiate()
-			e.position = _edge_point()
+			e.position = at if at is Vector3 else _edge_point()
 		_:
 			e = BEAR.instantiate()
-			e.position = _edge_point()
+			e.position = at if at is Vector3 else _edge_point()
 	var pc := player_count()
 	var hp_scale := (1.0 + wave * 0.08) * (0.6 if is_solo() else 1.0 + (pc - 2) * 0.1)
 	e.arena = arena

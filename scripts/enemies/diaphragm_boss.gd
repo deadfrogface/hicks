@@ -2,7 +2,7 @@ extends "res://scripts/enemies/enemy_base.gd"
 ## Boss "Das Zwerchfell": riesige pulsierende Membran.
 ## Phasen: KRAMPF (Schockwellen-Ringe am Boden), EINATMEN (saugt Spieler an), AUSATMEN (Wolkenfaecher), Minions.
 const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
-enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN }
+enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN, SLAM }
 var phase := P.IDLE
 var ptimer := 2.0
 var rings: Array = []  # [radius, hit_set, MeshInstance3D]
@@ -13,6 +13,10 @@ var spawner: Node = null
 var membrane: MeshInstance3D
 var mouth: MeshInstance3D
 var bar: Label3D
+var slam_from := Vector3.ZERO
+var slam_to := Vector3.ZERO
+var slam_hop := 0.0
+const SLAM_TIME := 1.1
 
 func _init() -> void:
 	max_hp = 60.0
@@ -68,7 +72,7 @@ func think(delta: float) -> Vector3:
 		P.SPASM:
 			if ptimer <= 0:
 				_next_phase()
-			elif fmod(ptimer, 0.6) < delta:
+			elif fmod(ptimer, ring_interval()) < delta:
 				_spawn_ring()
 			return Vector3.ZERO
 		P.INHALE:
@@ -97,15 +101,60 @@ func think(delta: float) -> Vector3:
 		P.SPAWN:
 			if ptimer <= 0: _next_phase()
 			return move * 0.5
+		P.SLAM:
+			# HICKS! Das Zwerchfell springt auf einen Spieler und knallt auf den Boden.
+			var k := clampf(1.0 - ptimer / SLAM_TIME, 0.0, 1.0)
+			var pos := slam_from.lerp(slam_to, k)
+			global_position = Vector3(pos.x, global_position.y, pos.z)
+			slam_hop = sin(k * PI) * 5.0
+			visual.position.y = slam_hop
+			if ptimer <= 0:
+				visual.position.y = 0.0
+				slam_hop = 0.0
+				fx_shake(18.0)
+				call_al("Fx", "explosion", [global_position, 4.0])
+				call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "HICKS!", Color(1, 0.4, 0.5)])
+				sfx("explode")
+				for pl in alive_players():
+					if to_player(pl).length() < radius + 1.5:
+						hurt_player(pl, 2.0, self)
+				_spawn_ring()
+				if rage() > 0.6: _spawn_ring_delayed(0.25)
+				_next_phase()
+			return Vector3.ZERO
 	return move
+
+func _physics_process(delta: float) -> void:
+	contact_damage = 0.0 if phase == P.SLAM else 2.0
+	super(delta)
+
+func rage() -> float:
+	return clampf(1.0 - hp / max_hp, 0.0, 1.0)
+
+func ring_interval() -> float:
+	return 0.6 if hp > max_hp * 0.3 else 0.35
+
+func _spawn_ring_delayed(d: float) -> void:
+	get_tree().create_timer(d).timeout.connect(func(): if is_instance_valid(self) and not dead: _spawn_ring())
 
 func _next_phase() -> void:
 	var opts := [P.SPASM, P.INHALE, P.SPAWN]
-	if hp < max_hp * 0.5: opts.append(P.SPASM)
+	if hp < max_hp * 0.6: opts += [P.SLAM, P.SLAM]
+	if hp < max_hp * 0.3: opts.append(P.SPASM)
 	phase = opts.pick_random()
 	match phase:
 		P.SPASM: ptimer = 2.4
 		P.INHALE: ptimer = 1.8
+		P.SLAM:
+			ptimer = SLAM_TIME
+			slam_from = global_position
+			var tp := nearest_player()
+			slam_to = Vector3(tp.global_position.x, 0, tp.global_position.z) if tp else global_position
+			var a := arena.grow(-radius)
+			slam_to.x = clampf(slam_to.x, a.position.x, a.end.x)
+			slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)
+			call_al("Fx", "ring", [slam_to + Vector3.UP * 0.1, Color(1, 0.2, 0.3), radius + 1.5])
+			sfx("hicks")
 		P.SPAWN:
 			ptimer = 1.2
 			if spawner and spawner.has_method("spawn_minions"):
