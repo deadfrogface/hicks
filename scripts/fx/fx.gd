@@ -512,7 +512,7 @@ func cam_punch(pid: int, amt: float = 0.06) -> void:
 		return
 	var base: float = cam.get_meta("fx_fov", cam.fov)
 	cam.set_meta("fx_fov", base)
-	var tw0: Tween = cam.get_meta("fx_tw", null)
+	var tw0: Tween = cam.get_meta("fx_tw") if cam.has_meta("fx_tw") else null
 	if tw0 and tw0.is_valid():
 		tw0.kill()
 	cam.fov = base * (1.0 - amt)
@@ -539,7 +539,7 @@ func hit_squash(node: Node, amt: float = 0.3) -> void:
 	if not m.has_meta("fx_scale"):
 		m.set_meta("fx_scale", m.scale)
 	var base: Vector3 = m.get_meta("fx_scale")
-	var tw0: Tween = m.get_meta("fx_sq", null)
+	var tw0: Tween = m.get_meta("fx_sq") if m.has_meta("fx_sq") else null
 	if tw0 and tw0.is_valid():
 		tw0.kill()
 	m.scale = base * Vector3(1.0 + amt, 1.0 - amt, 1.0 + amt)
