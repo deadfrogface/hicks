@@ -170,6 +170,7 @@ func _physics_process(dt: float) -> void:
 	_now += dt
 	if frost_t > 0.0:
 		frost_t -= dt
+		if Sfx.has_method("set_frost"): Sfx.set_frost(pid, 1.0, self)
 		if frost_t <= 0.0: _frost_set(false)
 	_overheat_fx(dt)
 	invuln -= dt
