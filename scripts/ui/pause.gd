@@ -108,6 +108,15 @@ func _toggle(on: bool) -> void:
 	if on:
 		opts = UiUtil.get_opts()
 		table = UiUtil.load_table()
+		if ResourceLoader.exists("res://scripts/highscore.gd"):
+			var hs = load("res://scripts/highscore.gd")
+			var g := UiUtil.game()
+			var mode := "solo" if g and g.has_method("is_solo") and g.is_solo() else "coop"
+			table = []
+			for e in hs.table(mode).slice(0, 5):
+				var d: Dictionary = (e as Dictionary).duplicate()
+				d["mode"] = mode
+				table.append(d)
 	get_tree().paused = on
 	UiUtil.sfx("ui_pause" if on else "ui_unpause")
 
