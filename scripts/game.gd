@@ -182,6 +182,7 @@ func _ready() -> void:
 		Inputs.player_left.connect(_on_player_left)
 	if Inputs.has_signal("recenter"):
 		Inputs.recenter.connect(recenter_cam)
+	game_over.connect(_stop_waves)
 	if ResourceLoader.exists("res://scenes/enemies/waves.tscn"):
 		var w: Node = load("res://scenes/enemies/waves.tscn").instantiate()
 		if w is Node3D:   # 2D leftovers would break the 3D world
@@ -586,6 +587,10 @@ func _on_wave_cleared(_n: int = 0) -> void:
 	for p in players.values():
 		if is_instance_valid(p): p.set("downs", 0)
 
+
+## Game over -> waves stop spawning/counting.
+func _stop_waves() -> void:
+	if is_instance_valid(waves) and waves.has_method("stop"): waves.stop()
 
 func offer_perks() -> void:
 	for pid in players.keys():

@@ -56,6 +56,12 @@ var _heat_lvl := 0          # 0 ok, 1 >=70 HEISS, 2 >=90 GLEICH PLATZT'S
 var _steam_t := 0.0
 ## Frost: cold shock slows 20 % for 1.5 s. game.frost_changed(pid, on).
 const FROST_SLOW := 0.8
+## Zuckerwatte: sticky(dur) -> -35% move speed (stacks with frost by min-duration, not multiplier).
+const STICKY_SLOW := 0.65
+var sticky_t := 0.0
+func sticky(dur := 1.0) -> void:
+	if not alive: return
+	sticky_t = maxf(sticky_t, dur)
 ## Sprint (L3, Inputs "sprint"): +40 % speed while moving, costs 8 heat/s.
 const SPRINT_MUL := 1.4
 const SPRINT_HEAT := 8.0
@@ -180,7 +186,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		sprinting = mv.length() > 0.2 and Inputs.has_method("held") and Inputs.held(pid, "sprint")
 		if sprinting: heat += SPRINT_HEAT * dt
-		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0), clampf(dt * 12.0 * traction, 0, 1))
+		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (STICKY_SLOW if sticky_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0), clampf(dt * 12.0 * traction, 0, 1))
 	velocity.x = vel.x
 	velocity.z = vel.z
 	velocity.y -= GRAVITY * dt
@@ -204,6 +210,7 @@ func _physics_process(dt: float) -> void:
 	if sour_t > 0.0:
 		sour_t -= dt
 		if sour_t <= 0.0: _sour_set(false)
+	if sticky_t > 0.0: sticky_t -= dt
 	if frost_t > 0.0:
 		frost_t -= dt
 		if Sfx.has_method("set_frost"): Sfx.set_frost(pid, 1.0, self)
@@ -470,6 +477,7 @@ func revive() -> void:
 func die() -> void:
 	if sour_t > 0.0: _sour_set(false)
 	if frost_t > 0.0: _frost_set(false)
+	sticky_t = 0.0
 	if not alive: return
 	_rum("downed")
 	downs += 1
