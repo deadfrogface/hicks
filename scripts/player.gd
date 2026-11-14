@@ -39,6 +39,9 @@ var dash_t := 0.0
 var dash_cd := 0.0
 var invuln := 0.0
 var visual: Node3D
+var revive_t := 0.0        # coop: alive teammate stands close -> revive
+const REVIVE_TIME := 2.0
+const REVIVE_RANGE := 1.8
 
 func _ready() -> void:
 	add_to_group("players")
@@ -100,6 +103,7 @@ func add_item(kind: String) -> void:
 
 func _physics_process(dt: float) -> void:
 	if not alive:
+		_downed(dt)
 		return
 	var game := get_tree().get_first_node_in_group("game")
 	var mv: Vector3 = Inputs.get_move3(pid)
@@ -229,12 +233,46 @@ func explode() -> void:
 			p.take_damage(25.0, self)
 	die()
 
+func _downed(dt: float) -> void:
+	var helper := false
+	for q in get_tree().get_nodes_in_group("players"):
+		if G.dist_xz(q.global_position, global_position) < REVIVE_RANGE:
+			helper = true
+	var game := get_tree().get_first_node_in_group("game")
+	if helper and not (game and game.over):
+		revive_t += dt
+		if revive_t >= REVIVE_TIME:
+			revive()
+	else:
+		revive_t = maxf(0.0, revive_t - dt)
+
+func revive_progress() -> float:
+	return revive_t / REVIVE_TIME
+
+func revive() -> void:
+	alive = true
+	dead = false
+	hp = max_hp * 0.4
+	heat = 0.0
+	tempo = 1.0
+	revive_t = 0.0
+	invuln = 1.5
+	add_to_group("players")
+	remove_from_group("downed")
+	if visual:
+		visual.rotation.x = 0.0
+		visual.position.y = 0.0
+	Sfx.play("burp", self, pid)
+	G.fx("burst", [global_position + Vector3.UP, color, 20])
+	Inputs.rumble(pid, 0.6, 0.3, 0.3)
+
 func die() -> void:
 	if not alive: return
 	alive = false
 	dead = true
 	hp = 0.0
 	remove_from_group("players")
+	add_to_group("downed")
 	died.emit(self)
 	if visual:
 		visual.rotation.x = PI / 2   # flat on the floor
