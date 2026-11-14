@@ -19,6 +19,9 @@ const MOLE := preload("res://scenes/enemies/burp_mole.tscn")
 const WHALE := preload("res://scenes/enemies/wasabi_whale.tscn")
 const PRETZEL := preload("res://scenes/enemies/pretzel.tscn")
 const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
+const GRILL := preload("res://scripts/enemies/grill_plate.gd")
+const STALL := preload("res://scripts/enemies/market_stall.gd")
+const MARKET_WAVE := 11   # Nachtmarkt-Hazards ab hier
 const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
@@ -31,6 +34,7 @@ var to_spawn: Array = []
 var spawn_timer := 0.0
 var gap := 0.0
 var running := false
+var stall_t := 6.0
 var pending := 0   # angekuendigte, noch nicht gespawnte Gegner
 @export var telegraph := 0.7
 
@@ -82,6 +86,7 @@ func alive_enemies() -> int:
 
 func _process(delta: float) -> void:
 	if not running: return
+	_market(delta)
 	if to_spawn.size() > 0:
 		spawn_timer -= delta
 		if spawn_timer <= 0 and alive_enemies() + pending < max_alive() and (alive_enemies() < 4 or get_tree().get_node_count() < NODE_CAP):
@@ -94,6 +99,39 @@ func _process(delta: float) -> void:
 		gap -= delta
 		if gap <= -(pause_between * (0.5 if is_solo() else 1.0)) or wave == 0 and gap <= 0:
 			_begin_wave(wave + 1)
+
+## Nachtmarkt: 2 Grillplatten liegen fest, Marktstaende kippen alle 5-8 s neben Spielern um.
+func _market(delta: float) -> void:
+	if wave < MARKET_WAVE: return
+	if get_tree().get_nodes_in_group("market_hazards").is_empty() or not _has_grill():
+		var c := arena.get_center()
+		for sx in [-1.0, 1.0]:
+			var g: Node3D = GRILL.new()
+			g.position = Vector3(c.x + sx * arena.size.x * 0.28, 0.0, c.y + sx * arena.size.y * 0.18)
+			_target().add_child(g)
+	if alive_enemies() == 0: return
+	stall_t -= delta
+	if stall_t > 0.0: return
+	stall_t = randf_range(5.0, 8.0) * (1.3 if is_solo() else 1.0)
+	var ps := get_tree().get_nodes_in_group("players")
+	if ps.is_empty(): return
+	var p: Node3D = ps.pick_random()
+	var off := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(2.5, 4.0)
+	var pos := Vector3(p.global_position.x, 0.0, p.global_position.z) + off
+	var a := arena.grow(-1.5)
+	pos.x = clampf(pos.x, a.position.x, a.end.x)
+	pos.z = clampf(pos.z, a.position.y, a.end.y)
+	var st: Node3D = STALL.new()
+	st.position = pos
+	_target().add_child(st)
+	# kippt Richtung Spieler
+	var to := Vector3(p.global_position.x - pos.x, 0.0, p.global_position.z - pos.z)
+	if to.length() > 0.1: st.look_at(pos + to, Vector3.UP)
+
+func _has_grill() -> bool:
+	for h in get_tree().get_nodes_in_group("market_hazards"):
+		if h.get_script() == GRILL: return true
+	return false
 
 func _begin_wave(n: int) -> void:
 	wave = n
