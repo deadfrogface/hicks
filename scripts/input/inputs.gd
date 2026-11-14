@@ -55,6 +55,7 @@ func _ready() -> void:
 	process_priority = -1000
 	process_physics_priority = -1000
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	_autojoin_env.call_deferred()
 	var dbg = load("res://scripts/input/input_debug.gd")
 	if dbg:
 		add_child.call_deferred(dbg.new())
@@ -157,6 +158,22 @@ func _join(dev: int) -> int:
 func join_device(dev: int) -> int:
 	var p := pid_of(dev)
 	return p if p != -1 else _join(dev)
+
+## Test-Spieler ohne echtes Gerät (für Headless-Tests mit 2-4 Spielern). Gibt pid zurück.
+## Mit Env HICKS_PLAYERS=N treten beim Start automatisch N Spieler bei (1. = Tastatur).
+func join_virtual() -> int:
+	var dev := 100
+	while pid_of(dev) != -1:
+		dev += 1
+	return _join(dev)
+
+func _autojoin_env() -> void:
+	var n := int(OS.get_environment("HICKS_PLAYERS"))
+	if n <= 0:
+		return
+	join_device(KEYBOARD)
+	while joined_pids().size() < mini(n, MAX_PLAYERS):
+		join_virtual()
 
 ## Alias für join_device.
 func join(dev: int) -> int:
