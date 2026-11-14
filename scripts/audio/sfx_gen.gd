@@ -24,7 +24,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_intro", "grillmeister_die", "grillmeister_hit",
 	"grillmeister_tell", "revive",
 	"ice_slide", "softserve_shot", "softserve_hit", "scoop_roll", "scoop_split", "scoop_die",
-	"softserve_tell", "scoop_spawn"]
+	"softserve_tell", "scoop_spawn",
+	"eiskoenig_intro", "eiskoenig_frost_tell", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_hit", "eiskoenig_die"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -74,6 +75,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"tutorial_prompt": 2, "tutorial_done": 1,
 	"ice_slide": 3, "softserve_shot": 3, "softserve_hit": 3, "scoop_roll": 3, "scoop_split": 3, "scoop_die": 3,
 	"softserve_tell": 3, "scoop_spawn": 3,
+	"eiskoenig_intro": 2,   # v1 a whole tone higher (second appearance, W29)
 	"revive": 3,           # rising hiccup arp + warm pad swell (~1 s); player colour via pitch at runtime
 	"grillmeister_intro": 2}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
@@ -114,6 +116,8 @@ const CATEGORY := {
 	"sprint_start": "ambient", "pickup": "ambient", "pickle_pickup": "voice",
 	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui",
 	"revive": "jingle",
+	"eiskoenig_intro": "jingle", "eiskoenig_frost_tell": "ambient", "eiskoenig_frost": "ambient",
+	"eiskoenig_throw": "ambient", "eiskoenig_hit": "impact", "eiskoenig_die": "impact",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
 	"scoop_split": "impact", "scoop_die": "impact", "softserve_tell": "ambient", "scoop_spawn": "voice",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
@@ -3203,4 +3207,104 @@ func _hat(rng: RandomNumberGenerator, decay: float) -> PackedFloat32Array:
 		var x := b[i]
 		b[i] = x - prev
 		prev = x
+	return b
+
+
+## ---- Eiskoenig mini boss (eisdiele W14/W29) ----------------------------------------
+## Intro jingle (~2.6 s): celesta/glockenspiel fanfare in A minor + deep ice gong + frost shimmer.
+func _gen_eiskoenig_intro(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.7)
+	var root := 57 + (2 if v == 1 else 0)
+	var beat := 0.18
+	var mel := [[0, 0, 1], [1, 3, 1], [2, 7, 1], [3, 12, 2], [5, 10, 1], [6, 12, 1], [7, 15, 3]]
+	for m in mel:
+		var at := int(int(m[0]) * beat * R)
+		Synth.mix_into(b, _celesta(Synth.midi_hz(root + 12 + int(m[1])), 0.4 + 0.25 * int(m[2])), at, 0.32)
+		Synth.mix_into(b, _bell(Synth.midi_hz(root + 24 + int(m[1])), 0.5, 0.25), at, 0.1)
+	for k in 8:   # sleigh-ish tinks on the 8ths
+		Synth.mix_into(b, _tink(rng, k % 2 == 0), int(k * beat * R), 0.12 if k % 2 == 0 else 0.07)
+	Synth.mix_into(b, Synth.noise(1.2, 1.1, 0.04, 1.0, rng), 0, 0.07)   # frost swell into the gong
+	var g_at := int(10 * beat * R)
+	Synth.mix_into(b, _bell(Synth.midi_hz(root - 24), 0.9, 0.7), g_at, 0.75)   # deep ice gong (A1-ish)
+	Synth.mix_into(b, _bell(Synth.midi_hz(root - 17) * 1.012, 0.9, 0.5), g_at, 0.3)
+	Synth.mix_into(b, Synth.sweep(0.5, 70.0, 48.0, 0, 0.004, 0.25), g_at, 0.5)   # sub thump (budget: short)
+	for n in [root + 24, root + 27, root + 31, root + 36]:
+		Synth.mix_into(b, _bell(Synth.midi_hz(n), 0.9, 0.45), g_at, 0.08)
+	Synth.mix_into(b, _waffle_crack(rng, 0.14), g_at + int(0.05 * R), 0.35)
+	return b
+
+
+## Frost warning (~0.9 s): rising crystal clinks + howling wind.
+func _gen_eiskoenig_frost_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 0.9
+	var b := Synth.buf(dur)
+	var n := b.size()
+	var ph := 0.0
+	var wind := Synth.noise(dur, dur * 0.8, 0.08, 1.0, rng)
+	var howl := Synth.resonate(wind, 500.0 + 60.0 * v, 1700.0 + 100.0 * v, 250.0)
+	Synth.mix_into(b, howl, 0, 1.2)
+	for i in n:   # whistling partial on top of the wind
+		var t := float(i) / R
+		ph = fmod(ph + (700.0 + 1100.0 * t / dur) * (1.0 + 0.01 * sin(TAU * 6.0 * t)) / R, 1.0)
+		b[i] += sin(TAU * ph) * 0.12 * (t / dur) * minf(float(n - i) / (0.05 * R), 1.0)
+	for k in 9:   # rising clinks, accelerating
+		var t_at := dur * (1.0 - pow(0.78, k + 1)) * 1.05
+		Synth.mix_into(b, _celesta(Synth.midi_hz(81 + k * 2 + v), 0.25), int(minf(t_at, dur - 0.2) * R), 0.2 + 0.03 * k)
+	return b
+
+
+## Frost wave (~1.1 s): whoosh + spreading ice crackle, low "frrmp" kept short (bass budget).
+func _gen_eiskoenig_frost(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.15)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.02, 0.25, 1.0, rng), 2400.0, 500.0, 900.0), 0, 1.0)   # whoosh down
+	Synth.mix_into(b, Synth.sweep(0.25, 95.0 + 5.0 * v, 50.0, 0, 0.003, 0.1), 0, 0.55)
+	var c := int(0.05 * R)
+	var end := int(1.05 * R)
+	while c < end:   # crackle spreading, getting sparser
+		var x := float(c) / end
+		Synth.mix_into(b, Synth.noise(0.004, 0.0001, 0.0012, 1.0, rng), c, rng.randf_range(0.25, 0.7) * (1.0 - x * 0.7))
+		if rng.randf() < 0.15:
+			Synth.mix_into(b, _tink(rng, false), c, 0.12)
+		c += int(rng.randf_range(0.004, 0.012 + 0.03 * x) * R)
+	var frz := Synth.resonate(Synth.noise(0.9, 0.05, 0.4, 1.0, rng), 5200.0, 6800.0, 2000.0)
+	Synth.mix_into(b, frz, int(0.1 * R), 0.35)
+	return b
+
+
+## Ice chunk throw: grunt-less heave whoosh + tumbling clink.
+func _gen_eiskoenig_throw(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.resonate(Synth.noise(0.42, 0.06, 0.15, 1.0, rng), 450.0, 1900.0 + 150.0 * v, 650.0)
+	for k in 3:
+		Synth.mix_into(b, _tink(rng, k == 0), int((0.12 + 0.08 * k) * R), 0.25)
+	Synth.mix_into(b, Synth.sweep(0.12, 180.0, 90.0, 0, 0.002, 0.05), 0, 0.35)
+	return b
+
+
+## Hit: glassy knock (short, many per second -> throttled at runtime).
+func _gen_eiskoenig_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.25)
+	var f := 1500.0 + 260.0 * v
+	Synth.mix_into(b, _bell(f, 0.22, 0.06), 0, 0.55)
+	Synth.mix_into(b, _bell(f * 1.53, 0.15, 0.04), 0, 0.3)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.05, 0.0003, 0.012, 1.0, rng), 3800.0, 2500.0, 1500.0), 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.1, 210.0 + 20.0 * v, 110.0, 0, 0.001, 0.035), 0, 0.4)
+	return b
+
+
+## Defeated (~2 s): big shatter, glass shards raining, then melting drips.
+func _gen_eiskoenig_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.1)
+	Synth.mix_into(b, Synth.sweep(0.35, 120.0 + 10.0 * v, 40.0, 0, 0.002, 0.14), 0, 0.8)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.4, 0.001, 0.12, 1.0, rng), 3500.0, 1800.0, 2500.0), 0, 1.0)   # shatter
+	for k in 22:   # shards
+		var at := int(rng.randf_range(0.02, 0.8) * R)
+		Synth.mix_into(b, _bell(rng.randf_range(2600.0, 6200.0), 0.18, 0.04), at, rng.randf_range(0.08, 0.22))
+	for k in 5:   # melting drips (water pluck bloops, slowing down)
+		var at := int((1.0 + 0.2 * k + 0.03 * k * k) * R)
+		Synth.mix_into(b, _water_pluck(Synth.midi_hz(76 - k * 2 + v), int(0.18 * R)), mini(at, b.size() - int(0.2 * R)), 0.35 - 0.04 * k)
 	return b
