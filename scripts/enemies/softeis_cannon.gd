@@ -1,7 +1,7 @@
 extends Node3D
 ## Eisdiele: Softeis-Kanone am Rand. Zielt alle 4-6 s auf einen Spieler (0,9 s Ansage:
 ## Duese glueht, Marker), schiesst Softeis-Kugel -> kurz eingefroren + Eispfuetze. Unzerstoerbar.
-## Hooks: Fx.build_softeis_cannon(), Fx.animate_softeis_cannon(m, charge 0..1) / Sfx "softeis_tell", "softeis_shot"
+## Hooks: Fx.build_softeis_kanone() (Kopf-Node "Spin" dreht, Muendung -Z), optional Fx.animate_softeis_cannon(m, charge) / Sfx "softeis_tell", "softeis_shot"
 const EB := preload("res://scripts/enemies/enemy_base.gd")
 const BLOB := preload("res://scripts/enemies/softeis_blob.gd")
 const TELL := 0.9
@@ -12,6 +12,7 @@ var target: Node3D
 var head: Node3D
 var model: Node3D
 var nozzle_mat: StandardMaterial3D
+var spin: Node3D
 
 func _ready() -> void:
 	add_to_group("eis_hazards")
@@ -20,10 +21,11 @@ func _ready() -> void:
 	head.position.y = 1.2
 	add_child(head)
 	var f := EB.al("Fx")
-	if f and f.has_method("build_softeis_cannon"): model = f.build_softeis_cannon()
+	if f and f.has_method("build_softeis_kanone"): model = f.build_softeis_kanone()
 	if model is Node3D:
-		head.add_child(model)
-		model.position.y = -1.2
+		add_child(model)
+		spin = model.find_child("Spin", true, false) as Node3D
+		if spin == null: spin = model
 	else:
 		_fallback()
 
@@ -63,7 +65,11 @@ func _physics_process(delta: float) -> void:
 		charge = clampf(tell / TELL, 0.0, 1.0)
 		if is_instance_valid(target):
 			var d := EB.flat(target.global_position - global_position)
-			if d.length() > 0.1: head.rotation.y = lerp_angle(head.rotation.y, atan2(-d.x, -d.z), 8.0 * delta)
+			if d.length() > 0.1:
+				var rot: Node3D = head if spin == null else spin
+				var ang: float = atan2(-d.x, -d.z) - (global_rotation.y if spin == null else spin.get_parent().global_rotation.y)
+				rot.rotation.y = lerp_angle(rot.rotation.y, ang, 8.0 * delta)
+		if model and fmod(tell, 0.15) < delta: EB.call_al("Fx", "burst", [global_position + Vector3.UP * 1.8, Color(0.7, 0.9, 1.0), 2])
 		if tell >= TELL: _fire()
 	else:
 		if get_tree().get_nodes_in_group("enemies").is_empty(): return

@@ -1,10 +1,12 @@
 extends "res://scripts/enemies/enemy_base.gd"
 ## Kugel-Kumpel (Eisdiele): Eiskugel, rollt mit Schwung auf Spieler zu (schiesst ueber das Ziel hinaus).
 ## tier 3 -> stirbt -> 2x tier 2 -> 2x tier 1 (klein, flink). Geschmack = Farbe.
-## Hooks: Fx.build_scoop_buddy(tier, color), Fx.animate_scoop_buddy(m, roll, tier)
+## Hooks: Fx.build_kugel_kumpel(r, flavor), Fx.animate_kugel_kumpel(m, roll_speed, split 0..1)
 ## Sfx: scoop_spawn / scoop_split / scoop_die / scoop_hit
 const FLAVORS := [Color(1.0, 0.75, 0.82), Color(0.55, 0.35, 0.22), Color(0.6, 0.95, 0.7), Color(1.0, 0.95, 0.75)]
 var tier := 3
+var flavor := -1
+var _split := 0.0
 var spawner: Node = null
 var vel := Vector3.ZERO
 var roll := 0.0
@@ -38,9 +40,8 @@ func build_visual() -> void:
 	ball = Node3D.new()
 	ball.position.y = radius
 	visual.add_child(ball)
-	if use_model("build_scoop_buddy", [tier, color]):
-		model.reparent(ball)
-		model.position.y = -radius
+	if flavor < 0: flavor = randi() % 6
+	if use_model("build_kugel_kumpel", [radius, flavor]):
 		return
 	part(sphere(radius), Vector3.ZERO, color, Vector3.ONE, ball)
 	for i in 5:
@@ -83,6 +84,7 @@ func die() -> void:
 			var c = load("res://scenes/enemies/scoop_buddy.tscn").instantiate()
 			c.set_tier(tier - 1, max_hp, speed, contact_damage)
 			c.color = color
+			c.flavor = flavor
 			c.arena = arena
 			c.spawner = spawner
 			c.position = global_position + side * s * radius
@@ -100,8 +102,11 @@ func sfx(n: String) -> void:
 
 func animate(delta: float) -> void:
 	var sp := flat(vel).length()
+	_split = clampf(1.0 - hp / maxf(0.01, max_hp), 0.0, 1.0) if tier > 1 else 0.0
+	if model:
+		fx_anim("animate_kugel_kumpel", [sp, clampf(_split, 0.0, 1.0)])
+		return
 	roll += sp / maxf(0.1, radius) * delta
 	ball.rotation.x = -roll
 	var sq := 1.0 - minf(0.12, sp * 0.015)
 	ball.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq))
-	fx_anim("animate_scoop_buddy", [roll, tier])

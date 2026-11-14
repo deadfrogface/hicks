@@ -1,7 +1,7 @@
 extends Node3D
 ## Eisdiele: Eisflaeche. Wer drauf steht rutscht (player.slip), Bots meiden sie leicht.
 ## life < 0 = bleibt; sonst schmilzt sie nach life s weg (Softeis-Pfuetze).
-## Hooks: Fx.build_ice_patch(size) / Sfx "ice_slip"
+## Hooks: Fx.build_ice_patch(r) (rund, wird auf size skaliert) / Sfx "ice_slip"
 const EB := preload("res://scripts/enemies/enemy_base.gd")
 var size := Vector2(3.6, 2.4)
 var life := -1.0
@@ -18,7 +18,8 @@ func _ready() -> void:
 	set_meta("hazard_r", minf(size.x, size.y) * 0.4)
 	var f := EB.al("Fx")
 	if f and f.has_method("build_ice_patch"):
-		_vis = f.build_ice_patch(size)
+		_vis = f.build_ice_patch(0.5)
+		if _vis is Node3D: _vis.scale = Vector3(size.x, 1.0, size.y)
 	if not (_vis is Node3D):
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new(); cm.top_radius = 0.5; cm.bottom_radius = 0.5; cm.height = 0.02; cm.radial_segments = 24
