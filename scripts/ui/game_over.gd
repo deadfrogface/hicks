@@ -34,8 +34,12 @@ func _process(delta: float) -> void:
 		if players.size() > 0:
 			had_players = true
 		# Fallback, falls game_over nicht kommt: 2,5 s niemand am Leben (Death-Slowmo laeuft vorher aus)
-		dead_t = dead_t + delta / maxf(Engine.time_scale, 0.05) if had_players and alive == 0 else 0.0
-		if dead_t > 2.5:
+		var lives := int(g.get("solo_lives")) if g and g.has_method("is_solo") and g.is_solo() and g.get("solo_lives") != null else 0
+		if get_tree().paused or lives > 0:
+			dead_t = 0.0
+		else:
+			dead_t = dead_t + delta / maxf(Engine.time_scale, 0.05) if had_players and alive == 0 else 0.0
+		if dead_t > 4.0:
 			_show()
 		return
 	cooldown -= delta
