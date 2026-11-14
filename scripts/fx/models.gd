@@ -154,6 +154,14 @@ static func animate_player(model: Node3D, base: Color, heat: float, squash: floa
 	var gun := model.get_node_or_null("Gun") as Node3D
 	if gun:
 		gun.position.z = -0.1 + squash * 0.2
+	# Flammen auf dem Kopf ab 60 % Hitze
+	var flame := model.get_node_or_null("Flame") as CPUParticles3D
+	if flame == null and h > 0.6 and DisplayServer.get_name() != "headless":
+		flame = _flame()
+		model.add_child(flame)
+	if flame:
+		flame.emitting = alive and h > 0.6
+		flame.amount_ratio = clampf((h - 0.6) / 0.4, 0.2, 1.0)
 	model.rotation.z = 0.0 if alive else PI / 2
 
 ## Hustenbaer. Kind "Body" zum Aufblasen (scale) beim Husten
@@ -575,3 +583,39 @@ static func animate_frog(model: Node3D, open: float, t: float) -> void:
 		var bulb := body.get_node_or_null("EyeBulb%d" % side) as Node3D
 		if bulb:
 			bulb.scale.y = 1.0 - o * 0.7  # Augen zu beim Gaehnen
+
+static func _flame() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "Flame"
+	p.position = Vector3(0, 1.0, 0)
+	p.amount = 20
+	p.lifetime = 0.5
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.2
+	p.direction = Vector3.UP
+	p.spread = 20.0
+	p.gravity = Vector3(0, 3.0, 0)
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 1.5
+	var m := SphereMesh.new()
+	m.radius = 0.12
+	m.height = 0.24
+	m.radial_segments = 6
+	m.rings = 3
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 0.95, 0.4, 1))
+	g.add_point(0.4, Color(1, 0.4, 0.05, 0.9))
+	g.set_color(g.get_point_count() - 1, Color(0.3, 0.1, 0.1, 0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 1.0))
+	cv.add_point(Vector2(1, 0.2))
+	p.scale_amount_curve = cv
+	return p

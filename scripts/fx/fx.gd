@@ -464,3 +464,58 @@ func build_frog() -> Node3D:
 	return m
 func animate_frog(model: Node3D, open: float) -> void:
 	FxModels.animate_frog(model, open, _time)
+
+# ---------------- Auto-Juice (haengt sich selbst an Signale) ----------------
+const DEATH_WORDS := ["PLOPP!", "BLÖRP!", "PFFT!", "HUST!", "UFF!", "SCHMATZ!"]
+var _hook_t := 0.0
+var _hicks_count := {}
+
+func _physics_process(delta: float) -> void:
+	_hook_t -= delta
+	if _hook_t > 0.0:
+		return
+	_hook_t = 0.25
+	for p in get_tree().get_nodes_in_group("players"):
+		if p is Node3D and p.has_signal("hiccup") and not p.is_connected("hiccup", _on_hiccup):
+			p.connect("hiccup", _on_hiccup)
+			if p.has_signal("died"):
+				p.connect("died", _on_player_died)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e is Node3D and e.has_signal("died") and not e.is_connected("died", _on_enemy_died):
+			e.connect("died", _on_enemy_died)
+
+func _on_hiccup(p: Node) -> void:
+	if not (p is Node3D) or not is_instance_valid(p):
+		return
+	var p3 := p as Node3D
+	var col := player_color(int(p.get("pid")) if p.get("pid") != null else 0)
+	var muzzle := p3.find_child("Muzzle", true, false) as Node3D
+	var mpos := muzzle.global_position if muzzle else p3.global_position + Vector3.UP * 0.5
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.flash_light(mpos - Vector3.UP, col.lightened(0.5), 4.0))
+	par.add_child(FxBurst3D.make(mpos - Vector3.UP * 0.5, col.lightened(0.3), 6, 0.5, false))
+	par.add_child(FxBurst3D.ring(p3.global_position, Color(1, 1, 1, 0.6), 1.2, 0.2))
+	var id := p.get_instance_id()
+	_hicks_count[id] = int(_hicks_count.get(id, 0)) + 1
+	if _hicks_count[id] % 4 == 1:
+		pop_text(p3.global_position, "HICKS!", col)
+
+func _on_enemy_died(e: Node) -> void:
+	if not (e is Node3D) or not is_instance_valid(e):
+		return
+	var e3 := e as Node3D
+	var big := float(e.get("radius")) if e.get("radius") != null else 0.6
+	if big > 1.5:
+		explosion(e3.global_position, big * 2.0)
+		pop_text(e3.global_position + Vector3.UP * big, "BESIEGT!", Color(1, 0.9, 0.3))
+		return
+	_fx_parent().add_child(FxBurst3D.ring(e3.global_position, Color(1, 0.9, 0.5, 0.8), big * 2.5, 0.25))
+	if randf() < 0.5:
+		pop_text(e3.global_position, DEATH_WORDS[randi() % DEATH_WORDS.size()], Color(1, 0.95, 0.8))
+	shake(0.12)
+	hitstop(0.025)
+
+func _on_player_died(p: Node) -> void:
+	if p is Node3D and is_instance_valid(p):
+		pop_text((p as Node3D).global_position, "UAAH!", Color(1, 0.4, 0.3))
+		shake(0.5)
