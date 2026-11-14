@@ -78,6 +78,7 @@ func _input(e: InputEvent) -> void:
 
 func _process(d: float) -> void:
 	_poll(0)
+	_lost_input_check()
 	if heat_heartbeat:
 		_heartbeat(d)
 
@@ -178,6 +179,15 @@ func _raw(dev: int, a: String) -> bool:
 func _join(dev: int) -> int:
 	if solo and slots[0] != null:
 		return 0
+	# Controller neu verbunden (evtl. neue ID): verlorenen Slot übernehmen
+	for pid in MAX_PLAYERS:
+		if slots[pid] != null and not connected[pid] and dev != KEYBOARD:
+			slots[pid] = dev
+			connected[pid] = true
+			device_returned.emit(pid)
+			rumble(pid, 0.4, 0.6, 0.25)
+			_update_lost_pause()
+			return pid
 	for pid in MAX_PLAYERS:
 		if slots[pid] == null:
 			slots[pid] = dev
@@ -254,6 +264,60 @@ func _on_joy_changed(dev: int, is_conn: bool) -> void:
 		device_returned.emit(pid)
 	else:
 		device_lost.emit(pid)
+	_update_lost_pause()
+
+# ---------- Controller verloren: Spiel pausieren ----------
+var pause_on_lost := true
+var _lost_paused := false
+var _lost_layer: CanvasLayer
+
+func lost_pids() -> Array:
+	var r := []
+	for pid in MAX_PLAYERS:
+		if slots[pid] != null and not connected[pid]:
+			r.append(pid)
+	return r
+
+func _update_lost_pause() -> void:
+	var lost := lost_pids()
+	if not pause_on_lost or not get_tree().current_scene or get_tree().current_scene.scene_file_path.find("main") == -1:
+		lost = []
+	if lost.is_empty():
+		if _lost_paused:
+			_lost_paused = false
+			get_tree().paused = false
+		if _lost_layer:
+			_lost_layer.queue_free()
+			_lost_layer = null
+		return
+	if not _lost_paused:
+		_lost_paused = true
+		get_tree().paused = true
+	if not _lost_layer:
+		_lost_layer = CanvasLayer.new()
+		_lost_layer.layer = 120
+		var bg := ColorRect.new()
+		bg.color = Color(0, 0, 0, 0.6)
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_lost_layer.add_child(bg)
+		var l := Label.new()
+		l.name = "Msg"
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_font_size_override("font_size", 40)
+		_lost_layer.add_child(l)
+		add_child(_lost_layer)
+	var names := []
+	for pid in lost:
+		names.append("P%d" % (pid + 1))
+	(_lost_layer.get_node("Msg") as Label).text = "*hicks* Controller weg: %s\nWieder anstecken und ✕ drücken\n(Enter = ohne weiterspielen)" % ", ".join(names)
+
+func _lost_input_check() -> void:
+	if _lost_paused and Input.is_physical_key_pressed(KEY_ENTER):
+		for pid in lost_pids():
+			leave(pid)
+		_update_lost_pause()
 
 # ---------- Abfragen ----------
 func _frame() -> int:
