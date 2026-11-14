@@ -28,7 +28,9 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"arena_kueche", "arena_nachtmarkt", "arena_eisdiele",
 	"eiskoenig_intro", "eiskoenig_frost_tell", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_hit", "eiskoenig_die",
 	"suppenkasper_intro", "suppenkasper_throw", "suppenkasper_splash", "suppenkasper_steam_tell", "suppenkasper_steam",
-	"suppenkasper_hit", "suppenkasper_die"]
+	"suppenkasper_hit", "suppenkasper_die",
+	"zuckerwatte_intro", "zuckerwatte_tell", "zuckerwatte_puff", "zuckerwatte_hit", "zuckerwatte_split",
+	"zuckerwatte_die", "zuckerwatte_flock_die"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -78,6 +80,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"tutorial_prompt": 2, "tutorial_done": 1,
 	"ice_slide": 3, "softserve_shot": 3, "softserve_hit": 3, "scoop_roll": 3, "scoop_split": 3, "scoop_die": 3,
 	"softserve_tell": 3, "scoop_spawn": 3,
+	"zuckerwatte_intro": 2,    # v0 W8 (night_s0, A), v1 W23 (night_s6, +6)
 	"suppenkasper_intro": 2,   # v0 W4 (A), v1 W19 (D, endless key)
 	"eiskoenig_intro": 2,   # v1 a whole tone higher (second appearance, W29)
 	"arena_kueche": 7, "arena_nachtmarkt": 7, "arena_eisdiele": 7,   # v = endless stage 0..6 (key + tempo of the target music)
@@ -101,7 +104,8 @@ const LOUDNESS_DB := {
 	"sprint_loop": -27.0,
 	"slide_loop": -27.0,    # ice slide loop (eisdiele, per sliding player)
 	"roll_loop": -25.0,
-	"hiss_loop": -26.0,     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
+	"hiss_loop": -26.0,
+	"cloud_loop": -27.0,    # zuckerwatte sticky cloud loop     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
 	"grill_loop": -24.0,    # grill plate sizzle loop (hazard)   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
@@ -128,6 +132,9 @@ const CATEGORY := {
 	"suppenkasper_intro": "jingle", "suppenkasper_throw": "ambient", "suppenkasper_splash": "impact",
 	"suppenkasper_steam_tell": "ambient", "suppenkasper_steam": "ambient", "suppenkasper_hit": "impact",
 	"suppenkasper_die": "impact",
+	"zuckerwatte_intro": "jingle", "zuckerwatte_tell": "ambient", "zuckerwatte_puff": "ambient",
+	"zuckerwatte_hit": "impact", "zuckerwatte_split": "impact", "zuckerwatte_die": "impact",
+	"zuckerwatte_flock_die": "ui",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
 	"scoop_split": "impact", "scoop_die": "impact", "softserve_tell": "ambient", "scoop_spawn": "voice",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
@@ -170,7 +177,8 @@ const MUSIC_TRACKS := {
 	"ambient_ice": 2100,        # eisdiele ambience (~12.2 s): fridge hum + waffle cracks
 	"ice_slide_loop": 600,      # ice slide loop (~3.5 s)
 	"scoop_roll_loop": 600,
-	"steam_hiss_loop": 600,     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
+	"steam_hiss_loop": 600,
+	"zw_cloud_loop": 600,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
 	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
@@ -2489,6 +2497,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.roll_loop
 		elif key == "steam_hiss_loop":
 			target = LOUDNESS_DB.hiss_loop
+		elif key == "zw_cloud_loop":
+			target = LOUDNESS_DB.cloud_loop
 		if key.begins_with("night_s") or (key.begins_with("ice_s") and key.length() == 6):
 			target += 0.25 * float(key.substr(key.find("_s") + 2).to_int())
 		if key == "whale_p4":
@@ -2536,6 +2546,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_roll_bed(out, rng)
 	elif track == "steam_hiss_loop":
 		_hiss_bed(out, rng)
+	elif track == "zw_cloud_loop":
+		_cloud_bed(out, rng)
 	elif track == "grill_sizzle_loop":
 		_sizzle_bed(out, rng)
 	elif track == "ambient_night":
@@ -3581,3 +3593,138 @@ func _hiss_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 		Synth.mix_wrap(out, _bubble(rng, 220.0, 600.0), rng.randi_range(0, n - 1), rng.randf_range(0.08, 0.22))
 	for c in 6:
 		Synth.mix_wrap(out, _pot_lid(rng, 780.0, 0.05, 0.0), rng.randi_range(0, n - 1), 0.06)
+
+
+## ---- Zuckerwatte-Zausel mini boss (nachtmarkt W8/W23) ---------------------------------
+## Calliope pipe: breathy square-ish pipe + octave, steam tremolo and a slightly wild vibrato.
+func _calliope(freq: float, samples: int, seed_v: int = 1) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var ph := 0.0
+	var ph2 := 0.0
+	var nz := 0.0
+	var sv := seed_v
+	for i in samples:
+		var t := float(i) / R
+		var f := freq * (1.0 + 0.011 * sin(TAU * 6.3 * t) - 0.02 * exp(-t / 0.02))
+		ph = fmod(ph + f / R, 1.0)
+		ph2 = fmod(ph2 + 2.003 * f / R, 1.0)
+		sv = (sv * 1103515245 + 12345) & 0x7fffffff
+		nz += (float(sv % 2001) / 1000.0 - 1.0 - nz) * 0.2
+		var e := minf(t / 0.015, 1.0) * (0.85 + 0.15 * sin(TAU * 7.5 * t))
+		var rel := samples - i
+		if rel < 250:
+			e *= float(rel) / 250.0
+		b[i] = (Synth.osc(1, ph, 0.42) * 0.45 + sin(TAU * ph) * 0.4 + sin(TAU * ph2) * 0.25 + nz * 0.08) * e
+	return b
+
+
+## Music box tine: bright sine + inharmonic partial, quick decay.
+func _musicbox(freq: float, dur: float = 0.6) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(dur)
+	for i in b.size():
+		var t := float(i) / R
+		b[i] = (sin(TAU * freq * t) + 0.3 * sin(TAU * freq * 3.98 * t) * exp(-t / 0.03)) * exp(-t / (dur * 0.35)) * minf(t / 0.001, 1.0)
+	return b
+
+
+## Intro jingle (~2.6 s): fairground waltz – calliope oom-pa-pa + music-box tune (night key + stage), fluffy sparkle end.
+func _gen_zuckerwatte_intro(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.7)
+	var root := 45 + (6 if v == 1 else 0)
+	var beat := 0.21
+	var tune := [[0, 12, 2], [2, 15, 1], [3, 19, 2], [5, 24, 1], [6, 22, 1], [7, 19, 1], [8, 15, 1], [9, 19, 3]]
+	for m in tune:
+		var at := int(int(m[0]) * beat * R)
+		Synth.mix_into(b, _musicbox(Synth.midi_hz(root + 24 + int(m[1])), 0.7), at, 0.28)
+		Synth.mix_into(b, _calliope(Synth.midi_hz(root + 12 + int(m[1])), int(int(m[2]) * beat * R) - 120, 7 + int(m[0])), at, 0.22)
+	for k in 12:   # waltz: oom (bass) - pa - pa (chord)
+		var at := int(k * beat * R)
+		if k % 3 == 0:
+			Synth.mix_into(b, _calliope(Synth.midi_hz(root - 12 + (7 if k % 6 == 3 else 0)), int(beat * R * 0.9), 3 + k), at, 0.35)
+		else:
+			for n in [root + 12, root + 15, root + 19]:
+				Synth.mix_into(b, _calliope(Synth.midi_hz(n), int(beat * R * 0.5), n + k), at, 0.08)
+	var e_at := int(12 * beat * R)
+	for k in 7:   # sugar sparkle
+		Synth.mix_into(b, _musicbox(Synth.midi_hz(root + 48 + [0, 3, 7, 12, 15, 19, 24][k]), 0.35), e_at - int(0.25 * R) + int(k * 0.035 * R), 0.12)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.4, 0.05, 0.15, 1.0, rng), 1800.0, 900.0, 1200.0), e_at - int(0.1 * R), 0.25)   # fluff puff
+	return b
+
+
+## Fluffy blow-up warning (~0.8 s): breathy inhale-ish swell + soft rising whistle.
+func _gen_zuckerwatte_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 0.8
+	var b := Synth.resonate(Synth.noise(dur, dur * 0.85, 0.06, 1.0, rng), 500.0 + 50.0 * v, 2200.0 + 200.0 * v, 900.0)
+	var ph := 0.0
+	for i in b.size():
+		var t := float(i) / R
+		ph = fmod(ph + (500.0 + 700.0 * pow(t / dur, 1.5) + 40.0 * v) / R, 1.0)
+		b[i] += sin(TAU * ph) * 0.18 * (t / dur) * minf(float(b.size() - i) / (0.04 * R), 1.0)
+	return b
+
+
+## Soft puff: muffled air burst + tiny pop.
+func _gen_zuckerwatte_puff(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.resonate(Synth.noise(0.35, 0.008, 0.12, 0.6, rng), 900.0 - 60.0 * v, 350.0, 600.0)
+	Synth.mix_into(b, Synth.sweep(0.12, 160.0 + 15.0 * v, 80.0, 0, 0.004, 0.05), 0, 0.5)
+	return b
+
+
+## Cotton-soft hit: short "fff" + muffled thud.
+func _gen_zuckerwatte_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.resonate(Synth.noise(0.14, 0.002, 0.04, 0.7, rng), 1400.0 + 150.0 * v, 700.0, 900.0)
+	Synth.mix_into(b, Synth.sweep(0.09, 150.0 + 12.0 * v, 90.0, 0, 0.003, 0.03), 0, 0.45)
+	return b
+
+
+## Split: pluck + pop (cotton tears into three flakes).
+func _gen_zuckerwatte_split(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.4)
+	Synth.mix_into(b, Synth.sweep(0.05, 300.0 + 40.0 * v, 1300.0, 0, 0.001, 0.02), 0, 0.7)   # pop
+	Synth.mix_into(b, _water_pluck(Synth.midi_hz(69 + 3 * v), int(0.3 * R)), int(0.02 * R), 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.15, 0.002, 0.05, 1.0, rng), 2500.0, 1200.0, 1200.0), 0, 0.4)
+	return b
+
+
+## Defeat (~1.5 s): cotton frays (crackly fibre tearing, falling filter) + sugar glitter.
+func _gen_zuckerwatte_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.9, 0.02, 0.35, 1.0, rng), 3000.0, 600.0, 1400.0), 0, 0.8)
+	var c := 0
+	while c < int(0.8 * R):   # fibres tearing
+		Synth.mix_into(b, Synth.noise(0.003, 0.0001, 0.001, 0.8, rng), c, rng.randf_range(0.15, 0.5) * (1.0 - float(c) / (0.8 * R)))
+		c += int(rng.randf_range(0.004, 0.02) * R)
+	for k in 14:   # glitter
+		var at := int(rng.randf_range(0.15, 1.1) * R)
+		Synth.mix_into(b, _musicbox(Synth.midi_hz(84 + [0, 3, 7, 10, 12, 15][rng.randi() % 6] + v), 0.3), at, rng.randf_range(0.06, 0.15))
+	Synth.mix_into(b, Synth.sweep(0.15, 140.0, 70.0, 0, 0.004, 0.06), 0, 0.4)
+	return b
+
+
+## Flock dies: tiny pop (many at once -> short, light, no bass).
+func _gen_zuckerwatte_flock_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.sweep(0.05, 500.0 + 120.0 * v, 1600.0 + 200.0 * v, 0, 0.001, 0.015)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.06, 0.001, 0.015, 1.0, rng), 3500.0, 2000.0, 1500.0), 0, 0.3)
+	Synth.mix_into(b, _musicbox(Synth.midi_hz(91 + 2 * v), 0.12), int(0.01 * Synth.RATE), 0.15)
+	return b
+
+
+## Sticky cloud loop: airy band-limited rustle, whole-loop swell (seamless), faint sugar twinkles.
+func _cloud_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var n := out.size()
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var k := float(i) / n
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
+		lp2 += (lp - lp2) * 0.05
+		out[i] += (lp - lp2) * 0.9 * (0.7 + 0.3 * sin(TAU * 2.0 * k))
+	for c in 10:
+		Synth.mix_wrap(out, _musicbox(Synth.midi_hz(88 + [0, 3, 7, 12][rng.randi() % 4]), 0.25), rng.randi_range(0, n - 1), 0.05)
