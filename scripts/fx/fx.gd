@@ -510,6 +510,23 @@ func build_grillmeister() -> Node3D:
 	return m
 func animate_grillmeister(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_grillmeister(model, state, rage, _time)
+## Eiskoenig-Miniboss (Eisdiele W14): state 0 idle, 1 tell, 2 wurf/zauber; rage 0..1 schmilzt
+func build_eiskoenig() -> Node3D:
+	var m := FxModels.eiskoenig()
+	var g := m.get_node_or_null("Body/ArmR/Glob") as MeshInstance3D
+	if g and g.material_override: g.material_override = g.material_override.duplicate()
+	return FxModels.outline(m, 0.035)
+func animate_eiskoenig(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
+	FxModels.animate_eiskoenig(model, state, rage, _time)
+## Frost-Bodenkreis: build_freeze_circle(r), animate_freeze_circle(m, charge 0..1, frozen); freeze_burst(pos, r) beim Zufrieren
+func build_freeze_circle(r: float = 2.0) -> Node3D: return FxModels.freeze_circle(r)
+func animate_freeze_circle(model: Node3D, charge: float = 0.0, frozen: bool = false) -> void:
+	FxModels.animate_freeze_circle(model, charge, frozen, _time)
+func freeze_burst(pos: Vector3, r: float = 2.0) -> void:
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(pos, Color(0.75, 0.95, 1.0), r, 0.3))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.3, Color(0.8, 0.95, 1.0), 18, r * 0.6, false))
+	shake(0.25)
 ## Wurst-Geschoss (Gegner sausage.gd): Laengsachse y wie CapsuleMesh, Grillstreifen
 func build_sausage() -> Node3D:
 	var r := Node3D.new(); r.name = "Sausage"

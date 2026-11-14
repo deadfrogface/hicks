@@ -1962,3 +1962,118 @@ static func animate_grillmeister(model: Node3D, state: int, rage: float, t: floa
 	var face := b.get_node_or_null("Head/Face") as MeshInstance3D
 	if face and face.material_override is StandardMaterial3D:
 		(face.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.68, 0.52).lerp(Color(1, 0.3, 0.25), clampf(rage, 0, 1))
+
+
+## Eiskoenig (Eisdiele-Miniboss): Waffel-Robe, 3 Kugeln, Eiszapfen-Krone, Umhang, Zepter (Eis am Stiel) rechts
+static func eiskoenig() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Eiskoenig"
+	root.scale = Vector3.ONE * 1.25
+	var body := Node3D.new(); body.name = "Body"; root.add_child(body)
+	var waffle := toon(Color(0.86, 0.6, 0.32))
+	var robe := cyl(body, "Robe", 0.35, 1.0, 1.2, Vector3(0, 0.6, 0), waffle)
+	robe.name = "Robe"
+	for i in 4:
+		var st := box(body, "Grid%d" % i, Vector3(0.05, 1.2, 0.05), Vector3(0, 0.6, 0), toon(Color(0.66, 0.42, 0.2)))
+		st.basis = Basis(Vector3.UP, i * PI / 4.0) * Basis(Vector3.RIGHT, 0.0)
+		st.position = Vector3(sin(i * PI / 2.0), 0, cos(i * PI / 2.0)) * 0.7 + Vector3(0, 0.6, 0)
+		st.rotation = Vector3(cos(i * PI / 2.0) * 0.45, 0, -sin(i * PI / 2.0) * 0.45)
+	var cape := cyl(body, "Cape", 0.55, 1.05, 1.4, Vector3(0, 1.0, 0.18), toon(Color(0.35, 0.55, 0.95)))
+	cape.scale = Vector3(1.0, 1.0, 0.6)
+	sphere(body, "Scoop1", 0.62, Vector3(0, 1.45, 0), toon(Color(0.6, 0.9, 0.55)))
+	sphere(body, "Scoop2", 0.55, Vector3(0, 2.0, 0), toon(Color(1, 0.75, 0.82)))
+	torus(body, "Collar", 0.45, 0.6, Vector3(0, 1.75, 0), toon(Color(0.98, 0.98, 1.0)))
+	var head := Node3D.new(); head.name = "Head"; head.position = Vector3(0, 2.6, 0); body.add_child(head)
+	sphere(head, "Face", 0.5, Vector3.ZERO, toon(Color(0.98, 0.96, 0.88)))
+	for ex: float in [-0.17, 0.17]:
+		sphere(head, "Eye%d" % int(ex * 100), 0.08, Vector3(ex, 0.08, -0.44), toon(Color(0.1, 0.2, 0.45)))
+		var br := box(head, "Brow%d" % int(ex * 100), Vector3(0.2, 0.05, 0.05), Vector3(ex, 0.22, -0.45), toon(Color(0.7, 0.85, 1.0)))
+		br.rotation.z = -0.4 * signf(ex)
+	sphere(head, "Beard", 0.3, Vector3(0, -0.28, -0.3), toon(Color(0.92, 0.97, 1.0)), Vector3(1.3, 0.9, 0.7))
+	var ice := mat(Color(0.7, 0.92, 1.0), 0.1, 0.6)
+	var crown := Node3D.new(); crown.name = "Crown"; crown.position = Vector3(0, 0.42, 0); head.add_child(crown)
+	cyl(crown, "Band", 0.34, 0.36, 0.12, Vector3.ZERO, mat(Color(1, 0.85, 0.3), 0.3, 0.3))
+	for i in 6:
+		var a := i * TAU / 6.0
+		var sp := cyl(crown, "Spike%d" % i, 0.0, 0.08, 0.35, Vector3(cos(a) * 0.3, 0.22, sin(a) * 0.3), ice)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sphere(crown, "Cherry", 0.09, Vector3(0, 0.12, 0), toon(Color(0.95, 0.15, 0.25)))
+	for side: int in [-1, 1]:
+		var arm := Node3D.new(); arm.name = "ArmL" if side < 0 else "ArmR"
+		arm.position = Vector3(0.62 * side, 2.0, 0); body.add_child(arm)
+		var up := cyl(arm, "Upper", 0.13, 0.15, 0.7, Vector3(0.12 * side, -0.3, 0), toon(Color(0.35, 0.55, 0.95)))
+		up.rotation.z = 0.3 * side
+		sphere(arm, "Hand", 0.15, Vector3(0.24 * side, -0.65, -0.1), toon(Color(0.98, 0.96, 0.88)))
+		if side > 0:
+			box(arm, "Stick", Vector3(0.06, 0.7, 0.04), Vector3(0.24, -0.4, -0.12), toon(Color(0.9, 0.78, 0.55)))
+			var pop := box(arm, "Glob", Vector3(0.32, 0.5, 0.14), Vector3(0.24, 0.05, -0.12), mat(Color(0.45, 0.85, 1.0), 0.2, 0.9))
+			pop.name = "Glob"
+		else:
+			sphere(arm, "Ball", 0.22, Vector3(-0.24, -0.62, -0.25), toon(Color(1, 0.75, 0.82)))
+	return root
+
+## state 0 idle, 1 tell (Zepter hoch, glueht), 2 wurf/zauber; rage 0..1 = schmilzt (Kopf sackt, Robe wackelt)
+static func animate_eiskoenig(model: Node3D, state: int, rage: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var b := model.get_node_or_null("Body") as Node3D
+	if b == null: return
+	var rg := clampf(rage, 0.0, 1.0)
+	b.position.y = absf(sin(t * 4.0)) * 0.06
+	b.rotation.y = sin(t * 2.0) * 0.08
+	b.scale = Vector3(1.0 + rg * 0.06, 1.0 - rg * 0.08, 1.0 + rg * 0.06)
+	var ar := b.get_node_or_null("ArmR") as Node3D
+	var al := b.get_node_or_null("ArmL") as Node3D
+	var tr := sin(t * 2.5) * 0.2
+	var tl := sin(t * 2.5 + 1.0) * 0.2
+	if state == 1:
+		tr = -2.8
+	elif state == 2:
+		tr = 0.9
+		tl = -1.6
+	if ar: ar.rotation.x = lerpf(ar.rotation.x, tr, 0.25)
+	if al: al.rotation.x = lerpf(al.rotation.x, tl, 0.25)
+	var glob := b.get_node_or_null("ArmR/Glob") as MeshInstance3D
+	if glob and glob.material_override is StandardMaterial3D:
+		(glob.material_override as StandardMaterial3D).emission_energy_multiplier = 0.9 + (3.0 + sin(t * 30.0) if state == 1 else 0.0)
+	var cr := b.get_node_or_null("Head/Crown") as Node3D
+	if cr: cr.rotation.y += 0.02 + (0.2 if state == 1 else 0.0)
+
+## Frost-Kreis (Bodenzauber): Rand "Rim", Fuellung "Fill" (charge), Eisspitzen "Shards" (frozen)
+static func freeze_circle(r: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "FreezeCircle"
+	root.set_meta("r", r)
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(0.2, 0.5, 1.0, 0.38)
+	var fill := cyl(root, "Fill", r, r, 0.02, Vector3(0, 0.04, 0), fm)
+	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fill.scale = Vector3(0.01, 1, 0.01)
+	var rm := fm.duplicate() as StandardMaterial3D
+	rm.albedo_color = Color(0.15, 0.35, 0.95, 0.95)
+	var rim := torus(root, "Rim", r - 0.08, r, Vector3(0, 0.05, 0), rm)
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sh := Node3D.new(); sh.name = "Shards"; sh.visible = false; root.add_child(sh)
+	var ice := mat(Color(0.35, 0.7, 1.0), 0.1, 0.5)
+	var n := clampi(int(r * 5.0), 5, 14)
+	for i in n:
+		var a := i * TAU / n + 0.3 * sin(i * 7.0)
+		var d := r * (0.35 + 0.55 * fmod(i * 0.618, 1.0))
+		var s := cyl(sh, "S%d" % i, 0.0, 0.14, 0.4 + 0.3 * fmod(i * 0.37, 1.0), Vector3(cos(a) * d, 0.2, sin(a) * d), ice)
+		s.rotation = Vector3(sin(a) * 0.35, 0, -cos(a) * 0.35)
+	return root
+
+static func animate_freeze_circle(model: Node3D, charge: float, frozen: bool, t: float) -> void:
+	if not is_instance_valid(model): return
+	var c := clampf(charge, 0.0, 1.0)
+	var fill := model.get_node_or_null("Fill") as Node3D
+	if fill:
+		var k := 1.0 if frozen else maxf(0.01, c)
+		fill.scale = Vector3(k, 1, k)
+	var rim := model.get_node_or_null("Rim") as Node3D
+	if rim:
+		var p := 1.0 + (0.0 if frozen else sin(t * (8.0 + c * 20.0)) * 0.03)
+		rim.scale = Vector3(p, 1, p)
+	var sh := model.get_node_or_null("Shards") as Node3D
+	if sh: sh.visible = frozen
