@@ -454,3 +454,13 @@ func update_player(node: Node3D, heat: float, squash: float, alive: bool = true)
 	if node == null or not is_instance_valid(node):
 		return
 	animate_player(node, int(node.get_meta("pid", 0)), heat, squash, alive)
+
+func build_hedgehog() -> Node3D: return FxModels.hedgehog()
+func animate_hedgehog(model: Node3D, rolling: bool) -> void:
+	FxModels.animate_hedgehog(model, rolling, _time)
+func build_frog() -> Node3D:
+	var m := FxModels.frog()
+	m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
+	return m
+func animate_frog(model: Node3D, open: float) -> void:
+	FxModels.animate_frog(model, open, _time)

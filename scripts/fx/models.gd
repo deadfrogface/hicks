@@ -472,3 +472,106 @@ static func _steam(pos: Vector3) -> Node3D:
 	cv.add_point(Vector2(1, 2.0))
 	p.scale_amount_curve = cv
 	return p
+
+## Pups-Igel (r 0.6). Kinder: Roll (dreht beim Rollen), Face
+static func hedgehog() -> Node3D:
+	var root := Node3D.new()
+	root.name = "HedgehogModel"
+	_shadow(root, 0.6)
+	var roll := Node3D.new()
+	roll.name = "Roll"
+	roll.position.y = 0.6
+	root.add_child(roll)
+	var body := toon(Color(0.55, 0.42, 0.3))
+	sphere(roll, "Ball", 0.55, Vector3.ZERO, body)
+	var spike_m := toon(Color(0.3, 0.2, 0.15))
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.1
+	cone.height = 0.4
+	cone.radial_segments = 6
+	var n := 40
+	for i in n:
+		# Fibonacci-Kugel, vorne (-Z) frei fuers Gesicht
+		var y := 1.0 - (i + 0.5) / n * 2.0
+		var r := sqrt(1.0 - y * y)
+		var a := i * 2.39996
+		var d := Vector3(cos(a) * r, y, sin(a) * r)
+		if d.z < -0.55 and d.y < 0.5:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = cone
+		mi.material_override = spike_m
+		roll.add_child(mi)
+		var b := Basis(Quaternion(Vector3.UP, d))
+		mi.transform = Transform3D(b, d * 0.6)
+	var face := Node3D.new()
+	face.name = "Face"
+	face.position.y = 0.6
+	root.add_child(face)
+	sphere(face, "Snout", 0.2, Vector3(0, -0.1, -0.5), toon(Color(0.95, 0.78, 0.62)), Vector3(1, 0.8, 1.3))
+	sphere(face, "Nose", 0.07, Vector3(0, -0.05, -0.75), mat(OUTLINE, 0.2))
+	_eyes(face, 0.12, -0.45, 0.16, 0.08)
+	# Pupsklappe hinten
+	sphere(face, "Butt", 0.12, Vector3(0, -0.2, 0.55), toon(Color(0.95, 0.6, 0.6)))
+	return root
+
+static func animate_hedgehog(model: Node3D, rolling: bool, t: float) -> void:
+	var roll := model.get_node_or_null("Roll") as Node3D
+	var face := model.get_node_or_null("Face") as Node3D
+	if roll:
+		if rolling:
+			roll.rotation.x = -t * 12.0
+			roll.scale = Vector3(1.05, 0.95, 1.05)
+		else:
+			roll.rotation.x = lerp_angle(roll.rotation.x, 0.0, 0.2)
+			roll.scale = Vector3.ONE * (1.0 + sin(t * 6.0) * 0.03)
+	if face:
+		face.visible = not rolling
+
+## Gaehn-Frosch. Kinder: Body, Jaw (klappt auf), Mouth
+static func frog() -> Node3D:
+	var root := Node3D.new()
+	root.name = "FrogModel"
+	_shadow(root, 0.7)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.45
+	root.add_child(body)
+	var green := toon(Color(0.4, 0.75, 0.3))
+	var belly := toon(Color(0.85, 0.9, 0.55))
+	sphere(body, "Ball", 0.6, Vector3.ZERO, green, Vector3(1.1, 0.75, 1.0))
+	sphere(body, "Belly", 0.45, Vector3(0, -0.12, -0.2), belly, Vector3(1.0, 0.6, 0.9))
+	for side: float in [-1.0, 1.0]:
+		sphere(body, "Leg%d" % int(side), 0.25, Vector3(side * 0.55, -0.3, 0.2), green, Vector3(0.9, 0.6, 1.4))
+		var bulb := sphere(body, "EyeBulb%d" % int(side), 0.2, Vector3(side * 0.28, 0.42, -0.25), green)
+		var w := sphere(bulb, "Eye", 0.15, Vector3(0, 0.05, -0.08), mat(Color.WHITE, 0.3))
+		sphere(w, "Pupil", 0.07, Vector3(0, 0, -0.12), mat(OUTLINE, 0.2), Vector3(1.4, 0.6, 1))
+	# Maul: Innenraum + Unterkiefer
+	var mouth := sphere(body, "Mouth", 0.42, Vector3(0, -0.05, -0.38), mat(Color(0.7, 0.15, 0.25), 0.6), Vector3(1.0, 0.05, 0.6))
+	mouth.name = "Mouth"
+	sphere(mouth, "Tongue", 0.22, Vector3(0, -0.2, 0.05), mat(Color(1.0, 0.45, 0.55), 0.5), Vector3(1, 0.5, 1.2))
+	var jaw := Node3D.new()
+	jaw.name = "Jaw"
+	jaw.position = Vector3(0, -0.08, -0.05)
+	body.add_child(jaw)
+	sphere(jaw, "Chin", 0.45, Vector3(0, -0.05, -0.32), green, Vector3(1.05, 0.35, 0.8))
+	return root
+
+## open 0..1: Maul auf (Gaehnen/Schnappen)
+static func animate_frog(model: Node3D, open: float, t: float) -> void:
+	var o := clampf(open, 0.0, 1.0)
+	var body := model.get_node_or_null("Body") as Node3D
+	if body == null:
+		return
+	body.scale = Vector3(1.0 - o * 0.05, 1.0 + o * 0.15 + sin(t * 3.0) * 0.02, 1.0)
+	var jaw := body.get_node_or_null("Jaw") as Node3D
+	if jaw:
+		jaw.rotation.x = -o * 0.9
+	var mouth := body.get_node_or_null("Mouth") as Node3D
+	if mouth:
+		mouth.scale = Vector3(1.0, 0.05 + o * 1.0, 0.6)
+	for side in [-1, 1]:
+		var bulb := body.get_node_or_null("EyeBulb%d" % side) as Node3D
+		if bulb:
+			bulb.scale.y = 1.0 - o * 0.7  # Augen zu beim Gaehnen
