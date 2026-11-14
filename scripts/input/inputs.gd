@@ -777,6 +777,25 @@ func any_pressed(action: String) -> int:
 			return p if p != -1 else -2
 	return -1
 
+## Menü-Besitzer (Pause pro Spieler): wer pausiert, steuert das Menü allein.
+## open_menu(pid) beim Öffnen (pid aus any_pressed("pause")), close_menu() beim Schließen.
+## menu_nav()/menu_pressed(action) lesen nur den Besitzer; ohne Besitzer (oder Pad weg) alle Geräte.
+var menu_pid := -1
+func open_menu(pid: int) -> void:
+	menu_pid = pid if is_joined(pid) else -1
+func close_menu() -> void:
+	menu_pid = -1
+func _menu_owner_ok() -> bool:
+	return menu_pid >= 0 and is_joined(menu_pid) and not solo and connected[menu_pid]
+func menu_nav() -> Vector2i:
+	return nav(menu_pid) if _menu_owner_ok() else nav(-1)
+func menu_pressed(action: String) -> bool:
+	if _menu_owner_ok():
+		return pressed(menu_pid, action)
+	return any_pressed(action) != -1
+func menu_color() -> Color:
+	return _pcol(menu_pid) if menu_pid >= 0 else Color.WHITE
+
 ## Optionen (gespeichert in input.cfg): Sticks tauschen (Linkshänder), Deadzone-Faktor.
 var swap_sticks := false:
 	set(v):
