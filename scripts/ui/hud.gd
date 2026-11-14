@@ -14,6 +14,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	if UiUtil.mode == "solo":
+		var inp := UiUtil.autoload("Inputs")
+		if inp and "join_enabled" in inp:
+			var n := get_tree().get_nodes_in_group("players").size() + get_tree().get_nodes_in_group("downed").size()
+			inp.join_enabled = n == 0
 	wave_flash = max(0.0, wave_flash - delta)
 	for k in hic_flash.keys():
 		hic_flash[k] = max(0.0, hic_flash[k] - delta * 3.0)

@@ -1,6 +1,8 @@
 class_name UiUtil
 ## Kleine Helfer, damit die UI auch mit Stubs/fehlenden Autoloads läuft.
 
+static var mode := "coop"  # "solo" oder "coop", gesetzt im Titel
+
 const COLORS := [Color("ff4d4d"), Color("4dc3ff"), Color("ffd94d"), Color("7dff6b")]
 
 static func autoload(name: String) -> Node:

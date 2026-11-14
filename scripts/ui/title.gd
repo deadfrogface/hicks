@@ -5,6 +5,8 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 var t := 0.0
 var hic := 0.0
 var next_hic := 1.0
+var sel := 0          # 0 = Solo, 1 = Koop
+var axis_latch := {}  # device -> bool
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -20,7 +22,10 @@ func _process(delta: float) -> void:
 		next_hic = randf_range(0.6, 2.0)
 		hic = 1.0
 		UiUtil.sfx("hicks")
+	_nav()
+	_qa_shot()
 	if UiUtil.any_pressed("confirm"):
+		UiUtil.mode = "solo" if sel == 0 else "coop"
 		UiUtil.sfx("burp")
 		if ResourceLoader.exists(MAIN_SCENE):
 			get_tree().change_scene_to_file(MAIN_SCENE)
@@ -38,7 +43,7 @@ func _draw() -> void:
 	var fs := 140
 	var title := "HICKS!"
 	var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var base := Vector2(sz.x / 2 - w / 2, sz.y * 0.45)
+	var base := Vector2(sz.x / 2 - w / 2, sz.y * 0.36)
 	var jump := Vector2(0, -40 * hic)
 	for i in title.length():
 		var ch := title[i]
@@ -47,14 +52,44 @@ func _draw() -> void:
 		draw_string(font, base + Vector2(x, 0) + off + Vector2(6, 6), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5))
 		draw_string(font, base + Vector2(x, 0) + off, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiUtil.player_color(i))
 	# Chili + Wasser Icons
-	_draw_chili(Vector2(sz.x * 0.2, sz.y * 0.7), 1.0 + hic * 0.3)
-	_draw_drop(Vector2(sz.x * 0.8, sz.y * 0.7), 1.0)
+	_draw_chili(Vector2(sz.x * 0.12, sz.y * 0.6), 1.0 + hic * 0.3)
+	_draw_drop(Vector2(sz.x * 0.88, sz.y * 0.6), 1.0)
+	# Modus: 1 Figur = Solo, 4 Figuren = Koop
+	for m in 2:
+		var mc := Vector2(sz.x / 2 + (m * 2 - 1) * 150, sz.y * 0.63)
+		var on := m == sel
+		draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color(1, 1, 1, 0.18 if on else 0.05))
+		if on:
+			draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color.WHITE, false, 4.0)
+		var n := 1 if m == 0 else 4
+		for k in n:
+			var fp := mc + Vector2((k - (n - 1) / 2.0) * 34, -6 - (8 * hic if on else 0.0))
+			draw_circle(fp, 13, UiUtil.player_color(k))
+		var lbl := "SOLO" if m == 0 else "KOOP"
+		var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		draw_string(font, mc + Vector2(-lw / 2, 32), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 1.0 if on else 0.5))
 	# Knopf-Hinweis: blaues X
 	var a := 0.5 + 0.5 * sin(t * 5)
-	var c := Vector2(sz.x / 2, sz.y * 0.75)
+	var c := Vector2(sz.x / 2, sz.y * 0.82)
 	draw_circle(c, 34, Color(0.25, 0.45, 1, 0.4 + 0.6 * a))
 	draw_line(c + Vector2(-14, -14), c + Vector2(14, 14), Color.WHITE, 6)
 	draw_line(c + Vector2(-14, 14), c + Vector2(14, -14), Color.WHITE, 6)
+
+func _nav() -> void:
+	var d := 0
+	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_up"): d = -1
+	if Input.is_action_just_pressed("ui_right") or Input.is_action_just_pressed("ui_down"): d = 1
+	for dev in Input.get_connected_joypads():
+		var x := Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
+		var y := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
+		var v := x if absf(x) > absf(y) else y
+		var on := absf(v) > 0.6
+		if on and not axis_latch.get(dev, false):
+			d = 1 if v > 0 else -1
+		axis_latch[dev] = on
+	if d != 0:
+		sel = clampi(sel + d, 0, 1)
+		UiUtil.sfx("hicks")
 
 func _draw_chili(p: Vector2, s: float) -> void:
 	var pts := PackedVector2Array()
@@ -68,3 +103,10 @@ func _draw_chili(p: Vector2, s: float) -> void:
 func _draw_drop(p: Vector2, s: float) -> void:
 	draw_circle(p + Vector2(0, 12) * s, 22 * s, Color("4db8ff"))
 	draw_colored_polygon(PackedVector2Array([p + Vector2(-20, 6) * s, p + Vector2(20, 6) * s, p + Vector2(0, -36) * s]), Color("4db8ff"))
+
+var _f := 0
+func _qa_shot() -> void:
+	_f += 1
+	var shot := OS.get_environment("HICKS_TITLE_SHOT")
+	if shot != "" and _f == 60:
+		get_viewport().get_texture().get_image().save_png(shot)
