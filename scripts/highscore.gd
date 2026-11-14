@@ -1,7 +1,7 @@
 class_name Highscore
 ## Local top-5 tables, separate for "solo" and "coop". Owned by Core.
 ## Highscore.record(mode, score, wave, combo, players) -> rank 0..4 or -1
-## mode "daily" = own table per date (key daily_YYYY-MM-DD). Bots/QA (HICKS_BOT/HICKS_QA/HICKS_TEST) write to a separate test file.
+## mode "daily" = own table per date (key daily_YYYY-MM-DD). Bots/QA/shots/headless/--quit-after (HICKS_BOT/QA/TEST/SHOT) write to a separate test file.
 ## Highscore.table(mode) -> Array[{score, wave, combo, players, date, id}]
 const PATH := "user://hicks_scores.cfg"
 const TEST_PATH := "user://hicks_scores_test.cfg"
@@ -20,11 +20,12 @@ static func best(mode: String) -> int:
 
 static func record(mode: String, score: int, wave: int, combo: int = 0, players: int = 1) -> int:
 	last_rank = -1
-	last_mode = _key(mode)
+	last_mode = _key(mode).get_slice("_", 0)  # "solo" / "coop" / "daily"
 	if score <= 0: return -1
+	var key := _key(mode)
 	var c := ConfigFile.new()
 	c.load(_path())
-	var t: Array = c.get_value("top", last_mode, [])
+	var t: Array = c.get_value("top", key, [])
 	var id := Time.get_ticks_usec() ^ randi()
 	t.append({"score": score, "wave": wave, "combo": combo, "players": players,
 		"date": Time.get_date_string_from_system(), "id": id})
@@ -32,7 +33,7 @@ static func record(mode: String, score: int, wave: int, combo: int = 0, players:
 	t = t.slice(0, SIZE)
 	for i in t.size():
 		if int(t[i].id) == id: last_rank = i
-	c.set_value("top", last_mode, t)
+	c.set_value("top", key, t)
 	c.save(_path())
 	return last_rank
 
@@ -41,6 +42,8 @@ static func _key(mode: String) -> String:
 	return "solo" if mode == "solo" else "coop"
 
 static func _path() -> String:
-	for e in ["HICKS_BOT", "HICKS_QA", "HICKS_TEST"]:
+	for e in ["HICKS_BOT", "HICKS_QA", "HICKS_TEST", "HICKS_SHOT"]:
 		if OS.get_environment(e) != "": return TEST_PATH
+	var args := OS.get_cmdline_args()
+	if DisplayServer.get_name() == "headless" or "--quit-after" in args or "-s" in args or "--script" in args: return TEST_PATH
 	return PATH

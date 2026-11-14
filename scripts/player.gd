@@ -56,6 +56,10 @@ var _heat_lvl := 0          # 0 ok, 1 >=70 HEISS, 2 >=90 GLEICH PLATZT'S
 var _steam_t := 0.0
 ## Frost: cold shock slows 20 % for 1.5 s. game.frost_changed(pid, on).
 const FROST_SLOW := 0.8
+## Sprint (L3, Inputs "sprint"): +40 % speed while moving, costs 8 heat/s.
+const SPRINT_MUL := 1.4
+const SPRINT_HEAT := 8.0
+var sprinting := false
 var frost_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
@@ -147,7 +151,9 @@ func _physics_process(dt: float) -> void:
 	if dash_t > 0.0:
 		dash_t -= dt
 	else:
-		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0), clampf(dt * 12.0, 0, 1))
+		sprinting = mv.length() > 0.2 and Inputs.has_method("held") and Inputs.held(pid, "sprint")
+		if sprinting: heat += SPRINT_HEAT * dt
+		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0), clampf(dt * 12.0, 0, 1))
 	velocity.x = vel.x
 	velocity.z = vel.z
 	velocity.y -= GRAVITY * dt
