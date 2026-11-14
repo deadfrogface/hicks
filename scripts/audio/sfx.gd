@@ -59,12 +59,26 @@ const POOL_3D_SIZE := 20
 const MAX_SAME_PER_FRAME := 3
 
 ## Per-sound base volume in dB.
+const BusSetup = preload("res://scripts/audio/bus_setup.gd")
+## Per-sound trim in dB. Samples are already loudness-normalised per category in the bake
+## (see SfxGen.LOUDNESS_DB / audio/loudness.txt), so these are only mix tweaks.
 const GAIN_DB := {
-	"hicks": -2.0, "shot": -9.0, "hit": -6.0, "chili": -5.0, "water": -5.0,
-	"burp": -2.0, "explode": -3.0, "enemy_die": -6.0, "boss": -1.0,
-	"igel_fart": -3.0, "igel_roll": -8.0, "frog_yawn": -3.0, "frog_suck": -5.0,
-	"frog_snap": -4.0, "combo": -7.0, "life_lost": -2.0,
+	"hicks": 0.0, "shot": -5.0, "hit": -3.0, "chili": -2.0, "water": -2.0,
+	"burp": 0.0, "explode": 0.0, "enemy_die": -3.0, "boss": 0.0,
+	"igel_fart": -1.0, "igel_roll": -5.0, "frog_yawn": -2.0, "frog_suck": -3.0,
+	"frog_snap": -2.0, "combo": -3.0, "life_lost": 0.0, "boss_stinger": 0.0,
+	"game_over": 0.0, "victory": 0.0,
 }
+## Max simultaneous voices per sound name (oldest same-name voice is stolen beyond that).
+const VOICE_LIMIT := {
+	"hicks": 8, "shot": 8, "hit": 6, "explode": 4, "enemy_die": 5, "burp": 4,
+	"igel_roll": 3, "igel_fart": 3, "combo": 2, "boss_stinger": 1, "game_over": 1, "victory": 1,
+}
+const VOICE_LIMIT_DEFAULT := 4
+## Density ducking: each doubling of already-playing same-name voices lowers a new one by this.
+const DENSITY_DB_PER_DOUBLING := 2.5
+const XFADE := 0.45               # equal-power crossfade (s) for music switches
+const MUSIC_FADE_OUT := 0.6       # music(false) / game over fade (s)
 const SFX_BUS := &"SFX"
 const MUSIC_BUS := &"Music"
 const TRACKS := ["title", "fight", "boss"]
@@ -88,7 +102,7 @@ const DUCK_DB := -10.0
 @export var max_db := 3.0
 
 var sfx_volume_db := 0.0
-var music_volume_db := -8.0
+var music_volume_db := -6.0
 var _duck_db := 0.0            # tweened by stingers
 var _wave_boost_db := 0.0
 var _wave := 1
@@ -111,7 +125,9 @@ var _gen: SfxGen
 var _baked_count := 0
 var _synth_count := 0
 
-var _music_player: AudioStreamPlayer
+var _music_player: AudioStreamPlayer          # the active (newest) music player
+var _music_players: Array[AudioStreamPlayer] = []   # ring of 3 for crossfades
+var _jingle_player: AudioStreamPlayer
 var _music := {}             # baked track key ("title", "boss_p2", ...) -> AudioStreamWAV
 var _music_on := false
 var _cur_key := ""           # key currently assigned to the player
@@ -129,17 +145,9 @@ var _music_bus := &"Master"
 
 
 func _enter_tree() -> void:
-	_sfx_bus = _ensure_bus(SFX_BUS)
-	_music_bus = _ensure_bus(MUSIC_BUS)
-
-
-func _ensure_bus(bus: StringName) -> StringName:
-	if AudioServer.get_bus_index(bus) == -1:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, bus)
-		AudioServer.set_bus_send(i, &"Master")
-	return bus if AudioServer.get_bus_index(bus) != -1 else &"Master"
+	BusSetup.ensure()   # SFX + Music buses, Master limiter, SFX compressor
+	_sfx_bus = SFX_BUS if AudioServer.get_bus_index(SFX_BUS) != -1 else &"Master"
+	_music_bus = MUSIC_BUS if AudioServer.get_bus_index(MUSIC_BUS) != -1 else &"Master"
 
 
 func _ready() -> void:
@@ -163,15 +171,23 @@ func _ready() -> void:
 		p3.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		add_child(p3)
 		_pool3d.append(p3)
-	_music_player = AudioStreamPlayer.new()
-	_music_player.bus = _music_bus
-	_music_player.volume_db = music_volume_db
-	add_child(_music_player)
+	for i in 3:
+		var mp := AudioStreamPlayer.new()
+		mp.bus = _music_bus
+		mp.volume_db = -80.0
+		mp.set_meta("x", 0.0)      # equal-power fade position 0..1 (gain = sin(x*pi/2))
+		mp.set_meta("dir", 0.0)    # +1 fading in, -1 fading out, 0 steady
+		add_child(mp)
+		_music_players.append(mp)
+	_music_player = _music_players[0]
+	_jingle_player = AudioStreamPlayer.new()
+	_jingle_player.bus = _music_bus
+	add_child(_jingle_player)
 	_load_bank()
 	_load_music()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# fallback renders (only when baked files are missing)
 	if _music_thread and not _music_thread.is_alive():
 		var pcm: PackedByteArray = _music_thread.wait_to_finish()
@@ -188,8 +204,7 @@ func _process(_delta: float) -> void:
 			if t.start(gen.render_music_pcm.bind(_thread_key)) == OK:
 				_music_thread = t
 	_update_music()
-	if _music_player:
-		_music_player.volume_db = music_volume_db + _wave_boost_db + _duck_db
+	_update_fades(delta)
 
 
 func _exit_tree() -> void:
@@ -202,9 +217,12 @@ func _exit_tree() -> void:
 	for p in _pool3d:
 		p.stop()
 		p.stream = null
-	if _music_player:
-		_music_player.stop()
-		_music_player.stream = null
+	for mp in _music_players:
+		mp.stop()
+		mp.stream = null
+	if _jingle_player:
+		_jingle_player.stop()
+		_jingle_player.stream = null
 
 
 # ---------------------------------------------------------------- public API
@@ -258,14 +276,16 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	if stream == null or not _rate_ok(key):
 		return
+	var active := _count_active(key)
 	var vol: float = GAIN_DB.get(key, 0.0) + sfx_volume_db
+	vol -= DENSITY_DB_PER_DOUBLING * log(1.0 + active) / log(2.0)
 	var p3: Variant = null
 	if pos is Vector3:
 		p3 = pos
 	elif pos is Node3D and is_instance_valid(pos) and (pos as Node3D).is_inside_tree():
 		p3 = (pos as Node3D).global_position
 	if p3 != null:
-		var pl := _next_3d()
+		var pl: AudioStreamPlayer3D = _acquire(_pool3d, key, active)
 		pl.stream = stream
 		pl.pitch_scale = pitch
 		pl.volume_db = vol
@@ -273,7 +293,7 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pl.play()
 	else:
 		# global (UI, or legacy Vector2/Node2D callers)
-		var pl := _next()
+		var pl: AudioStreamPlayer = _acquire(_pool, key, active)
 		pl.stream = stream
 		pl.pitch_scale = pitch
 		pl.volume_db = vol
@@ -293,8 +313,7 @@ func music(on: bool, track: String = "") -> void:
 		_music_on = false
 		_want_key = ""
 		_cur_key = ""
-		if _music_player:
-			_music_player.stop()
+		_fade_all_out()
 		return
 	if track == "":
 		track = _last_track if _last_track != "" else "title"
@@ -334,6 +353,26 @@ func music_wave(wave: int) -> void:
 
 func set_heat(player_id: int, heat: float) -> void:
 	_heat[player_id] = clampf(heat, 0.0, 1.0)
+
+
+## Fade the music out and play the sad game-over jingle on the Music bus (no loop).
+func music_game_over() -> void:
+	_play_jingle("game_over")
+
+
+## Fade the music out and play the victory jingle on the Music bus (no loop).
+func music_victory() -> void:
+	_play_jingle("victory")
+
+
+func _play_jingle(key: String) -> void:
+	music(false)
+	_boss_phase = 0
+	if not _bank.has(key) or _jingle_player == null:
+		return
+	_jingle_player.stream = _bank[key][0]
+	_jingle_player.volume_db = music_volume_db + 4.0 + GAIN_DB.get(key, 0.0)
+	_jingle_player.play()
 
 
 func current_track() -> String:
@@ -535,10 +574,60 @@ func _update_music() -> void:
 		# boss phase change keeps the bar position, other songs start from the top
 		if (_cur_key.begins_with("boss") and _want_key.begins_with("boss")) or _cur_key == _want_key:
 			start_bar = _switch_bar
+	var had_music := _music_player.playing
 	_cur_key = _want_key
 	_switch_bar = -1
-	_music_player.stream = _stream_for(_cur_key)
-	_music_player.play(start_bar * _bar_len(_cur_key))
+	var np := _free_music_player()
+	np.stream = _stream_for(_cur_key)
+	np.play(start_bar * _bar_len(_cur_key))
+	if had_music:
+		_music_player.set_meta("dir", -1.0)      # equal-power crossfade
+		np.set_meta("x", 0.0)
+	else:
+		np.set_meta("x", 0.15)                   # short click-free fade-in
+	np.set_meta("dir", 1.0)
+	_music_player = np
+
+
+func _free_music_player() -> AudioStreamPlayer:
+	var best: AudioStreamPlayer = null
+	for mp in _music_players:
+		if mp == _music_player and mp.playing:
+			continue
+		if not mp.playing:
+			return mp
+		if best == null or float(mp.get_meta("x")) < float(best.get_meta("x")):
+			best = mp
+	if best == null:
+		best = _music_players[0] if _music_players[0] != _music_player else _music_players[1]
+	best.stop()
+	return best
+
+
+func _fade_all_out() -> void:
+	for mp in _music_players:
+		if mp.playing:
+			mp.set_meta("dir", -1.0 * XFADE / MUSIC_FADE_OUT)
+
+
+func _update_fades(delta: float) -> void:
+	var base := music_volume_db + _wave_boost_db + _duck_db
+	for mp in _music_players:
+		var x: float = mp.get_meta("x")
+		var dir: float = mp.get_meta("dir")
+		if dir != 0.0:
+			x = clampf(x + dir * delta / XFADE, 0.0, 1.0)
+			mp.set_meta("x", x)
+			if (dir > 0.0 and x >= 1.0) or (dir < 0.0 and x <= 0.0):
+				mp.set_meta("dir", 0.0)
+				if x <= 0.0:
+					mp.stop()
+		var g := sin(x * PI * 0.5)
+		mp.volume_db = base + linear_to_db(maxf(g, 0.0001))
+	if _jingle_player and _jingle_player.playing:
+		pass
+
+
 
 
 # ---------------------------------------------------------------- internals
@@ -555,23 +644,38 @@ func _rate_ok(key: String) -> bool:
 	return true
 
 
-func _next() -> AudioStreamPlayer:
-	for i in _pool.size():
-		var idx := (_pool_i + i) % _pool.size()
-		if not _pool[idx].playing:
-			_pool_i = (idx + 1) % _pool.size()
-			return _pool[idx]
-	var p := _pool[_pool_i]   # steal
-	_pool_i = (_pool_i + 1) % _pool.size()
-	return p
+func _count_active(key: String) -> int:
+	var c := 0
+	for p in _pool:
+		if p.playing and p.get_meta("key", "") == key:
+			c += 1
+	for p in _pool3d:
+		if p.playing and p.get_meta("key", "") == key:
+			c += 1
+	return c
 
 
-func _next_3d() -> AudioStreamPlayer3D:
-	for i in _pool3d.size():
-		var idx := (_pool3d_i + i) % _pool3d.size()
-		if not _pool3d[idx].playing:
-			_pool3d_i = (idx + 1) % _pool3d.size()
-			return _pool3d[idx]
-	var p := _pool3d[_pool3d_i]
-	_pool3d_i = (_pool3d_i + 1) % _pool3d.size()
-	return p
+## Pick a player: steal the oldest same-name voice when over its limit, else a free
+## one, else the oldest voice overall.
+func _acquire(pool: Array, key: String, active: int) -> Node:
+	var limit: int = VOICE_LIMIT.get(key, VOICE_LIMIT_DEFAULT)
+	var oldest: Node = null
+	var oldest_same: Node = null
+	var free: Node = null
+	for p in pool:
+		if not p.playing:
+			if free == null:
+				free = p
+			continue
+		var t: int = p.get_meta("t", 0)
+		if oldest == null or t < int(oldest.get_meta("t", 0)):
+			oldest = p
+		if p.get_meta("key", "") == key and (oldest_same == null or t < int(oldest_same.get_meta("t", 0))):
+			oldest_same = p
+	var pick: Node = free if free != null else oldest
+	if active >= limit and oldest_same != null:
+		pick = oldest_same
+	pick.stop()
+	pick.set_meta("key", key)
+	pick.set_meta("t", Time.get_ticks_usec())
+	return pick
