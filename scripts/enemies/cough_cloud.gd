@@ -56,7 +56,7 @@ func _physics_process(delta: float) -> void:
 		b.position = Vector3(cos(ang), 0.3 * sin(ang * 2.0), sin(ang)) * r * 0.45
 		b.scale = Vector3.ONE * r * (0.55 + 0.1 * sin(_t * 4.0 + i))
 	for p in get_tree().get_nodes_in_group("players"):
-		if _hit.has(p) or not (p is Node3D): continue
+		if _hit.has(p) or not (p is Node3D) or p.is_in_group("downed"): continue
 		var d: Vector3 = p.global_position - global_position
 		d.y = 0
 		if d.length() < r + 0.4:

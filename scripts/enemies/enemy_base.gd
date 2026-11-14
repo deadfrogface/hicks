@@ -120,7 +120,7 @@ func alive_players() -> Array:
 	var out := []
 	for p in get_tree().get_nodes_in_group("players"):
 		if not (p is Node3D) or not is_instance_valid(p): continue
-		if p.get("dead") == true: continue
+		if p.get("dead") == true or p.is_in_group("downed"): continue
 		if p.get("hp") != null and p.hp <= 0: continue
 		out.append(p)
 	return out
