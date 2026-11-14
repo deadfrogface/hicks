@@ -501,6 +501,7 @@ static func cantine(rect: Rect2) -> Node3D:
 				box(tbl, "Bench", Vector3(0.5, 0.1, 4.0), Vector3(bx, 0.5, 0), wood)
 			box(tbl, "Tray", Vector3(0.8, 0.06, 0.6), Vector3(0.3, 0.99, rng.randf_range(-1.2, 1.2)), mat(tray_cols[(j + int(side)) % 4], 0.5))
 			sphere(tbl, "Bowl", 0.22, Vector3(-0.4, 1.05, rng.randf_range(-1.2, 1.2)), mat(Color.WHITE, 0.3), Vector3(1, 0.5, 1))
+	_floor_props(root, rect, rng, steel, foods, tray_cols)
 	# Haengelampen
 	for i in 6:
 		var lx := (rect.end.x + 3.5) if i % 2 == 0 else (rect.position.x - 3.5)
@@ -509,6 +510,72 @@ static func cantine(rect: Rect2) -> Node3D:
 		cyl(root, "Shade%d" % i, 0.3, 0.9, 0.6, lp, toon(Color(0.95, 0.8, 0.3)))
 		sphere(root, "Bulb%d" % i, 0.2, lp + Vector3(0, -0.3, 0), mat(Color(1, 0.95, 0.7), 0.2, 3.0))
 	return root
+
+## Deko im Spielfeld (flach, ohne Kollision): Pfuetzen, verlorene Tabletts, Toepfe an der Bande
+static func _floor_props(root: Node3D, rect: Rect2, rng: RandomNumberGenerator, steel: Material, foods: Array, tray_cols: Array) -> void:
+	var props := Node3D.new()
+	props.name = "FloorProps"
+	root.add_child(props)
+	var inner := rect.grow(-2.5)
+	# Wasserpfuetzen (glaenzend)
+	var water := mat(Color(0.45, 0.7, 0.95, 0.55), 0.02)
+	water.metallic_specular = 1.0
+	water.rim_enabled = true
+	for i in 6:
+		var pos := Vector3(rng.randf_range(inner.position.x, inner.end.x), 0.02, rng.randf_range(inner.position.y, inner.end.y))
+		for k in 3:
+			var blob := cyl(props, "Puddle%d_%d" % [i, k], 1.0, 1.0, 0.01, pos + Vector3(rng.randf_range(-0.6, 0.6), k * 0.002, rng.randf_range(-0.4, 0.4)), water)
+			var r := rng.randf_range(0.35, 0.9)
+			blob.scale = Vector3(r, 1, r * rng.randf_range(0.6, 1.0))
+			blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Verlorene Tabletts mit verschuettetem Essen
+	for i in 7:
+		var tr := Node3D.new()
+		tr.name = "LostTray%d" % i
+		tr.position = Vector3(rng.randf_range(inner.position.x, inner.end.x), 0, rng.randf_range(inner.position.y, inner.end.y))
+		tr.rotation.y = rng.randf() * TAU
+		props.add_child(tr)
+		var tm := box(tr, "Tray", Vector3(0.9, 0.05, 0.65), Vector3(0, 0.03, 0), toon(tray_cols[i % tray_cols.size()]))
+		tm.rotation.z = rng.randf_range(-0.08, 0.08)
+		var fc: Color = foods[i % foods.size()]
+		var spill := cyl(tr, "Spill", 1.0, 1.0, 0.01, Vector3(rng.randf_range(0.5, 0.9), 0.012, rng.randf_range(-0.3, 0.3)), mat(Color(fc.r, fc.g, fc.b, 0.7), 0.4))
+		spill.scale = Vector3(0.45, 1, 0.3)
+		spill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i % 2 == 0:
+			var bowl := sphere(tr, "Bowl", 0.18, Vector3(0.2, 0.1, 0.05), toon(Color(0.95, 0.95, 0.92)), Vector3(1, 0.5, 1))
+			bowl.rotation.x = 1.2
+		if i % 3 == 0:
+			var spoon := box(tr, "Spoon", Vector3(0.05, 0.02, 0.45), Vector3(-0.55, 0.02, 0.1), steel)
+			spoon.rotation.y = 0.7
+	# Toepfe und Becher an der Bande
+	var pot_cols := [Color(0.25, 0.25, 0.3), Color(0.7, 0.2, 0.15), Color(0.2, 0.35, 0.6)]
+	for i in 10:
+		var along := rng.randf()
+		var side := i % 4
+		var pos: Vector3
+		match side:
+			0: pos = Vector3(lerpf(rect.position.x + 1, rect.end.x - 1, along), 0, rect.position.y + 0.6)
+			1: pos = Vector3(lerpf(rect.position.x + 1, rect.end.x - 1, along), 0, rect.end.y - 0.6)
+			2: pos = Vector3(rect.position.x + 0.6, 0, lerpf(rect.position.y + 1, rect.end.y - 1, along))
+			_: pos = Vector3(rect.end.x - 0.6, 0, lerpf(rect.position.y + 1, rect.end.y - 1, along))
+		var pot := Node3D.new()
+		pot.name = "WallPot%d" % i
+		pot.position = pos
+		pot.rotation.y = rng.randf() * TAU
+		props.add_child(pot)
+		if i % 3 == 2:
+			# umgekippter Becher
+			var cup := cyl(pot, "Cup", 0.14, 0.11, 0.3, Vector3(0, 0.14, 0), toon(Color(0.95, 0.9, 0.8)))
+			cup.rotation.x = PI / 2
+			var drip := cyl(pot, "Drip", 1.0, 1.0, 0.01, Vector3(0, 0.012, 0.35), water)
+			drip.scale = Vector3(0.3, 1, 0.4)
+		else:
+			cyl(pot, "Pot", 0.32, 0.28, 0.45, Vector3(0, 0.225, 0), toon(pot_cols[i % pot_cols.size()]))
+			cyl(pot, "Rim", 0.35, 0.35, 0.05, Vector3(0, 0.46, 0), steel)
+			for hx: float in [-0.38, 0.38]:
+				box(pot, "Handle", Vector3(0.1, 0.05, 0.12), Vector3(hx, 0.38, 0), steel)
+			if i % 2 == 0:
+				cyl(pot, "Soup", 0.3, 0.3, 0.02, Vector3(0, 0.43, 0), mat(foods[i % foods.size()], 0.5))
 
 static func _steam(pos: Vector3) -> Node3D:
 	if DisplayServer.get_name() == "headless":

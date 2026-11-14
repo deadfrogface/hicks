@@ -506,6 +506,7 @@ func _on_hiccup(p: Node) -> void:
 	par.add_child(FxBurst3D.flash_light(mpos - Vector3.UP, col.lightened(0.5), 4.0))
 	par.add_child(FxBurst3D.make(mpos - Vector3.UP * 0.5, col.lightened(0.3), 6, 0.5, false))
 	par.add_child(FxBurst3D.ring(p3.global_position, Color(1, 1, 1, 0.6), 1.2, 0.2))
+	_hicks_bubbles(p3.global_position + Vector3.UP * 0.9, col)
 	var id := p.get_instance_id()
 	_hicks_count[id] = int(_hicks_count.get(id, 0)) + 1
 	if _hicks_count[id] % 4 == 1:
@@ -702,3 +703,49 @@ func _dust() -> CPUParticles3D:
 	g.set_color(g.get_point_count() - 1, Color(0.5, 0.42, 0.35, 0))
 	p.color_ramp = g
 	return p
+
+## Hicks-Blasen in Spielerfarbe, steigen aus dem Kopf
+var _bubble_mesh: SphereMesh
+func _hicks_bubbles(pos: Vector3, col: Color) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _bubble_mesh == null:
+		_bubble_mesh = SphereMesh.new()
+		_bubble_mesh.radius = 0.09
+		_bubble_mesh.height = 0.18
+		_bubble_mesh.radial_segments = 8
+		_bubble_mesh.rings = 4
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.vertex_color_use_as_albedo = true
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_bubble_mesh.material = mt
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.amount = 10
+	p.lifetime = 0.8
+	p.position = pos
+	p.mesh = _bubble_mesh
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.25
+	p.direction = Vector3.UP
+	p.spread = 40.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 3.0
+	p.gravity = Vector3(0, 1.0, 0)
+	p.damping_min = 1.0
+	p.damping_max = 2.0
+	var g := Gradient.new()
+	g.set_color(0, col.lightened(0.5))
+	g.add_point(0.5, Color(col.r, col.g, col.b, 0.8))
+	g.set_color(g.get_point_count() - 1, Color(col.r, col.g, col.b, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.6))
+	cv.add_point(Vector2(0.7, 1.4))
+	cv.add_point(Vector2(1, 0.2))
+	p.scale_amount_curve = cv
+	_fx_parent().add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.3, true, false, true).timeout.connect(p.queue_free)
