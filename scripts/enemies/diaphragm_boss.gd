@@ -179,13 +179,13 @@ func _check_boss_phase() -> void:
 func _quake(delta: float) -> void:
 	quake_cd -= delta
 	if quake_cd > 0: return
-	quake_cd = randf_range(2.2, 3.2)
+	quake_cd = randf_range(2.2, 3.2) + 0.3 * maxi(0, alive_players().size() - 1)
 	fx_shake(10.0)
 	sfx("explode")
 	call_al("Inputs", "rumble_event_all", ["boss_stomp", 0.6])
 	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "BEBEN!", Color(1, 0.8, 0.3)])
 	var targets := alive_players()
-	var n := 2 + targets.size()
+	var n := (2 if targets.size() <= 1 else 1) + targets.size()
 	for i in n:
 		var tr := Tray.new()
 		var c: Vector3
