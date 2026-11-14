@@ -1928,7 +1928,11 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 	else:
 		L.p2 = _loop_free2.pop_back() if not _loop_free2.is_empty() else _new_loop2()
 	if node:
-		node.tree_exiting.connect(_on_loop_node_exit.bind(L.h), CONNECT_ONE_SHOT)
+		# one connection per node (several loops may share it; bound callables of the same method
+		# count as "already connected" in Godot 4.3)
+		var cb := _on_loop_node_gone.bind(node.get_instance_id())
+		if not node.tree_exiting.is_connected(cb):
+			node.tree_exiting.connect(cb, CONNECT_ONE_SHOT)
 	_loops.append(L)
 	_loops_dirty = true
 	var sk: String = cfg.get("stream", key)
@@ -2382,6 +2386,16 @@ func _on_loop_node_exit(h: int) -> void:
 	loop_stop(h)
 
 
+## The node of one or more loops leaves the tree: release all of them (freed-safe, by instance id).
+func _on_loop_node_gone(id: int) -> void:
+	for L in _loops.duplicate():
+		if L.out or L.node == null:
+			continue
+		var n = L.node.get_ref()
+		if n == null or not is_instance_valid(n) or n.get_instance_id() == id:
+			_loop_release(L, false)
+
+
 func _new_loop3() -> AudioStreamPlayer3D:
 	var p3 := AudioStreamPlayer3D.new()
 	p3.bus = _sfx_bus
@@ -2406,12 +2420,6 @@ func _new_loop2() -> AudioStreamPlayer:
 func _loop_release(L: Dictionary, hard: bool) -> void:
 	L.out = true
 	_loops_dirty = true
-	if L.node != null:
-		var n = L.node.get_ref()
-		if n is Node and is_instance_valid(n):
-			var cb := _on_loop_node_exit.bind(L.h)
-			if n.tree_exiting.is_connected(cb):
-				n.tree_exiting.disconnect(cb)
 	if hard:
 		L.g = 0.0
 		_loop_finish(L)
