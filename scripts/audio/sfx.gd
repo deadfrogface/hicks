@@ -515,6 +515,9 @@ func ambient(on: bool) -> void:
 	if _ambient_player == null:
 		return
 	if on:
+		if _render_queue.has("ambient"):   # fallback: render it next
+			_render_queue.erase("ambient")
+			_render_queue.push_front("ambient")
 		if _ambient_player.stream == null and _music.has("ambient"):
 			_ambient_player.stream = _music["ambient"]
 		if not _ambient_player.playing and _ambient_player.stream:
