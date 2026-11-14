@@ -18,6 +18,7 @@ const LLAMA := preload("res://scenes/enemies/spit_llama.tscn")
 const MOLE := preload("res://scenes/enemies/burp_mole.tscn")
 const WHALE := preload("res://scenes/enemies/wasabi_whale.tscn")
 const PRETZEL := preload("res://scenes/enemies/pretzel.tscn")
+const GRILLMASTER := preload("res://scenes/enemies/grill_master.tscn")
 const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
 const GRILL := preload("res://scripts/enemies/grill_plate.gd")
 const STALL := preload("res://scripts/enemies/market_stall.gd")
@@ -154,6 +155,7 @@ func _begin_wave(n: int) -> void:
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else 1.0)))))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
+		if n >= 13 and n % 10 == 3: to_spawn.insert(mini(3, to_spawn.size()), "grillmaster")
 	spawn_timer = 0.3
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("music_wave"): sx.music_wave(n)
@@ -208,7 +210,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -246,6 +248,10 @@ func _spawn(kind: String, at = null) -> Node:
 		"pretzel":
 			e = PRETZEL.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
+		"grillmaster":
+			e = GRILLMASTER.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
+			e.dmg_mult = 0.8 if is_solo() else 1.0
 		"mint":
 			e = MINT.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
@@ -264,8 +270,9 @@ func _spawn(kind: String, at = null) -> Node:
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1 + maxi(0, wave - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
+		if kind == "grillmaster": e.max_hp *= 0.6 if is_solo() else 1.0
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
+		if kind != "grillmaster" and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
