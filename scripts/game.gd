@@ -181,6 +181,8 @@ func _ready() -> void:
 				waves.wave_cleared.connect(_on_wave_cleared)
 			if waves.has_signal("wave_started"):
 				waves.wave_started.connect(_on_wave_started)
+				var sw := OS.get_environment("HICKS_WAVE")   # test start wave -> matching arena right away
+				if sw.is_valid_int() and int(sw) > 1: set_arena.call_deferred(arena_for_wave(int(sw)))
 		else:
 			w.free()
 	if ResourceLoader.exists("res://scenes/ui/ui.tscn"):
@@ -509,6 +511,7 @@ static func is_boss(e) -> bool:
 
 ## Music: fight <-> boss track. Boss phases are pushed by the boss itself.
 var _boss: Node = null
+var _boss_on := false   # freed _boss != null is unreliable -> explicit flag
 var _scan_t := 0.0
 func _music_tick() -> void:
 	if not started or over: return
@@ -519,17 +522,18 @@ func _music_tick() -> void:
 	_scan_t -= get_process_delta_time()
 	if _scan_t > 0.0: return
 	_scan_t = 0.5
-	var had := _boss != null
+	var had := _boss_on
 	_boss = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if is_boss(e) and e.get("dead") != true:
 			_boss = e
 			break
-	if _boss and not had:
+	_boss_on = _boss != null
+	if _boss_on and not had:
 		Sfx.music_track("boss")
 		Sfx.music_boss_phase(1, false)
 		if Sfx.has_method("announce"): Sfx.announce("boss")
-	elif not _boss and had:
+	elif not _boss_on and had:
 		if Sfx.has_method("music_victory"):
 			Sfx.music_victory()
 			await get_tree().create_timer(3.0, false).timeout
