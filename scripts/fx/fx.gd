@@ -939,6 +939,11 @@ func _physics_process(delta: float) -> void:
 	var gm := get_tree().get_first_node_in_group("game")
 	if gm and gm.has_signal("perk_chosen") and not gm.is_connected("perk_chosen", _on_perk_chosen):
 		gm.connect("perk_chosen", _on_perk_chosen)
+	if gm and gm.has_signal("arena_changed") and not gm.is_connected("arena_changed", _on_arena_changed):
+		gm.connect("arena_changed", _on_arena_changed.bind(gm))
+	var wv := get_tree().get_first_node_in_group("waves")
+	if wv and wv.has_signal("boss_spawned") and not wv.is_connected("boss_spawned", _on_boss_spawned):
+		wv.connect("boss_spawned", _on_boss_spawned)
 	for b in get_tree().get_nodes_in_group("bosses"):
 		if b is Node3D and b.has_signal("phase_changed") and not b.is_connected("phase_changed", _on_boss_phase):
 			b.connect("phase_changed", _on_boss_phase.bind(b))
@@ -1258,6 +1263,63 @@ func _splat(pos: Vector3, col: Color, r: float) -> void:
 	tw.tween_property(mi, "scale", Vector3(r * 1.1, 1, r * 0.9), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(2.0)
 	tw.tween_property(m2, "albedo_color:a", 0.0, 1.5)
+
+const ARENA_COL := {"kueche": Color(1, 0.85, 0.5), "nachtmarkt": Color(1, 0.6, 0.2), "eisdiele": Color(0.55, 0.88, 1)}
+
+## Vollbild-Blitz (CanvasLayer + ColorRect), selbst freigebend
+func screen_flash(col: Color, dur := 0.5, a := 0.7) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 80
+	var cr := ColorRect.new()
+	cr.color = Color(col, a)
+	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(cr)
+	get_tree().root.add_child(layer)
+	var tw := cr.create_tween()
+	tw.tween_property(cr, "color:a", 0.0, dur).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(layer.queue_free)
+
+## Arena-Wechsel: Farbblitz, neue Arena federt aus dem Boden, Ring+Burst in der Mitte
+func _on_arena_changed(arena: String, gm: Node) -> void:
+	var col: Color = ARENA_COL.get(arena, Color.WHITE)
+	screen_flash(col, 0.7, 0.85)
+	shake(0.45)
+	var an = gm.get("_arena_node")
+	if an is Node3D and is_instance_valid(an):
+		var a3 := an as Node3D
+		a3.scale = Vector3(1.04, 0.05, 1.04)
+		var tw := a3.create_tween()
+		tw.tween_property(a3, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		var c := a3.global_position + Vector3.UP * 0.2
+		_fx_parent().add_child(FxBurst3D.ring(c, Color(col, 0.9), 22.0, 0.6))
+		_fx_parent().add_child(FxBurst3D.make(c + Vector3.UP, col, 30, 1.2, false))
+
+## Boss-Intro: Dreifach-Shake (steigend), dunkler Blitz, Bodenring, Modell plopt auf
+func _on_boss_spawned(b: Node) -> void:
+	if not (b is Node3D):
+		return
+	var b3 := b as Node3D
+	screen_flash(Color(0.08, 0.0, 0.12), 0.9, 0.6)
+	for i in 3:
+		get_tree().create_timer(0.18 * i + 0.05, true, false, true).timeout.connect(shake.bind(0.3 + 0.2 * i))
+	get_tree().create_timer(0.45, true, false, true).timeout.connect(_boss_ring.bind(b3))
+	var bm = b.get("model")
+	if bm is Node3D and is_instance_valid(bm):
+		var m3 := bm as Node3D
+		var s0 := m3.scale
+		m3.scale = s0 * Vector3(1.3, 0.2, 1.3)
+		var tw := m3.create_tween()
+		tw.tween_property(m3, "scale", s0, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+func _boss_ring(b) -> void:
+	if not is_instance_valid(b):
+		return
+	var p := (b as Node3D).global_position + Vector3.UP * 0.15
+	_fx_parent().add_child(FxBurst3D.ring(p, Color(1, 0.3, 0.5, 0.9), 9.0, 0.5))
+	_fx_parent().add_child(FxBurst3D.ring(p, Color(1, 0.9, 0.4, 0.7), 5.0, 0.35))
 
 func _on_player_died(p: Node) -> void:
 	if p is Node3D and is_instance_valid(p):
