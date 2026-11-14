@@ -2403,3 +2403,57 @@ static func popcorn_korn() -> Node3D:
 	sphere(sp, "B", 0.1, Vector3(0.1, 0.06, 0), pc)
 	sphere(sp, "C", 0.09, Vector3(-0.05, 0.08, 0.08), toon(Color(1, 0.82, 0.35)))
 	return root
+
+
+## Rutsch-Kugel (Eisdiele): Eiskugel "Ball" (rollt um x), Frostringe + Schneekappe drehen mit, Gesicht bleibt vorn, Tempo-Schlieren "Streak"
+static func rutsch_kugel() -> Node3D:
+	var root := Node3D.new()
+	root.name = "RutschKugel"
+	var ball := Node3D.new(); ball.name = "Ball"; ball.position.y = 0.6; root.add_child(ball)
+	var ice := mat(Color(0.28, 0.5, 0.95), 0.15, 0.35)
+	sphere(ball, "Ice", 0.58, Vector3.ZERO, ice)
+	var frost := toon(Color(0.92, 0.97, 1.0))
+	var _r0 := torus(ball, "Band0", 0.55, 0.61, Vector3.ZERO, frost)
+	var _r1 := torus(ball, "Band1", 0.55, 0.61, Vector3.ZERO, frost)
+	_r1.rotation.z = PI / 2
+	sphere(ball, "Snow", 0.3, Vector3(0, 0.42, 0), frost, Vector3(1.2, 0.5, 1.2))
+	for i in 4:
+		var a := i * TAU / 4.0 + 0.4
+		sphere(ball, "Chip%d" % i, 0.08, Vector3(sin(a) * 0.5, cos(a) * 0.5, 0.25), frost)
+	var face := Node3D.new(); face.name = "Head"; face.position = Vector3(0, 0.62, -0.55); root.add_child(face)
+	var dark := toon(Color(0.08, 0.1, 0.25))
+	for ex: float in [-0.17, 0.17]:
+		sphere(face, "Eye%d" % int(ex * 100), 0.09, Vector3(ex, 0.08, 0), toon(Color(1, 1, 1)), Vector3(1, 1.2, 0.5))
+		sphere(face, "Pupil%d" % int(ex * 100), 0.05, Vector3(ex, 0.07, -0.05), dark)
+	var brow := box(face, "Brow", Vector3(0.5, 0.05, 0.04), Vector3(0, 0.22, -0.02), dark)
+	brow.name = "Brow"
+	sphere(face, "Mouth", 0.07, Vector3(0, -0.12, 0), toon(Color(0.2, 0.35, 0.6)), Vector3(1.8, 0.6, 0.5))
+	var st := cyl(root, "Streak", 0.5, 0.05, 1.6, Vector3(0, 0.6, 1.2), _alpha(Color(0.8, 0.95, 1.0, 0.3)))
+	st.rotation.x = -PI / 2
+	st.visible = false
+	st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+## state 0 kullern, 1 tell (staucht + zittert, boese Brauen), 2 rollen (gestreckt, Schlieren); spin = Rollwinkel
+static func animate_rutsch_kugel(model: Node3D, state: int, spin: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var b := model.get_node_or_null("Ball") as Node3D
+	if b == null: return
+	b.rotation.x = -spin
+	var k := Vector3.ONE
+	var off := Vector3.ZERO
+	if state == 1:
+		k = Vector3(1.12, 0.88, 1.12)
+		off = Vector3(sin(t * 60.0) * 0.04, 0, 0)
+	elif state == 2:
+		k = Vector3(0.94, 0.94, 1.1)
+	b.scale = b.scale.lerp(k, 0.3)
+	b.position = Vector3(0, 0.6 * b.scale.y, 0) + off
+	var h := model.get_node_or_null("Head") as Node3D
+	if h:
+		h.position = Vector3(off.x, 0.62 * b.scale.y + (0.0 if state == 2 else absf(sin(spin)) * 0.03), -0.55 * b.scale.z)
+		var br := h.get_node_or_null("Brow") as Node3D
+		if br: br.rotation.z = 0.0 if state == 0 else sin(t * 2.0) * 0.05
+		if br: br.position.y = 0.22 if state == 0 else 0.16
+	var st := model.get_node_or_null("Streak") as Node3D
+	if st: st.visible = state == 2

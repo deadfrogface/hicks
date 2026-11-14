@@ -567,6 +567,9 @@ func build_popcorn_tuete() -> Node3D: return FxModels.outline(FxModels.popcorn_t
 func animate_popcorn_tuete(model: Node3D, state: int = 0, fill: float = 1.0) -> void:
 	FxModels.animate_popcorn_tuete(model, state, fill, _time)
 func build_popcorn_korn() -> Node3D: return _self_anim(FxModels.outline(FxModels.popcorn_korn(), 0.025), 9.0)
+func build_rutsch_kugel() -> Node3D: return FxModels.outline(FxModels.rutsch_kugel(), 0.045, Color(0.05, 0.08, 0.25))
+func animate_rutsch_kugel(model: Node3D, state: int = 0, spin: float = 0.0) -> void:
+	FxModels.animate_rutsch_kugel(model, state, spin, _time)
 func build_zausel(tier: int = 2) -> Node3D: return FxModels.outline(FxModels.zausel(tier), 0.03)
 func animate_zausel(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_zausel(model, state, rage, _time)
