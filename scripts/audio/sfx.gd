@@ -104,6 +104,16 @@ func _exit_tree() -> void:
 	if _music_thread:
 		_music_thread.wait_to_finish()
 		_music_thread = null
+	# stop + detach streams so no playback objects leak at quit
+	for p in _pool:
+		p.stop()
+		p.stream = null
+	for p in _pool2d:
+		p.stop()
+		p.stream = null
+	if _music_player:
+		_music_player.stop()
+		_music_player.stream = null
 
 
 # ---------------------------------------------------------------- public API
