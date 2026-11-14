@@ -167,9 +167,13 @@
 ## Mix priorities / dynamic ducking:
 ##   PRIORITY sounds (life_lost, combo, boss_stinger, elite_spawn, game_over, victory, ui_*)
 ##   get +PRIORITY_BOOST_DB, skip density ducking and are never stolen by other voices.
-##   Music is ducked dynamically by SFX density (SFX-bus peak follower + active voice count):
-##   up to DYN_DUCK_MAX_DB, attack ~80 ms, release ~600 ms; total music ducking (incl.
-##   stingers) is capped at MUSIC_DUCK_FLOOR_DB below its resting level.
+##   Music AND ambience are ducked (SFX never): stingers/chain/intro/flambé set hold-type
+##   duck requests (deepest active wins, retriggers only extend the hold -> no re-attack
+##   pumping; attack DUCK_ATTACK, release DUCK_RELEASE), plus a slow SFX-density duck
+##   (SFX-bus peak follower + voice count, up to DYN_DUCK_MAX_DB, attack 150 ms, release
+##   1.2 s). Music takes min(stinger, density) (not the sum), floor MUSIC_DUCK_FLOOR_DB.
+##   Ambience follows the same envelope plus AMB_SIDECHAIN_DB extra from SFX density so
+##   chatter/sizzle never masks hiccups (targets: audio/loudness.txt "mix targets").
 ##
 ## Throttling: besides voice limits, MIN_INTERVAL spaces out repeated triggers of the same
 ## sound (e.g. puddle_step from several puddles/players, elite_spawn for a whole wave).
@@ -311,8 +315,15 @@ const SPRINT_ON_DELAY := 0.08     # sprinting must hold this long before the loo
 const SPRINT_OFF_DELAY := 0.25    # ... and be off this long before it stops (hysteresis)
 const PICKLE_KINDS := ["gurke", "pickle", "gherkin", "gurkenglas", "sour"]
 const PICKLE_TIME := 5.0
-const CHAIN_DUCK_DB := -4.0
+const CHAIN_DUCK_DB := -3.0
 const INTRO_DUCK_DB := -6.0
+const FLAMBE_DUCK_DB := -3.0       # grillmeister_sizzle (gm_flambe) whoosh
+const DUCK_ATTACK := 0.06          # s, one-pole in dB
+const DUCK_RELEASE := 0.8
+const AMB_SIDECHAIN_DB := 1.5      # extra ambience duck at full SFX density
+const NIGHT_AMB_DB := -1.5         # night market bed (crowd chatter) sits lower than the kitchen
+var _duck_reqs: Array = []         # [[amount_db, until_s], ...]
+var _amb_duck_db := 0.0
 const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
 const CHAIN_MULTI_SIGNALS := ["hicks_chain_multi", "chain_multi"]
@@ -374,12 +385,12 @@ const LOOP_DENSITY_DB := 2.0
 const PRIORITY_BOOST_DB := 1.5
 ## Per-sound density ducking override (dB per doubling of same-name voices).
 const DENSITY_OVERRIDE := {"shot": 3.5}
-const DYN_DUCK_MAX_DB := 5.0
-const DYN_DUCK_START_DB := -24.0   # SFX-bus peak where ducking starts
-const DYN_DUCK_FULL_DB := -9.0     # ... and reaches DYN_DUCK_MAX_DB
-const DYN_DUCK_ATTACK := 0.08
-const DYN_DUCK_RELEASE := 0.6
-const MUSIC_DUCK_FLOOR_DB := -10.0
+const DYN_DUCK_MAX_DB := 4.0
+const DYN_DUCK_START_DB := -20.0   # SFX-bus peak where ducking starts
+const DYN_DUCK_FULL_DB := -8.0     # ... and reaches DYN_DUCK_MAX_DB
+const DYN_DUCK_ATTACK := 0.15
+const DYN_DUCK_RELEASE := 1.2
+const MUSIC_DUCK_FLOOR_DB := -8.0
 const CATEGORIES := ["voice", "impact", "ambient", "ui", "jingle", "music", "ambience"]
 const SETTINGS_PATH := "user://audio.cfg"
 const SETTINGS_BUSES := ["Master", "SFX", "Music", "Ambient"]
@@ -482,7 +493,6 @@ var _mheat_g := 0.0
 var _mheat_comp_db := 0.0
 var _fight_sync: AudioStreamSynchronized
 var _stem_tweens := {}
-var _duck_tween: Tween
 var _last_hick := {}           # bank index -> last variant index
 var _heat := {}                # player id -> 0..1
 
@@ -596,6 +606,7 @@ func _process(delta: float) -> void:
 	if prof: _pt("music")
 	_update_beat()
 	if prof: _pt("beat")
+	_update_duck(delta)
 	_update_dyn_duck(delta)
 	if prof: _pt("dyn_duck")
 	_update_fades(delta)
@@ -757,6 +768,12 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		stream = arr[_rng.randi() % arr.size()]
 		pos = null   # jingle: global
 		_duck(stream, INTRO_DUCK_DB)
+	elif key == "grillmeister_sizzle" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = _rng.randf_range(0.96, 1.04)
+		if _interval_peek(key):
+			_duck(stream, FLAMBE_DUCK_DB)
 	elif key == "chain_chord" and _bank.has(key):
 		var arr: Array = _bank[key]   # v = length-2, built in C -> transpose to the music's key
 		stream = arr[clampi(maxi(player_id, 2) - 2, 0, arr.size() - 1)]
@@ -1283,7 +1300,10 @@ func _update_ambient(delta: float) -> void:
 	_amb_night = move_toward(_amb_night, 1.0 if _night else 0.0, delta / AMBIENT_FADE)
 	var gk := cos(_amb_night * PI * 0.5)
 	var gn := sin(_amb_night * PI * 0.5)
-	var base := ambient_volume_db + lerpf(-9.0, 3.0, _amb_intensity)
+	# ducked with the music (stingers) + SFX-density sidechain; SFX itself is never ducked
+	var amb_target := minf(_duck_db, _dyn_duck_db * (1.0 + AMB_SIDECHAIN_DB / DYN_DUCK_MAX_DB))
+	_amb_duck_db = maxf(amb_target, -12.0)
+	var base := ambient_volume_db + lerpf(-9.0, 3.0, _amb_intensity) + _amb_duck_db
 	_ambient_player.volume_db = base + linear_to_db(maxf(g * gk, 0.0001))
 	if _ambient_night_player:
 		var want := _amb_x > 0.0 and gn > 0.001 and _music.has("ambient_night")
@@ -1292,7 +1312,7 @@ func _update_ambient(delta: float) -> void:
 			_ambient_night_player.play()
 		elif not want and _ambient_night_player.playing:
 			_ambient_night_player.stop()
-		_ambient_night_player.volume_db = base + linear_to_db(maxf(g * gn, 0.0001))
+		_ambient_night_player.volume_db = base + NIGHT_AMB_DB + linear_to_db(maxf(g * gn, 0.0001))
 
 
 func get_bus_volume(bus: String) -> float:
@@ -1624,12 +1644,28 @@ func _duck(stream: AudioStream, amount_db: float = DUCK_DB) -> void:
 	var length := 1.5
 	if stream:
 		length = stream.get_length()
-	if _duck_tween and _duck_tween.is_valid():
-		_duck_tween.kill()
-	_duck_tween = create_tween()
-	_duck_tween.tween_property(self, "_duck_db", minf(amount_db, _duck_db), 0.08)
-	_duck_tween.tween_interval(maxf(length - 0.5, 0.2))
-	_duck_tween.tween_property(self, "_duck_db", 0.0, 0.6)
+	var until := Time.get_ticks_msec() / 1000.0 + maxf(length - 0.5, 0.2)
+	for r in _duck_reqs:   # same depth already held: just extend (no re-attack)
+		if is_equal_approx(float(r[0]), amount_db):
+			r[1] = maxf(float(r[1]), until)
+			return
+	_duck_reqs.append([amount_db, until])
+
+
+## Stinger duck envelope (music + ambience): deepest live request, one-pole attack/release.
+func _update_duck(delta: float) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var target := 0.0
+	for i in range(_duck_reqs.size() - 1, -1, -1):
+		var r: Array = _duck_reqs[i]
+		if now >= float(r[1]):
+			_duck_reqs.remove_at(i)
+		else:
+			target = minf(target, float(r[0]))
+	var tc := DUCK_ATTACK if target < _duck_db else DUCK_RELEASE
+	_duck_db += (target - _duck_db) * clampf(delta / tc, 0.0, 1.0)
+	if absf(_duck_db) < 0.01 and target == 0.0:
+		_duck_db = 0.0
 
 
 func _update_music() -> void:
@@ -1686,7 +1722,7 @@ func _fade_all_out() -> void:
 
 
 func _update_fades(delta: float) -> void:
-	var base := music_volume_db + _wave_boost_db + _mheat_comp_db + _pause_db + maxf(_duck_db + _dyn_duck_db, MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
+	var base := music_volume_db + _wave_boost_db + _mheat_comp_db + _pause_db + maxf(minf(_duck_db, _dyn_duck_db), MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
 	for mp in _music_players:
 		var x: float = mp.get_meta("x")
 		var dir: float = mp.get_meta("dir")
@@ -2389,7 +2425,7 @@ func _update_dyn_duck(delta: float) -> void:
 	for p in _pool:
 		if p.playing and not String(p.get_meta("key", "")).begins_with("ui_"):
 			voices += 1
-	target = minf(target, -DYN_DUCK_MAX_DB * clampf((voices - 3) / 9.0, 0.0, 1.0))
+	target = minf(target, -DYN_DUCK_MAX_DB * clampf((voices - 6) / 12.0, 0.0, 1.0))
 	var tc2 := DYN_DUCK_ATTACK if target < _dyn_duck_db else DYN_DUCK_RELEASE
 	_dyn_duck_db += (target - _dyn_duck_db) * clampf(delta / tc2, 0.0, 1.0)
 

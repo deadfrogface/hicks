@@ -1,5 +1,5 @@
 ## BusSetup – creates the HICKS! audio buses + protective effects if missing.
-##   Master  <- HardLimiter (ceiling -0.5 dBFS)  – 4 players at full chaos never clip
+##   Master  <- HardLimiter (ceiling -3.3 dBFS)  – 4 players at full chaos stay <= -3 dBFS
 ##   SFX     -> Master, Compressor (thr -6 dB, 3:1, 2 ms attack) – tames stacked hiccups/shots
 ##   Music   -> Master, Phaser (disabled; sfx.gd enables it mildly as boss-music heat shimmer),
 ##              LowPass (disabled; pause-menu sweep)
@@ -10,7 +10,7 @@ extends RefCounted
 const SFX_BUS := &"SFX"
 const MUSIC_BUS := &"Music"
 const AMBIENT_BUS := &"Ambient"
-const LIMITER_CEILING_DB := -0.5
+const LIMITER_CEILING_DB := -3.3
 
 
 static func ensure() -> void:
@@ -18,6 +18,11 @@ static func ensure() -> void:
 	_ensure_bus(SFX_BUS)
 	_ensure_bus(AMBIENT_BUS)
 	var master := AudioServer.get_bus_index(&"Master")
+	if master != -1:   # older layouts had a -0.5 dB ceiling: update in place
+		for i in AudioServer.get_bus_effect_count(master):
+			var e := AudioServer.get_bus_effect(master, i)
+			if e.get_class().contains("Limiter") and "ceiling_db" in e:
+				e.set("ceiling_db", LIMITER_CEILING_DB)
 	if master != -1 and not _has_effect(master, "Limiter"):
 		var lim: AudioEffect
 		if ClassDB.class_exists("AudioEffectHardLimiter"):

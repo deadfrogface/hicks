@@ -1,7 +1,7 @@
 [gd_resource type="AudioBusLayout" load_steps=5 format=3]
 
 [sub_resource type="AudioEffectHardLimiter" id="AudioEffectHardLimiter_5vdc2"]
-ceiling_db = -0.5
+ceiling_db = -3.3
 
 [sub_resource type="AudioEffectPhaser" id="AudioEffectPhaser_6y4rp"]
 range_min_hz = 500.0
