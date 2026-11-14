@@ -114,7 +114,8 @@ func _heartbeat(d: float) -> void:
 		if _beat_t[pid] <= 0.0:
 			var k := inverse_lerp(HEARTBEAT_FROM, 1.0, clampf(h01, 0.0, 1.0))
 			_beat_t[pid] = lerpf(0.9, 0.3, k)   # schneller, je heißer
-			rumble(pid, 0.15 + 0.35 * k, 0.1 + 0.5 * k, 0.07)
+			if Time.get_ticks_msec() >= _r_active_until[pid]:
+				rumble(pid, 0.15 + 0.35 * k, 0.1 + 0.5 * k, 0.07)
 
 func _physics_process(_d: float) -> void:
 	_poll(1)
@@ -893,13 +894,53 @@ const RUMBLE_PATTERNS := {
 }
 var _pattern_gen := [0, 0, 0, 0]
 
+## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
+## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
+const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
+	"hit": 2, "burp": 2, "spit_hit": 2, "revive": 2, "join": 2,
+	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3}
+const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
+var _r_active_prio := [0, 0, 0, 0]
+var _r_active_until := [0, 0, 0, 0]   # msec
+var _r_last := [{}, {}, {}, {}]        # event -> msec
+var _r_load := [0.0, 0.0, 0.0, 0.0]
+var _r_load_t := [0, 0, 0, 0]
+
+func _rumble_load(pid: int) -> float:
+	var now := Time.get_ticks_msec()
+	_r_load[pid] = maxf(0.0, _r_load[pid] - (now - _r_load_t[pid]) / 1000.0 * 0.6)
+	_r_load_t[pid] = now
+	return _r_load[pid]
+
 ## Spielt ein benanntes Muster (s. RUMBLE_PATTERNS). scale skaliert die Stärke.
 func rumble_event(pid: int, event: String, scale := 1.0) -> void:
 	if not RUMBLE_PATTERNS.has(event) or not is_joined(pid):
 		return
+	var now := Time.get_ticks_msec()
+	var prio: int = RUMBLE_PRIO.get(event, 2)
+	if now - int(_r_last[pid].get(event, -100000)) < int(RUMBLE_COOLDOWN.get(event, 0.0) * 1000.0):
+		return
+	if now < _r_active_until[pid] and prio < _r_active_prio[pid]:
+		return
+	var load := _rumble_load(pid)
+	if load > RUMBLE_BUDGET and prio < 3:
+		if prio == 1:
+			return
+		scale *= 0.5
+	_r_last[pid][event] = now
+	var pat: Array = RUMBLE_PATTERNS[event]
+	var total := 0.0
+	var energy := 0.0
+	for st in pat:
+		total += st[2] + st[3]
+		energy += st[2] * maxf(st[0], st[1]) * scale
+	_r_load[pid] += energy
+	_r_active_prio[pid] = prio
+	_r_active_until[pid] = now + int(total * 1000.0)
 	_pattern_gen[pid] += 1
 	var gen: int = _pattern_gen[pid]
-	for step in RUMBLE_PATTERNS[event]:
+	for step in pat:
 		if _pattern_gen[pid] != gen:
 			return   # neueres Muster hat übernommen
 		rumble(pid, step[0] * scale, step[1] * scale, step[2])
