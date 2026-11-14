@@ -23,6 +23,12 @@ const DEADZONE := 0.2
 const AIM_DEADZONE := 0.35
 const TRIGGER_ON := 0.55
 const TRIGGER_OFF := 0.35
+const AIM_ASSIST_ANGLE := 0.30   # rad, Kegel für Ziel-Hilfe (nur Pad)
+const AIM_ASSIST_RANGE := 18.0   # Meter
+const HEARTBEAT_FROM := 0.7      # Hitze-Anteil, ab dem das Pad pocht
+var aim_assist := true
+var heat_heartbeat := true
+var _beat_t := [0.0, 0.0, 0.0, 0.0]
 const ACTIONS := ["chili", "water", "dash", "confirm", "pause"]
 
 var join_enabled := true
@@ -59,8 +65,29 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and e.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 		_mouse_active = false
 
-func _process(_d: float) -> void:
+func _process(d: float) -> void:
 	_poll(0)
+	if heat_heartbeat:
+		_heartbeat(d)
+
+func _heartbeat(d: float) -> void:
+	for n in get_tree().get_nodes_in_group("players"):
+		var pid = n.get("pid")
+		if typeof(pid) != TYPE_INT or not is_joined(pid) or is_keyboard(pid) or n.get("dead") == true:
+			continue
+		var h = n.get("heat")
+		var mh = n.get("max_heat")
+		if h == null:
+			continue
+		var h01: float = float(h) / (float(mh) if mh else 100.0)
+		if h01 < HEARTBEAT_FROM:
+			_beat_t[pid] = 0.0
+			continue
+		_beat_t[pid] -= d
+		if _beat_t[pid] <= 0.0:
+			var k := inverse_lerp(HEARTBEAT_FROM, 1.0, clampf(h01, 0.0, 1.0))
+			_beat_t[pid] = lerpf(0.9, 0.3, k)   # schneller, je heißer
+			rumble(pid, 0.15 + 0.35 * k, 0.1 + 0.5 * k, 0.07)
 
 func _physics_process(_d: float) -> void:
 	_poll(1)
@@ -277,7 +304,31 @@ func get_aim3(pid: int, cam: Camera3D = null) -> Vector3:
 					a = a.normalized()
 					_last_aim[pid] = Vector2(a.x, a.z).rotated(-c.global_rotation.y)
 					return a
-	return to_3d(get_aim(pid), c).normalized()
+	var r := to_3d(get_aim(pid), c).normalized()
+	if aim_assist and not is_keyboard(pid):
+		r = _assist(pid, r)
+	return r
+
+func _assist(pid: int, dir: Vector3) -> Vector3:
+	var n = _player_node(pid)
+	if not (n is Node3D):
+		return dir
+	var best := dir
+	var best_ang := AIM_ASSIST_ANGLE
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e is Node3D) or not is_instance_valid(e):
+			continue
+		var to: Vector3 = e.global_position - n.global_position
+		to.y = 0.0
+		var dist := to.length()
+		if dist < 0.01 or dist > AIM_ASSIST_RANGE:
+			continue
+		var ang := dir.angle_to(to)
+		if ang < best_ang:
+			best_ang = ang
+			best = to / dist
+	# sanft: halb zur Zielrichtung ziehen
+	return dir.slerp(best, 0.6).normalized() if best != dir else dir
 
 ## Kamera des Spielers: SplitScreen-View, sonst aktive 3D-Kamera.
 func camera_of(pid: int) -> Camera3D:
