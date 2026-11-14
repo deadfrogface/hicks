@@ -57,7 +57,7 @@ func _hook_signals() -> void:
 			continue
 		connected[id] = true
 		if p.has_signal("hiccup"):
-			p.hiccup.connect(func(_a = null, _b = null, _c = null): hic_flash[_pid(p)] = 1.0)
+			p.hiccup.connect(_on_hiccup.bind(_pid(p)))
 	var w := get_tree().get_first_node_in_group("waves")
 	if w == null:
 		w = get_tree().current_scene.find_child("Waves", true, false) if get_tree().current_scene else null
@@ -421,3 +421,8 @@ func _player_node(pid: int) -> Node:
 	for p in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed"):
 		if _pid(p) == pid: return p
 	return null
+
+
+## Gebunden statt Lambda: kein Capture auf freigegebenen Spieler (Hotjoin-Leave). hiccup(player) + gebundene pid.
+func _on_hiccup(_pl, pid: int) -> void:
+	hic_flash[pid] = 1.0

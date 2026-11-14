@@ -32,7 +32,7 @@ func _process(delta: float) -> void:
 
 func _on_boss(b: Node) -> void:
 	if b and b.has_signal("died"):
-		b.died.connect(func(_e = null): _show(), CONNECT_ONE_SHOT)
+		b.died.connect(_on_boss_died, CONNECT_ONE_SHOT)
 
 func _show() -> void:
 	var go := get_parent().get_node_or_null("GameOver")
@@ -79,3 +79,7 @@ func _draw() -> void:
 	var nt := "WEITER GEHT'S - ES HICKST NOCH!"
 	var nw := font.get_string_size(nt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	draw_string(font, Vector2(c.x - nw / 2, c.y + 140), nt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.6, 0.6, (0.5 + 0.5 * sin(t * 4)) * k))
+
+
+func _on_boss_died(_e = null) -> void:
+	_show()
