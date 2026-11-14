@@ -1041,6 +1041,10 @@ func _frost_hook() -> void:
 		g.connect("player_revived", _on_revived)
 	if g.has_signal("player_spawned") and not g.is_connected("player_spawned", _on_dropin):
 		g.connect("player_spawned", _on_dropin)
+	if g.has_signal("perk_offer") and not g.is_connected("perk_offer", _on_perk_offer):
+		g.connect("perk_offer", _on_perk_offer)
+	if g.has_signal("perk_chosen") and not g.is_connected("perk_chosen", _on_perk_chosen):
+		g.connect("perk_chosen", _on_perk_chosen)
 	for sig in ["hicks_chain", "hicks_chain_multi"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain_rumble):
 			g.connect(sig, _on_chain_rumble)
@@ -1155,6 +1159,31 @@ func _on_chain(_a = null, _b = null, _c = null) -> void:
 	_show_hint("ZUSAMMEN HICKSEN! Gleichzeitig hicksen -> Kettenblitz", Color(0.6, 0.9, 1.0), 2.5)
 
 ## Einmaliger Hinweis-Banner unter dem Game-Node (Tutorial-Stil).
+## Perks: Bots wählen nach kurzer "Bedenkzeit" den niedrigsten Stand (Solo ohne revive), Tiebreak hicks > chili > revive (Koop: pro Spieler rotiert).
+func _on_perk_offer(pid: int, ids: Array) -> void:
+	if not bots.has(pid) or not is_joined(pid): return
+	var g := _game_node()
+	if g == null: return
+	var p = _player_node(pid)
+	var perks: Dictionary = p.get("perks") if p and p.get("perks") is Dictionary else {}
+	var solo_run: bool = _group("players").size() <= 1
+	var pref := ["hicks", "chili", "revive"]
+	if not solo_run:   # Koop: Rollen verteilen (P1 hicks, P2 chili, P3 revive, ...)
+		for i in pid % 3: pref.push_back(pref.pop_front())
+	var best := ""
+	var best_s := 1e9
+	for id in ids:
+		var sc := float(perks.get(id, 0)) * 10.0 + float(pref.find(id) if pref.has(id) else 5)
+		if id == "revive" and solo_run: sc += 100.0
+		if sc < best_s: best_s = sc; best = id
+	if best == "": return
+	await get_tree().create_timer(randf_range(0.6, 1.6), false).timeout
+	if is_instance_valid(g) and g.has_method("choose_perk"):
+		g.choose_perk(pid, best)
+
+func _on_perk_chosen(pid: int, _id: String, _lvl: int) -> void:
+	if is_joined(pid): rumble_event(pid, "pickup")
+
 ## Drop-in mitten im Lauf: neben einen lebenden Mitspieler setzen statt Arena-Mitte, Hinweis + Rumble.
 func _on_dropin(p: Node) -> void:
 	var g := _game_node()
