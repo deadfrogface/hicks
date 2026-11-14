@@ -1703,3 +1703,57 @@ static func animate_mole(model: Node3D, dazed: bool, t: float) -> void:
 	var lamp := model.get_node_or_null("Lamp") as Node3D
 	if lamp:
 		lamp.scale = Vector3.ONE * (1.0 + (sin(t * 23.0) * 0.15 if dazed else 0.0))
+
+## Mini-Boss Nachtmarkt "Grillmeister": dicker Koch mit Kochmuetze, Schuerze, Schnurrbart, Zange (R) + Wurst (L)
+static func grillmeister() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Grillmeister"
+	var skin := toon(Color(0.95, 0.68, 0.52))
+	var white := toon(Color(0.97, 0.96, 0.92))
+	var body := Node3D.new(); body.name = "Body"; root.add_child(body)
+	sphere(body, "Belly", 0.85, Vector3(0, 1.0, 0), toon(Color(0.85, 0.2, 0.15)), Vector3(1.1, 1.0, 1.0))
+	box(body, "Apron", Vector3(0.8, 0.85, 0.08), Vector3(0, 0.9, -0.8), white)
+	box(body, "ApronFlame", Vector3(0.4, 0.3, 0.02), Vector3(0, 0.95, -0.85), mat(Color(1, 0.5, 0.1), 0.5, 0.8))
+	for lx: float in [-0.35, 0.35]:
+		cyl(body, "Leg%d" % int(lx * 10), 0.2, 0.22, 0.5, Vector3(lx, 0.25, 0), toon(Color(0.2, 0.2, 0.25)))
+	var head := Node3D.new(); head.name = "Head"; head.position = Vector3(0, 2.05, 0); body.add_child(head)
+	sphere(head, "Face", 0.45, Vector3.ZERO, skin)
+	sphere(head, "Nose", 0.12, Vector3(0, -0.02, -0.43), toon(Color(0.95, 0.45, 0.4)))
+	for ex: float in [-0.16, 0.16]:
+		sphere(head, "Eye%d" % int(ex * 100), 0.07, Vector3(ex, 0.12, -0.39), toon(Color(0.08, 0.05, 0.08)))
+		var br := box(head, "Brow%d" % int(ex * 100), Vector3(0.18, 0.05, 0.05), Vector3(ex, 0.24, -0.4), toon(Color(0.25, 0.15, 0.1)))
+		br.rotation.z = -0.35 * signf(ex)
+		var ms := sphere(head, "Stache%d" % int(ex * 100), 0.12, Vector3(ex * 1.1, -0.13, -0.38), toon(Color(0.25, 0.15, 0.1)), Vector3(1.6, 0.6, 0.7))
+		ms.rotation.z = 0.4 * signf(ex)
+	cyl(head, "HatBand", 0.36, 0.36, 0.2, Vector3(0, 0.42, 0), white)
+	sphere(head, "HatTop", 0.42, Vector3(0, 0.75, 0), white, Vector3(1.1, 0.8, 1.1))
+	for side: int in [-1, 1]:
+		var arm := Node3D.new(); arm.name = "ArmL" if side < 0 else "ArmR"
+		arm.position = Vector3(0.9 * side, 1.5, 0); body.add_child(arm)
+		var up := cyl(arm, "Upper", 0.16, 0.18, 0.8, Vector3(0.15 * side, -0.35, 0), skin)
+		up.rotation.z = 0.3 * side
+		sphere(arm, "Hand", 0.17, Vector3(0.3 * side, -0.75, -0.1), skin)
+		if side > 0:
+			for tz: float in [-0.04, 0.04]:
+				box(arm, "Tong%d" % int(tz * 100), Vector3(0.04, 0.04, 0.7), Vector3(0.3, -0.75 + tz, -0.45), mat(Color(0.75, 0.75, 0.8), 0.25))
+		else:
+			var w := cyl(arm, "Wurst", 0.09, 0.09, 0.55, Vector3(-0.3, -0.75, -0.35), toon(Color(0.75, 0.35, 0.2)))
+			w.rotation.x = PI / 2
+	return root
+
+## state 0 idle, 1 tell (Wurst hoch, Brauen runter), 2 wurf; rage 0..1 faerbt Gesicht rot
+static func animate_grillmeister(model: Node3D, state: int, rage: float, t: float) -> void:
+	var b := model.get_node_or_null("Body") as Node3D
+	if b == null: return
+	b.position.y = absf(sin(t * 6.0)) * 0.08
+	b.rotation.z = sin(t * 3.0) * 0.05
+	var al := b.get_node_or_null("ArmL") as Node3D
+	var ar := b.get_node_or_null("ArmR") as Node3D
+	var tgt_l := 0.3 * sin(t * 3.0)
+	if state == 1: tgt_l = -2.6
+	elif state == 2: tgt_l = 1.2
+	if al: al.rotation.x = lerpf(al.rotation.x, tgt_l, 0.25)
+	if ar: ar.rotation.x = sin(t * 9.0) * 0.25 - 0.4
+	var face := b.get_node_or_null("Head/Face") as MeshInstance3D
+	if face and face.material_override is StandardMaterial3D:
+		(face.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.68, 0.52).lerp(Color(1, 0.3, 0.25), clampf(rage, 0, 1))

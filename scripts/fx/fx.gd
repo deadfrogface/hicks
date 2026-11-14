@@ -503,6 +503,13 @@ func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), 0.025)
 func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), 0.03)
 func animate_pretzel(model: Node3D, state: int = 0, rage: int = 0) -> void:
 	FxModels.animate_pretzel(model, state, rage, _time)
+func build_grillmeister() -> Node3D:
+	var m := FxModels.grillmeister()
+	var face := m.get_node_or_null("Body/Head/Face") as MeshInstance3D
+	if face: face.material_override = (face.material_override as Material).duplicate() if face.material_override else null
+	return m
+func animate_grillmeister(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
+	FxModels.animate_grillmeister(model, state, rage, _time)
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
