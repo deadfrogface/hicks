@@ -41,6 +41,8 @@ var invuln := 0.0
 var visual: Node3D
 var score := 0
 var kills := 0
+var _streak := 0
+var _streak_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
@@ -145,6 +147,8 @@ func _physics_process(dt: float) -> void:
 		explode()
 		return
 	invuln -= dt
+	_streak_t -= dt
+	if _streak_t <= 0.0: _streak = 0
 	squash = move_toward(squash, 0.0, dt * 4.0)
 	_update_visual()
 
@@ -225,6 +229,8 @@ func explode() -> void:
 	if not alive: return
 	Sfx.play("explode", self, pid)
 	G.fx("shake", [16.0])
+	var gm0 = get_tree().get_first_node_in_group("game")
+	if gm0 and gm0.has_method("hitstop"): gm0.hitstop(0.25, 0.1)
 	G.fx("explosion", [global_position, BOOM_RADIUS])
 	Inputs.rumble(pid, 1.0, 1.0, 0.6)
 	for e in get_tree().get_nodes_in_group("enemies"):
@@ -250,6 +256,11 @@ func deal(e: Node, dmg: float) -> void:
 		var base: int = int(e.get("score")) if is_instance_valid(e) and e.get("score") != null else 10
 		score += base * m
 		kills += 1
+		_streak += 1
+		_streak_t = 0.6
+		if _streak >= 3 or base >= 100:
+			var gm = get_tree().get_first_node_in_group("game")
+			if gm and gm.has_method("hitstop"): gm.hitstop(0.05 if base < 100 else 0.18)
 		if m > 1 and is_instance_valid(e):
 			G.fx("pop_text", [e.global_position + Vector3.UP * 2.0, "x%d!" % m, Color("ff6020")])
 

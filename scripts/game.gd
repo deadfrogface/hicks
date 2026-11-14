@@ -24,6 +24,17 @@ var pickup_timer := 2.0
 ## Solo mode: with exactly 1 player there is no coop revive, so you get extra lives.
 const SOLO_LIVES := 3
 var solo_lives := SOLO_LIVES
+## Short freeze-frame for impact. Real-time timer, nested calls keep the longest.
+var _stop_until := 0
+func hitstop(dur: float = 0.06, scale: float = 0.05) -> void:
+	var until := Time.get_ticks_msec() + int(dur * 1000.0)
+	if until <= _stop_until: return
+	_stop_until = until
+	Engine.time_scale = scale
+	await get_tree().create_timer(dur, true, false, true).timeout
+	if Time.get_ticks_msec() >= _stop_until:
+		Engine.time_scale = 1.0
+
 func total_score() -> int:
 	var s := 0
 	for p in players.values():
@@ -188,6 +199,8 @@ func _on_player_died(p: Node) -> void:
 		if is_instance_valid(p) and not p.alive and not over:
 			p.revive()
 			p.hp = p.max_hp
+			p.heat = 0.0
+			p.invuln = 2.5
 		return
 	await get_tree().process_frame
 	if get_tree().get_nodes_in_group("players").is_empty() and not over:
