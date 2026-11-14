@@ -72,7 +72,7 @@ func _ready() -> void:
 	if _sx and _sx.has_signal("bar"):
 		_sx.connect("bar", _on_bar)
 	if _sx and _sx.has_signal("beat"):
-		_sx.connect("beat", func(n: int) -> void: _beat_n = n)
+		_sx.connect("beat", _on_beat)
 
 ## Sfx-Bar-Hook: jeder 4. Takt = Gruppen-Hicks (alle hopsen gleichzeitig), sonst Licht-Flash
 func _on_bar(n: int) -> void:
@@ -167,3 +167,6 @@ func _parade(d: float) -> void:
 			tw.tween_property(_pz, "scale", Vector3(0.01, 1.6, 0.01), 0.14)
 			tw.tween_callback(_pz.queue_free)
 			_pz_next = randf_range(4.0, 7.0)
+
+func _on_beat(n) -> void:
+	_beat_n = int(n)

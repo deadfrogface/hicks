@@ -66,13 +66,13 @@ func _boss_arena(dt: float) -> void:
 
 # ---------------- Hit-Funken (Pool, feste Node-Anzahl) ----------------
 const SPARK_POOL := 10
-var _sparks: Array[CPUParticles3D] = []
+var _sparks: Array = []  # untyped: may hold freed objects
 var _spark_i := 0
 
 func _hit_sparks(pos: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	_sparks = _sparks.filter(func(x): return is_instance_valid(x))
+	_sparks = _alive(_sparks)
 	if _sparks.size() < SPARK_POOL:
 		var p := CPUParticles3D.new()
 		p.name = "FxSparks"
@@ -107,7 +107,7 @@ func _hit_sparks(pos: Vector3) -> void:
 		p.scale_amount_curve = cv
 		_fx_parent().add_child(p)
 		_sparks.append(p)
-	var e: CPUParticles3D = _sparks[_spark_i % _sparks.size()]
+	var e := _sparks[_spark_i % _sparks.size()] as CPUParticles3D
 	_spark_i += 1
 	e.global_position = pos
 	e.restart()
@@ -1755,7 +1755,7 @@ func _dust() -> CPUParticles3D:
 
 ## Hicks-Blasen in Spielerfarbe, steigen aus dem Kopf (Pool, restart statt neu bauen)
 var _bubble_mesh: SphereMesh
-var _bubble_pool: Array[CPUParticles3D] = []
+var _bubble_pool: Array = []  # untyped: may hold freed objects
 var _bubble_i := 0
 func _bubble_emitter() -> CPUParticles3D:
 	if _bubble_mesh == null:
@@ -1769,7 +1769,7 @@ func _bubble_emitter() -> CPUParticles3D:
 		mt.vertex_color_use_as_albedo = true
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_bubble_mesh.material = mt
-	_bubble_pool = _bubble_pool.filter(func(q: CPUParticles3D) -> bool: return is_instance_valid(q))
+	_bubble_pool = _alive(_bubble_pool)
 	if _bubble_pool.size() < 8:
 		var p := CPUParticles3D.new()
 		p.one_shot = true
@@ -1801,7 +1801,7 @@ func _bubble_emitter() -> CPUParticles3D:
 		_bubble_pool.append(p)
 		return p
 	_bubble_i = (_bubble_i + 1) % _bubble_pool.size()
-	return _bubble_pool[_bubble_i]
+	return _bubble_pool[_bubble_i] as CPUParticles3D
 
 func _hicks_bubbles(pos: Vector3, col: Color) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -2371,3 +2371,10 @@ func _on_powerup(kind: String, on: bool, p: Node) -> void:
 			ring(pos, Color(0.85, 1.0, 1.0), 4.0)
 		else:
 			burst(pos, col, 6)
+
+## Freed-safe filter (no typed lambda params: crash on Windows/AMD with freed objects)
+static func _alive(a: Array) -> Array:
+	var out: Array = []
+	for v in a:
+		if is_instance_valid(v): out.append(v)
+	return out
