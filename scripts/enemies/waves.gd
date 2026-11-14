@@ -17,6 +17,7 @@ const FROG := preload("res://scenes/enemies/yawn_frog.tscn")
 const LLAMA := preload("res://scenes/enemies/spit_llama.tscn")
 const MOLE := preload("res://scenes/enemies/burp_mole.tscn")
 const WHALE := preload("res://scenes/enemies/wasabi_whale.tscn")
+const PRETZEL := preload("res://scenes/enemies/pretzel.tscn")
 const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
 const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
 
@@ -121,6 +122,7 @@ func _pick_kind(n: int) -> String:
 	if n >= 4: w["llama"] = clampf(0.15 + (n - 4) * 0.06, 0.15, 0.5)
 	if n >= 5: w["mole"] = clampf(0.15 + (n - 5) * 0.05, 0.15, 0.4) * (0.6 if is_solo() else 1.0)
 	if n >= 8: w["mint"] = clampf(0.12 + (n - 8) * 0.04, 0.12, 0.35) * (0.6 if is_solo() else 1.0)
+	if n >= 6: w["pretzel"] = clampf(0.1 + (n - 6) * 0.03, 0.1, 0.3) * (0.5 if is_solo() else 1.0)
 	var total := 0.0
 	for k in w: total += w[k]
 	var r := randf() * total
@@ -161,7 +163,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -196,6 +198,9 @@ func _spawn(kind: String, at = null) -> Node:
 		"llama":
 			e = LLAMA.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
+		"pretzel":
+			e = PRETZEL.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
 		"mint":
 			e = MINT.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
@@ -227,6 +232,7 @@ func _spawn(kind: String, at = null) -> Node:
 	_target().add_child(e)
 	if e.has_meta("elite") and e.get("visual") is Node3D:
 		e.visual.scale *= 1.35
+	if kind == "pretzel": _pretzel_squad(e)
 	if kind == "boss": boss_spawned.emit(e)
 	return e
 
@@ -237,3 +243,25 @@ func spawn_minions(at: Vector3, n: int) -> void:
 		e.position = Vector3(at.x, 0.0, at.z) + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / n) * 4.0
 		e.died.connect(func(en): enemy_killed.emit(en, en.score))
 		_target().add_child(e)
+
+## Brezel-Bande: 2 Kumpel mit gleichen Werten neben den ersten setzen.
+func _pretzel_squad(lead: Node3D) -> void:
+	var sq: Array = [lead]
+	lead.squad = sq
+	for i in 2:
+		var m: Node3D = PRETZEL.instantiate()
+		m.squad = sq
+		sq.append(m)
+		m.arena = arena
+		m.position = lead.position + Vector3.RIGHT.rotated(Vector3.UP, i * PI + 0.5) * 1.2
+		m.max_hp = lead.max_hp
+		m.speed = lead.speed
+		m.contact_damage = lead.contact_damage
+		m.score = lead.score
+		if lead.has_meta("elite"):
+			m.set_meta("elite", true)
+			m.add_to_group("elites")
+		m.died.connect(func(en): enemy_killed.emit(en, en.score))
+		_target().add_child(m)
+		if m.has_meta("elite") and m.get("visual") is Node3D:
+			m.visual.scale *= 1.35
