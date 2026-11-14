@@ -469,13 +469,15 @@ var _mb_rage_on := false
 ## Versus (game.vs_round_started / vs_round_won / vs_match_won, auto-connected): countdown "3-2-1"
 ## spaced on the music beat (2 beats, capped by the round gap) so "LOS!" (versus_round_start v3, on
 ## vs_round_started) lands on the grid; versus_round_win in the winner's voice colour (pid, draw = v4,
-## draw -> versus_round_draw "hm?", music duck); versus_match_win = big fanfare jingle (Music bus). Fight stems follow the leader's wins
-## (0 -> 2 layers, 1 -> 4, match point -> all + boost).
+## draw -> versus_round_draw "hm?", music duck); versus_match_win = big fanfare jingle (Music bus). Own music: game.versus -> "fight"
+## resolves to versus_s0..s2 (A minor like the stingers, 176 BPM, same loop grid; s0 neutral, s1 someone
+## leads, s2 match point), automatic at versus start, bar-synced switch on vs_round_started; coop -> back.
 var _vs_t := 0.0                      # game time (pauses with the tree, follows time_scale)
 var _vs_cd_at := -1.0                 # expected round start (game time); -1 = no countdown pending
 var _vs_cd_next := 0                  # next count index 0..2
 var _vs_cd_step := 0.7
 var _vs_seen_pending := false
+var _vs_stage := 0                    # versus music: 0 neutral, 1 someone leads, 2 match point
 ## Popcorn-Tuete (popcorn_tuete.gd, Gegner pc_* -> popcorn_*): spawn (bag rustle + kernel rattle), tell
 ## (0.9 s rising sizzle), pop (volley, pitch 0.88-1.15), hit (paper crunch, -7 dB, 0.1 s), die (bag burst).
 ## Rutsch-Kugel (Gegner rk_* -> rutschkugel_*): spawn, tell (0.7 s wind-up crunch), roll (1.2 s one-shot;
@@ -1873,6 +1875,8 @@ func _load_music() -> void:
 
 
 func _track_key(track: String) -> String:
+	if track == "fight" and _versus_now() and SfxGen.MUSIC_TRACKS.has("versus_s%d" % _vs_stage):
+		return "versus_s%d" % _vs_stage
 	if track == "fight" and _night and SfxGen.MUSIC_TRACKS.has("night_s%d" % _endless_stage):
 		return "night_s%d" % _endless_stage
 	if track == "fight" and _ice and SfxGen.MUSIC_TRACKS.has("ice_s%d" % _endless_stage):
@@ -1917,7 +1921,7 @@ func get_beat_phase() -> float:
 func _song_family(k: String) -> String:
 	if _is_boss_key(k):
 		return "boss"
-	if k.begins_with("fight") or k.begins_with("endless") or k.begins_with("night_s") or _is_ice_key(k):
+	if k.begins_with("fight") or k.begins_with("endless") or k.begins_with("night_s") or _is_ice_key(k) or k.begins_with("versus_s"):
 		return "fight"
 	return k
 
@@ -2325,7 +2329,14 @@ func _update_versus(delta: float) -> void:
 	if g == null or g.get("versus") != true:
 		_vs_cd_at = -1.0
 		_vs_seen_pending = false
+		if _vs_stage != 0 or _want_key.begins_with("versus_s"):
+			_vs_stage = 0
+			if _music_on and _last_track == "fight" and _want_key.begins_with("versus_s"):
+				_request(_track_key("fight"))   # back to coop music
 		return
+	if _music_on and _last_track == "fight" and not _want_key.begins_with("versus_s"):
+		_vs_stage = 0
+		_request(_track_key("fight"))   # versus detected after the music started (bar-synced)
 	if not get_tree().paused:
 		_vs_t += delta
 	# first round: game waits VS_START_DELAY after the 2nd player (no signal) -> arm on _vs_pending
@@ -2346,7 +2357,24 @@ func _vs_music(wins) -> void:
 			lead = maxi(lead, int(wins[k]))
 	var g = _game_ref.get_ref() if _game_ref else null
 	var need := int(_vs_const(g, "VS_WIN", 3.0))
-	music_wave(8 if lead >= need - 1 else (4 if lead >= 1 else 2))
+	var st := 2 if lead >= need - 1 else (1 if lead >= 1 else 0)
+	music_wave(8 if st == 2 else (4 if st == 1 else 2))
+	_vs_set_stage(st)
+
+
+## Versus music stage (versus_s0 neutral / s1 lead / s2 match point), bar-synced switch.
+func _vs_set_stage(st: int) -> void:
+	_vs_stage = st
+	if _music_on and _last_track == "fight" and _want_key != _track_key("fight"):
+		_request(_track_key("fight"))
+
+
+## Is the running game a versus match? (game ref, else first node in group "game")
+func _versus_now() -> bool:
+	var g = _game_ref.get_ref() if _game_ref else null
+	if g == null and is_inside_tree():
+		g = get_tree().get_first_node_in_group("game")
+	return g != null and is_instance_valid(g) and g.get("versus") == true
 
 
 func _on_vs_round_started(_round = 0) -> void:

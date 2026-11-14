@@ -220,6 +220,7 @@ const MUSIC_TRACKS := {
 	"mb_zw_s0": 2000, "mb_zw_s1": 1930, "mb_zw_s2": 1864, "mb_zw_s3": 1803, "mb_zw_s4": 1746, "mb_zw_s5": 1693, "mb_zw_s6": 1642,
 	"mb_gm_s0": 2000, "mb_gm_s1": 1930, "mb_gm_s2": 1864, "mb_gm_s3": 1803, "mb_gm_s4": 1746, "mb_gm_s5": 1693, "mb_gm_s6": 1642,
 	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
+	"versus_s0": 1879, "versus_s1": 1879, "versus_s2": 1879,   # versus duel music: 16th @ 176 BPM, s0 neutral / s1 lead / s2 match point
 	"stats_loop": 5600,   # game-over stats screen: STEP = one 8th @ ~118 BPM, 16 bars (~32.5 s), calm
 	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
@@ -2644,6 +2645,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.irrlicht_loop
 		elif key == "stats_loop":
 			target = LOUDNESS_DB.stats_loop
+		elif key.begins_with("versus_s"):
+			target += 0.5 * float(key.substr(8).to_int())
 		elif key.begins_with("mb_"):
 			target = LOUDNESS_DB.mb_layer + 0.25 * float(key.substr(key.length() - 1).to_int())
 		if key.begins_with("night_s") or (key.begins_with("ice_s") and key.length() == 6):
@@ -2703,6 +2706,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_cloud_bed(out, rng)
 	elif track == "stats_loop":
 		_song_stats(out, STEP, rng)
+	elif track.begins_with("versus_s"):
+		_song_versus(out, STEP, rng, track.substr(8).to_int())
 	elif track.begins_with("mb_"):
 		_song_mb(out, STEP, rng, track.substr(3, 2), track.substr(track.length() - 1).to_int())
 	elif track == "grill_sizzle_loop":
@@ -4658,3 +4663,71 @@ func _gen_eiszapfen_impact(rng: RandomNumberGenerator, v: int) -> PackedFloat32A
 	for i in 7:
 		Synth.mix_into(b, _ice_ping(rng, rng.randf_range(2500.0, 5800.0), 0.04), int((0.02 + 0.05 * i + rng.randf_range(0.0, 0.02)) * R), 0.2 * (1.0 - 0.08 * i))
 	return Synth.fade_tail(b, 0.03)
+
+
+## ---- Versus music (versus_s0..s2) -----------------------------------------------------------------
+## Competitive duel loop, A minor (stingers need no transpose), 176 BPM (STEP = 16th), 8 bars
+## Am Am F G Am Am F E. s0 = neutral (kick 4/4, backbeat snare+clap, offbeat hats, driving saw octave
+## bass, brass stabs), s1 = someone leads (+16th hats, "hic" square-lead duel riff, ghost snares, fill),
+## s2 = match point (+16th bass, extra kicks, open hats, lead doubled, crash, riser into the loop).
+## Same tempo/length for all three -> bar-synced switches keep the groove.
+func _song_versus(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, lvl: int) -> void:
+	var roots := [45, 45, 41, 43, 45, 45, 41, 40]
+	var minor := [true, true, false, false, true, true, false, false]
+	var riff_a := [0, -99, 0, 3, -99, 5, -99, 3, 7, -99, 5, 3, 0, -99, -2, -99]
+	var riff_b := [0, -99, 12, -99, 10, -99, 7, -99, 8, -99, 7, 5, 3, -99, 5, -99]
+	var kick := _kick()
+	for bar in 8:
+		var off: int = bar * 16 * STEP
+		var r: int = roots[bar]
+		var third := 3 if minor[bar] else 4
+		# drums
+		for s in [0, 4, 8, 12]:
+			Synth.mix_wrap(out, kick, off + s * STEP, 0.42)
+		if lvl >= 2 and bar % 2 == 1:
+			Synth.mix_wrap(out, kick, off + 14 * STEP, 0.32)
+			Synth.mix_wrap(out, kick, off + 7 * STEP, 0.22)
+		for s in [4, 12]:
+			Synth.mix_wrap(out, _snare(rng), off + s * STEP, 0.3)
+			Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.09, 0.001, 0.03, 1.0, rng), 1500.0, 1100.0, 900.0), off + s * STEP, 0.16)   # clap
+		if lvl >= 1 and bar % 2 == 1:
+			Synth.mix_wrap(out, _snare(rng), off + 15 * STEP, 0.1)
+		if (lvl >= 1 and bar == 7) or (lvl >= 2 and bar == 3):
+			for s in range(8, 16):
+				Synth.mix_wrap(out, _snare(rng), off + s * STEP, 0.08 + 0.025 * float(s - 8))
+		for s in 16:
+			if lvl >= 1:
+				Synth.mix_wrap(out, _hat(rng, 0.012), off + s * STEP, 0.08 if s % 4 == 2 else 0.045)
+			elif s % 4 == 2:
+				Synth.mix_wrap(out, _hat(rng, 0.015), off + s * STEP, 0.08)
+		if lvl >= 2:
+			for s in [2, 6, 10, 14]:
+				Synth.mix_wrap(out, _hat(rng, 0.06), off + s * STEP, 0.05)
+			if bar % 4 == 0:
+				Synth.mix_wrap(out, Synth.resonate(Synth.noise(1.2, 0.002, 0.45, 1.0, rng), 7000.0, 5000.0, 4000.0), off, 0.11)   # crash
+			if bar == 7:   # riser into the loop start
+				Synth.mix_wrap(out, Synth.sweep(float(16 * STEP) / Synth.RATE, Synth.midi_hz(57), Synth.midi_hz(81), 3, 0.5, 4.0), off, 0.035)
+		# bass: saw octaves (8ths; 16ths at match point)
+		var bstep := 1 if lvl >= 2 else 2
+		for s in range(0, 16, bstep):
+			var n: int = r - 12 + (12 if (s / bstep) % 2 == 1 else 0)
+			Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n), bstep * STEP - 120, 3, 0.5, false), off + s * STEP, 0.2 if s % 4 == 0 else 0.15)
+		# brass stabs (syncopated)
+		var stabs := [0, 3, 6] if lvl == 0 else [0, 3, 6, 10]
+		for i in stabs.size():
+			for n in [r + 12, r + 12 + third, r + 19]:
+				Synth.mix_wrap(out, _trumpet(Synth.midi_hz(n), int(STEP * (1.8 if i == 0 else 1.2))), off + int(stabs[i]) * STEP, 0.075 if i == 0 else 0.055)
+		# duel riff ("hic" square lead), call (bars 0/4) + answer (1/5), shifted with the chord
+		if lvl >= 1:
+			var riff: Array = riff_a if bar % 2 == 0 else riff_b
+			for s in 16:
+				if int(riff[s]) == -99:
+					continue
+				var o: int = int(riff[s])
+				if not minor[bar] and (o == 3 or o == 10):
+					o += 1
+				var n: int = 57 + (r - 45) + o
+				var hic := s == 0 or s == 8
+				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n), STEP * 2 - 150, 1, 0.25, hic), off + s * STEP, 0.075)
+				if lvl >= 2:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n + 12), STEP * 2 - 150, 1, 0.125, false), off + s * STEP, 0.035)
