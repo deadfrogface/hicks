@@ -138,6 +138,15 @@ func _draw() -> void:
 		if g and g.has_method("is_solo") and g.is_solo():
 			for li in int(UiUtil.prop(g, ["solo_lives"], 0)):
 				draw_circle(o + Vector2(slot_w - 12 - li * 22, -16), 8, col)
+		# Status: SAUER! (Gurke) / FROST (Minz-Geist)
+		var bo := o + Vector2(slot_w + 8, 0)
+		var sour := float(UiUtil.prop(p, ["sour_t"], 0.0))
+		if sour > 0.0 and not dead:
+			_badge(bo, font, "SAUER! %.1f" % sour, Color("7dff4a"), 1.0 + 0.08 * sin(t * 16.0))
+			bo.y += 34
+		var frost := float(UiUtil.prop(p, ["frost_t"], 0.0))
+		if frost > 0.0 and not dead:
+			_badge(bo, font, "FROST %.1f" % frost, Color("9fe8ff"), 1.0)
 		if p.is_in_group("downed") and p.has_method("revive_progress"):
 			var rp: float = clamp(float(p.revive_progress()), 0.0, 1.0)
 			draw_arc(o + Vector2(36, 35), 26, -PI / 2, -PI / 2 + TAU * rp, 32, Color("7dff6b"), 5)
@@ -182,6 +191,13 @@ func _draw_combo(sz: Vector2, font: Font) -> void:
 	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(0, 0, 0, 0.6 * a))
 	draw_rect(Rect2(bp + Vector2(bw * (1.0 - left) / 2, 0), Vector2(bw * left, 7)), Color(cc.lerp(Color.WHITE, combo_pop * 0.6), a))
 	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(1, 1, 1, 0.4 * a), false, 1.0)
+
+func _badge(pos: Vector2, font: Font, txt: String, col: Color, sc: float) -> void:
+	var fs := int(20 * sc)
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_rect(Rect2(pos, Vector2(w + 16, 28)), Color(0, 0, 0, 0.55))
+	draw_rect(Rect2(pos, Vector2(4, 28)), col)
+	draw_string(font, pos + Vector2(10, 21), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 func _bar(pos: Vector2, size: Vector2, ratio: float, col: Color, a: float) -> void:
 	draw_rect(Rect2(pos, size), Color(0.1, 0.1, 0.1, 0.8 * a))

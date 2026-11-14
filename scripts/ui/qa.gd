@@ -38,6 +38,10 @@ func _process(delta: float) -> void:
 	if OS.get_environment("HICKS_GAMEOVER") == "1" and frame == 100:
 		var go := get_parent().get_node_or_null("GameOver")
 		if go and go.has_method("_show"): go._show()
+	if OS.get_environment("HICKS_STATUS") == "1" and frame == 140:
+		for p in get_tree().get_nodes_in_group("players"):
+			if p.has_method("sour"): p.sour(5.0)
+			if p.has_method("frost") and int(p.get("pid")) % 2 == 1: p.frost(3.0)
 	if OS.get_environment("HICKS_PAUSE") == "1" and frame == 100:
 		get_parent().get_node("Pause")._toggle(true)
 	var shot := OS.get_environment("HICKS_SHOT")
