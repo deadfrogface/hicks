@@ -2322,8 +2322,8 @@ func _update_mb(delta: float) -> void:
 
 
 ## ---- Versus ----------------------------------------------------------------------------------
-func _vs_const(g: Object, cname: String, def: float) -> float:
-	var sc = g.get_script() if g else null
+func _vs_const(g, cname: String, def: float) -> float:
+	var sc = g.get_script() if (g is Object and is_instance_valid(g)) else null
 	if sc is Script:
 		var m: Dictionary = (sc as Script).get_script_constant_map()
 		if m.has(cname) and (m[cname] is float or m[cname] is int):
@@ -2994,7 +2994,9 @@ func _update_sprint(delta: float) -> void:
 
 
 ## Eisdiele: per-player ice slide loop from drift (velocity not where the stick points / gliding).
-func _slide_step(pid: int, n: Node3D) -> void:
+func _slide_step(pid: int, n) -> void:
+	if not (is_instance_valid(n) and n is Node3D):
+		return
 	var v = n.get("vel")
 	if not (v is Vector3):
 		v = n.get("velocity")
@@ -3320,7 +3322,9 @@ var _hint_rep := 0
 var _hint_vi := 0
 
 
-func _on_node_added(n: Node) -> void:
+func _on_node_added(n) -> void:
+	if not is_instance_valid(n):
+		return
 	if not (n is CanvasLayer or n is Control):
 		return
 	if n.get_script() == null and not n.is_in_group("tutorial_hint") and not _hint_named(n) and not _is_hint_banner(n):
@@ -3328,7 +3332,9 @@ func _on_node_added(n: Node) -> void:
 	_hint_check.call_deferred(n)
 
 
-func _hint_named(n: Node) -> bool:
+func _hint_named(n) -> bool:
+	if not (is_instance_valid(n) and n is Node):
+		return false
 	var nm := String(n.name)
 	for h in HINT_NAMES:
 		if nm.begins_with(h) or nm.contains(h):
@@ -3338,12 +3344,14 @@ func _hint_named(n: Node) -> bool:
 
 ## inputs.gd _show_hint banner: plain CanvasLayer (layer 50) with a Label child; its name falls back to
 ## "@CanvasLayer@N" when an older "InputHint" is still fading out.
-func _is_hint_banner(n: Node) -> bool:
+func _is_hint_banner(n) -> bool:
+	if not (is_instance_valid(n) and n is Node):
+		return false
 	return n is CanvasLayer and n.get_script() == null and (n as CanvasLayer).layer == 50 \
 		and n.get_child_count() > 0 and n.get_child(0) is Label
 
 
-func _hint_check(n: Node) -> void:
+func _hint_check(n) -> void:
 	if not is_instance_valid(n) or not n.is_inside_tree():
 		return
 	for sig in HINT_SIGNALS:
