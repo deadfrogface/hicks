@@ -5,8 +5,8 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 var t := 0.0
 var hic := 0.0
 var next_hic := 1.0
-var sel := 0          # 0 = Solo, 1 = Koop, 2 = Daily (Tages-Seed, solo)
-const N_MODES := 3
+var sel := 0          # 0 = Solo, 1 = Koop, 2 = Daily (Tages-Seed, solo), 3 = Versus (2-4P Hicks-Duell)
+const N_MODES := 4
 var axis_latch := {}  # device -> bool
 var has_3d := false
 
@@ -51,10 +51,12 @@ func _process(delta: float) -> void:
 	_nav()
 	_qa_shot()
 	if UiUtil.any_pressed("confirm"):
-		UiUtil.mode = "coop" if sel == 1 else "solo"
+		var multi := sel == 1 or sel == 3
+		UiUtil.mode = "coop" if multi else "solo"
 		var inp := UiUtil.autoload("Inputs")
 		if inp and "solo" in inp:
-			inp.solo = sel != 1
+			inp.solo = not multi
+		Engine.set_meta("hicks_versus", sel == 3)
 		if sel == 2:
 			Engine.set_meta("hicks_daily", true)
 		elif Engine.has_meta("hicks_daily"):
@@ -92,23 +94,25 @@ func _draw() -> void:
 		var bw := font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 		draw_string(font, Vector2(sz.x / 2 - bw / 2, sz.y * 0.48), bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d"))
 	# Chili + Wasser Icons
-	_draw_chili(Vector2(sz.x * 0.12, sz.y * 0.6), 1.0 + hic * 0.3)
-	_draw_drop(Vector2(sz.x * 0.88, sz.y * 0.6), 1.0)
+	_draw_chili(Vector2(sz.x * 0.05, sz.y * 0.6), 1.0 + hic * 0.3)
+	_draw_drop(Vector2(sz.x * 0.95, sz.y * 0.6), 1.0)
 	# Modus: 1 Figur = Solo, 4 Figuren = Koop
 	for m in N_MODES:
-		var mc := Vector2(sz.x / 2 + (m - 1) * 250, sz.y * 0.63)
+		var mc := Vector2(sz.x / 2 + (m - (N_MODES - 1) / 2.0) * 240, sz.y * 0.63)
 		var on := m == sel
 		draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), (Color(0.1, 0.05, 0.15, 0.7 if on else 0.45)) if has_3d else Color(1, 1, 1, 0.18 if on else 0.05))
 		if on:
 			draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color.WHITE, false, 4.0)
-		if m == 2:
+		if m == 3:
+			_draw_versus(mc + Vector2(0, -6 - (8 * hic if on else 0.0)))
+		elif m == 2:
 			_draw_daily(mc + Vector2(0, -6 - (8 * hic if on else 0.0)), font)
 		else:
 			var n := 1 if m == 0 else 4
 			for k in n:
 				var fp := mc + Vector2((k - (n - 1) / 2.0) * 34, -6 - (8 * hic if on else 0.0))
 				draw_circle(fp, 13, UiUtil.player_color(k))
-		var lbl: String = ["SOLO", "KOOP", "DAILY"][m]
+		var lbl: String = ["SOLO", "KOOP", "DAILY", "VERSUS"][m]
 		var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 		draw_string(font, mc + Vector2(-lw / 2, 32), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 1.0 if on else 0.5))
 	# Knopf-Hinweis: blaues X
@@ -141,6 +145,12 @@ func _nav() -> void:
 	if d != 0:
 		sel = clampi(sel + d, 0, N_MODES - 1)
 		UiUtil.sfx("ui_move")
+
+## Zwei Figuren gegeneinander + Blitz
+func _draw_versus(c: Vector2) -> void:
+	draw_circle(c + Vector2(-36, 0), 13, UiUtil.player_color(0))
+	draw_circle(c + Vector2(36, 0), 13, UiUtil.player_color(1))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -18), c + Vector2(8, -18), c + Vector2(2, -2), c + Vector2(10, -2), c + Vector2(-6, 20), c + Vector2(-2, 3), c + Vector2(-10, 3)]), Color("fff27a"))
 
 ## Kalenderblatt mit heutigem Datum (Tages-Seed)
 func _draw_daily(c: Vector2, font: Font) -> void:

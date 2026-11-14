@@ -53,6 +53,7 @@ func _process(delta: float) -> void:
 			dead_t = 0.0
 		else:
 			dead_t = dead_t + delta / maxf(Engine.time_scale, 0.05) if had_players and alive == 0 else 0.0
+		if g and bool(g.get("versus")): dead_t = 0.0
 		if dead_t > 4.0:
 			_show()
 		return
