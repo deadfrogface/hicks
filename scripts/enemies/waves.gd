@@ -23,6 +23,8 @@ const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
 const GRILL := preload("res://scripts/enemies/grill_plate.gd")
 const STALL := preload("res://scripts/enemies/market_stall.gd")
 const SCOOP := preload("res://scenes/enemies/scoop_buddy.tscn")
+const EISKOENIG := preload("res://scenes/enemies/eiskoenig.tscn")
+var _scoop_tier := 3
 const ICE := preload("res://scripts/enemies/ice_patch.gd")
 const CANNON := preload("res://scripts/enemies/softeis_cannon.gd")
 const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
@@ -137,6 +139,18 @@ func _market(delta: float) -> void:
 func _is_market() -> bool:
 	return _arena() == "nachtmarkt"
 
+func _arena_for(n: int) -> String:
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.has_method("arena_for_wave"): return g.arena_for_wave(n)
+	return ["kueche", "nachtmarkt", "eisdiele"][int(maxi(0, n - 1) / 5) % 3]
+
+## Kugel-Kumpel in bestimmter Stufe (Eiskoenig-Wurf), normal skaliert.
+func spawn_scoop(at: Vector3, tier := 3) -> Node:
+	_scoop_tier = tier
+	var e := _spawn("scoop", at)
+	_scoop_tier = 3
+	return e
+
 func _arena() -> String:
 	var g := get_tree().get_first_node_in_group("game")
 	if g and g.get("arena_name") != null: return g.arena_name
@@ -192,7 +206,11 @@ func _begin_wave(n: int) -> void:
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else 1.0)))))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
-		if (n >= 13 and n % 10 == 3) or (n >= 20 and n % 10 == 8): to_spawn.insert(mini(3, to_spawn.size()), "grillmaster")
+		# Mini-Bosse je Arena in der 4. Welle des 5er-Blocks (W9 Grillmeister, W14 Eiskoenig, ...)
+		if (n - 1) % 5 == 3:
+			var ar := _arena_for(n)
+			if ar == "nachtmarkt" and n >= 9: to_spawn.insert(mini(3, to_spawn.size()), "grillmaster")
+			elif ar == "eisdiele": to_spawn.insert(mini(3, to_spawn.size()), "eiskoenig")
 	spawn_timer = 0.3
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("music_wave"): sx.music_wave(n)
@@ -248,7 +266,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -293,7 +311,14 @@ func _spawn(kind: String, at = null) -> Node:
 		"scoop":
 			e = SCOOP.instantiate()
 			e.spawner = self
+			if _scoop_tier == 2: e.set_tier(2, 6.0, 3.4, 0.8)
+			elif _scoop_tier == 1: e.set_tier(1, 2.7, 4.25, 0.6)
 			e.position = at if at is Vector3 else _edge_point()
+		"eiskoenig":
+			e = EISKOENIG.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
+			e.dmg_mult = 0.8 if is_solo() else 1.0
+			e.spawner = self
 		"mint":
 			e = MINT.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
@@ -313,9 +338,9 @@ func _spawn(kind: String, at = null) -> Node:
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		var dw := mini(wave, 20) + int(maxi(0, wave - 20) * 0.3)   # Endlos: Schaden waechst ab W20 langsamer
 		e.contact_damage *= (1.0 + maxi(0, dw - 3) * 0.1 + maxi(0, dw - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
-		if kind == "grillmaster": e.max_hp *= 0.6 if is_solo() else 1.0
+		if kind in ["grillmaster", "eiskoenig"]: e.max_hp *= 0.6 if is_solo() else 1.0
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if kind != "grillmaster" and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
+		if not kind in ["grillmaster", "eiskoenig"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
