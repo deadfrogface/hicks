@@ -1452,6 +1452,19 @@ func _snack_tick_rumble() -> void:
 				elif st == 2 and d < 2.2: rumble_event(pid, "ice_slide")
 				if bnc and old_st >= 0 and old_st < 10 and d < 6.0: rumble_event(pid, "wurst_land")
 	_pc_state = seen
+	# Eiszapfen (Möwe / Versus-Regen): neuer Ansage-Ring unter dir -> snack_tell
+	var iseen := {}
+	for h in _group("hazards"):
+		if not (h is Node3D) or not is_instance_valid(h) or not _script_is(h, "icicle.gd"): continue
+		var hid: int = h.get_instance_id()
+		iseen[hid] = true
+		if _ic_seen.has(hid): continue
+		for pid in joined_pids():
+			var n = _player_node(pid)
+			if n is Node3D and _xz(n.global_position).distance_to(_xz(h.global_position)) < float(h.get("r")) + 1.0:
+				rumble_event(pid, "snack_tell")
+	_ic_seen = iseen
+var _ic_seen := {}
 
 ## Miniboss wird wütend (<40 % HP): kurzer Doppelstoß für alle in 20 m.
 func _on_raged(e = null) -> void:
