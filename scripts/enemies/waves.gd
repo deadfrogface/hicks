@@ -104,7 +104,7 @@ func _begin_wave(n: int) -> void:
 		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
 		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
-		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else 0.65))))
+		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else 0.8)))))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
@@ -177,7 +177,7 @@ func _spawn(kind: String, at = null) -> Node:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
-			e.dmg_mult = 0.7 if is_solo() else 1.0
+			e.dmg_mult = (0.7 if wave < 10 else 0.9) if is_solo() else 1.0
 			e.player_scale = 0.7 if is_solo() else 1.0 + 0.2 * (player_count() - 1)
 			e.spawner = self
 			var c := arena.get_center()
