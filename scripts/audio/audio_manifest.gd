@@ -16,6 +16,8 @@ const MUSIC_LOOP_END := {
 	"boss_p3": 224000,
 	"boss_p4": 201600,
 	"ambient": 268800,
+	"steam": 128000,
+	"kettle": 128000,
 }
 const SFX_KEYS := [
 	"hicks_p0_v0",
@@ -118,4 +120,16 @@ const SFX_KEYS := [
 	"ui_error_v0",
 	"ui_pause_v0",
 	"ui_unpause_v0",
+	"mega_hicks_v0",
+	"mega_hicks_v1",
+	"mega_hicks_v2",
+	"mega_hicks_v3",
+	"mega_hicks_v4",
+	"mega_hicks_v5",
+	"mega_hicks_v6",
+	"mega_hicks_v7",
+	"overheat_v0",
+	"overheat_v1",
+	"overheat_v2",
+	"overheat_v3",
 ]
