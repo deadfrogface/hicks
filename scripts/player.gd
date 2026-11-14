@@ -57,6 +57,12 @@ var _steam_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
+## Coop: every extra down in the same wave makes the next revive slower (reset on wave clear)
+const REVIVE_STEP := 0.75
+const REVIVE_MAX := 4.25
+var downs := 0
+func revive_time() -> float:
+	return minf(REVIVE_MAX, REVIVE_TIME + REVIVE_STEP * maxi(0, downs - 1))
 
 func _ready() -> void:
 	add_to_group("players")
@@ -315,7 +321,7 @@ func explode() -> void:
 	Sfx.play("explode", self, pid)
 	G.fx("shake", [16.0])
 	var gm0 = get_tree().get_first_node_in_group("game")
-	if gm0 and gm0.has_method("hitstop"): gm0.hitstop(0.25, 0.1)
+	if gm0 and gm0.has_method("hitstop"): gm0.hitstop(0.25, 0.1, true)
 	G.fx("explosion", [global_position, BOOM_RADIUS])
 	_rum("explode")
 	for e in get_tree().get_nodes_in_group("enemies"):
@@ -347,7 +353,7 @@ func deal(e: Node, dmg: float) -> void:
 		var boss_kill := G.is_boss(e)
 		if _streak >= 3 or boss_kill:
 			var gm = get_tree().get_first_node_in_group("game")
-			if gm and gm.has_method("hitstop"): gm.hitstop(0.18 if boss_kill else 0.05)
+			if gm and gm.has_method("hitstop"): gm.hitstop(0.18 if boss_kill else 0.05, 0.05, boss_kill)
 		if m > 1 and is_instance_valid(e):
 			G.fx("pop_text", [e.global_position + Vector3.UP * 2.0, "x%d!" % m, Color("ff6020")])
 		var gc = get_tree().get_first_node_in_group("game")
@@ -364,13 +370,13 @@ func _downed(dt: float) -> void:
 	var game := get_tree().get_first_node_in_group("game")
 	if helper and not (game and game.over):
 		revive_t += dt
-		if revive_t >= REVIVE_TIME:
+		if revive_t >= revive_time():
 			revive()
 	else:
 		revive_t = maxf(0.0, revive_t - dt)
 
 func revive_progress() -> float:
-	return revive_t / REVIVE_TIME
+	return revive_t / revive_time()
 
 func revive() -> void:
 	_rum("revive")
@@ -397,6 +403,7 @@ func revive() -> void:
 func die() -> void:
 	if not alive: return
 	_rum("downed")
+	downs += 1
 	alive = false
 	dead = true
 	hp = 0.0

@@ -25,15 +25,35 @@ var pickup_timer := 2.0
 const SOLO_LIVES := 3
 var solo_lives := SOLO_LIVES
 ## Short freeze-frame for impact. Real-time timer, nested calls keep the longest.
+## Budget: small hitstops (kills, revive) share a refilling real-time budget + min gap,
+## so many kills never stack into a stutter. force=true (death, boss kill, explode) always plays.
+const HS_GAP := 0.25          # s real time between non-forced hitstops
+const HS_REFILL := 0.12       # budget seconds per real second
+const HS_MAX := 0.3
 var _stop_until := 0
-func hitstop(dur: float = 0.06, scale: float = 0.05) -> void:
-	var until := Time.get_ticks_msec() + int(dur * 1000.0)
+var _hs_active := false
+var _hs_budget := HS_MAX
+var _hs_last := 0
+var hs_skipped := 0
+func hitstop(dur: float = 0.06, scale: float = 0.05, force: bool = false) -> void:
+	var now := Time.get_ticks_msec()
+	if not force:
+		_hs_budget = minf(HS_MAX, _hs_budget + float(now - _hs_last) / 1000.0 * HS_REFILL)
+		if now < _stop_until + int(HS_GAP * 1000.0) and _hs_last > 0:
+			hs_skipped += 1
+			return
+		dur = minf(dur, _hs_budget)
+		if dur < 0.015:
+			hs_skipped += 1
+			return
+		_hs_budget -= dur
+		_hs_last = now
+	var until := now + int(dur * 1000.0)
 	if until <= _stop_until: return
 	_stop_until = until
-	Engine.time_scale = scale
-	await get_tree().create_timer(dur, false, false, true).timeout
-	if Time.get_ticks_msec() >= _stop_until:
-		Engine.time_scale = 1.0
+	_hs_active = true
+	Engine.time_scale = minf(scale, Engine.time_scale) if Engine.time_scale < 1.0 else scale
+	# reset happens in _hitstop_tick (timer + ms rounding could leave it stuck)
 
 ## Combo: kills within COMBO_WINDOW chain up (shared across players, infection chains count).
 const COMBO_WINDOW := 1.6
@@ -231,7 +251,7 @@ func _on_player_died(p: Node) -> void:
 	var last := get_tree().get_nodes_in_group("players").is_empty()
 	var final := last and not (is_solo() and solo_lives > 0)
 	cam_zoom(p.pid, 34.0, 1.0 if not final else 2.0)
-	hitstop(0.7 if not final else 1.6, 0.3 if not final else 0.2)
+	hitstop(0.7 if not final else 1.6, 0.3 if not final else 0.2, true)
 	if is_solo() and solo_lives > 0:
 		solo_lives -= 1
 		Sfx.play("life_lost", p, p.pid)
@@ -255,7 +275,13 @@ func _on_player_died(p: Node) -> void:
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
 		else: Sfx.music(false)
 
+func _hitstop_tick() -> void:
+	if _hs_active and Time.get_ticks_msec() >= _stop_until:
+		_hs_active = false
+		Engine.time_scale = 1.0
+
 func _process(dt: float) -> void:
+	_hitstop_tick()
 	if combo_t > 0.0:
 		combo_t -= dt
 		if combo_t <= 0.0: combo = 0
@@ -314,6 +340,7 @@ func restart() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED:
+		_hs_active = false
 		_stop_until = 0        # pause cancels hitstop/slowmo, menu runs at real speed
 		Engine.time_scale = 1.0
 		return
@@ -361,6 +388,8 @@ func _on_wave_cleared(_n: int = 0) -> void:
 		if is_instance_valid(p) and not p.alive and p.has_method("revive"):
 			p.revive()
 			p.hp = maxf(p.hp, p.max_hp * 0.5)
+	for p in players.values():
+		if is_instance_valid(p): p.set("downs", 0)
 
 
 ## Death/respawn feedback: FOV zoom on that player's split view (real-time tween).
