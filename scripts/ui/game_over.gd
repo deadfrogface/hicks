@@ -11,6 +11,9 @@ var dead_t := 0.0
 var table: Array = []
 var rank := -1
 var stats: Array = []  # [pid, score, kills]
+var mode := ""  # "solo" | "coop" (Highscore.last_mode)
+const HS_PATH := "res://scripts/highscore.gd"
+var HS: Script = load(HS_PATH) if ResourceLoader.exists(HS_PATH) else null
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -58,9 +61,19 @@ func _show() -> void:
 		wave = int(hud.get("wave"))
 	var g := UiUtil.game()
 	score = int(g.total_score()) if g and g.has_method("total_score") else 0
-	record = UiUtil.save_best(score, wave)
-	rank = UiUtil.last_rank
-	table = UiUtil.load_table()
+	if HS:
+		# Core speichert selbst vor game_over; nur nachholen, falls game_over nicht kam (Fallback/QA)
+		if g and g.has_method("_record_highscore"):
+			g._record_highscore()
+		var ok: bool = not (g and "_hs_recorded" in g) or bool(g.get("_hs_recorded"))
+		mode = str(HS.last_mode) if ok and str(HS.last_mode) != "" else (str(g.mode_name()) if g and g.has_method("mode_name") else ("solo" if UiUtil.mode == "solo" else "coop"))
+		rank = int(HS.last_rank) if ok and str(HS.last_mode) == mode else -1
+		table = HS.table(mode)
+		record = rank == 0
+	else:
+		record = UiUtil.save_best(score, wave)
+		rank = UiUtil.last_rank
+		table = UiUtil.load_table()
 	stats.clear()
 	for grp in ["players", "downed"]:
 		for p in get_tree().get_nodes_in_group(grp):
@@ -99,7 +112,9 @@ func _draw() -> void:
 			draw_string(font, Vector2(x, sz.y * 0.79), "P%d %d  K%d" % [s[0] + 1, s[1], s[2]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiUtil.player_color(s[0]))
 	var hx := sz.x * 0.68
 	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.2), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
-	draw_string(font, Vector2(hx, sz.y * 0.27), "* HIGHSCORES", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	draw_string(font, Vector2(hx, sz.y * 0.27), "* HIGHSCORES" + ("" if mode == "" else (" SOLO" if mode == "solo" else " KOOP")), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	if table.is_empty():
+		draw_string(font, Vector2(hx, sz.y * 0.36), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.5))
 	for i in table.size():
 		var e: Dictionary = table[i]
 		var y := sz.y * 0.36 + i * 44
@@ -109,7 +124,11 @@ func _draw() -> void:
 		var col := Color("ffd94d") if me else Color.WHITE
 		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(col, 0.7))
 		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
-		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(col, 0.7))
+		var info := "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"]
+		if mode != "":
+			info = "W%d  %dP" % [int(e.get("wave", 0)), int(e.get("players", 1))]
+			if int(e.get("combo", 0)) >= 2: info += "  x%d" % int(e.get("combo", 0))
+		draw_string(font, Vector2(hx + 160, y), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(col, 0.7))
 	if cooldown <= 0.0:
 		var c := Vector2(sz.x * 0.36, sz.y * 0.86)
 		draw_circle(c, 30, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
