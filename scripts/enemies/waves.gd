@@ -22,7 +22,9 @@ const GRILLMASTER := preload("res://scenes/enemies/grill_master.tscn")
 const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
 const GRILL := preload("res://scripts/enemies/grill_plate.gd")
 const STALL := preload("res://scripts/enemies/market_stall.gd")
-const MARKET_WAVE := 11   # Nachtmarkt-Hazards ab hier
+const SCOOP := preload("res://scenes/enemies/scoop_buddy.tscn")
+const ICE := preload("res://scripts/enemies/ice_patch.gd")
+const CANNON := preload("res://scripts/enemies/softeis_cannon.gd")
 const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
@@ -88,6 +90,7 @@ func alive_enemies() -> int:
 func _process(delta: float) -> void:
 	if not running: return
 	_market(delta)
+	_eisdiele()
 	if to_spawn.size() > 0:
 		spawn_timer -= delta
 		if spawn_timer <= 0 and alive_enemies() + pending < max_alive() and (alive_enemies() < 4 or get_tree().get_node_count() < NODE_CAP):
@@ -132,9 +135,39 @@ func _market(delta: float) -> void:
 	if to.length() > 0.1: st.look_at(pos + to, Vector3.UP)
 
 func _is_market() -> bool:
+	return _arena() == "nachtmarkt"
+
+func _arena() -> String:
 	var g := get_tree().get_first_node_in_group("game")
-	if g and g.get("arena_name") != null: return g.arena_name == "nachtmarkt"
-	return wave >= MARKET_WAVE
+	if g and g.get("arena_name") != null: return g.arena_name
+	# Fallback ohne game: Rotation alle 5 Wellen kueche/nachtmarkt/eisdiele
+	return ["kueche", "nachtmarkt", "eisdiele"][int(maxi(0, wave - 1) / 5) % 3]
+
+## Eisdiele: 3 feste Eisflaechen + 2 Softeis-Kanonen am Rand (nur hier).
+func _eisdiele() -> void:
+	var here := _arena() == "eisdiele"
+	var have := get_tree().get_nodes_in_group("eis_hazards")
+	if not here:
+		for h in have: h.queue_free()
+		return
+	if not have.is_empty(): return
+	var c := arena.get_center()
+	for k in [Vector2(-0.3, -0.2), Vector2(0.3, 0.22), Vector2(0.0, 0.05)]:
+		var ip: Node3D = ICE.new()
+		ip.size = Vector2(randf_range(3.5, 4.8), randf_range(2.2, 3.2))
+		ip.position = Vector3(c.x + k.x * arena.size.x, 0.0, c.y + k.y * arena.size.y)
+		ip.rotation.y = randf() * PI
+		_target().add_child(ip)
+	for sx in [-1.0, 1.0]:
+		var cn: Node3D = CANNON.new()
+		cn.position = Vector3(c.x + sx * (arena.size.x * 0.5 - 1.0), 0.0, c.y - sx * arena.size.y * 0.25)
+		if is_solo(): cn.interval = Vector2(5.5, 8.0)
+		_target().add_child(cn)
+
+## Fremd erzeugte Gegner (z.B. Kugel-Kumpel-Teilung) ins Wellensystem haengen.
+func adopt(e: Node3D) -> void:
+	e.died.connect(func(en): enemy_killed.emit(en, en.score))
+	_target().add_child(e)
 
 func _has_grill() -> bool:
 	for h in get_tree().get_nodes_in_group("market_hazards"):
@@ -173,6 +206,7 @@ func _pick_kind(n: int) -> String:
 	if n >= 4: w["llama"] = clampf(0.15 + (n - 4) * 0.06, 0.15, 0.5)
 	if n >= 5: w["mole"] = clampf(0.15 + (n - 5) * 0.05, 0.15, 0.4) * (0.6 if is_solo() else 1.0)
 	if n >= 8: w["mint"] = clampf(0.12 + (n - 8) * 0.04, 0.12, 0.35) * (0.6 if is_solo() else 1.0)
+	if _arena() == "eisdiele": w["scoop"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if n >= 6: w["pretzel"] = clampf(0.1 + (n - 6) * 0.03, 0.1, 0.3) * (0.5 if is_solo() else 1.0)
 	var total := 0.0
 	for k in w: total += w[k]
@@ -214,7 +248,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -256,6 +290,10 @@ func _spawn(kind: String, at = null) -> Node:
 			e = GRILLMASTER.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
 			e.dmg_mult = 0.8 if is_solo() else 1.0
+		"scoop":
+			e = SCOOP.instantiate()
+			e.spawner = self
+			e.position = at if at is Vector3 else _edge_point()
 		"mint":
 			e = MINT.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
