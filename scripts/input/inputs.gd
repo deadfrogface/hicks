@@ -967,6 +967,9 @@ func _assist(pid: int, dir: Vector3) -> Vector3:
 		if ll > 0.01 and ll <= AIM_ASSIST_RANGE and dir.angle_to(lt) < best_ang * 1.6:
 			return dir.slerp(lt / ll, 0.8 * s).normalized()
 	_lock[pid] = null
+	# Magnetismus: nahe Gegner haben einen breiteren Kegel (größer im Bild) und ziehen stärker
+	var best_sc := 1.0
+	var best_d := AIM_ASSIST_RANGE
 	for e in _group("enemies"):
 		if not (e is Node3D) or not is_instance_valid(e):
 			continue
@@ -975,15 +978,18 @@ func _assist(pid: int, dir: Vector3) -> Vector3:
 		var dist := to.length()
 		if dist < 0.01 or dist > AIM_ASSIST_RANGE:
 			continue
-		var ang := dir.angle_to(to)
-		if ang < best_ang:
-			best_ang = ang
+		var cone := best_ang * (1.0 + 1.5 * clampf(1.0 - dist / 6.0, 0.0, 1.0))
+		var sc := dir.angle_to(to) / cone
+		if sc < best_sc:
+			best_sc = sc
 			best = to / dist
 			best_e = e
+			best_d = dist
 	if best_e == null:
 		return dir
 	_lock[pid] = weakref(best_e)
-	return dir.slerp(best, 0.8 * s).normalized()
+	var pull := 0.8 * s * lerpf(1.0, 0.55, best_d / AIM_ASSIST_RANGE)
+	return dir.slerp(best, pull).normalized()
 
 ## Kamera des Spielers: SplitScreen-View, sonst aktive 3D-Kamera.
 func camera_of(pid: int) -> Camera3D:
@@ -1146,6 +1152,8 @@ func _ice_tick(d: float) -> void:
 		if bots.has(pid): continue
 		var n = _player_node(pid)
 		if not (n is CharacterBody3D) or n.is_in_group("downed"): continue
+		if float(n.get("sticky_t") if n.get("sticky_t") != null else 0.0) > 0.0 and get_move(pid).length() > 0.3:
+			rumble_event(pid, "sticky")   # Zuckerwatte klebt: zähes Brummen beim Laufen
 		var tr := _traction(n)
 		if tr >= 0.8: continue
 		var v := Vector2(n.velocity.x, n.velocity.z)
@@ -1233,7 +1241,7 @@ func _on_perk_offer(pid_v = null, ids_v = null) -> void:
 	var best := ""
 	var best_s := 1e9
 	for id in ids:
-		var sc := float(perks.get(id, 0)) * 10.0 + float(pref.find(id) if pref.has(id) else 5)
+		var sc := float(perks.get(id, 0)) * 5.0 + 6.0 * float(pref.find(id) if pref.has(id) else 5)   # Rolle 2x zuerst, dann streuen
 		if id == "revive" and solo_run: sc += 100.0
 		if sc < best_s: best_s = sc; best = id
 	if best == "": return
@@ -1485,7 +1493,8 @@ func _bot_think(pid: int) -> void:
 	if pk:
 		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * 0.8
 	# Koop-Revive: umgefallenen Mitspieler (Gruppe downed) bis ~5 m anlaufen und anhicksen (zielen)
-	var dn = _nearest("downed", pos, 22.0)
+	var rv_lvl := int((n.get("perks") as Dictionary).get("revive", 0)) if n.get("perks") is Dictionary else 0
+	var dn = _nearest("downed", pos, 22.0 + 8.0 * rv_lvl)   # Revive-Rolle läuft weiter zum Helfen
 	if dn and dn != n:
 		var tv := Vector2(dn.global_position.x - pos.x, dn.global_position.z - pos.z)
 		var td := tv.length()
@@ -1745,6 +1754,7 @@ const RUMBLE_PATTERNS := {
 	"flambe": [[1.0, 1.0, 0.18, 0.0], [0.5, 0.6, 0.25, 0.0]],   # Stichflamme
 	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],
 	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],
+	"sticky": [[0.18, 0.0, 0.14, 0.0]],   # zäh, tief
 	"ek_tell": [[0.0, 0.15, 0.12, 0.08], [0.1, 0.3, 0.12, 0.08], [0.25, 0.5, 0.15, 0.0]],   # Frostkreis knistert unter dir   # Kufen-Surren beim Rutschen
 	"softeis_tell": [[0.0, 0.2, 0.06, 0.1], [0.0, 0.35, 0.06, 0.1], [0.2, 0.5, 0.08, 0.0]],   # Kanone lädt auf dich   # Kettenblitz-Zap
 	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
@@ -1754,9 +1764,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "sticky": 0.35, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
