@@ -37,6 +37,13 @@
 ##   ambience crossfades to the night-market loop (crowd babble, lantern hum, wok sizzles). Other
 ##   arena -> back. Hazards: loop_start("grill_sizzle", node, dur) / loop_stop(node), play("grill_burn"),
 ##   play("stall_creak"), play("stall_crash").
+## Eisdiele (arena "eisdiele", W21+): same automatic path as the night market -> ice_s0..s6 music
+##   (celesta arp, glockenspiel line, spoon-on-glass tinks; same tempo/stage/heat layer, bar-synced)
+##   and the eisdiele ambience (fridge hum in the bass budget, waffle-cone cracks), crossfade both ways.
+##   Players drifting on the ice get an automatic per-player ice_slide loop (velocity vs. stick,
+##   arena traction). SFX: ice_slide (one-shot; loop via loop_start("ice_slide", node)),
+##   softserve_shot, softserve_hit, scoop_roll (one-shot; loop via loop_start("scoop_roll", node)),
+##   scoop_split, scoop_die – aliases softeis_*, kugel_*, eis_*, ice_cream_*, scoop_* (see ALIASES).
 ## Grillmeister mini boss: grillmeister_intro (prio jingle, ducks music), grillmeister_throw,
 ##   grillmeister_sizzle (one-shot; loop via loop_start), grillmeister_tell, grillmeister_hit,
 ##   grillmeister_die – aliases gm_*, grillmaster_*, grill_boss_*.
@@ -219,6 +226,8 @@ const GAIN_DB := {
 	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0, "emote": 0.0,
 	"sprint_start": -7.0, "pickup": -3.0, "pickle_pickup": 0.0,
 	"grill_burn": -3.0, "stall_creak": -3.0, "stall_crash": 0.0,
+	"ice_slide": -4.0, "softserve_shot": -2.0, "softserve_hit": -2.0, "scoop_roll": -3.0, "scoop_split": -1.0, "scoop_die": 0.0,
+	"softserve_tell": -3.0, "scoop_spawn": -3.0,
 	"grillmeister_throw": -2.0, "grillmeister_sizzle": 0.0, "grillmeister_tell": -2.0, "grillmeister_intro": 0.0,
 	"grillmeister_die": 1.0, "grillmeister_hit": -4.0,
 	"revive": -1.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
@@ -240,6 +249,16 @@ const ALIASES := {
 	"grillmeister_spawn": "grillmeister_intro", "grillmeister_flambe": "grillmeister_sizzle",
 	"grillmeister_flambe_tell": "grillmeister_tell", "sausage_throw": "grillmeister_throw",
 	"stall_fall": "stall_crash", "stall_tilt": "stall_creak", "grill_hot": "grill_burn",
+	"ice_slip": "ice_slide", "eis_slide": "ice_slide", "eis_rutschen": "ice_slide", "slide_ice": "ice_slide", "player_slide": "ice_slide",
+	"softeis_shot": "softserve_shot", "softeis_schuss": "softserve_shot", "softeis_fire": "softserve_shot", "softserve_fire": "softserve_shot",
+	"softeis_kanone": "softserve_shot", "softserve_cannon": "softserve_shot", "ice_cream_shot": "softserve_shot", "softserve_squirt": "softserve_shot",
+	"softeis_hit": "softserve_hit", "softeis_treffer": "softserve_hit", "softserve_splat": "softserve_hit", "ice_cream_hit": "softserve_hit", "softeis_splat": "softserve_hit",
+	"kugel_roll": "scoop_roll", "kugel_rollen": "scoop_roll", "scoop_rolling": "scoop_roll", "ice_scoop_roll": "scoop_roll", "kugelkumpel_roll": "scoop_roll",
+	"kugel_split": "scoop_split", "kugel_teilen": "scoop_split", "kugel_teilt": "scoop_split", "scoop_splits": "scoop_split", "kugelkumpel_split": "scoop_split",
+	"kugel_die": "scoop_die", "kugel_tod": "scoop_die", "kugel_death": "scoop_die", "scoop_death": "scoop_die", "scoop_pop": "scoop_die", "kugelkumpel_die": "scoop_die",
+	"ice_scoop_split": "scoop_split", "ice_scoop_die": "scoop_die",
+	"softeis_tell": "softserve_tell", "softeis_charge": "softserve_tell", "softserve_charge": "softserve_tell",
+	"scoop_hit": "softserve_hit", "kugel_hit": "softserve_hit", "kugel_spawn": "scoop_spawn", "kugelkumpel_spawn": "scoop_spawn",
 	"pretzel_tell": "pretzel_whistle", "pretzel_signal": "pretzel_whistle", "pretzel_squad": "pretzel_whistle",
 	"brezel_whistle": "pretzel_whistle", "brezel_tell": "pretzel_whistle", "brezel_die": "pretzel_die",
 	"brezel_spawn": "pretzel_spawn", "brezel_hit": "pretzel_hit", "brezel_dash": "pretzel_dash",
@@ -288,6 +307,7 @@ const VOICE_LIMIT := {
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
 	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3, "emote": 4,
 	"sprint_start": 4, "pickup": 3, "pickle_pickup": 2,
+	"ice_slide": 2, "softserve_shot": 4, "softserve_hit": 4, "scoop_roll": 2, "scoop_split": 3, "scoop_die": 3, "softserve_tell": 2, "scoop_spawn": 2,
 	"grill_burn": 3, "stall_creak": 2, "stall_crash": 2, "grillmeister_throw": 3, "grillmeister_sizzle": 2,
 	"grillmeister_tell": 1, "grillmeister_intro": 1, "grillmeister_die": 1, "grillmeister_hit": 3,
 	"revive": 2, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
@@ -304,6 +324,7 @@ const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
+	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
 	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
@@ -330,6 +351,16 @@ const NIGHT_AMB_DB := -1.5         # night market bed (crowd chatter) sits lower
 var _duck_reqs: Array = []         # [[amount_db, until_s], ...]
 var _amb_duck_db := 0.0
 const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
+const ICE_ARENAS := ["eisdiele", "ice", "ice_cream", "icecream", "gelateria", "ice_parlour", "ice_parlor"]
+const ICE_AMB_DB := 0.0
+const SLIDE_ON := 0.45            # auto ice-slide loop: drift amount on/off (hysteresis)
+const SLIDE_OFF := 0.25
+var _ice := false
+var _amb_ice := 0.0
+var _ambient_ice_player: AudioStreamPlayer
+var _slide := {}                  # pid -> loop handle
+var _scoop_acc := 0.0
+var _scoop_seen := {}             # instance id -> true (scoop buddies that got a roll loop)
 const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
 const CHAIN_MULTI_SIGNALS := ["hicks_chain_multi", "chain_multi"]
 const REVIVE_SIGNALS := ["player_revived", "revived"]
@@ -383,6 +414,8 @@ const LOOPS := {
 	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
 	"sprint": {"limit": 4, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream_pid": "sprint_p%d"},
 	"grill_sizzle": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "grill_sizzle_loop"},
+	"ice_slide": {"limit": 2, "db": -4.0, "cat": "ambient", "duration": 0.0, "stream": "ice_slide_loop"},
+	"scoop_roll": {"limit": 3, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream": "scoop_roll_loop"},
 	"grillmeister_sizzle": {"limit": 1, "db": 2.0, "cat": "ambient", "duration": 2.0, "stream": "grill_sizzle_loop"},
 	"whale_suck": {"limit": 2, "db": 0.0, "cat": "ambient", "duration": 2.2, "stream": "whale_suck_loop", "rise": 1.5},
 	"frost": {"limit": 4, "db": -3.0, "cat": "ambient", "duration": 3.0},
@@ -601,6 +634,9 @@ func _ready() -> void:
 	_ambient_night_player = AudioStreamPlayer.new()
 	_ambient_night_player.bus = _ambient_player.bus
 	add_child(_ambient_night_player)
+	_ambient_ice_player = AudioStreamPlayer.new()
+	_ambient_ice_player.bus = _ambient_player.bus
+	add_child(_ambient_ice_player)
 	load_settings()
 
 
@@ -644,6 +680,7 @@ func _process(delta: float) -> void:
 	if prof: _pt("sprint")
 	_update_game_hooks(delta)
 	_update_tutorial()
+	_update_scoops(delta)
 	if prof: _pt("hooks")
 	_update_loops(delta)
 	if prof: _pt("loops")
@@ -702,6 +739,9 @@ func _exit_tree() -> void:
 	if _ambient_night_player:
 		_ambient_night_player.stop()
 		_ambient_night_player.stream = null
+	if _ambient_ice_player:
+		_ambient_ice_player.stop()
+		_ambient_ice_player.stream = null
 	for st in _oh.values():
 		for k in ["steam3", "steam2", "kettle3", "kettle2"]:
 			st[k].stop()
@@ -1332,10 +1372,12 @@ func _update_ambient(delta: float) -> void:
 		_ambient_player.stream = _music["ambient"]
 		_ambient_player.play()
 	var g := sin(_amb_x * PI * 0.5) * maxf(get_category_volume("ambience"), 0.0)
-	# arena crossfade kitchen <-> night market (equal power)
+	# arena crossfade kitchen <-> night market <-> eisdiele (equal power: gains = sqrt of weights)
 	_amb_night = move_toward(_amb_night, 1.0 if _night else 0.0, delta / AMBIENT_FADE)
-	var gk := cos(_amb_night * PI * 0.5)
-	var gn := sin(_amb_night * PI * 0.5)
+	_amb_ice = move_toward(_amb_ice, 1.0 if _ice else 0.0, delta / AMBIENT_FADE)
+	var gk := sqrt(clampf(1.0 - _amb_night - _amb_ice, 0.0, 1.0))
+	var gn := sqrt(_amb_night)
+	var gi := sqrt(_amb_ice)
 	# ducked with the music (stingers) + SFX-density sidechain; SFX itself is never ducked
 	var amb_target := minf(_duck_db, _dyn_duck_db * (1.0 + AMB_SIDECHAIN_DB / DYN_DUCK_MAX_DB))
 	_amb_duck_db = maxf(amb_target, -12.0)
@@ -1349,6 +1391,14 @@ func _update_ambient(delta: float) -> void:
 		elif not want and _ambient_night_player.playing:
 			_ambient_night_player.stop()
 		_ambient_night_player.volume_db = base + NIGHT_AMB_DB + linear_to_db(maxf(g * gn, 0.0001))
+	if _ambient_ice_player:
+		var want_i := _amb_x > 0.0 and gi > 0.001 and _music.has("ambient_ice")
+		if want_i and not _ambient_ice_player.playing:
+			_ambient_ice_player.stream = _music["ambient_ice"]
+			_ambient_ice_player.play()
+		elif not want_i and _ambient_ice_player.playing:
+			_ambient_ice_player.stop()
+		_ambient_ice_player.volume_db = base + ICE_AMB_DB + linear_to_db(maxf(g * gi, 0.0001))
 
 
 func get_bus_volume(bus: String) -> float:
@@ -1448,6 +1498,8 @@ func _load_music() -> void:
 func _track_key(track: String) -> String:
 	if track == "fight" and _night and SfxGen.MUSIC_TRACKS.has("night_s%d" % _endless_stage):
 		return "night_s%d" % _endless_stage
+	if track == "fight" and _ice and SfxGen.MUSIC_TRACKS.has("ice_s%d" % _endless_stage):
+		return "ice_s%d" % _endless_stage
 	if track == "fight" and _endless_stage > 0:
 		return "endless_s%d" % _endless_stage
 	if track == "boss":
@@ -1488,7 +1540,7 @@ func get_beat_phase() -> float:
 func _song_family(k: String) -> String:
 	if _is_boss_key(k):
 		return "boss"
-	if k.begins_with("fight") or k.begins_with("endless") or k.begins_with("night_s"):
+	if k.begins_with("fight") or k.begins_with("endless") or k.begins_with("night_s") or _is_ice_key(k):
 		return "fight"
 	return k
 
@@ -1594,9 +1646,13 @@ func _has_stream(key: String) -> bool:
 
 ## endless stage: full mix + its heat stem, sample-locked (heat volume driven by _update_music_heat)
 ## Heat stem for a full-mix key: endless_sN -> endless_sN_heat; night_sN shares the same-tempo stem.
+func _is_ice_key(k: String) -> bool:
+	return k.length() == 6 and k.begins_with("ice_s")
+
+
 func _heat_key_for(key: String) -> String:
-	if key.begins_with("night_s"):
-		var st := key.substr(7).to_int()
+	if key.begins_with("night_s") or _is_ice_key(key):
+		var st := key.substr(key.length() - 1).to_int()
 		return "endless_s%d_heat" % st if st > 0 else "fight_" + SfxGen.HEAT_STEM
 	return key + "_heat"
 
@@ -1622,7 +1678,7 @@ func _endless_sync(key: String) -> AudioStream:
 func _stream_for(key: String) -> AudioStream:
 	if key == "fight" and _fight_sync != null:
 		return _fight_sync
-	if (key.begins_with("endless_s") or key.begins_with("night_s")) and _music.has(key):
+	if (key.begins_with("endless_s") or key.begins_with("night_s") or _is_ice_key(key)) and _music.has(key):
 		return _endless_sync(key)
 	return _music.get(key)
 
@@ -1977,6 +2033,8 @@ func _update_sprint(delta: float) -> void:
 			on = on or bool(_sprint_manual[pid].on)
 		seen[pid] = true
 		_sprint_step(pid, on, n, now)
+		if _ice:
+			_slide_step(pid, n)
 	for pid in _sprint_manual:   # manual-only players (no node in the group)
 		if not seen.has(pid):
 			var wr = _sprint_manual[pid].node
@@ -1986,6 +2044,63 @@ func _update_sprint(delta: float) -> void:
 		if not seen.has(pid) and not _sprint_manual.has(pid) and _sprint[pid].h >= 0:
 			loop_stop(int(_sprint[pid].h))
 			_sprint.erase(pid)
+
+
+## Eisdiele: scoop buddies (scripts/enemies/scoop_buddy.gd) roll with a scoop_roll loop (auto, 4 Hz scan;
+## limit 3 -> oldest stolen; loop ends with the node).
+func _update_scoops(delta: float) -> void:
+	if not _ice or not is_inside_tree():
+		return
+	_scoop_acc += delta
+	if _scoop_acc < 0.25:
+		return
+	_scoop_acc = 0.0
+	if _scoop_seen.size() > 256:
+		_scoop_seen.clear()
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var id: int = e.get_instance_id()
+		if _scoop_seen.has(id) or not (e is Node3D):
+			continue
+		var sc = e.get_script()
+		if sc == null or not String(sc.resource_path).ends_with("scoop_buddy.gd"):
+			continue
+		_scoop_seen[id] = true
+		if e.get("dead") != true:
+			loop_start("scoop_roll", e)
+
+
+## Eisdiele: per-player ice slide loop from drift (velocity not where the stick points / gliding).
+func _slide_step(pid: int, n: Node3D) -> void:
+	var v = n.get("vel")
+	if not (v is Vector3):
+		v = n.get("velocity")
+	var amt := 0.0
+	if v is Vector3 and n.get("alive") != false:
+		var vx := Vector2(v.x, v.z)
+		var spd := vx.length()
+		if spd > 3.0:
+			var m := Vector2.ZERO
+			var inp := get_node_or_null("/root/Inputs")
+			if inp and inp.has_method("get_move3"):
+				var m3: Vector3 = inp.get_move3(pid)
+				m = Vector2(m3.x, m3.z)
+			var d := m.normalized() if m.length() > 0.2 else Vector2.ZERO
+			var mis := (vx - d * spd).length() / spd   # 0 = going where steered, 1 = gliding, 2 = reverse
+			var tr: float = float(n.call("traction")) if n.has_method("traction") else 0.3
+			amt = clampf(mis * 0.7, 0.0, 1.0) * clampf(spd / 6.0, 0.0, 1.0) * clampf((1.0 - tr) * 1.3, 0.0, 1.0)
+	var h: int = int(_slide.get(pid, -1))
+	if h >= 0 and not _loops.any(func(L): return L.h == h and not L.out):
+		h = -1   # stolen by the limit / node gone
+		_slide.erase(pid)
+	if h < 0 and amt >= SLIDE_ON:
+		h = loop_start("ice_slide", n)
+		if h >= 0:
+			_slide[pid] = h
+	elif h >= 0 and amt < SLIDE_OFF:
+		loop_stop(h)
+		_slide.erase(pid)
+	if h >= 0 and _slide.has(pid):
+		loop_set(h, lerpf(0.45, 1.0, amt), lerpf(0.92, 1.12, amt))
 
 
 func _sprint_step(pid: int, on: bool, node, now: float) -> void:
@@ -2074,14 +2189,24 @@ func set_arena(arena_name: String) -> void:
 		return
 	_arena = a
 	var night := a in NIGHT_ARENAS
-	if night == _night:
+	var ice := a in ICE_ARENAS
+	if night == _night and ice == _ice:
 		return
 	_night = night
+	_ice = ice
+	var need := []
 	if night:
-		for k in ["ambient_night", "night_s%d" % _endless_stage]:
-			if not _music.has(k) and _render_queue.has(k):   # fallback: render next
-				_render_queue.erase(k)
-				_render_queue.push_front(k)
+		need = ["ambient_night", "night_s%d" % _endless_stage]
+	elif ice:
+		need = ["ambient_ice", "ice_s%d" % _endless_stage]
+	for k in need:
+		if not _music.has(k) and _render_queue.has(k):   # fallback: render next
+			_render_queue.erase(k)
+			_render_queue.push_front(k)
+	if not ice:
+		for pid in _slide.keys():
+			loop_stop(int(_slide[pid]))
+		_slide.clear()
 	if _music_on and _last_track == "fight":
 		_request(_track_key("fight"))   # bar-synced crossfade
 
@@ -2112,6 +2237,8 @@ func _chain_semis() -> int:
 		st = k.substr(9, 1).to_int()
 	elif k.begins_with("night_s"):
 		st = k.substr(7, 1).to_int()
+	elif _is_ice_key(k):
+		st = k.substr(5, 1).to_int()
 	elif k.begins_with("boss_p"):
 		st = 4 + int(SfxGen.BOSS_TRANSPOSE[clampi(k.substr(6).to_int(), 1, 4) - 1])
 	elif k.begins_with("whale_p"):
