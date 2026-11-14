@@ -380,6 +380,7 @@ func revive_progress() -> float:
 
 func revive() -> void:
 	_rum("revive")
+	if Sfx.has_method("announce"): Sfx.announce("revive", pid)
 	alive = true
 	dead = false
 	hp = max_hp * 0.4

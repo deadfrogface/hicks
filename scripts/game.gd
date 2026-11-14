@@ -249,6 +249,9 @@ func _on_player_joined(pid: int) -> void:
 
 func _on_player_died(p: Node) -> void:
 	var last := get_tree().get_nodes_in_group("players").is_empty()
+	var a := get_tree().get_nodes_in_group("players")
+	if a.size() == 1 and not is_solo() and Sfx.has_method("announce"):
+		Sfx.announce("last_player", a[0].pid)
 	var final := last and not (is_solo() and solo_lives > 0)
 	cam_zoom(p.pid, 34.0, 1.0 if not final else 2.0)
 	hitstop(0.7 if not final else 1.6, 0.3 if not final else 0.2, true)
@@ -375,6 +378,7 @@ func _music_tick() -> void:
 	if _boss and not had:
 		Sfx.music_track("boss")
 		Sfx.music_boss_phase(1, false)
+		if Sfx.has_method("announce"): Sfx.announce("boss")
 	elif not _boss and had:
 		if Sfx.has_method("music_victory"):
 			Sfx.music_victory()
