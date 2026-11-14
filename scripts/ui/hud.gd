@@ -45,7 +45,7 @@ func _pid(p: Node) -> int:
 func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
-	var players := get_tree().get_nodes_in_group("players")
+	var players := get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed")
 	var slot_w := 220.0
 	for p in players:
 		var pid := _pid(p)
@@ -78,7 +78,10 @@ func _draw() -> void:
 		if hr > 0.75 and fmod(t * 8.0, 1.0) > 0.5:
 			hc = Color.WHITE
 		_bar(o + Vector2(66, 40), Vector2(140, 16), hr, hc, a)
-		if dead:
+		if p.is_in_group("downed") and p.has_method("revive_progress"):
+			var rp: float = clamp(float(p.revive_progress()), 0.0, 1.0)
+			draw_arc(o + Vector2(36, 35), 26, -PI / 2, -PI / 2 + TAU * rp, 32, Color("7dff6b"), 5)
+		elif dead:
 			draw_line(o + Vector2(10, 10), o + Vector2(slot_w - 10, 60), Color(1, 0, 0, 0.8), 5)
 	if wave > 0:
 		var txt := "%d" % wave

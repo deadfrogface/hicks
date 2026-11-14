@@ -17,7 +17,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 
 func _process(delta: float) -> void:
-	var players := get_tree().get_nodes_in_group("players")
+	var players := get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed")
 	var seen := {}
 	for p in players:
 		if not (p is Node3D):
