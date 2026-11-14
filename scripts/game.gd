@@ -9,6 +9,8 @@ const HighscoreScript := preload("res://scripts/highscore.gd")
 signal game_over
 ## Combo hook for HUD: combo count (0 = combo ended) + last kill position. combo_left() = window 0..1
 signal combo_changed(combo: int, pos: Vector3)
+## Frost status (mint ghost cold shock): on=true start, false end. For Art/Audio.
+signal frost_changed(pid: int, on: bool)
 signal player_spawned(player: Node)
 
 const ARENA := Rect2(-30, -17, 60, 34)
@@ -117,8 +119,15 @@ static func flat(v: Vector3) -> Vector2:
 static func dist_xz(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
+## Daily-Seed: same arena/waves for everyone today. Set by env HICKS_DAILY=1 or Engine.set_meta("hicks_daily", true) before main.tscn loads.
+var daily := false
+static func daily_seed() -> int:
+	return int(Time.get_date_string_from_system().replace("-", ""))
+
 func _ready() -> void:
 	add_to_group("game")
+	daily = OS.get_environment("HICKS_DAILY") == "1" or bool(Engine.get_meta("hicks_daily", false))
+	if daily: seed(daily_seed())
 	_build_world()
 	split = SplitScreen.new()
 	split.world_root = world
@@ -426,16 +435,14 @@ func on_revived(p: Node) -> void:
 ## Quitting mid-run still records the score (game_over screen saves the normal case).
 var _saved := false
 func save_score() -> void:
-	if _saved or over or not ResourceLoader.exists("res://scripts/ui/ui_util.gd"): return
+	if _saved or over: return
 	_saved = true
-	var w: int = int(waves.get("wave")) if waves and waves.get("wave") != null else 0
-	load("res://scripts/ui/ui_util.gd").save_best(total_score(), w)
 	_record_highscore()
 
 ## Top-5 per mode (Highscore.table("solo"/"coop"), Highscore.last_rank). Once per run.
 var _hs_recorded := false
 func mode_name() -> String:
-	return "solo" if is_solo() else "coop"
+	return "daily" if daily else ("solo" if is_solo() else "coop")
 func combo_left() -> float:
 	return clampf(combo_t / COMBO_WINDOW, 0.0, 1.0) if combo > 0 else 0.0
 func _record_highscore() -> void:

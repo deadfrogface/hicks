@@ -54,6 +54,9 @@ var _now := 0.0
 ## Overheat feedback state
 var _heat_lvl := 0          # 0 ok, 1 >=70 HEISS, 2 >=90 GLEICH PLATZT'S
 var _steam_t := 0.0
+## Frost: cold shock slows 20 % for 1.5 s. game.frost_changed(pid, on).
+const FROST_SLOW := 0.8
+var frost_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
@@ -144,7 +147,7 @@ func _physics_process(dt: float) -> void:
 	if dash_t > 0.0:
 		dash_t -= dt
 	else:
-		vel = vel.lerp(mv * SPEED, clampf(dt * 12.0, 0, 1))
+		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0), clampf(dt * 12.0, 0, 1))
 	velocity.x = vel.x
 	velocity.z = vel.z
 	velocity.y -= GRAVITY * dt
@@ -165,6 +168,9 @@ func _physics_process(dt: float) -> void:
 		explode()
 		return
 	_now += dt
+	if frost_t > 0.0:
+		frost_t -= dt
+		if frost_t <= 0.0: _frost_set(false)
 	_overheat_fx(dt)
 	invuln -= dt
 	_streak_t -= dt
@@ -402,6 +408,7 @@ func revive() -> void:
 	_rum("burp")
 
 func die() -> void:
+	if frost_t > 0.0: _frost_set(false)
 	if not alive: return
 	_rum("downed")
 	downs += 1
@@ -420,3 +427,14 @@ func die() -> void:
 func _rum(ev: String) -> void:
 	if Inputs.has_method("rumble_event"):
 		Inputs.rumble_event(pid, ev)
+
+func frost(dur := 1.5) -> void:
+	if not alive: return
+	var was := frost_t > 0.0
+	frost_t = maxf(frost_t, dur)
+	if not was: _frost_set(true)
+
+func _frost_set(on: bool) -> void:
+	if not on: frost_t = 0.0
+	var g := get_tree().get_first_node_in_group("game") if is_inside_tree() else null
+	if g and g.has_signal("frost_changed"): g.frost_changed.emit(pid, on)

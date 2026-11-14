@@ -1,15 +1,17 @@
 class_name Highscore
 ## Local top-5 tables, separate for "solo" and "coop". Owned by Core.
 ## Highscore.record(mode, score, wave, combo, players) -> rank 0..4 or -1
+## mode "daily" = own table per date (key daily_YYYY-MM-DD). Bots/QA (HICKS_BOT/HICKS_QA/HICKS_TEST) write to a separate test file.
 ## Highscore.table(mode) -> Array[{score, wave, combo, players, date, id}]
 const PATH := "user://hicks_scores.cfg"
+const TEST_PATH := "user://hicks_scores_test.cfg"
 const SIZE := 5
 static var last_rank := -1
 static var last_mode := ""
 
 static func table(mode: String) -> Array:
 	var c := ConfigFile.new()
-	c.load(PATH)
+	c.load(_path())
 	return c.get_value("top", _key(mode), [])
 
 static func best(mode: String) -> int:
@@ -21,7 +23,7 @@ static func record(mode: String, score: int, wave: int, combo: int = 0, players:
 	last_mode = _key(mode)
 	if score <= 0: return -1
 	var c := ConfigFile.new()
-	c.load(PATH)
+	c.load(_path())
 	var t: Array = c.get_value("top", last_mode, [])
 	var id := Time.get_ticks_usec() ^ randi()
 	t.append({"score": score, "wave": wave, "combo": combo, "players": players,
@@ -31,8 +33,14 @@ static func record(mode: String, score: int, wave: int, combo: int = 0, players:
 	for i in t.size():
 		if int(t[i].id) == id: last_rank = i
 	c.set_value("top", last_mode, t)
-	c.save(PATH)
+	c.save(_path())
 	return last_rank
 
 static func _key(mode: String) -> String:
+	if mode == "daily": return "daily_" + Time.get_date_string_from_system()
 	return "solo" if mode == "solo" else "coop"
+
+static func _path() -> String:
+	for e in ["HICKS_BOT", "HICKS_QA", "HICKS_TEST"]:
+		if OS.get_environment(e) != "": return TEST_PATH
+	return PATH
