@@ -11,6 +11,7 @@ const MUSIC_LOOP_END := {
 	"fight_lead": 256000,
 	"fight_extra": 256000,
 	"fight_gag": 256000,
+	"fight_heat": 256000,
 	"boss_p1": 281600,
 	"boss_p2": 249600,
 	"boss_p3": 224000,
