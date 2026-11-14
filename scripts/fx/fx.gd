@@ -510,6 +510,52 @@ func build_grillmeister() -> Node3D:
 	return m
 func animate_grillmeister(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_grillmeister(model, state, rage, _time)
+## Suppenkasper (Kueche W4/W19): state 0 idle, 1 wurf, 2 dampf; rage 0..1
+func build_suppenkasper() -> Node3D:
+	var m := FxModels.suppenkasper()
+	var sp := m.get_node_or_null("Body/Slime") as MeshInstance3D
+	if sp and sp.material_override: sp.material_override = sp.material_override.duplicate()
+	return FxModels.outline(m, 0.035)
+func animate_suppenkasper(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
+	FxModels.animate_suppenkasper(model, state, rage, _time)
+func build_soup_blob() -> Node3D: return FxModels.outline(FxModels.soup_blob(), 0.03)
+func build_steam_zone(r: float = 1.8) -> Node3D: return _self_anim(FxModels.steam_zone(r), 0.0)
+## Zuckerwatte-Zausel (Nachtmarkt W8/W23): tier 2 boss, 1 flocke; state 0/1/2, rage
+func build_zausel(tier: int = 2) -> Node3D: return FxModels.outline(FxModels.zausel(tier), 0.03)
+func animate_zausel(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
+	FxModels.animate_zausel(model, state, rage, _time)
+func build_sticky_cloud(r: float = 2.4) -> Node3D: return _self_anim(FxModels.sticky_cloud(r), 0.35)
+## Zonen drehen/atmen selbst ("Spin"-Kind), Tween stirbt mit dem Node
+func _self_anim(root: Node3D, spin: float) -> Node3D:
+	if FxModels._HL: return root
+	root.set_meta("spin", spin)
+	root.ready.connect(_start_self_anim.bind(root), CONNECT_ONE_SHOT)
+	return root
+func _start_self_anim(root: Node3D) -> void:
+	if not is_instance_valid(root): return
+	var spin: float = root.get_meta("spin", 0.0)
+	var sp := root.get_node_or_null("Spin") as Node3D
+	if sp and spin > 0.0:
+		var tw := root.create_tween().set_loops()
+		tw.tween_property(sp, "rotation:y", TAU, TAU / spin).from(0.0)
+		return
+	var rim := root.get_node_or_null("Rim") as Node3D
+	if rim:
+		var tw2 := root.create_tween().set_loops()
+		tw2.tween_property(rim, "scale", Vector3(1.05, 1, 1.05), 0.4)
+		tw2.tween_property(rim, "scale", Vector3.ONE, 0.4)
+## Perk gewaehlt: Saeule + Ring + Funken in Perk-Farbe
+const PERK_COL := {"hicks": Color(1, 0.85, 0.2), "chili": Color(1, 0.3, 0.15), "revive": Color(0.35, 1, 0.5)}
+func _on_perk_chosen(pid: int, id: String, level: int) -> void:
+	for p in _players:
+		if is_instance_valid(p) and p is Node3D and p.get("pid") == pid:
+			var pos := (p as Node3D).global_position
+			var c: Color = PERK_COL.get(id, player_color(pid))
+			var par := _fx_parent()
+			par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.1, c, 1.4 + 0.3 * level, 0.45))
+			par.add_child(FxBurst3D.make(pos + Vector3.UP * 1.0, c, 14 + 4 * level, 0.8, false))
+			par.add_child(FxBurst3D.flash_light(pos + Vector3.UP, c, 4.0))
+			return
 ## Eiskoenig-Miniboss (Eisdiele W14): state 0 idle, 1 tell, 2 wurf/zauber; rage 0..1 schmilzt
 func build_eiskoenig() -> Node3D:
 	var m := FxModels.eiskoenig()
@@ -789,6 +835,9 @@ func _physics_process(delta: float) -> void:
 			p.connect("hiccup", _on_hiccup)
 			if p.has_signal("died"):
 				p.connect("died", _on_player_died)
+	var gm := get_tree().get_first_node_in_group("game")
+	if gm and gm.has_signal("perk_chosen") and not gm.is_connected("perk_chosen", _on_perk_chosen):
+		gm.connect("perk_chosen", _on_perk_chosen)
 	for b in get_tree().get_nodes_in_group("bosses"):
 		if b is Node3D and b.has_signal("phase_changed") and not b.is_connected("phase_changed", _on_boss_phase):
 			b.connect("phase_changed", _on_boss_phase.bind(b))

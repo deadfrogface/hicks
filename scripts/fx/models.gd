@@ -2077,3 +2077,188 @@ static func animate_freeze_circle(model: Node3D, charge: float, frozen: bool, t:
 		rim.scale = Vector3(p, 1, p)
 	var sh := model.get_node_or_null("Shards") as Node3D
 	if sh: sh.visible = frozen
+
+
+static func _alpha(c: Color, unshaded := true) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if unshaded: m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+## Suppenkasper (Kueche-Miniboss): Kessel-Bauch mit Suppe, Kochmuetze, Kelle rechts, Deckel links
+static func suppenkasper() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Suppenkasper"
+	root.scale = Vector3.ONE * 1.2
+	var body := Node3D.new(); body.name = "Body"; root.add_child(body)
+	var iron := toon(Color(0.3, 0.32, 0.38))
+	var skin := toon(Color(1.0, 0.8, 0.65))
+	for lx: float in [-0.35, 0.35]:
+		cyl(body, "Leg%d" % int(lx * 10), 0.14, 0.16, 0.45, Vector3(lx, 0.22, 0), iron)
+	cyl(body, "Pot", 0.85, 0.7, 1.1, Vector3(0, 1.0, 0), iron)
+	torus(body, "Rim", 0.75, 0.92, Vector3(0, 1.55, 0), toon(Color(0.5, 0.52, 0.58)))
+	for hx: float in [-1.0, 1.0]:
+		var _n1 := torus(body, "Handle%d" % int(hx), 0.1, 0.16, Vector3(hx * 0.92, 1.25, 0), iron)
+		_n1.rotation.z = PI / 2
+	var soup := cyl(body, "Slime", 0.78, 0.78, 0.04, Vector3(0, 1.5, 0), mat(Color(1.0, 0.55, 0.15), 0.4, 0.6))
+	soup.name = "Slime"
+	for i in 4:
+		var a := i * TAU / 4.0 + 0.4
+		var _n2 := box(body, "Noodle%d" % i, Vector3(0.4, 0.03, 0.05), Vector3(cos(a) * 0.4, 1.53, sin(a) * 0.4), toon(Color(1, 0.9, 0.55)))
+		_n2.rotation.y = a
+	sphere(body, "Carrot", 0.07, Vector3(-0.2, 1.54, 0.3), toon(Color(1, 0.45, 0.1)))
+	var head := Node3D.new(); head.name = "Head"; head.position = Vector3(0, 2.05, 0.05); body.add_child(head)
+	sphere(head, "Face", 0.42, Vector3.ZERO, skin)
+	for ex: float in [-0.15, 0.15]:
+		sphere(head, "Eye%d" % int(ex * 100), 0.07, Vector3(ex, 0.08, -0.37), toon(Color(0.08, 0.05, 0.08)))
+		var br := box(head, "Brow%d" % int(ex * 100), Vector3(0.16, 0.05, 0.05), Vector3(ex, 0.2, -0.38), toon(Color(0.35, 0.2, 0.1)))
+		br.rotation.z = 0.4 * signf(ex)
+	sphere(head, "Mouth", 0.13, Vector3(0, -0.15, -0.36), toon(Color(0.4, 0.05, 0.08)), Vector3(1.4, 0.5, 0.6))
+	cyl(head, "HatBand", 0.33, 0.33, 0.2, Vector3(0, 0.38, 0), toon(Color(0.97, 0.96, 0.92)))
+	sphere(head, "HatTop", 0.4, Vector3(0, 0.7, 0), toon(Color(0.97, 0.96, 0.92)), Vector3(1.1, 0.8, 1.1))
+	for side: int in [-1, 1]:
+		var arm := Node3D.new(); arm.name = "ArmL" if side < 0 else "ArmR"
+		arm.position = Vector3(0.95 * side, 1.5, 0); body.add_child(arm)
+		var _n3 := cyl(arm, "Upper", 0.12, 0.14, 0.7, Vector3(0.1 * side, -0.3, 0), skin)
+		_n3.rotation.z = 0.3 * side
+		sphere(arm, "Hand", 0.15, Vector3(0.22 * side, -0.62, -0.1), skin)
+		if side > 0:
+			box(arm, "Stick", Vector3(0.06, 0.06, 0.8), Vector3(0.22, -0.62, -0.5), mat(Color(0.75, 0.75, 0.8), 0.25))
+			sphere(arm, "Ball", 0.18, Vector3(0.22, -0.6, -0.92), mat(Color(0.75, 0.75, 0.8), 0.25), Vector3(1, 0.6, 1))
+		else:
+			var _n4 := cyl(arm, "Lid", 0.4, 0.4, 0.06, Vector3(-0.3, -0.62, -0.15), iron)
+			_n4.rotation.z = PI / 2
+	return root
+
+## state 0 idle, 1 wurf, 2 dampf; rage 0..1 Suppe glueht roter
+static func animate_suppenkasper(model: Node3D, state: int, rage: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var b := model.get_node_or_null("Body") as Node3D
+	if b == null: return
+	b.position.y = absf(sin(t * 5.0)) * 0.07
+	b.rotation.z = sin(t * 2.5) * 0.05
+	var ar := b.get_node_or_null("ArmR") as Node3D
+	var al := b.get_node_or_null("ArmL") as Node3D
+	var tr := sin(t * 4.0) * 0.3 - 0.3
+	var tl := sin(t * 3.0) * 0.2
+	if state == 1: tr = -2.6
+	elif state == 2:
+		tl = -2.2
+		tr = -1.0
+	if ar: ar.rotation.x = lerpf(ar.rotation.x, tr, 0.25)
+	if al: al.rotation.x = lerpf(al.rotation.x, tl, 0.25)
+	var sp := b.get_node_or_null("Slime") as MeshInstance3D
+	if sp:
+		sp.position.y = 1.5 + sin(t * 9.0) * 0.03 + (0.06 if state == 2 else 0.0)
+		if sp.material_override is StandardMaterial3D:
+			var sm := sp.material_override as StandardMaterial3D
+			sm.albedo_color = Color(1.0, 0.55, 0.15).lerp(Color(1.0, 0.2, 0.1), clampf(rage, 0, 1))
+			sm.emission = sm.albedo_color
+			sm.emission_energy_multiplier = 0.6 + (1.5 + sin(t * 25.0) * 0.5 if state == 2 else 0.0)
+
+## Suppen-Klecks (Projektil)
+static func soup_blob() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SoupBlob"
+	sphere(root, "Ball", 0.3, Vector3.ZERO, mat(Color(1.0, 0.55, 0.15), 0.4, 0.5))
+	var _n5 := box(root, "Noodle", Vector3(0.45, 0.04, 0.05), Vector3(0, 0.18, 0), toon(Color(1, 0.9, 0.55)))
+	_n5.rotation.y = 0.6
+	sphere(root, "Carrot", 0.08, Vector3(0.15, 0.1, -0.15), toon(Color(1, 0.45, 0.1)))
+	return root
+
+## Dampf-Zone: Suppenpfuetze + aufsteigender Dampf (Partikel nur gerendert)
+static func steam_zone(r: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "SteamZone"
+	var d := cyl(root, "Puddle", r, r, 0.03, Vector3(0, 0.03, 0), _alpha(Color(1.0, 0.55, 0.2, 0.55)))
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rim := torus(root, "Rim", r - 0.07, r, Vector3(0, 0.05, 0), _alpha(Color(1.0, 0.85, 0.5, 0.8)))
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _HL:
+		var p := CPUParticles3D.new()
+		p.name = "Steam"
+		p.amount = int(clampf(r * 10.0, 8, 24))
+		p.lifetime = 1.6
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = r * 0.8
+		p.direction = Vector3.UP
+		p.spread = 15.0
+		p.gravity = Vector3(0, 0.6, 0)
+		p.initial_velocity_min = 0.4
+		p.initial_velocity_max = 0.9
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = 1.2
+		var sm := SphereMesh.new(); sm.radius = 0.25; sm.height = 0.5; sm.radial_segments = 8; sm.rings = 4
+		p.mesh = sm
+		p.material_override = _alpha(Color(1, 1, 1, 0.35))
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.0)); g.add_point(0.2, Color(1, 1, 1, 0.5)); g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0.0))
+		p.color_ramp = g
+		p.position.y = 0.2
+		root.add_child(p)
+	return root
+
+## Zuckerwatte-Zausel: tier 2 Miniboss (gross, Stab + Krone), tier 1 Flocke (klein). Puffs in "Spin"
+static func zausel(tier: int = 2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Zausel"
+	var s := 1.0 if tier >= 2 else 0.45
+	root.scale = Vector3.ONE * s
+	var body := Node3D.new(); body.name = "Body"; root.add_child(body)
+	if tier >= 2:
+		cyl(body, "Stick", 0.07, 0.07, 1.0, Vector3(0, 0.5, 0), toon(Color(0.95, 0.9, 0.75)))
+	var puff := Node3D.new(); puff.name = "Spin"; puff.position.y = 1.25; body.add_child(puff)
+	var pink := toon(Color(1.0, 0.62, 0.86))
+	var blue := toon(Color(0.62, 0.82, 1.0))
+	var offs := [Vector3(0, 0, 0), Vector3(0.48, 0.2, 0.1), Vector3(-0.48, 0.15, -0.1), Vector3(0.1, 0.5, 0.15), Vector3(-0.2, 0.35, -0.35), Vector3(0.25, 0.1, 0.4)]
+	for i in offs.size():
+		sphere(puff, "Puff%d" % i, 0.55 - (i % 3) * 0.08, offs[i], pink if i % 2 == 0 else blue)
+	var face := Node3D.new(); face.name = "Head"; face.position = Vector3(0, 0.05, -0.5); puff.add_child(face)
+	for ex: float in [-0.16, 0.16]:
+		sphere(face, "Eye%d" % int(ex * 100), 0.09, Vector3(ex, 0.08, 0), toon(Color(1, 1, 1)))
+		sphere(face, "Pupil%d" % int(ex * 100), 0.05, Vector3(ex, 0.08, -0.06), toon(Color(0.1, 0.05, 0.15)))
+	sphere(face, "Mouth", 0.09, Vector3(0, -0.12, 0), toon(Color(0.5, 0.1, 0.25)), Vector3(1.5, 0.6, 0.5))
+	if tier >= 2:
+		var cr := cyl(puff, "Crown", 0.18, 0.24, 0.2, Vector3(0, 0.95, 0), mat(Color(1, 0.85, 0.3), 0.3, 0.3))
+		cr.name = "Crown"
+	return root
+
+## state 0 idle, 1 tell (blaeht sich), 2 puff; rage 0..1 zerzaust/zittert
+static func animate_zausel(model: Node3D, state: int, rage: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var b := model.get_node_or_null("Body") as Node3D
+	if b == null: return
+	b.position.y = sin(t * 3.0) * 0.12
+	var puff := b.get_node_or_null("Spin") as Node3D
+	if puff == null: return
+	var k := 1.0
+	if state == 1: k = 1.25 + sin(t * 30.0) * 0.04
+	elif state == 2: k = 0.8
+	var cur := puff.scale.x
+	var nk := lerpf(cur, k, 0.2)
+	puff.scale = Vector3(nk, 1.0 / sqrt(nk) * (1.0 + sin(t * 4.0) * 0.04), nk)
+	puff.rotation.y = sin(t * 1.3) * 0.3
+	puff.position.x = sin(t * 40.0) * 0.04 * clampf(rage, 0, 1)
+
+## Klebe-Wolke: rosa Zuckerwatte-Schwaden + Faeden am Boden
+static func sticky_cloud(r: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "StickyCloud"
+	var g := cyl(root, "Ground", r, r, 0.02, Vector3(0, 0.03, 0), _alpha(Color(1.0, 0.55, 0.85, 0.35)))
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cl := Node3D.new(); cl.name = "Spin"; root.add_child(cl)
+	var m := _alpha(Color(1.0, 0.75, 0.92, 0.45), false)
+	var n := clampi(int(r * 3.0), 5, 10)
+	for i in n:
+		var a := i * TAU / n
+		var d := r * (0.35 + 0.4 * fmod(i * 0.618, 1.0))
+		var sp := sphere(cl, "Glob%d" % i, r * 0.32, Vector3(cos(a) * d, 0.35 + 0.2 * fmod(i * 0.37, 1.0), sin(a) * d), m, Vector3(1, 0.6, 1))
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fm := _alpha(Color(1, 0.85, 0.95, 0.7))
+	for i in 5:
+		var a := i * 1.3
+		var f := box(root, "Thread%d" % i, Vector3(r * 1.4, 0.01, 0.03), Vector3(0, 0.05, 0), fm)
+		f.rotation.y = a
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
