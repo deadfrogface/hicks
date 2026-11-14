@@ -61,6 +61,8 @@ const SPRINT_MUL := 1.4
 const SPRINT_HEAT := 8.0
 var sprinting := false
 var frost_t := 0.0
+## Gurkenglas: sour_t > 0 -> double hiccup rate.
+var sour_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
@@ -118,7 +120,7 @@ func _fallback_visual() -> Node3D:
 	return v
 
 func _next_hiccup() -> void:
-	hick_interval = randf_range(HICK_MIN, HICK_MAX) / tempo
+	hick_interval = randf_range(HICK_MIN, HICK_MAX) / tempo / (2.0 if sour_t > 0.0 else 1.0)
 	hick_timer = hick_interval
 
 func hick_progress() -> float:
@@ -174,6 +176,9 @@ func _physics_process(dt: float) -> void:
 		explode()
 		return
 	_now += dt
+	if sour_t > 0.0:
+		sour_t -= dt
+		if sour_t <= 0.0: _sour_set(false)
 	if frost_t > 0.0:
 		frost_t -= dt
 		if Sfx.has_method("set_frost"): Sfx.set_frost(pid, 1.0, self)
@@ -415,6 +420,7 @@ func revive() -> void:
 	_rum("burp")
 
 func die() -> void:
+	if sour_t > 0.0: _sour_set(false)
 	if frost_t > 0.0: _frost_set(false)
 	if not alive: return
 	_rum("downed")
@@ -445,3 +451,18 @@ func _frost_set(on: bool) -> void:
 	if not on: frost_t = 0.0
 	var g := get_tree().get_first_node_in_group("game") if is_inside_tree() else null
 	if g and g.has_signal("frost_changed"): g.frost_changed.emit(pid, on)
+
+func sour(dur := 5.0) -> void:
+	if not alive: return
+	var was := sour_t > 0.0
+	sour_t = maxf(sour_t, dur)
+	hick_timer = minf(hick_timer, hick_timer * 0.5)
+	if not was:
+		_sour_set(true)
+		var g := get_tree().get_first_node_in_group("game")
+		if g: g.fx("pop_text", [global_position + Vector3.UP * 2.4, "SAUER!", Color("6ad13a")])
+
+func _sour_set(on: bool) -> void:
+	if not on: sour_t = 0.0
+	var g := get_tree().get_first_node_in_group("game") if is_inside_tree() else null
+	if g and g.has_signal("sour_changed"): g.sour_changed.emit(pid, on)

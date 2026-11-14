@@ -8,10 +8,17 @@ var visual: Node3D
 
 func _ready() -> void:
 	add_to_group("pickups")
-	visual = G.fx("build_chili" if kind == "chili" else "build_water", [])
+	visual = G.fx({"chili": "build_chili", "water": "build_water", "gurke": "build_gurke"}.get(kind, "build_chili"), [])
 	if visual == null:
 		var m := MeshInstance3D.new()
-		if kind == "chili":
+		if kind == "gurke":
+			var j := CylinderMesh.new()
+			j.top_radius = 0.3
+			j.bottom_radius = 0.3
+			j.height = 0.6
+			m.mesh = j
+			m.material_override = G.mat(Color("6ad13a"), 0.8)
+		elif kind == "chili":
 			var s := CapsuleMesh.new()
 			s.radius = 0.2
 			s.height = 0.8
@@ -38,8 +45,13 @@ func _physics_process(dt: float) -> void:
 		visual.rotation.y = t * 2.0
 	for p in get_tree().get_nodes_in_group("players"):
 		if G.dist_xz(p.global_position, global_position) < radius + p.radius:
-			p.add_item(kind)
+			if kind == "gurke":
+				if p.has_method("sour"): p.sour(5.0)
+			else:
+				p.add_item(kind)
 			if p.has_method("_rum"): p._rum("pickup")
-			G.fx("burst", [global_position + Vector3.UP * 0.6, Color("ff3020") if kind == "chili" else Color("40a0ff"), 8])
+			var g := get_tree().get_first_node_in_group("game")
+			if g and g.has_signal("pickup"): g.pickup.emit(p.pid, kind)
+			G.fx("burst", [global_position + Vector3.UP * 0.6, {"chili": Color("ff3020"), "gurke": Color("6ad13a")}.get(kind, Color("40a0ff")), 8])
 			queue_free()
 			return

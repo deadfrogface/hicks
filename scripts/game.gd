@@ -11,6 +11,10 @@ signal game_over
 signal combo_changed(combo: int, pos: Vector3)
 ## Frost status (mint ghost cold shock): on=true start, false end. For Art/Audio.
 signal frost_changed(pid: int, on: bool)
+## Any pickup collected: kind "chili" / "water" / "gurke" (sour: 5 s double hiccup rate).
+signal pickup(pid: int, kind: String)
+## Sour state from Gurkenglas: on=true start, false end.
+signal sour_changed(pid: int, on: bool)
 signal player_spawned(player: Node)
 
 const ARENA := Rect2(-30, -17, 60, 34)
@@ -70,6 +74,7 @@ func add_combo(pos: Vector3) -> int:
 	combo_t = COMBO_WINDOW
 	best_combo = maxi(best_combo, combo)
 	combo_changed.emit(combo, pos)
+	if randf() < 0.015 and not _has_gurke(): spawn_pickup.call_deferred("gurke", pos)
 	if combo >= 2 and Sfx.has_method("play_combo_tick"): Sfx.play_combo_tick(combo)
 	if combo >= 3:
 		Sfx.play_combo(mini(combo - 2, 5), pos)
@@ -334,7 +339,13 @@ func _physics_process(dt: float) -> void:
 	if pickup_timer <= 0.0:
 		pickup_timer = randf_range(3.5, 6.5)
 		if get_tree().get_nodes_in_group("pickups").size() < (3 if is_solo() else 5):
-			spawn_pickup("chili" if randf() < 0.55 else "water", random_point(2.0))
+			var r := randf()
+			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), random_point(2.0))
+
+func _has_gurke() -> bool:
+	for pk in get_tree().get_nodes_in_group("pickups"):
+		if pk.get("kind") == "gurke": return true
+	return false
 
 func spawn_pickup(kind: String, pos: Vector3) -> Node:
 	var k := Node3D.new()
