@@ -30,6 +30,7 @@ const PERKS := {
 	"chili": {"name": "CHILI-DAUER", "desc": "Chili-Tempo haelt 35% laenger"},
 	"revive": {"name": "REVIVE-SPEED", "desc": "+35% schneller wiederbeleben"},
 }
+var _perk_wave := -1
 var perk_pending := {}   # pid -> ids offered
 signal hick_revive_used(pid: int)
 var hick_revive_left := 1
@@ -579,7 +580,9 @@ func use_hick_revive(p: Node) -> void:
 
 func _on_wave_cleared(_n: int = 0) -> void:
 	hick_revive_left = 1
-	if _n > 0 and _n % PERK_EVERY == 0: offer_perks()
+	if _n > 0 and _n % PERK_EVERY == 0 and _n != _perk_wave:
+		_perk_wave = _n   # max 1 offer per wave, even if wave_cleared fires repeatedly
+		offer_perks()
 	for p in get_tree().get_nodes_in_group("downed"):
 		if is_instance_valid(p) and not p.alive and p.has_method("revive"):
 			p.revive()
@@ -594,6 +597,7 @@ func _stop_waves() -> void:
 
 func offer_perks() -> void:
 	for pid in players.keys():
+		if perk_pending.has(pid): continue
 		var p = players.get(pid)
 		if not is_instance_valid(p): continue
 		var ids: Array = PERKS.keys()
