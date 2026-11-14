@@ -117,7 +117,7 @@ func _process(d: float) -> void:
 
 var _tree_paused := false
 
-## Emote-Hicks: Touchpad-Klick (Pad) / T (Tastatur). Nur Show: Sfx, Fx, Rumble, kein Schuss/Schaden.
+## Emote-Hicks: Touchpad-Klick (Pad) / T (Tastatur). Nur Show: Fx, Rumble (Sound hängt Audio an Signal emote), kein Schuss/Schaden.
 signal emote(pid: int)
 const EMOTE_CD := 1.0
 var _emote_cd := [0.0, 0.0, 0.0, 0.0]
@@ -138,9 +138,6 @@ func _emote_tick(d: float) -> void:
 		if fx:
 			if fx.has_method("pop_text"): fx.pop_text(top, "HICKS!", PLAYER_COLORS[pid])
 			if fx.has_method("burst"): fx.burst(top - Vector3.UP * 0.6, PLAYER_COLORS[pid].lightened(0.3), 6)
-		var sx = get_node_or_null("/root/Sfx")
-		if sx and sx.has_method("play"):
-			sx.play("emote_hicks" if sx.has_method("has_sound") and sx.has_sound("emote_hicks") else "hicks", n, pid)
 		if n.get("squash") != null:
 			n.set("squash", 1.0)
 		rumble_event(pid, "hicks")
