@@ -35,6 +35,20 @@ func hitstop(dur: float = 0.06, scale: float = 0.05) -> void:
 	if Time.get_ticks_msec() >= _stop_until:
 		Engine.time_scale = 1.0
 
+## Combo: kills within COMBO_WINDOW chain up (shared across players, infection chains count).
+const COMBO_WINDOW := 1.6
+var combo := 0
+var combo_t := 0.0
+var best_combo := 0
+func add_combo(pos: Vector3) -> int:
+	combo += 1
+	combo_t = COMBO_WINDOW
+	best_combo = maxi(best_combo, combo)
+	if combo >= 3:
+		Sfx.play_combo(mini(combo - 2, 5), pos)
+		fx("pop_text", [pos + Vector3.UP * 2.6, "%dx COMBO" % combo, Color("ffe14a")])
+	return (combo - 1) * 5   # bonus points
+
 func total_score() -> int:
 	var s := 0
 	for p in players.values():
@@ -188,13 +202,14 @@ func _on_player_joined(pid: int) -> void:
 	player_spawned.emit(p)
 	if not started:
 		started = true
-		Sfx.music(true)
+		Sfx.music(true, "fight")
 		if waves and waves.has_method("start"):
 			waves.start()
 
 func _on_player_died(p: Node) -> void:
 	if is_solo() and solo_lives > 0:
 		solo_lives -= 1
+		Sfx.play("life_lost", p, p.pid)
 		await get_tree().create_timer(2.0).timeout
 		if is_instance_valid(p) and not p.alive and not over:
 			p.revive()
@@ -209,6 +224,10 @@ func _on_player_died(p: Node) -> void:
 		Sfx.music(false)
 
 func _process(dt: float) -> void:
+	if combo_t > 0.0:
+		combo_t -= dt
+		if combo_t <= 0.0: combo = 0
+	_music_tick()
 	if split:
 		for v in split.views.values():
 			if not v.camera.is_in_group("cameras"):
@@ -264,3 +283,30 @@ func restart() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		Sfx.music(false)
+
+
+## Music: fight / boss track with boss phase from boss hp (1 >60%, 2 >30%, 3).
+var _boss: Node = null
+var _boss_phase := 0
+func _music_tick() -> void:
+	if not started or over: return
+	if not is_instance_valid(_boss):
+		_boss = null
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e.get("max_hp") != null and float(e.get("max_hp")) >= 40.0 and e.get("dead") != true:
+				_boss = e
+				break
+		if _boss:
+			_boss_phase = 1
+			Sfx.music_track("boss")
+			Sfx.music_boss_phase(1)
+		elif _boss_phase != 0:
+			_boss_phase = 0
+			Sfx.music_track("fight")
+		return
+	var r: float = float(_boss.hp) / maxf(float(_boss.max_hp), 1.0)
+	var ph := 1 if r > 0.6 else (2 if r > 0.3 else 3)
+	if _boss.get("dead") == true: ph = _boss_phase
+	if ph != _boss_phase:
+		_boss_phase = ph
+		Sfx.music_boss_phase(ph)

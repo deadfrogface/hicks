@@ -7,6 +7,7 @@ signal died(player: Node)
 
 const G := preload("res://scripts/game.gd")
 const BulletScript := preload("res://scripts/bullet.gd")
+const InfectScript := preload("res://scripts/infect.gd")
 const SPEED := 8.0
 const DASH_SPEED := 22.0
 const DASH_TIME := 0.18
@@ -16,6 +17,7 @@ const HICK_MAX := 2.0
 const BOOM_RADIUS := 6.0
 const BURP_RADIUS := 2.2
 const GRAVITY := 24.0
+const BULLET_DMG := 2.5   # enemies take 2-3 hits so hicks can spread
 const HOP_VEL := 5.0
 
 var pid := 0
@@ -204,6 +206,7 @@ func do_hiccup() -> void:
 		b.position = global_position + aim * (radius + 0.3) + Vector3(0, 0.9, 0)
 		b.color = color.lightened(0.3)
 		b.shooter = self
+		b.dmg = BULLET_DMG
 		b.pid = pid
 		get_parent().add_child(b)
 	vel -= aim * 5.5
@@ -263,6 +266,11 @@ func deal(e: Node, dmg: float) -> void:
 			if gm and gm.has_method("hitstop"): gm.hitstop(0.05 if base < 100 else 0.18)
 		if m > 1 and is_instance_valid(e):
 			G.fx("pop_text", [e.global_position + Vector3.UP * 2.0, "x%d!" % m, Color("ff6020")])
+		var gc = get_tree().get_first_node_in_group("game")
+		if gc and gc.has_method("add_combo"):
+			score += gc.add_combo(e.global_position if is_instance_valid(e) else global_position)
+	elif was_alive and is_instance_valid(e):
+		InfectScript.apply(e, self)
 
 func _downed(dt: float) -> void:
 	var helper := false

@@ -8,6 +8,7 @@ var radius := 0.2
 var color := Color.WHITE
 var shooter: Node = null
 var pid := 0
+var ignore: Node = null   # infected enemy does not hit itself
 
 func _ready() -> void:
 	var v = G.fx("build_bullet", [pid])
@@ -31,7 +32,7 @@ func _physics_process(dt: float) -> void:
 	if vel.length() > 0.01:
 		look_at(global_position + vel, Vector3.UP)
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if not (e is Node3D): continue
+		if not (e is Node3D) or e == ignore: continue
 		var er: float = e.get("radius") if e.get("radius") != null else 0.6
 		if G.dist_xz(e.global_position, global_position) < er + radius:
 			if is_instance_valid(shooter) and shooter.has_method("deal"):
