@@ -218,3 +218,7 @@ func view_rect(pid: int) -> Rect2:
 
 func restart() -> void:
 	get_tree().reload_current_scene()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		Sfx.music(false)

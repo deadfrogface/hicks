@@ -96,7 +96,7 @@ func hick_progress() -> float:
 func add_item(kind: String) -> void:
 	if kind == "chili": chilis = mini(chilis + 1, 9)
 	else: waters = mini(waters + 1, 9)
-	Sfx.play("hit", global_position)
+	Sfx.play("hit", self, pid)
 
 func _physics_process(dt: float) -> void:
 	if not alive:
@@ -156,7 +156,7 @@ func eat_chili() -> void:
 	tempo = minf(tempo + 0.6, 3.5)
 	heat += 22.0
 	hick_timer = minf(hick_timer, 0.25)
-	Sfx.play("chili", global_position)
+	Sfx.play("chili", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("ff4020"), 10])
 	Inputs.rumble(pid, 0.3, 0.0, 0.2)
 
@@ -164,7 +164,7 @@ func drink_water() -> void:
 	waters -= 1
 	heat = maxf(0.0, heat - 40.0)
 	tempo = maxf(tempo - 0.5, 0.45)
-	Sfx.play("water", global_position)
+	Sfx.play("water", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("40a0ff"), 10])
 
 func burp_dash(dir: Vector3) -> void:
@@ -172,7 +172,7 @@ func burp_dash(dir: Vector3) -> void:
 	dash_t = DASH_TIME
 	invuln = maxf(invuln, DASH_TIME + 0.1)
 	vel = dir.normalized() * DASH_SPEED
-	Sfx.play("burp", global_position)
+	Sfx.play("burp", self, pid)
 	G.fx("burst", [global_position - dir * 0.5 + Vector3.UP, Color(0.7, 1.0, 0.5), 8])
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e is Node3D and G.dist_xz(e.global_position, global_position) < BURP_RADIUS and e.has_method("take_damage"):
@@ -198,8 +198,8 @@ func do_hiccup() -> void:
 		get_parent().add_child(b)
 	vel -= aim * 5.5
 	hiccup.emit(self)
-	Sfx.play("hicks", global_position)
-	Sfx.play("shot", global_position)
+	Sfx.play("hicks", self, pid)
+	Sfx.play("shot", self, pid)
 	G.fx("shake", [3.0])
 	Inputs.rumble(pid, 0.5, 0.2, 0.12)
 
@@ -210,14 +210,14 @@ func take_damage(dmg: float, _source = null) -> void:
 	invuln = 0.4
 	G.fx("hit_flash", [visual])
 	G.fx("shake", [5.0])
-	Sfx.play("hit", global_position)
+	Sfx.play("hit", self, pid)
 	Inputs.rumble(pid, 0.2, 0.7, 0.2)
 	if hp <= 0.0:
 		die()
 
 func explode() -> void:
 	if not alive: return
-	Sfx.play("explode", global_position)
+	Sfx.play("explode", self, pid)
 	G.fx("shake", [16.0])
 	G.fx("explosion", [global_position, BOOM_RADIUS])
 	Inputs.rumble(pid, 1.0, 1.0, 0.6)
