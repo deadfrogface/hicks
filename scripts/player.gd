@@ -309,8 +309,6 @@ func _mega_shot() -> void:
 	G.fx("shake", [7.0])
 	_sfx("mega_hicks", "burp")
 	_rum2("mega_hicks", "burp")
-	var gm = get_tree().get_first_node_in_group("game")
-	if gm and gm.has_method("hitstop"): gm.hitstop(0.06, 0.15)
 
 func explode() -> void:
 	if not alive: return
