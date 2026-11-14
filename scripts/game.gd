@@ -31,7 +31,7 @@ func total_score() -> int:
 	return s
 
 func is_solo() -> bool:
-	return players.size() == 1
+	return Inputs.get("solo") == true or players.size() == 1
 
 # ---------- Fx bridge: only calls Art's 3D API once it exists ----------
 static func fx3d() -> bool:
