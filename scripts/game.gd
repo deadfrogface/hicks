@@ -31,7 +31,15 @@ const CHAIN_RANGE := 20.0
 var _last_hick := {}   # pid -> sec
 ## Arena switch: "kueche" (start) -> "nachtmarkt" from W11. Art: Fx.build_arena_nachtmarkt(size) -> Node3D.
 signal arena_changed(arena: String)
-const NIGHT_WAVE := 11
+## Arena rotation every ARENA_EVERY waves: kueche W1-5, nachtmarkt W6-10, eisdiele W11-15, cyclic.
+const ARENA_CYCLE := ["kueche", "nachtmarkt", "eisdiele"]
+const ARENA_EVERY := 5
+static func arena_for_wave(n: int) -> String:
+	return ARENA_CYCLE[(maxi(n, 1) - 1) / ARENA_EVERY % ARENA_CYCLE.size()]
+## Rutsch-Physik: 1.0 = grip, lower = slides (player vel lerp rate *= traction). Hazards: player.slip(dur, t).
+const TRACTION := {"kueche": 1.0, "nachtmarkt": 1.0, "eisdiele": 0.22}
+func arena_traction() -> float:
+	return float(TRACTION.get(arena_name, 1.0))
 var arena_name := "kueche"
 var _arena_node: Node3D
 var chain_count := 0
@@ -530,8 +538,7 @@ func _music_tick() -> void:
 
 ## Koop: downed players stand up again when a wave is cleared.
 func _on_wave_started(n: int) -> void:
-	if n >= NIGHT_WAVE and arena_name != "nachtmarkt":
-		set_arena("nachtmarkt")
+	set_arena(arena_for_wave(n))
 
 ## Swap arena visuals (same size/colliders). Emits arena_changed even without Art's builder, so hazards can react.
 func set_arena(arena: String) -> void:

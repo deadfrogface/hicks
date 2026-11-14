@@ -131,7 +131,24 @@ func add_item(kind: String) -> void:
 	else: waters = mini(waters + 1, 9)
 	Sfx.play("hit", self, pid)
 
+## Rutsch-Physik: arena traction (game.arena_traction()) * hazard slip. slip(dur, t) e.g. ice patch: slip(0.3, 0.15).
+var slip_t := 0.0
+var slip_k := 1.0
+var _game_ref: Node
+func slip(dur: float = 0.3, t: float = 0.15) -> void:
+	slip_t = maxf(slip_t, dur)
+	slip_k = t
+## Current effective traction (1 = normal grip), updated every physics frame. Read by Input (bots/rumble).
+var traction := 1.0
+func _update_traction() -> void:
+	if not is_instance_valid(_game_ref): _game_ref = get_tree().get_first_node_in_group("game")
+	var k: float = _game_ref.arena_traction() if _game_ref and _game_ref.has_method("arena_traction") else 1.0
+	if slip_t > 0.0: k = minf(k, slip_k)
+	traction = k
+
 func _physics_process(dt: float) -> void:
+	if slip_t > 0.0: slip_t -= dt
+	_update_traction()
 	Sfx.set_heat(pid, heat / max_heat if alive else 0.0)
 	if not alive:
 		_downed(dt)
@@ -155,7 +172,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		sprinting = mv.length() > 0.2 and Inputs.has_method("held") and Inputs.held(pid, "sprint")
 		if sprinting: heat += SPRINT_HEAT * dt
-		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0), clampf(dt * 12.0, 0, 1))
+		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0), clampf(dt * 12.0 * traction, 0, 1))
 	velocity.x = vel.x
 	velocity.z = vel.z
 	velocity.y -= GRAVITY * dt
