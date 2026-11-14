@@ -301,13 +301,14 @@ func _chain(a: Node, b: Node) -> void:
 	var pb: Vector3 = b.global_position + Vector3.UP
 	var seg := Vector2(pb.x - pa.x, pb.z - pa.z)
 	var hits := 0
+	var dmg := chain_damage()
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(e): continue
 		var rel := Vector2(e.global_position.x - pa.x, e.global_position.z - pa.z)
 		var t := clampf(rel.dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
 		var er: float = float(e.get("radius")) if e.get("radius") != null else 0.6
 		if rel.distance_to(seg * t) <= CHAIN_WIDTH + er:
-			(a if t < 0.5 else b).deal(e, CHAIN_DMG)
+			(a if t < 0.5 else b).deal(e, dmg)
 			hits += 1
 	chain_count += 1
 	var col: Color = color_of(a.pid).lerp(color_of(b.pid), 0.5).lightened(0.4)
@@ -319,6 +320,11 @@ func _chain(a: Node, b: Node) -> void:
 	var ok: bool = "_bank" in Sfx and Sfx.get("_bank") is Dictionary and Sfx.get("_bank").has("hicks_chain")
 	Sfx.play("hicks_chain" if ok else "mega_hicks", a)
 	hicks_chain.emit(a, b, hits)
+
+## Scales with endless HP (+10 %/wave from W11) so the chain stays worth it.
+func chain_damage() -> float:
+	var w: int = int(waves.get("wave")) if waves and waves.get("wave") != null else 1
+	return CHAIN_DMG * pow(1.1, maxi(0, w - 10))
 
 func _chain_fallback(pa: Vector3, pb: Vector3, col: Color) -> void:
 	var m := MeshInstance3D.new()
