@@ -10,6 +10,7 @@ var axis_latch := {}  # device -> bool
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	UiUtil.apply_opts()
 	var s := UiUtil.autoload("Sfx")
 	if s and s.has_method("music"):
 		s.music(true)

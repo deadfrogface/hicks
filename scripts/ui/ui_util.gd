@@ -59,9 +59,45 @@ static func save_best(score: int, wave: int) -> bool:
 	var rec: bool = score > int(b.score)
 	c.set_value("best", "score", max(score, b.score))
 	c.set_value("best", "wave", max(wave, b.wave))
+	var table: Array = c.get_value("best", "table", [])
+	if score > 0:
+		table.append({"score": score, "wave": wave, "mode": mode})
+		table.sort_custom(func(x, y): return int(x.score) > int(y.score))
+		table = table.slice(0, 5)
+	c.set_value("best", "table", table)
 	c.save(SAVE)
 	return rec
 
 static func game() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.get_first_node_in_group("game") if tree else null
+
+static func load_table() -> Array:
+	var c := ConfigFile.new()
+	c.load(SAVE)
+	return c.get_value("best", "table", [])
+
+## Optionen: volume 0..10, aim_assist, rumble. Persistiert und sofort angewendet.
+static func get_opts() -> Dictionary:
+	var c := ConfigFile.new()
+	c.load(SAVE)
+	return {"volume": int(c.get_value("opts", "volume", 8)), "aim_assist": bool(c.get_value("opts", "aim_assist", true)), "rumble": bool(c.get_value("opts", "rumble", true))}
+
+static func set_opts(o: Dictionary) -> void:
+	var c := ConfigFile.new()
+	c.load(SAVE)
+	for k in o:
+		c.set_value("opts", k, o[k])
+	c.save(SAVE)
+	apply_opts(o)
+
+static func apply_opts(o: Dictionary = {}) -> void:
+	if o.is_empty():
+		o = get_opts()
+	var v: int = clampi(int(o.volume), 0, 10)
+	AudioServer.set_bus_mute(0, v == 0)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, v / 10.0)))
+	var inp := autoload("Inputs")
+	if inp:
+		if "aim_assist" in inp: inp.aim_assist = bool(o.aim_assist)
+		if "rumble_enabled" in inp: inp.rumble_enabled = bool(o.rumble)

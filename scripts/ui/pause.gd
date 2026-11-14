@@ -1,16 +1,21 @@
 extends Control
-## Pause: Options/Esc toggelt. Auswahl WEITER / TITEL mit Stick/Steuerkreuz, X bestätigt.
+## Pause: Options/Esc toggelt. Menü mit Stick/Steuerkreuz, links/rechts ändert Werte, X bestätigt.
+## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
+enum { RESUME, VOLUME, AIM, RUMBLE, TITLE }
 var t := 0.0
 var sel := 0
 var latch := {}
+var opts := {}
+var table := []
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	UiUtil.apply_opts()
 
 func _process(delta: float) -> void:
 	t += delta
@@ -22,50 +27,89 @@ func _process(delta: float) -> void:
 		return
 	if not visible:
 		return
-	_nav()
+	var d := _nav()
+	if d.y != 0:
+		sel = posmod(sel + d.y, 5)
+		UiUtil.sfx("hicks")
+	if d.x != 0:
+		_change(d.x)
 	if UiUtil.any_pressed("confirm"):
-		if sel == 0:
-			_toggle(false)
-		else:
-			get_tree().paused = false
-			var s := UiUtil.autoload("Sfx")
-			if s and s.has_method("music"): s.music(false)
-			get_tree().change_scene_to_file(TITLE_SCENE)
+		match sel:
+			RESUME: _toggle(false)
+			TITLE:
+				get_tree().paused = false
+				var s := UiUtil.autoload("Sfx")
+				if s and s.has_method("music"): s.music(false)
+				get_tree().change_scene_to_file(TITLE_SCENE)
+			_: _change(1)
 	queue_redraw()
+
+func _change(d: int) -> void:
+	match sel:
+		VOLUME: opts.volume = clampi(int(opts.volume) + d, 0, 10)
+		AIM: opts.aim_assist = not opts.aim_assist
+		RUMBLE:
+			opts.rumble = not opts.rumble
+			var inp := UiUtil.autoload("Inputs")
+			if opts.rumble and inp and inp.has_method("rumble_all"): inp.rumble_all(0.4, 0.4, 0.2)
+		_: return
+	UiUtil.set_opts(opts)
+	UiUtil.sfx("hicks")
 
 func _toggle(on: bool) -> void:
 	visible = on
 	sel = 0
+	if on:
+		opts = UiUtil.get_opts()
+		table = UiUtil.load_table()
 	get_tree().paused = on
 	UiUtil.sfx("burp" if on else "hicks")
 
-func _nav() -> void:
-	var d := 0
-	if Input.is_action_just_pressed("ui_up") or Input.is_action_just_pressed("ui_left"): d = -1
-	if Input.is_action_just_pressed("ui_down") or Input.is_action_just_pressed("ui_right"): d = 1
+func _nav() -> Vector2i:
+	var d := Vector2i.ZERO
+	if Input.is_action_just_pressed("ui_up"): d.y = -1
+	if Input.is_action_just_pressed("ui_down"): d.y = 1
+	if Input.is_action_just_pressed("ui_left"): d.x = -1
+	if Input.is_action_just_pressed("ui_right"): d.x = 1
 	for dev in Input.get_connected_joypads():
+		var x := Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
 		var y := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
-		var on := absf(y) > 0.6
+		var on := maxf(absf(x), absf(y)) > 0.6
 		if on and not latch.get(dev, false):
-			d = 1 if y > 0 else -1
+			if absf(y) > absf(x): d.y = 1 if y > 0 else -1
+			else: d.x = 1 if x > 0 else -1
 		latch[dev] = on
-	if d != 0:
-		sel = clampi(sel + d, 0, 1)
+	return d
 
 func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
-	draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0.6))
-	var c := Vector2(sz.x / 2, sz.y * 0.32)
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0.65))
+	var c := Vector2(sz.x * 0.33, sz.y * 0.16)
 	var s := 1.0 + 0.05 * sin(t * 4)
-	draw_rect(Rect2(c + Vector2(-40, -50) * s, Vector2(28, 100) * s), Color.WHITE)
-	draw_rect(Rect2(c + Vector2(12, -50) * s, Vector2(28, 100) * s), Color.WHITE)
-	var items := ["WEITER", "TITEL"]
-	for i in 2:
-		var p := Vector2(sz.x / 2, sz.y * 0.58 + i * 70)
+	draw_rect(Rect2(c + Vector2(-30, -36) * s, Vector2(20, 72) * s), Color.WHITE)
+	draw_rect(Rect2(c + Vector2(10, -36) * s, Vector2(20, 72) * s), Color.WHITE)
+	var vol := "◀ " + "■".repeat(int(opts.get("volume", 8))) + "□".repeat(10 - int(opts.get("volume", 8))) + " ▶"
+	var items := [["WEITER", ""], ["LAUTSTÄRKE", vol], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["TITEL", ""]]
+	for i in items.size():
+		var p := Vector2(sz.x * 0.12, sz.y * 0.32 + i * 62)
 		var on := i == sel
-		var w := font.get_string_size(items[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
 		if on:
-			draw_rect(Rect2(p - Vector2(w / 2 + 24, 34), Vector2(w + 48, 50)), Color(1, 1, 1, 0.15))
-			draw_rect(Rect2(p - Vector2(w / 2 + 24, 34), Vector2(w + 48, 50)), Color.WHITE, false, 3.0)
-		draw_string(font, p - Vector2(w / 2, 0), items[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color(1, 1, 1, 1.0 if on else 0.5))
+			draw_rect(Rect2(p - Vector2(20, 38), Vector2(sz.x * 0.46, 52)), Color(1, 1, 1, 0.15))
+			draw_rect(Rect2(p - Vector2(20, 38), Vector2(sz.x * 0.46, 52)), Color.WHITE, false, 3.0)
+		var col := Color(1, 1, 1, 1.0 if on else 0.55)
+		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, col)
+		if items[i][1] != "":
+			draw_string(font, p + Vector2(sz.x * 0.25, 0), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d") if on else col)
+	# Highscores
+	var hx := sz.x * 0.66
+	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.24), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
+	draw_string(font, Vector2(hx, sz.y * 0.31), "★ HIGHSCORES", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	if table.is_empty():
+		draw_string(font, Vector2(hx, sz.y * 0.4), "–", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, 0.5))
+	for i in table.size():
+		var e: Dictionary = table[i]
+		var y := sz.y * 0.4 + i * 44
+		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.6))
+		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.6))

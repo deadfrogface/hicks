@@ -29,6 +29,8 @@ func _process(delta: float) -> void:
 			print("QA enemy ", e.name, " ", e.get_script().resource_path.get_file() if e.get_script() else "", " pos=", e.get("global_position"), " hp=", e.get("hp"))
 		for p in get_tree().get_nodes_in_group("players"):
 			print("QA player pos=", p.global_position, " hp=", p.get("hp"), " heat=", p.get("heat"))
+	if OS.get_environment("HICKS_PAUSE") == "1" and frame == 100:
+		get_parent().get_node("Pause")._toggle(true)
 	var shot := OS.get_environment("HICKS_SHOT")
 	if shot != "" and frame == int(OS.get_environment("HICKS_SHOT_FRAME") if OS.get_environment("HICKS_SHOT_FRAME") != "" else "180"):
 		get_viewport().get_texture().get_image().save_png(shot)
