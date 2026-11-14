@@ -1865,10 +1865,28 @@ func _chain_semis() -> int:
 
 ## Flexible signal handler: (length, pids[, pos]) or (pids[, pos]) or (length).
 func _on_chain(a = 2, b = null, c = null) -> void:
+	if a is Node:
+		var pids: Array = []
+		var pos = null
+		if is_instance_valid(a) and "pid" in a:
+			pids.append(a.pid)
+		if b is Node and is_instance_valid(b) and "pid" in b:
+			pids.append(b.pid)
+		if is_instance_valid(a) and a is Node3D:
+			pos = a.global_position
+			if b is Node3D and is_instance_valid(b):
+				pos = (a.global_position + b.global_position) * 0.5
+		var n := 2
+		if c is int or c is float:
+			n = clampi(int(c), 2, 4)
+		elif c is Array:
+			n = clampi(c.size(), 2, 4)
+		play_chain(n, pids, pos)
+		return
 	if a is Array:
 		play_chain(a.size(), a, b)
 	else:
-		play_chain(int(a), b if b is Array else [], c if c != null else (b if b is Vector3 or b is Node3D else null))
+		play_chain(int(a) if (a is int or a is float) else 2, b if b is Array else [], c if c != null else (b if b is Vector3 or b is Node3D else null))
 
 
 ## ---- tutorial (watches scripts/input/tutorial.gd, no hook needed) -----------------
