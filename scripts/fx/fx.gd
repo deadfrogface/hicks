@@ -561,6 +561,29 @@ func build_mole() -> Node3D:
 	var m := FxModels.outline(FxModels.mole())
 	m.set_script(load("res://scripts/fx/mole_anim.gd"))
 	return m
+## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
+func build_title_scene() -> Node3D:
+	var n := Node3D.new()
+	n.name = "TitleScene"
+	n.set_script(load("res://scripts/fx/title_scene.gd"))
+	return n
+## Boss W15 "Wasabi-Wal". animate(model, mouth 0..1, boss_phase): Maul/Sog; Dampf liest phase/steam_r vom Gegner
+func build_wasabi_whale(radius: float = 3.2) -> Node3D:
+	return FxModels.outline(FxModels.wasabi_whale(radius), 0.06)
+func animate_wasabi_whale(model: Node3D, mouth: float = 0.0, boss_phase: int = 1) -> void:
+	var steam := 0.0
+	var suck := mouth
+	var o: Node = model.get_parent()
+	while o and not ("steam_r" in o):
+		o = o.get_parent()
+	if o:
+		var ph: int = o.get("phase")
+		var sr: float = o.get("steam_r")
+		if ph == 3 or ph == 4 or sr >= 0.0:
+			steam = 1.0
+		if ph != 2:
+			suck = minf(mouth, 0.09)
+	FxModels.animate_wasabi_whale(model, suck, steam, _time, boss_phase)
 func build_mint_ghost() -> Node3D:
 	var m := FxModels.outline(FxModels.mint_ghost())
 	m.set_script(load("res://scripts/fx/mint_anim.gd"))

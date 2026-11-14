@@ -1,0 +1,95 @@
+extends Node3D
+## 3D-Titelszene: 4 Hicks-Figuren tanzen im Takt der Titelmusik (~132 BPM, synchron zur Musik-Position),
+## Buehne mit Farb-Spots, Hicks-Hopser + Blasen. Bauen per Fx.build_title_scene(); eigene Kamera.
+## Einbau (Build): SubViewport (own_world_3d, transparent_bg=false) -> add_child(Fx.build_title_scene()),
+## SubViewportContainer hinter das 2D-Titel-_draw legen (dann den Hintergrund-draw_rect weglassen).
+const BEAT := 10000.0 / 22050.0   # Viertel der Titelmusik in s
+var _figs: Array[Node3D] = []
+var _hop: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _next_hop: Array[float] = [0.8, 1.6, 2.3, 3.1]
+var _spots: Array[OmniLight3D] = []
+var _t := 0.0
+var _last_beat := -1
+
+func _ready() -> void:
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	add_child(cam)
+	cam.look_at_from_position(Vector3(0, 3.2, 8.5), Vector3(0, 0.9, 0))
+	cam.current = true
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("1a0f24")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.55, 0.5, 0.6)
+	e.glow_enabled = true
+	e.glow_intensity = 0.6
+	env.environment = e
+	add_child(env)
+	var key := DirectionalLight3D.new()
+	key.rotation = Vector3(-0.8, 0.4, 0)
+	key.light_energy = 0.8
+	key.shadow_enabled = true
+	add_child(key)
+	# Buehne: runde Platte + Rand + Kantinen-Kacheln im Hintergrund
+	var stage := FxModels.toon(Color(0.8, 0.4, 0.18))
+	FxModels.cyl(self, "Stage", 4.6, 4.8, 0.3, Vector3(0, -0.15, 0), stage)
+	FxModels.cyl(self, "StageRim", 4.95, 4.95, 0.3, Vector3(0, -0.22, 0), FxModels.toon(Color(0.25, 0.12, 0.3)))
+	var wall_a := FxModels.toon(Color(0.92, 0.92, 0.86))
+	var wall_b := FxModels.toon(Color(0.3, 0.62, 0.6))
+	for i in 9:
+		FxModels.box(self, "Tile%d" % i, Vector3(1.9, 1.9, 0.2), Vector3(-8.0 + i * 2.0, 2.0 + (i % 2) * 2.0 - 1.0, -4.0), wall_a if i % 2 == 0 else wall_b)
+	for i in 4:
+		var f := FxModels.outline(FxModels.player(Fx.player_color(i)), 0.03)
+		f.position = Vector3(-2.7 + i * 1.8, 0.0, 0.3 * (1 - abs(i - 1.5) / 1.5))
+		f.rotation.y = PI
+		add_child(f)
+		_figs.append(f)
+	var cols := [Color(1, 0.3, 0.3), Color(0.3, 0.6, 1), Color(0.4, 1, 0.4), Color(1, 0.85, 0.2)]
+	for i in 3:
+		var sp := OmniLight3D.new()
+		sp.light_energy = 0.8
+		sp.omni_range = 6.0
+		sp.light_color = cols[i]
+		sp.position = Vector3(-4.0 + i * 4.0, 2.5, 2.0)
+		add_child(sp)
+		_spots.append(sp)
+
+func _beat_time() -> float:
+	var sx := get_node_or_null("/root/Sfx")
+	if sx and sx.get("_music_player") is AudioStreamPlayer:
+		var mp := sx.get("_music_player") as AudioStreamPlayer
+		if mp.playing:
+			return mp.get_playback_position() + AudioServer.get_time_since_last_mix()
+	return _t
+
+func _process(d: float) -> void:
+	_t += d
+	var bt := _beat_time() / BEAT
+	var ph := fmod(bt, 1.0)
+	var b := int(bt)
+	var kick := pow(1.0 - ph, 3.0)
+	var cols := [Color(1, 0.3, 0.3), Color(0.3, 0.6, 1), Color(0.4, 1, 0.4), Color(1, 0.85, 0.2)]
+	for i in _figs.size():
+		var f := _figs[i]
+		_next_hop[i] -= d
+		if _next_hop[i] <= 0.0:
+			_next_hop[i] = randf_range(1.5, 4.0)
+			_hop[i] = 1.0
+			Fx._hicks_bubbles(f.global_position + Vector3.UP * 1.3, Fx.player_color(i))
+		_hop[i] = maxf(0.0, _hop[i] - d * 3.0)
+		var side := 1.0 if (b + i) % 2 == 0 else -1.0
+		var hop_y := sin(_hop[i] * PI) * 0.8
+		f.position.y = absf(sin(ph * PI)) * 0.25 + hop_y
+		f.rotation.y = PI + side * 0.35 * (1.0 - ph)
+		f.rotation.z = side * 0.12 * sin(ph * PI)
+		Fx.animate_player(f, i, 30.0 + 40.0 * kick, kick * 0.6 + _hop[i] * 0.4, true)
+	if b != _last_beat:
+		_last_beat = b
+		for k in _spots.size():
+			_spots[k].light_color = cols[(b + k) % cols.size()]
+	for k in _spots.size():
+		var sp := _spots[k]
+		sp.light_energy = 0.4 + kick * 1.4
+		sp.position.x = -4.0 + k * 4.0 + sin(_t * 0.9 + k * 2.1) * 1.5

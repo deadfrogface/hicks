@@ -460,6 +460,183 @@ static func mint_ghost() -> Node3D:
 		br.rotation.z = -0.3 * signf(x)
 	return root
 
+## Boss W15: Wasabi-Wal (gruener Wal, Wasabi-Tupfer auf dem Kopf, Klappmaul, Blasloch-Dampf, Sog)
+static func wasabi_whale(r: float = 3.0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "WasabiWhaleModel"
+	root.set_meta("r", r)
+	_shadow(root, r * 0.95)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = r * 0.62
+	root.add_child(body)
+	var g := toon(Color(0.42, 0.78, 0.22))
+	var gd := toon(Color(0.25, 0.55, 0.15))
+	var belly := toon(Color(0.86, 0.95, 0.62))
+	sphere(body, "Hull", r, Vector3.ZERO, g, Vector3(1.0, 0.62, 1.25))
+	sphere(body, "Belly", r * 0.92, Vector3(0, -r * 0.12, -r * 0.08), belly, Vector3(0.9, 0.5, 1.15))
+	for i in 5:
+		var gr := box(body, "Groove%d" % i, Vector3(r * 0.05, r * 0.04, r * 1.3), Vector3(-r * 0.4 + i * r * 0.2, -r * 0.42, -r * 0.25), gd)
+		gr.rotation.x = 0.12
+	# Wasabi-Tupfer (gedrehte Spitze)
+	var dol := Node3D.new()
+	dol.name = "Dollop"
+	dol.position = Vector3(0, r * 0.58, -r * 0.1)
+	body.add_child(dol)
+	var wz := toon(Color(0.55, 0.9, 0.3))
+	for k in 3:
+		var rr := r * (0.36 - k * 0.1)
+		sphere(dol, "D%d" % k, rr, Vector3(0, k * r * 0.17, 0), wz, Vector3(1, 0.55, 1))
+	cyl(dol, "Tip", r * 0.08, 0.0, r * 0.22, Vector3(0.04 * r, r * 0.5, 0), wz)
+	# Maul: Oberlippe fest, Unterkiefer klappt (Pivot hinten)
+	var mo := toon(Color(0.35, 0.05, 0.12))
+	sphere(body, "MouthIn", r * 0.55, Vector3(0, -r * 0.18, -r * 0.95), mo, Vector3(1.1, 0.5, 0.6))
+	var jaw := Node3D.new()
+	jaw.name = "Jaw"
+	jaw.position = Vector3(0, -r * 0.2, -r * 0.35)
+	body.add_child(jaw)
+	sphere(jaw, "Lower", r * 0.62, Vector3(0, -r * 0.1, -r * 0.6), belly, Vector3(1.1, 0.32, 1.0))
+	var tooth := toon(Color(1, 1, 0.95))
+	for i in 6:
+		var tx := -r * 0.45 + i * r * 0.18
+		var th := cyl(jaw, "Tooth%d" % i, r * 0.05, 0.0, r * 0.14, Vector3(tx, r * 0.06, -r * 1.05 + absf(tx) * 0.35), tooth)
+		th.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tongue := toon(Color(1, 0.45, 0.5))
+	sphere(jaw, "Tongue", r * 0.3, Vector3(0, r * 0.0, -r * 0.7), tongue, Vector3(1.2, 0.3, 1.0))
+	_eyes(body, r * 0.12, -r * 0.92, r * 0.42, r * 0.16)
+	var brow := toon(Color(0.15, 0.3, 0.08))
+	for sd: float in [-1.0, 1.0]:
+		var b := box(body, "Brow%d" % int(sd), Vector3(r * 0.3, r * 0.06, r * 0.08), Vector3(sd * r * 0.42, r * 0.34, -r * 0.92), brow)
+		b.rotation.z = sd * 0.35
+	# Flossen + Schwanz
+	for sd: float in [-1.0, 1.0]:
+		var fin := Node3D.new()
+		fin.name = "FinL" if sd < 0 else "FinR"
+		fin.position = Vector3(sd * r * 0.9, -r * 0.2, -r * 0.15)
+		body.add_child(fin)
+		sphere(fin, "F", r * 0.4, Vector3(sd * r * 0.3, 0, 0), gd, Vector3(1.0, 0.15, 0.55))
+	var tail := Node3D.new()
+	tail.name = "Tail"
+	tail.position = Vector3(0, r * 0.05, r * 1.1)
+	body.add_child(tail)
+	sphere(tail, "Stem", r * 0.38, Vector3(0, 0, r * 0.35), g, Vector3(0.8, 0.6, 1.2))
+	for sd: float in [-1.0, 1.0]:
+		var fl := sphere(tail, "Fluke%d" % int(sd), r * 0.45, Vector3(sd * r * 0.42, r * 0.12, r * 0.8), gd, Vector3(1.1, 0.13, 0.55))
+		fl.rotation.y = sd * 0.5
+	# Blasloch (Dampf) + Sog-Streifen vor dem Maul
+	var bh := Node3D.new()
+	bh.name = "Blowhole"
+	bh.position = Vector3(0, r * 0.62, r * 0.35)
+	body.add_child(bh)
+	cyl(bh, "Hole", r * 0.1, r * 0.12, r * 0.06, Vector3.ZERO, toon(Color(0.1, 0.2, 0.05)))
+	if not _HL:
+		var st := CPUParticles3D.new()
+		st.name = "Steam"
+		st.emitting = false
+		st.amount = 24
+		st.lifetime = 1.1
+		st.local_coords = false
+		st.direction = Vector3.UP
+		st.spread = 14.0
+		st.initial_velocity_min = r * 2.2
+		st.initial_velocity_max = r * 3.2
+		st.gravity = Vector3(0, -r * 1.2, 0)
+		st.damping_min = 1.0
+		st.damping_max = 2.0
+		st.scale_amount_min = 0.6
+		st.scale_amount_max = 1.4
+		var sc := Curve.new()
+		sc.add_point(Vector2(0, 0.4))
+		sc.add_point(Vector2(0.5, 1.0))
+		sc.add_point(Vector2(1, 1.6))
+		st.scale_amount_curve = sc
+		var sg := Gradient.new()
+		sg.set_color(0, Color(0.85, 1, 0.75, 0.9))
+		sg.set_color(1, Color(0.6, 0.95, 0.5, 0.0))
+		st.color_ramp = sg
+		var sm := SphereMesh.new()
+		sm.radius = r * 0.12
+		sm.height = r * 0.24
+		sm.radial_segments = 6
+		sm.rings = 3
+		var spm := StandardMaterial3D.new()
+		spm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		spm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		spm.vertex_color_use_as_albedo = true
+		sm.material = spm
+		st.mesh = sm
+		bh.add_child(st)
+		var su := CPUParticles3D.new()
+		su.name = "Suck"
+		su.emitting = false
+		su.amount = 40
+		su.lifetime = 0.7
+		su.local_coords = true
+		su.position = Vector3(0, -r * 0.25, -r * 1.2)
+		su.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		su.emission_ring_axis = Vector3(0, 0, 1)
+		su.emission_ring_radius = r * 1.1
+		su.emission_ring_inner_radius = r * 0.4
+		su.emission_ring_height = 0.1
+		su.position.z -= r * 1.0
+		su.direction = Vector3(0, 0, 1)
+		su.spread = 0.0
+		su.initial_velocity_min = r * 1.0
+		su.initial_velocity_max = r * 1.6
+		su.gravity = Vector3.ZERO
+		su.radial_accel_min = -r * 5.0
+		su.radial_accel_max = -r * 3.5
+		su.tangential_accel_min = r * 1.5
+		su.tangential_accel_max = r * 2.5
+		su.particle_flag_align_y = true
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 0.6, 0.05) * (r / 3.0)
+		var bmm := StandardMaterial3D.new()
+		bmm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bmm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bmm.vertex_color_use_as_albedo = true
+		bm.material = bmm
+		su.mesh = bm
+		var ug := Gradient.new()
+		ug.set_color(0, Color(0.8, 1, 0.7, 0.0))
+		ug.add_point(0.3, Color(0.9, 1, 0.8, 0.8))
+		ug.set_color(ug.get_point_count() - 1, Color(0.6, 1, 0.4, 0.0))
+		su.color_ramp = ug
+		body.add_child(su)
+	return root
+
+static func animate_wasabi_whale(model: Node3D, suck: float, steam: float, t: float, boss_phase: int = 1) -> void:
+	var body := model.get_node_or_null("Body") as Node3D
+	if body == null:
+		return
+	var r: float = model.get_meta("r", 3.0)
+	body.position.y = r * 0.62 + sin(t * 1.6) * r * 0.05
+	var puff := suck * 0.08
+	var sq := sin(t * 3.2) * 0.02
+	body.scale = Vector3(1.0 + sq + puff, 1.0 - sq + puff * 0.5, 1.0 + sq + puff)
+	body.rotation.z = sin(t * 1.1) * 0.04
+	var jaw := body.get_node_or_null("Jaw") as Node3D
+	if jaw:
+		jaw.rotation.x = -(0.05 + (boss_phase - 1) * 0.04 + suck * 0.55 + sin(t * 2.0) * 0.03) + suck * sin(t * 30.0) * 0.03
+	for nm: String in ["FinL", "FinR"]:
+		var f := body.get_node_or_null(nm) as Node3D
+		if f:
+			f.rotation.z = sin(t * 2.4) * (0.35 if nm == "FinL" else -0.35)
+	var tl := body.get_node_or_null("Tail") as Node3D
+	if tl:
+		tl.rotation.x = sin(t * 2.0) * 0.25
+		tl.rotation.y = sin(t * 1.3) * 0.12
+	var dl := body.get_node_or_null("Dollop") as Node3D
+	if dl:
+		dl.rotation.y = t * 0.8
+		dl.scale = Vector3.ONE * (1.0 + steam * 0.15 * sin(t * 18.0) + (boss_phase - 1) * 0.12)
+	var st := body.get_node_or_null("Blowhole/Steam") as CPUParticles3D
+	if st:
+		st.emitting = steam > 0.05
+	var su := body.get_node_or_null("Suck") as CPUParticles3D
+	if su:
+		su.emitting = suck > 0.1
+
 static func animate_mint_ghost(model: Node3D, t: float) -> void:
 	var body := model.get_node_or_null("Body") as Node3D
 	if body == null:
