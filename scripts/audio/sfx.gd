@@ -399,6 +399,25 @@ var _amb_duck_db := 0.0
 const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 ## Arena change stinger (arena_<target>, v = stage): starts with the new track on its bar line,
 ## ducks music + ambience. Not on the first arena of a game (ARENA_STINGER_QUIET s after the game appears).
+## Mini-boss music layer: while a mini boss (group "minibosses") lives, its stem (mb_<kind>_sN, same
+## tempo/key/stage, sample-locked slot of the arena music's AudioStreamSynchronized) fades in on the
+## first bar after its intro jingle and out on the next bar after it dies/frees. One layer at a time,
+## newest boss wins. Kinds by script: suppenkasper -> sk (kueche), zausel -> zw + grill_master -> gm
+## (nachtmarkt), eiskoenig -> ek (eisdiele); a boss outside its arena gets no layer.
+const MB_KINDS := {"suppenkasper.gd": "sk", "zausel.gd": "zw", "grill_master.gd": "gm", "eiskoenig.gd": "ek"}
+const MB_SLOTS := {"kueche": ["sk"], "night": ["zw", "gm"], "ice": ["ek"]}
+const MB_INTRO_S := 2.6             # s after the boss appears (intro jingle) before the layer may start
+const MB_FADE_IN := 0.35
+const MB_FADE_OUT := 0.6
+const MB_SCAN := 0.25
+var _mb_cur := ""                   # kind whose slot is (fading) audible
+var _mb_g := 0.0                    # its linear gain
+var _mb_up := false                 # fading in (true) or out
+var _mb_req := "-"                  # pending request ("-" none, "" off, kind)
+var _mb_req_after := 0.0
+var _mb_seen := {}                  # instance id -> [first seen time, kind]
+var _mb_scan_acc := 0.0
+var _mb_applied := -1.0
 ## Perks (game.perk_offer(pid, ids) / perk_chosen(pid, id, level), auto-connected): offer jingle once
 ## per offer round on the next beat (music key, light duck), pick pling per player (level -> pitch,
 ## player colour, positional), countdown ticks for the last PERK_TICKS s of the earliest open offer.
@@ -759,6 +778,7 @@ func _process(delta: float) -> void:
 	_update_announce()
 	_sweep_arena_loops()
 	_update_perks()
+	_update_mb(delta)
 	_update_highscore()
 	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
@@ -842,6 +862,9 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 
 func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	var key: String = sfx_name.to_lower()
+	var mk: String = ALIASES.get(key, key)
+	if mk.ends_with("_intro") or mk.ends_with("_die"):
+		_mb_kick()
 	key = ALIASES.get(key, key)
 	if key.begins_with("ui_"):
 		pos = null   # menu sounds are always global
@@ -1724,6 +1747,7 @@ func _emit_beat(idx_in_loop: int) -> void:
 	_beat_n += 1
 	if idx_in_loop % 4 == 0:
 		_bar_n += 1
+		_mb_on_bar()
 		bar.emit(_bar_n)
 	beat.emit(_beat_n)
 	if _perk_offer_pending >= 0.0:
@@ -1792,12 +1816,37 @@ func _endless_sync(key: String) -> AudioStream:
 			_render_queue.push_front(hk)
 		return _music.get(key)
 	var sync := AudioStreamSynchronized.new()
-	sync.stream_count = 2
+	var fam := "night" if key.begins_with("night_s") else ("ice" if _is_ice_key(key) else "kueche")
+	var slots := _mb_slot_keys(fam, key.substr(key.length() - 1).to_int())
+	sync.stream_count = 2 + slots.size()
 	sync.set_sync_stream(0, _music[key])
 	sync.set_sync_stream(1, _music[hk])
 	sync.set_sync_stream_volume(1, STEM_OFF_DB if _mheat_g < 0.001 else linear_to_db(_mheat_g))
+	_mb_add_slots(sync, slots, 2)
 	_endless_syncs[key] = sync
 	return sync
+
+
+## Baked/rendered mini-boss layers for an arena family + stage: [[kind, track], ...] (missing -> rendered next).
+func _mb_slot_keys(fam: String, st: int) -> Array:
+	var out := []
+	for kind in MB_SLOTS.get(fam, []):
+		var k := "mb_%s_s%d" % [kind, st]
+		if _music.has(k):
+			out.append([kind, k])
+		elif _render_queue.has(k):
+			_render_queue.erase(k)
+			_render_queue.push_front(k)
+	return out
+
+
+func _mb_add_slots(sync: AudioStreamSynchronized, slots: Array, first: int) -> void:
+	var m := {}
+	for i in slots.size():
+		sync.set_sync_stream(first + i, _music[slots[i][1]])
+		sync.set_sync_stream_volume(first + i, _mb_db_for(slots[i][0]))
+		m[slots[i][0]] = first + i
+	sync.set_meta("mb", m)
 
 
 func _stream_for(key: String) -> AudioStream:
@@ -1820,12 +1869,16 @@ func _try_build_fight_sync() -> void:
 		return   # fallback: wait for the heat stem too (full fight mix plays meanwhile)
 	var sync := AudioStreamSynchronized.new()
 	var n_st: int = SfxGen.FIGHT_STEMS.size()
-	sync.stream_count = n_st + (1 if _music.has(heat_key) else 0)
+	var slots := _mb_slot_keys("kueche", 0)
+	if not slots.is_empty() and not _music.has(heat_key):
+		slots = []   # keep the heat stem at index n_st
+	sync.stream_count = n_st + (1 if _music.has(heat_key) else 0) + slots.size()
 	for i in n_st:
 		sync.set_sync_stream(i, _music["fight_" + SfxGen.FIGHT_STEMS[i]])
 	if _music.has(heat_key):
 		sync.set_sync_stream(n_st, _music[heat_key])
 		sync.set_sync_stream_volume(n_st, STEM_OFF_DB if _mheat_g < 0.001 else linear_to_db(_mheat_g))
+		_mb_add_slots(sync, slots, n_st + 1)
 	_fight_sync = sync
 	_apply_wave(true)
 	# if the full fight mix is playing, hand over on the next bar
@@ -1928,6 +1981,90 @@ func _update_music() -> void:
 		elif _stinger_pending == _arena_stinger_for(_cur_key):
 			play(_stinger_pending, null, _key_stage(_cur_key))
 			_stinger_pending = ""
+
+
+## ---- mini-boss music layer --------------------------------------------------------------------
+func _mb_db_for(kind: String) -> float:
+	return linear_to_db(_mb_g) if kind == _mb_cur and _mb_g > 0.001 else STEM_OFF_DB
+
+
+func _mb_kick() -> void:   # intro/die sound played -> rescan right away
+	_mb_scan_acc = MB_SCAN
+
+
+func _mb_scan() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var best := ""
+	var best_t := -1.0
+	var live := {}
+	for e in get_tree().get_nodes_in_group("minibosses"):
+		if not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("dead") == true:
+			continue
+		var id: int = e.get_instance_id()
+		if not _mb_seen.has(id):
+			var sc = e.get_script()
+			var kind: String = MB_KINDS.get(String(sc.resource_path).get_file() if sc is Script else "", "")
+			_mb_seen[id] = [now, kind]
+		live[id] = true
+		var info: Array = _mb_seen[id]
+		if info[1] != "" and float(info[0]) > best_t:
+			best_t = float(info[0])
+			best = info[1]
+	for id in _mb_seen.keys():   # forget freed/dead ones
+		if not live.has(id):
+			_mb_seen.erase(id)
+	var want_on := _mb_cur if _mb_up else ""
+	var pending: String = _mb_req if _mb_req != "-" else want_on
+	if best != pending:
+		_mb_req = best
+		_mb_req_after = best_t + MB_INTRO_S if best != "" else now
+
+
+## Bar line: apply a due layer request (fade starts exactly on the downbeat).
+func _mb_on_bar() -> void:
+	if _mb_req == "-" or Time.get_ticks_msec() / 1000.0 < _mb_req_after:
+		return
+	_mb_apply_req()
+
+
+func _mb_apply_req() -> void:
+	if _mb_req == "":
+		_mb_up = false
+	else:
+		if _mb_req != _mb_cur:
+			_mb_g = 0.0   # different boss: new layer from silence (old slot drops to off)
+		_mb_cur = _mb_req
+		_mb_up = true
+	_mb_req = "-"
+
+
+func _update_mb(delta: float) -> void:
+	_mb_scan_acc += delta
+	if _mb_scan_acc >= MB_SCAN and is_inside_tree():
+		_mb_scan_acc = 0.0
+		_mb_scan()
+	if _mb_req != "-" and not (_music_on and _beat_ok()) and Time.get_ticks_msec() / 1000.0 >= _mb_req_after:
+		_mb_apply_req()   # no music / no beat clock: don't wait for a bar
+	var tgt := 1.0 if _mb_up else 0.0
+	if _mb_g != tgt:
+		_mb_g = minf(_mb_g + delta / MB_FADE_IN, 1.0) if _mb_up else maxf(_mb_g - delta / MB_FADE_OUT, 0.0)
+	if is_equal_approx(_mb_g, _mb_applied):
+		return
+	_mb_applied = _mb_g
+	var syncs: Array = _endless_syncs.values()
+	if _fight_sync:
+		syncs.append(_fight_sync)
+	for sy in syncs:
+		var m: Dictionary = sy.get_meta("mb", {})
+		for kind in m:
+			sy.set_sync_stream_volume(int(m[kind]), _mb_db_for(kind))
+	if _mb_g <= 0.0 and not _mb_up:
+		_mb_cur = ""
+
+
+## Is the mini-boss layer audible right now? (kind or "")
+func miniboss_layer() -> String:
+	return _mb_cur if _mb_g > 0.01 else ""
 
 
 ## ---- perks ---------------------------------------------------------------------------------

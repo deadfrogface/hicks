@@ -106,7 +106,8 @@ const LOUDNESS_DB := {
 	"slide_loop": -27.0,    # ice slide loop (eisdiele, per sliding player)
 	"roll_loop": -25.0,
 	"hiss_loop": -26.0,
-	"cloud_loop": -27.0,    # zuckerwatte sticky cloud loop     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
+	"cloud_loop": -27.0,
+	"mb_layer": -21.0,      # mini-boss music layer (whole-loop RMS), sits on top of the arena music    # zuckerwatte sticky cloud loop     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
 	"grill_loop": -24.0,    # grill plate sizzle loop (hazard)   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
@@ -180,7 +181,13 @@ const MUSIC_TRACKS := {
 	"ice_slide_loop": 600,      # ice slide loop (~3.5 s)
 	"scoop_roll_loop": 600,
 	"steam_hiss_loop": 600,
-	"zw_cloud_loop": 600,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
+	"zw_cloud_loop": 600,
+	# mini-boss music layers (sample-locked extra stem of the arena music, same tempo/key/stage):
+	# mb_sk (Suppenkasper, kueche), mb_zw (Zuckerwatte-Zausel) + mb_gm (Grillmeister, nachtmarkt), mb_ek (Eiskoenig, eisdiele)
+	"mb_sk_s0": 2000, "mb_sk_s1": 1930, "mb_sk_s2": 1864, "mb_sk_s3": 1803, "mb_sk_s4": 1746, "mb_sk_s5": 1693, "mb_sk_s6": 1642,
+	"mb_zw_s0": 2000, "mb_zw_s1": 1930, "mb_zw_s2": 1864, "mb_zw_s3": 1803, "mb_zw_s4": 1746, "mb_zw_s5": 1693, "mb_zw_s6": 1642,
+	"mb_gm_s0": 2000, "mb_gm_s1": 1930, "mb_gm_s2": 1864, "mb_gm_s3": 1803, "mb_gm_s4": 1746, "mb_gm_s5": 1693, "mb_gm_s6": 1642,
+	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
 	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
@@ -2501,6 +2508,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.hiss_loop
 		elif key == "zw_cloud_loop":
 			target = LOUDNESS_DB.cloud_loop
+		elif key.begins_with("mb_"):
+			target = LOUDNESS_DB.mb_layer + 0.25 * float(key.substr(key.length() - 1).to_int())
 		if key.begins_with("night_s") or (key.begins_with("ice_s") and key.length() == 6):
 			target += 0.25 * float(key.substr(key.find("_s") + 2).to_int())
 		if key == "whale_p4":
@@ -2550,6 +2559,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_hiss_bed(out, rng)
 	elif track == "zw_cloud_loop":
 		_cloud_bed(out, rng)
+	elif track.begins_with("mb_"):
+		_song_mb(out, STEP, rng, track.substr(3, 2), track.substr(track.length() - 1).to_int())
 	elif track == "grill_sizzle_loop":
 		_sizzle_bed(out, rng)
 	elif track == "ambient_night":
@@ -3769,3 +3780,60 @@ func _gen_perk_timeout(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array
 	Synth.mix_into(b, _woodblock(v == 0), 0, 0.8)
 	Synth.mix_into(b, _bell(2600.0 + 150.0 * v, 0.12, 0.03), 0, 0.25)
 	return b
+
+
+## ---- mini-boss music layers ------------------------------------------------------------------
+## Same grid/harmony as _song_fight (Am F C G Am F G E, + tr semitones), 8 bars x 16 steps, wrap-mixed.
+## kind: "sk" tuba/bassoon ostinato + pot percussion, "zw" calliope 3-3-2 waltz counter line + music box,
+## "gm" brass riffs + sizzle hats, "ek" celesta/bell arpeggio + taiko-ish low drum (short, bass budget).
+func _song_mb(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, kind: String, tr: int) -> void:
+	var roots := [45, 41, 48, 43, 45, 41, 43, 40]
+	var minor := [true, false, false, false, true, false, false, false]
+	for bar in 8:
+		var bar_off: int = bar * 16 * STEP
+		var r: int = roots[bar] + tr
+		var third := 3 if minor[bar] else 4
+		match kind:
+			"sk":
+				var tuba := [0, 7, 12, 7]
+				for q in 4:
+					Synth.mix_wrap(out, _tuba(Synth.midi_hz(r + tuba[q]), STEP * 3 - 200), bar_off + q * 4 * STEP, 0.34)
+				var bsn := [third, 7, 12, 7]
+				for q in 4:
+					Synth.mix_wrap(out, _bassoon(Synth.midi_hz(r + 12 + bsn[q]), STEP * 2 - 150), bar_off + (q * 4 + 2) * STEP, 0.24)
+				for s in [2, 6, 10, 14]:
+					Synth.mix_wrap(out, _pot_lid(rng, rng.randf_range(850.0, 950.0), 0.08, 0.0), bar_off + s * STEP, 0.13)
+				if bar % 2 == 1:
+					Synth.mix_wrap(out, _pot_lid(rng, 600.0, 0.18, 9.0), bar_off + 12 * STEP, 0.16)
+					Synth.mix_wrap(out, _pot_lid(rng, 700.0, 0.06, 0.0), bar_off + 15 * STEP, 0.1)
+			"zw":
+				var pat := [0, 3, 6, 8, 11, 14]
+				var nts := [24, 24 + third, 31, 36, 31, 24 + third]
+				for i in pat.size():
+					var ln: int = (3 if i % 3 != 2 else 2) * STEP - 150
+					Synth.mix_wrap(out, _calliope(Synth.midi_hz(r + nts[i]), ln, bar * 7 + i), bar_off + pat[i] * STEP, 0.17 if i % 3 == 0 else 0.12)
+				Synth.mix_wrap(out, _musicbox(Synth.midi_hz(r + 43), 0.6), bar_off, 0.09)
+				Synth.mix_wrap(out, _musicbox(Synth.midi_hz(r + 36 + third), 0.5), bar_off + 8 * STEP, 0.06)
+			"gm":
+				var stabs := [0, 3, 6, 10, 12]
+				for i in stabs.size():
+					for n in [r + 12, r + 12 + third, r + 19]:
+						Synth.mix_wrap(out, _trumpet(Synth.midi_hz(n), int(STEP * (2.5 if i == 0 else 1.4))), bar_off + stabs[i] * STEP, 0.1 if i == 0 else 0.075)
+				if bar % 4 == 3:   # run up into the next phrase
+					var run := [0, third, 7, 12]
+					for k in 4:
+						Synth.mix_wrap(out, _trumpet(Synth.midi_hz(r + 24 + run[k]), STEP - 100), bar_off + (12 + k) * STEP, 0.09)
+				for s in 16:   # sizzle hats on the offbeats
+					if s % 2 == 1:
+						Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.05, 0.001, 0.02, 1.0, rng), 6500.0, 5500.0, 3000.0), bar_off + s * STEP, 0.06)
+				Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.3, 0.01, 0.12, 1.0, rng), 5200.0, 4200.0, 2500.0), bar_off + 14 * STEP, 0.07)
+			"ek":
+				var tones := [r + 36, r + 36 + third, r + 43, r + 48]
+				var arp := [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 2]
+				for s in 16:
+					Synth.mix_wrap(out, _celesta(Synth.midi_hz(tones[arp[s]]), float(STEP * 2) / Synth.RATE), bar_off + s * STEP, 0.11 if s % 4 == 0 else 0.075)
+				Synth.mix_wrap(out, _bell(Synth.midi_hz(r + 55), 0.9, 0.45), bar_off, 0.06)
+				for h in [[0, 0.24], [8, 0.2], [14, 0.09], [15, 0.11]]:   # taiko: short low skin hit
+					var at: int = bar_off + int(h[0]) * STEP
+					Synth.mix_wrap(out, Synth.sweep(0.3, 105.0, 52.0, 0, 0.006, 0.11), at, float(h[1]))
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.08, 0.001, 0.025, 0.8, rng), 300.0, 180.0, 250.0), at, float(h[1]) * 0.6)
