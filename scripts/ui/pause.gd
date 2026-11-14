@@ -3,8 +3,8 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_RESET, TITLE }
-const N_ITEMS := 13
+enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_RESET, B_PROFILE, TITLE }
+const N_ITEMS := 14
 const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash"}
 var pid := 0
 var capturing := ""
@@ -64,6 +64,10 @@ func _process(delta: float) -> void:
 			B_RESET:
 				if inp and inp.has_method("reset_bindings"):
 					inp.reset_bindings()
+					UiUtil.sfx("ui_select")
+			B_PROFILE:
+				if inp and inp.has_method("reset_profile"):
+					inp.reset_profile(pid)
 					UiUtil.sfx("ui_select")
 			_: _change(0 if sel == RUMBLE or sel == AIM else 1)
 	queue_redraw()
@@ -152,17 +156,18 @@ func _draw() -> void:
 	var gl := func(a: String) -> String:
 		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
 		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", _aim_text(inp)], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", _aim_text(inp)], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
 	for i in items.size():
-		var p := Vector2(sz.x * 0.12, sz.y * 0.27 + i * minf(46.0, sz.y * 0.68 / items.size()))
+		var rh := minf(46.0, sz.y * 0.68 / items.size())
+		var p := Vector2(sz.x * 0.12, sz.y * 0.25 + i * rh)
 		var on := i == sel
 		if on:
-			draw_rect(Rect2(p - Vector2(20, 32), Vector2(sz.x * 0.46, 42)), Color(1, 1, 1, 0.15))
-			draw_rect(Rect2(p - Vector2(20, 32), Vector2(sz.x * 0.46, 42)), Color.WHITE, false, 3.0)
+			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), Color(1, 1, 1, 0.15))
+			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), Color.WHITE, false, 3.0)
 		var col := Color(1, 1, 1, 1.0 if on else 0.55)
 		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
 		if items[i][1] != "":
-			draw_string(font, p + Vector2(sz.x * 0.25, 0), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d") if on else col)
+			draw_string(font, p + Vector2(sz.x * 0.27, 0), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d") if on else col)
 	# Highscores
 	var hx := sz.x * 0.66
 	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.24), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
@@ -178,6 +183,11 @@ func _draw() -> void:
 
 func _bar(v: int) -> String:
 	return "< " + "#".repeat(v) + "-".repeat(10 - v) + " >"
+
+func _profile_text(inp: Node) -> String:
+	if not (inp and inp.has_method("reset_profile")):
+		return "-"
+	return "P%d" % (pid + 1) + (" (eigenes)" if inp.has_method("has_profile") and inp.has_profile(pid) else "")
 
 func _aim_text(inp: Node) -> String:
 	if inp and "aim_assist_strength" in inp:
