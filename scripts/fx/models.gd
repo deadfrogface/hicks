@@ -25,31 +25,68 @@ static func toon(c: Color) -> StandardMaterial3D:
 	m.rim = 0.4
 	return m
 
-## Perf: statische Mesh-Kinder (ohne eigene Kinder) zu einem Mesh mit 1 Surface pro Material verschmelzen
+## Perf: statische Mesh-Kinder (ohne eigene Kinder) zu einem Mesh mit 1 Surface pro Material-Look verschmelzen
+const MERGE_SKIP := ["Ball", "Dome", "Glob", "Mouth", "Jaw", "Nose", "Gun", "Muzzle", "Flame", "Steam", "Spin", "Slime"]
+
+static func _mat_key(m: Material) -> String:
+	var b := m as BaseMaterial3D
+	if b == null or b.albedo_texture != null or b.vertex_color_use_as_albedo:
+		return ""
+	return str(b.transparency) + "|%d|%s|%.2f|%.1f|%.1f|%d|%d|%d|%d" % [int(b.emission_enabled), b.emission.to_html(), b.emission_energy_multiplier, b.roughness, b.metallic, b.diffuse_mode, b.specular_mode, b.shading_mode, int(b.rim_enabled)]
+
+## Farbe wandert in Vertex-Colors -> 1 Surface pro Material-Klasse statt pro Farbe
 static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
 	var groups := {}
-	var order: Array[Material] = []
+	var order: Array[String] = []
 	var victims: Array[MeshInstance3D] = []
+	var items: Array = []
 	for ch in node.get_children():
-		var mi := ch as MeshInstance3D
-		if mi == null or mi.get_child_count() > 0 or not mi.visible or skip.has(String(mi.name)) or String(mi.name).findn("shadow") >= 0:
-			continue
-		if mi.mesh == null or mi.material_override == null:
-			continue
-		var m: Material = mi.material_override
-		if not groups.has(m):
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			groups[m] = st
-			order.append(m)
-		(groups[m] as SurfaceTool).append_from(mi.mesh, 0, mi.transform)
-		victims.append(mi)
-	if victims.size() < 2:
+		_collect_static(ch, Transform3D.IDENTITY, skip, items)
+	for it: Array in items:
+		var mi: MeshInstance3D = it[0]
+		var k := _mat_key(mi.material_override)
+		if not groups.has(k):
+			var mm := (mi.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
+			mm.vertex_color_use_as_albedo = true
+			mm.albedo_color = Color.WHITE
+			mm.next_pass = null
+			groups[k] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "m": mm}
+			order.append(k)
+		var g: Dictionary = groups[k]
+		var arr := mi.mesh.surface_get_arrays(0)
+		var xf: Transform3D = it[1]
+		var nb := xf.basis.inverse().transposed()
+		var col := (mi.material_override as BaseMaterial3D).albedo_color
+		var base := (g["v"] as PackedVector3Array).size()
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for j in vs.size():
+			g["v"].append(xf * vs[j])
+			g["n"].append((nb * ns[j]).normalized() if j < ns.size() else Vector3.UP)
+			g["c"].append(col)
+		var ids = arr[Mesh.ARRAY_INDEX]
+		if ids == null or (ids as PackedInt32Array).is_empty():
+			for j in vs.size():
+				g["i"].append(base + j)
+		else:
+			for j: int in (ids as PackedInt32Array):
+				g["i"].append(base + j)
+	for ch in node.get_children():
+		if ch is MeshInstance3D and _static_ok(ch, skip):
+			victims.append(ch as MeshInstance3D)
+	if items.size() < 2:
 		return null
 	var am := ArrayMesh.new()
-	for m: Material in order:
-		(groups[m] as SurfaceTool).commit(am)
-		am.surface_set_material(am.get_surface_count() - 1, m)
+	for k: String in order:
+		var g: Dictionary = groups[k]
+		var out_arr := []
+		out_arr.resize(Mesh.ARRAY_MAX)
+		out_arr[Mesh.ARRAY_VERTEX] = g["v"]
+		out_arr[Mesh.ARRAY_NORMAL] = g["n"]
+		out_arr[Mesh.ARRAY_COLOR] = g["c"]
+		out_arr[Mesh.ARRAY_INDEX] = g["i"]
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out_arr)
+		am.surface_set_material(am.get_surface_count() - 1, g["m"])
 	for v: MeshInstance3D in victims:
 		node.remove_child(v)
 		v.free()
@@ -58,6 +95,42 @@ static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
 	out.mesh = am
 	node.add_child(out)
 	return out
+
+## Statischer Teilbaum: nur sichtbare MeshInstances mit Material, keine Animationsnamen
+static func _static_ok(n: Node, skip: Array) -> bool:
+	var mi := n as MeshInstance3D
+	if mi == null or not mi.visible or mi.mesh == null or mi.material_override == null or _mat_key(mi.material_override) == "":
+		return false
+	var nm := String(mi.name)
+	if skip.has(nm) or MERGE_SKIP.has(nm) or nm.begins_with("EyeBulb") or nm.findn("shadow") >= 0:
+		return false
+	for c in mi.get_children():
+		if not _static_ok(c, skip):
+			return false
+	return true
+
+static func _collect_static(n: Node, parent_xf: Transform3D, skip: Array, items: Array) -> void:
+	if not _static_ok(n, skip):
+		return
+	var mi := n as MeshInstance3D
+	var xf := parent_xf * mi.transform
+	items.append([mi, xf])
+	for c in mi.get_children():
+		_collect_static(c, xf, skip, items)
+
+## Ganzer Baum: jede Ebene einzeln (Animations-Pivots bleiben erhalten)
+static func merge_tree(root: Node3D) -> Node3D:
+	var nodes: Array[Node] = [root]
+	nodes.append_array(root.find_children("*", "Node3D", true, false))
+	for n in nodes:
+		if is_instance_valid(n) and not (n is MeshInstance3D and (n as MeshInstance3D).get_child_count() == 0) and not (n is CPUParticles3D):
+			merge_static(n as Node3D)
+	# Kleinteile werfen keinen Schatten (spart Shadow-Draws pro View)
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh and String(mi.name) != "Merged" and mi.mesh.get_aabb().size.length() * mi.scale.length() < 0.6:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
 
 ## Toon-Outline (Inverted Hull) fuer alle opaken Meshes eines Modells
 static var _outline_mats := {}
@@ -72,6 +145,8 @@ static func outline(root: Node3D, w: float = 0.035, c: Color = Color(0.08, 0.04,
 		o.grow_amount = w
 		_outline_mats[key] = o
 	var om: Material = _outline_mats[key]
+	if not force:
+		merge_tree(root)
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if String(mi.name).findn("shadow") >= 0:
