@@ -150,7 +150,7 @@ func _begin_wave(n: int) -> void:
 		to_spawn.append("boss")
 		# Endlos ab W20: Boss bekommt Eskorte (Brezel-Trupps, ab W30 Grillmeister)
 		if n >= 20:
-			for i in (1 if is_solo() else 2) + int((n - 20) / 10): to_spawn.append("pretzel")
+			for i in (0 if is_solo() else 1) + int((n - 20) / 10): to_spawn.append("pretzel")
 			if n >= 30: to_spawn.append("grillmaster")
 	else:
 		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
@@ -267,13 +267,14 @@ func _spawn(kind: String, at = null) -> Node:
 			e.position = at if at is Vector3 else _edge_point()
 	var pc := player_count()
 	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.07) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.08)
-	hp_scale *= 1.0 + maxi(0, wave - 10) * 0.1
+	hp_scale *= 1.0 + (mini(wave, 20) - 10 if wave > 10 else 0) * 0.1 + maxi(0, wave - 20) * 0.05
 	if is_solo(): hp_scale *= 1.0 + maxi(0, wave - 7) * 0.2   # Solo-Ziel GO W9-11
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
-		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1 + maxi(0, wave - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
+		var dw := mini(wave, 20) + int(maxi(0, wave - 20) * 0.3)   # Endlos: Schaden waechst ab W20 langsamer
+		e.contact_damage *= (1.0 + maxi(0, dw - 3) * 0.1 + maxi(0, dw - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
 		if kind == "grillmaster": e.max_hp *= 0.6 if is_solo() else 1.0
 		# Elite ab Welle 6: groesser, zaeher, haerter
 		if kind != "grillmaster" and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
