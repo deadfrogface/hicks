@@ -33,6 +33,7 @@ func _init() -> void:
 	score = 500
 
 func _ready() -> void:
+	add_to_group("bosses")
 	knock_mult = 0.05
 	max_hp = (60.0 + 40.0 * (level - 1)) * player_scale
 	super()

@@ -95,8 +95,8 @@ func _begin_wave(n: int) -> void:
 	if n % 5 == 0:
 		to_spawn.append("boss")
 	else:
-		var count := 3 + n * 2 + (players - 1) * 2
-		if is_solo(): count = maxi(2, int(round(count * 0.6)))
+		var count := 4 + int(n * 2.5) + (players - 1) * 3
+		if is_solo(): count = maxi(3, int(round(count * 0.8)))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
@@ -163,7 +163,7 @@ func _spawn(kind: String, at = null) -> Node:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
-			e.player_scale = 0.6 if is_solo() else 1.0 + 0.35 * (player_count() - 2)
+			e.player_scale = 0.85 if is_solo() else 1.0 + 0.4 * (player_count() - 2)
 			e.spawner = self
 			var c := arena.get_center()
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
@@ -180,13 +180,22 @@ func _spawn(kind: String, at = null) -> Node:
 			e = BEAR.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
 	var pc := player_count()
-	var hp_scale := (1.0 + wave * 0.08) * (0.6 if is_solo() else 1.0 + (pc - 2) * 0.1)
+	var hp_scale := (1.0 + wave * 0.12) * (0.8 if is_solo() else 1.0 + (pc - 2) * 0.12)
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
-		e.speed *= 1.0 + wave * 0.02
+		e.speed *= minf(1.0 + wave * 0.03, 1.5)
+		# Elite ab Welle 6: groesser, zaeher, haerter
+		if wave >= 6 and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, 0.3):
+			e.max_hp *= 2.2
+			e.contact_damage *= 1.5
+			e.score = int(e.score * 3)
+			e.set_meta("elite", true)
+			e.add_to_group("elites")
 	e.died.connect(func(en): enemy_killed.emit(en, en.score))
 	_target().add_child(e)
+	if e.has_meta("elite") and e.get("visual") is Node3D:
+		e.visual.scale *= 1.35
 	if kind == "boss": boss_spawned.emit(e)
 	return e
 
