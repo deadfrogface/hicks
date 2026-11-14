@@ -5,7 +5,10 @@ extends Node
 ## Physics layers: 1 world, 2 players, 4 enemies.
 ## Enemies: Node3D, func take_damage(dmg, source), var radius. Distances in x/z.
 
+const HighscoreScript := preload("res://scripts/highscore.gd")
 signal game_over
+## Combo hook for HUD: combo count (0 = combo ended) + last kill position. combo_left() = window 0..1
+signal combo_changed(combo: int, pos: Vector3)
 signal player_spawned(player: Node)
 
 const ARENA := Rect2(-30, -17, 60, 34)
@@ -64,6 +67,7 @@ func add_combo(pos: Vector3) -> int:
 	combo += 1
 	combo_t = COMBO_WINDOW
 	best_combo = maxi(best_combo, combo)
+	combo_changed.emit(combo, pos)
 	if combo >= 3:
 		Sfx.play_combo(mini(combo - 2, 5), pos)
 		fx("pop_text", [pos + Vector3.UP * 2.6, "%dx COMBO" % combo, Color("ffe14a")])
@@ -273,6 +277,7 @@ func _on_player_died(p: Node) -> void:
 	if get_tree().get_nodes_in_group("players").is_empty() and not over:
 		over = true
 		Engine.time_scale = 1.0
+		_record_highscore()
 		game_over.emit()
 		if Sfx.has_method("ambient"): Sfx.ambient(false)
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
@@ -287,7 +292,9 @@ func _process(dt: float) -> void:
 	_hitstop_tick()
 	if combo_t > 0.0:
 		combo_t -= dt
-		if combo_t <= 0.0: combo = 0
+		if combo_t <= 0.0:
+			combo = 0
+			combo_changed.emit(0, Vector3.ZERO)
 	_music_tick()
 	if split:
 		for v in split.views.values():
@@ -421,6 +428,19 @@ func save_score() -> void:
 	_saved = true
 	var w: int = int(waves.get("wave")) if waves and waves.get("wave") != null else 0
 	load("res://scripts/ui/ui_util.gd").save_best(total_score(), w)
+	_record_highscore()
+
+## Top-5 per mode (Highscore.table("solo"/"coop"), Highscore.last_rank). Once per run.
+var _hs_recorded := false
+func mode_name() -> String:
+	return "solo" if is_solo() else "coop"
+func combo_left() -> float:
+	return clampf(combo_t / COMBO_WINDOW, 0.0, 1.0) if combo > 0 else 0.0
+func _record_highscore() -> void:
+	if _hs_recorded or not started: return
+	_hs_recorded = true
+	var w: int = int(waves.get("wave")) if waves and waves.get("wave") != null else 0
+	HighscoreScript.record(mode_name(), total_score(), w, best_combo, players.size())
 
 
 ## Hot-leave: remove the player node unless it is the last one.
@@ -437,6 +457,7 @@ func _on_player_left(pid: int) -> void:
 	await get_tree().process_frame
 	if started and not over and get_tree().get_nodes_in_group("players").is_empty():
 		over = true
+		_record_highscore()
 		game_over.emit()
 		if Sfx.has_method("ambient"): Sfx.ambient(false)
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()

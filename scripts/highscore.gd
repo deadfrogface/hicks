@@ -1,0 +1,38 @@
+class_name Highscore
+## Local top-5 tables, separate for "solo" and "coop". Owned by Core.
+## Highscore.record(mode, score, wave, combo, players) -> rank 0..4 or -1
+## Highscore.table(mode) -> Array[{score, wave, combo, players, date, id}]
+const PATH := "user://hicks_scores.cfg"
+const SIZE := 5
+static var last_rank := -1
+static var last_mode := ""
+
+static func table(mode: String) -> Array:
+	var c := ConfigFile.new()
+	c.load(PATH)
+	return c.get_value("top", _key(mode), [])
+
+static func best(mode: String) -> int:
+	var t := table(mode)
+	return int(t[0].score) if t.size() > 0 else 0
+
+static func record(mode: String, score: int, wave: int, combo: int = 0, players: int = 1) -> int:
+	last_rank = -1
+	last_mode = _key(mode)
+	if score <= 0: return -1
+	var c := ConfigFile.new()
+	c.load(PATH)
+	var t: Array = c.get_value("top", last_mode, [])
+	var id := Time.get_ticks_usec() ^ randi()
+	t.append({"score": score, "wave": wave, "combo": combo, "players": players,
+		"date": Time.get_date_string_from_system(), "id": id})
+	t.sort_custom(func(x, y): return int(x.score) > int(y.score) or (int(x.score) == int(y.score) and int(x.wave) > int(y.wave)))
+	t = t.slice(0, SIZE)
+	for i in t.size():
+		if int(t[i].id) == id: last_rank = i
+	c.set_value("top", last_mode, t)
+	c.save(PATH)
+	return last_rank
+
+static func _key(mode: String) -> String:
+	return "solo" if mode == "solo" else "coop"
