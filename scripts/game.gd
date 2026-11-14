@@ -22,6 +22,11 @@ const CHAIN_DMG := 5.0
 const CHAIN_WIDTH := 0.9
 const CHAIN_RANGE := 20.0
 var _last_hick := {}   # pid -> sec
+## Arena switch: "kueche" (start) -> "nachtmarkt" from W11. Art: Fx.build_arena_nachtmarkt(size) -> Node3D.
+signal arena_changed(arena: String)
+const NIGHT_WAVE := 11
+var arena_name := "kueche"
+var _arena_node: Node3D
 var chain_count := 0
 signal player_spawned(player: Node)
 
@@ -159,6 +164,8 @@ func _ready() -> void:
 			world.add_child(waves)
 			if waves.has_signal("wave_cleared"):
 				waves.wave_cleared.connect(_on_wave_cleared)
+			if waves.has_signal("wave_started"):
+				waves.wave_started.connect(_on_wave_started)
 		else:
 			w.free()
 	if ResourceLoader.exists("res://scenes/ui/ui.tscn"):
@@ -176,6 +183,7 @@ func _build_world() -> void:
 	if art_arena != null:
 		art_arena.position = Vector3(ARENA.get_center().x, 0, ARENA.get_center().y)
 		world.add_child(art_arena)
+		_arena_node = art_arena
 	else:
 		_fallback_arena()
 	_colliders()
@@ -477,6 +485,22 @@ func _music_tick() -> void:
 
 
 ## Koop: downed players stand up again when a wave is cleared.
+func _on_wave_started(n: int) -> void:
+	if n >= NIGHT_WAVE and arena_name != "nachtmarkt":
+		set_arena("nachtmarkt")
+
+## Swap arena visuals (same size/colliders). Emits arena_changed even without Art's builder, so hazards can react.
+func set_arena(arena: String) -> void:
+	if arena == arena_name: return
+	var node = fx("build_arena_" + arena, [ARENA.size])
+	if node is Node3D:
+		if is_instance_valid(_arena_node): _arena_node.queue_free()
+		node.position = Vector3(ARENA.get_center().x, 0, ARENA.get_center().y)
+		world.add_child(node)
+		_arena_node = node
+	arena_name = arena
+	arena_changed.emit(arena)
+
 func _on_wave_cleared(_n: int = 0) -> void:
 	for p in get_tree().get_nodes_in_group("downed"):
 		if is_instance_valid(p) and not p.alive and p.has_method("revive"):
