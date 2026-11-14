@@ -31,7 +31,19 @@ const TRIGGER_OFF := 0.35
 const AIM_ASSIST_ANGLE := 0.30   # rad, Kegel für Ziel-Hilfe (nur Pad)
 const AIM_ASSIST_RANGE := 18.0   # Meter
 const HEARTBEAT_FROM := 0.7      # Hitze-Anteil, ab dem das Pad pocht
-var aim_assist := true
+## Ziel-Hilfe (nur Pad): Stärke 0..1 (Optionen-Slider 0-100 %). 0 = aus. Soft-Lock hält das zuletzt
+## erfasste Ziel, solange es grob im Kegel bleibt.
+var aim_assist_strength := 0.6:
+	set(v):
+		aim_assist_strength = clampf(v, 0.0, 1.0)
+		if not _cfg_loading: save_bindings()
+## Kompatibel (bool): true stellt nur dann Standard 60 % her, wenn die Stärke 0 war.
+var aim_assist: bool:
+	get: return aim_assist_strength > 0.0
+	set(v):
+		if not v: aim_assist_strength = 0.0
+		elif aim_assist_strength <= 0.0: aim_assist_strength = 0.6
+var _lock: Array = [null, null, null, null]   # pid -> WeakRef aufs Soft-Lock-Ziel
 var heat_heartbeat := true
 var _beat_t := [0.0, 0.0, 0.0, 0.0]
 const ACTIONS := ["chili", "water", "dash", "confirm", "pause"]
@@ -216,7 +228,8 @@ signal capture_cancelled
 const REBINDABLE := ["chili", "water", "dash"]
 const DEFAULT_PAD := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"], "confirm": ["b:0"], "pause": ["b:6"]}
 const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P]}
-const CFG_PATH := "user://input.cfg"
+const CFG_PATH := "user://settings.cfg"
+const OLD_CFG_PATH := "user://input.cfg"   # Migration
 var bind_pad := DEFAULT_PAD.duplicate(true)
 var bind_key := DEFAULT_KEY.duplicate(true)
 var _capture := {}   # {pid, action, kb}
@@ -314,7 +327,10 @@ func reset_bindings() -> void:
 	save_bindings()
 
 func save_bindings() -> void:
+	if _cfg_loading:
+		return
 	var c := ConfigFile.new()
+	c.load(CFG_PATH)   # fremde Sektionen erhalten
 	for a in REBINDABLE:
 		c.set_value("pad", a, bind_pad[a])
 		c.set_value("key", a, bind_key[a])
@@ -322,23 +338,32 @@ func save_bindings() -> void:
 	c.set_value("opts", "deadzone_scale", deadzone_scale)
 	c.set_value("opts", "rumble_enabled", rumble_enabled)
 	c.set_value("opts", "rumble_strength", rumble_strength)
+	c.set_value("opts", "aim_assist_strength", aim_assist_strength)
+	c.set_value("opts", "deadzone_pid", deadzone_pid)
 	c.save(CFG_PATH)
 
 func load_bindings() -> void:
 	var c := ConfigFile.new()
-	if c.load(CFG_PATH) != OK:
+	if c.load(CFG_PATH) != OK and c.load(OLD_CFG_PATH) != OK:
 		return
 	for a in REBINDABLE:
 		bind_pad[a] = c.get_value("pad", a, bind_pad[a])
 		bind_key[a] = c.get_value("key", a, bind_key[a])
 	set_block_signals(true)
+	_cfg_loading = true
 	swap_sticks = c.get_value("opts", "swap_sticks", false)
 	deadzone_scale = c.get_value("opts", "deadzone_scale", 1.0)
-	_cfg_loading = true
+	var dzp = c.get_value("opts", "deadzone_pid") if c.has_section_key("opts", "deadzone_pid") else null
+	if dzp is Array and dzp.size() == MAX_PLAYERS:
+		for i in MAX_PLAYERS:
+			deadzone_pid[i] = clampf(float(dzp[i]), 0.3, 2.0)
+	aim_assist_strength = c.get_value("opts", "aim_assist_strength", 0.6)
 	rumble_enabled = c.get_value("opts", "rumble_enabled", true)
 	rumble_strength = c.get_value("opts", "rumble_strength", 1.0)
 	_cfg_loading = false
 	set_block_signals(false)
+	if not FileAccess.file_exists(CFG_PATH):
+		save_bindings()   # input.cfg -> settings.cfg
 
 # ---------- Spieler/Slots ----------
 func _join(dev: int) -> int:
@@ -595,10 +620,21 @@ var swap_sticks := false:
 	set(v):
 		swap_sticks = v
 		save_bindings()
+## Global (kompatibel): setzt alle Spieler. Pro Spieler: set_deadzone/get_deadzone.
 var deadzone_scale := 1.0:
 	set(v):
 		deadzone_scale = clampf(v, 0.3, 2.0)
+		for i in MAX_PLAYERS:
+			deadzone_pid[i] = deadzone_scale
 		save_bindings()
+var deadzone_pid := [1.0, 1.0, 1.0, 1.0]
+func get_deadzone(pid: int) -> float:
+	return deadzone_pid[clampi(pid, 0, MAX_PLAYERS - 1)]
+func set_deadzone(pid: int, v: float) -> void:
+	if pid < 0 or pid >= MAX_PLAYERS:
+		return
+	deadzone_pid[pid] = clampf(v, 0.3, 2.0)
+	save_bindings()
 var _rest := {}   # "dev:ax" -> Ruhe-Offset (Stick-Drift)
 
 ## Misst die Ruheposition der Sticks (bei Join automatisch). Nur kleine Offsets werden übernommen.
@@ -617,7 +653,8 @@ func _axis(dev: int, ax: int) -> float:
 	return clampf(v / (1.0 - absf(r)), -1.0, 1.0) if v * r < 0 else clampf(v, -1.0, 1.0)
 
 func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
-	dz = clampf(dz * deadzone_scale, 0.02, 0.9)
+	var p := pid_of(dev)
+	dz = clampf(dz * (deadzone_pid[p] if p >= 0 else deadzone_scale), 0.02, 0.9)
 	var v := Vector2(_axis(dev, ax), _axis(dev, ay))
 	var l := v.length()
 	if l < dz:
@@ -700,7 +737,7 @@ func get_aim3(pid: int, cam: Camera3D = null) -> Vector3:
 					_last_aim[pid] = Vector2(a.x, a.z).rotated(-c.global_rotation.y)
 					return a
 	var r := to_3d(get_aim(pid), c).normalized()
-	if aim_assist and not is_keyboard(pid):
+	if aim_assist_strength > 0.0 and not is_keyboard(pid):
 		r = _assist(pid, r)
 	return r
 
@@ -708,8 +745,19 @@ func _assist(pid: int, dir: Vector3) -> Vector3:
 	var n = _player_node(pid)
 	if not (n is Node3D):
 		return dir
+	var s := aim_assist_strength
 	var best := dir
-	var best_ang := AIM_ASSIST_ANGLE
+	var best_ang := AIM_ASSIST_ANGLE * (0.5 + s)
+	var best_e = null
+	# Soft-Lock: altes Ziel bevorzugen, solange es im 1,6-fachen Kegel bleibt
+	var lk = _lock[pid].get_ref() if _lock[pid] else null
+	if lk is Node3D and is_instance_valid(lk) and lk.is_in_group("enemies"):
+		var lt: Vector3 = lk.global_position - n.global_position
+		lt.y = 0.0
+		var ll := lt.length()
+		if ll > 0.01 and ll <= AIM_ASSIST_RANGE and dir.angle_to(lt) < best_ang * 1.6:
+			return dir.slerp(lt / ll, 0.8 * s).normalized()
+	_lock[pid] = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not (e is Node3D) or not is_instance_valid(e):
 			continue
@@ -722,8 +770,11 @@ func _assist(pid: int, dir: Vector3) -> Vector3:
 		if ang < best_ang:
 			best_ang = ang
 			best = to / dist
-	# sanft: halb zur Zielrichtung ziehen
-	return dir.slerp(best, 0.6).normalized() if best != dir else dir
+			best_e = e
+	if best_e == null:
+		return dir
+	_lock[pid] = weakref(best_e)
+	return dir.slerp(best, 0.8 * s).normalized()
 
 ## Kamera des Spielers: SplitScreen-View, sonst aktive 3D-Kamera.
 func camera_of(pid: int) -> Camera3D:
