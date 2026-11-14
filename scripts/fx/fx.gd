@@ -629,6 +629,86 @@ func animate_llama(model: Node3D, back: float) -> void:
 func animate_frog(model: Node3D, open: float) -> void:
 	FxModels.animate_frog(model, open, _time)
 
+# ---------------- Revive (pollt player.alive / revive_progress) ----------------
+## Umgefallen + Helfer nah: Boden-Bogen in Spielerfarbe fuellt sich (revive_progress 0..1).
+## alive false->true: Lichtsaeule + aufsteigender Heiligenschein + Funken.
+var _rev := {}   # instance id -> {"alive": bool, "arc": MeshInstance3D}
+
+func _revive_tick() -> void:
+	for p in _players:
+		if not (p is Node3D) or not is_instance_valid(p) or not ("alive" in p):
+			continue
+		var id := (p as Node).get_instance_id()
+		var alive: bool = p.get("alive")
+		var st: Dictionary = _rev.get(id, {"alive": alive, "arc": null})
+		var prog := 0.0
+		if not alive and p.has_method("revive_progress"):
+			prog = clampf(float(p.call("revive_progress")), 0.0, 1.0)
+		var arc := st["arc"] as MeshInstance3D
+		if prog > 0.01 and not FxModels._HL:
+			if not is_instance_valid(arc):
+				arc = MeshInstance3D.new()
+				arc.name = "ReviveArc"
+				arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var m := StandardMaterial3D.new()
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				m.cull_mode = BaseMaterial3D.CULL_DISABLED
+				m.albedo_color = player_color(int(p.get("pid"))).lightened(0.3)
+				arc.material_override = m
+				arc.mesh = ImmediateMesh.new()
+				_fx_parent().add_child(arc)
+				st["arc"] = arc
+			arc.global_position = (p as Node3D).global_position + Vector3.UP * 0.06
+			_arc_mesh(arc.mesh as ImmediateMesh, prog, 1.1 + sin(_time * 10.0) * 0.05)
+		elif is_instance_valid(arc):
+			arc.queue_free()
+			st["arc"] = null
+		if alive and not bool(st["alive"]):
+			revive_fx(p)
+		st["alive"] = alive
+		_rev[id] = st
+
+func _arc_mesh(im: ImmediateMesh, prog: float, r: float) -> void:
+	im.clear_surfaces()
+	var segs := maxi(2, int(40.0 * prog))
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in segs + 1:
+		var a := -PI * 0.5 + TAU * prog * float(i) / float(segs)
+		var d := Vector3(cos(a), 0, sin(a))
+		im.surface_add_vertex(d * (r - 0.12))
+		im.surface_add_vertex(d * (r + 0.12))
+	im.surface_end()
+
+## Revive-Juice: Lichtsaeule + Halo steigt auf + Funken. Auch manuell: Fx.revive_fx(player)
+func revive_fx(p: Node3D) -> void:
+	var col := player_color(int(p.get("pid"))) if "pid" in p else Color.WHITE
+	var pos := p.global_position
+	ring(pos + Vector3.UP * 0.1, col.lightened(0.4), 2.2)
+	burst(pos + Vector3.UP * 1.2, Color(1, 0.95, 0.7), 14)
+	if FxModels._HL:
+		return
+	var holder := Node3D.new()
+	holder.name = "ReviveFx"
+	_fx_parent().add_child(holder)
+	holder.global_position = pos
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = col.lightened(0.2)
+	var pillar := FxModels.cyl(holder, "Pillar", 0.55, 0.75, 6.0, Vector3(0, 3.0, 0), m)
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var halo := FxModels.torus(holder, "Halo", 0.32, 0.42, Vector3(0, 0.4, 0), FxModels.mat(Color(1, 0.9, 0.4), 0.3, 3.0))
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(pillar, "scale", Vector3(0.2, 1.0, 0.2), 0.6).from(Vector3(1.3, 0.2, 1.3)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.6).from(0.8)
+	tw.tween_property(halo, "position:y", 2.3, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(halo, "rotation:y", TAU, 0.9)
+	tw.chain().tween_property(halo, "scale", Vector3.ZERO, 0.35).set_delay(0.3)
+	tw.chain().tween_callback(holder.queue_free)
+
 # ---------------- Auto-Juice (haengt sich selbst an Signale) ----------------
 const DEATH_WORDS := ["PLOPP!", "BLÖRP!", "PFFT!", "HUST!", "UFF!", "SCHMATZ!"]
 var _hook_t := 0.0
@@ -639,6 +719,7 @@ func _physics_process(delta: float) -> void:
 	_burp_watch()
 	_frost_tick(delta)
 	_sprint_tick()
+	_revive_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
