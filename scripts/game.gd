@@ -68,6 +68,7 @@ func add_combo(pos: Vector3) -> int:
 	combo_t = COMBO_WINDOW
 	best_combo = maxi(best_combo, combo)
 	combo_changed.emit(combo, pos)
+	if combo >= 2 and Sfx.has_method("play_combo_tick"): Sfx.play_combo_tick(combo)
 	if combo >= 3:
 		Sfx.play_combo(mini(combo - 2, 5), pos)
 		fx("pop_text", [pos + Vector3.UP * 2.6, "%dx COMBO" % combo, Color("ffe14a")])
@@ -282,6 +283,7 @@ func _on_player_died(p: Node) -> void:
 		if Sfx.has_method("ambient"): Sfx.ambient(false)
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
 		else: Sfx.music(false)
+		if HighscoreScript.last_rank >= 0 and Sfx.has_method("music_highscore"): Sfx.music_highscore()
 
 func _hitstop_tick() -> void:
 	if _hs_active and Time.get_ticks_msec() >= _stop_until:
@@ -462,3 +464,4 @@ func _on_player_left(pid: int) -> void:
 		if Sfx.has_method("ambient"): Sfx.ambient(false)
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
 		else: Sfx.music(false)
+		if HighscoreScript.last_rank >= 0 and Sfx.has_method("music_highscore"): Sfx.music_highscore()
