@@ -1557,6 +1557,12 @@ func _nearest(group: String, from: Vector3, max_d := 1e9):
 			best = e
 	return best
 
+## Tages-Modifier (Core b0a8220): game.daily_mod oder "".
+func _daily_mod() -> String:
+	var g = _game_node()
+	var m = g.get("daily_mod") if g else null
+	return m if m is String else ""
+
 ## Versus-Deckung (game.cover_hit) zwischen a und b?
 func _cover_blocks(a: Vector3, b: Vector3) -> bool:
 	var g = _game_node()
@@ -1599,6 +1605,8 @@ func _bot_think(pid: int) -> void:
 	var wander := Vector2(sin(t * 0.7 + pid * 2.1), cos(t * 0.53 + pid * 1.3))
 	var mv := wander * 0.4
 	var vs := _is_versus()
+	var dm := _daily_mod()
+	var keep := 7.0 if dm == "glaskanone" else 5.0   # Glaskanone: halbe HP -> mehr Abstand
 	var e = _nearest_rival(n, pos) if vs else _nearest("enemies", pos)
 	if e:
 		var to := Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z)
@@ -1608,7 +1616,7 @@ func _bot_think(pid: int) -> void:
 		if d > 10.0:
 			mv += dir                       # ranlaufen
 			far = d > 15.0
-		elif d < 5.0:
+		elif d < keep:
 			mv -= dir * 1.2                 # Abstand halten
 		mv += dir.orthogonal() * (0.7 if pid % 2 == 0 else -0.7)   # umkreisen
 		if vs and _cover_blocks(pos, e.global_position):   # Deckung im Weg: kräftig flankieren statt in den Block ballern
@@ -1647,7 +1655,7 @@ func _bot_think(pid: int) -> void:
 			c = Geometry3D.get_closest_point_to_segment(Vector3(pos.x, 0, pos.z), Vector3(c.x, 0, c.z), Vector3(dz[2].x, 0, dz[2].z))
 		var away := Vector2(pos.x - c.x, pos.z - c.z)
 		var dd := away.length()
-		var r: float = dz[1] + ice_m
+		var r: float = dz[1] + ice_m + (1.0 if dm == "glaskanone" else 0.0)
 		if dd < r + 1.5:
 			var push := (away / maxf(dd, 0.01)) if dd > 0.05 else wander.normalized()
 			mv = push * 2.5 + mv * 0.2
@@ -1676,9 +1684,11 @@ func _bot_think(pid: int) -> void:
 	b["tog"] = not tog
 	if not tog:
 		var cold := _near_mint(pos, 12.0)
-		if (h01 < 0.45 and randf() < 0.02) or (cold and h01 < 0.5):
+		# Tages-Mods: Dauerhicks heizt mehr -> Chili seltener, früher Wasser; Gurkenregen: kein Wasser -> Chili nur sehr kühl
+		var chili_max := 0.3 if dm in ["dauerhicks", "gurkenregen"] else 0.45
+		if (h01 < chili_max and randf() < 0.02) or (cold and h01 < chili_max + 0.05):
 			act["chili"] = true   # Pfefferminz-Geist: Frost-Panzer unter 50 % Hitze -> Chili
-		if h01 >= 0.70:
+		if h01 >= (0.6 if dm == "dauerhicks" else 0.70):
 			act["water"] = true
 	# Sprint kostet Hitze: nur zum Fliehen oder für weite Wege, solange kühl genug
 	act["sprint"] = (flee and h01 < 0.6) or (far and h01 < 0.4)
