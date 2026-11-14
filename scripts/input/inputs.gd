@@ -110,6 +110,7 @@ func _process(d: float) -> void:
 	_frost_hook()
 	_tutorial_hook()
 	_coop_tick(d)
+	_market_tick()
 	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
@@ -980,6 +981,8 @@ func _frost_hook() -> void:
 		g.connect("pickup", _on_pickup)
 	_coop_hint_shown = false
 	_coop_t = 0.0
+	_market_hint_shown = false
+	_stall_seen.clear()
 	for sig in ["hicks_chain", "chain_window"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain):
 			g.connect(sig, _on_chain)
@@ -1008,21 +1011,63 @@ func _on_chain(_a = null, _b = null, _c = null) -> void:
 	if _coop_hint_shown or not tutorial_enabled or joined_pids().size() - bots.size() < 2:
 		return
 	_coop_hint_shown = true
+	_show_hint("ZUSAMMEN HICKSEN! Gleichzeitig hicksen -> Kettenblitz", Color(0.6, 0.9, 1.0), 2.5)
+
+## Einmaliger Hinweis-Banner unter dem Game-Node (Tutorial-Stil).
+func _show_hint(text: String, col: Color, secs: float) -> void:
 	var g := _game_node()
 	if g == null: return
-	var cl := CanvasLayer.new(); cl.layer = 50
+	var cl := CanvasLayer.new(); cl.layer = 50; cl.name = "InputHint"
 	var l := Label.new()
-	l.text = "ZUSAMMEN HICKSEN! Gleichzeitig hicksen -> Kettenblitz"
+	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.add_theme_font_size_override("font_size", 40)
-	l.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0))
+	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 12)
 	cl.add_child(l); g.add_child(cl)
 	var tw := cl.create_tween()
-	tw.tween_interval(2.5); tw.tween_property(l, "modulate:a", 0.0, 0.5); tw.tween_callback(cl.queue_free)
+	tw.tween_interval(secs); tw.tween_property(l, "modulate:a", 0.0, 0.5); tw.tween_callback(cl.queue_free)
+
+## Nachtmarkt (Gruppe market_hazards): 1x Tutorial-Warnung, Rumble bei Grill (heiss) und Stand (wackeln/kippen).
+var _market_hint_shown := false
+var _stall_seen := {}   # instance_id -> fallen
+func _market_tick() -> void:
+	if get_tree().paused: return
+	var hz := _group("market_hazards")
+	if hz.is_empty(): return
+	if not _market_hint_shown:
+		_market_hint_shown = true
+		if tutorial_enabled and joined_pids().size() > bots.size():
+			_show_hint("NACHTMARKT! Grill = HEISS  -  roter Streifen = Stand kippt!", Color(1.0, 0.6, 0.25), 3.5)
+	for h in hz:
+		if not is_instance_valid(h) or not (h is Node3D): continue
+		var sz = h.get("size")
+		if sz is Vector2:   # Grillplatte
+			for pid in joined_pids():
+				var n = _player_node(pid)
+				if not (n is Node3D) or n.get("dead") == true: continue
+				var l: Vector3 = h.to_local(n.global_position)
+				if absf(l.x) < sz.x * 0.5 + 0.2 and absf(l.z) < sz.y * 0.5 + 0.2:
+					rumble_event(pid, "grill_burn")
+		elif h.get("fallen") != null:   # Marktstand
+			var id: int = h.get_instance_id()
+			var f: bool = h.fallen
+			var was: bool = _stall_seen.get(id, false)
+			_stall_seen[id] = f
+			for pid in joined_pids():
+				var n = _player_node(pid)
+				if not (n is Node3D) or n.get("dead") == true: continue
+				var l: Vector3 = h.to_local(n.global_position)
+				var inside := absf(l.x) < 1.2 and l.z < 0.5 and l.z > -4.3
+				if f and not was:
+					var dd: float = h.global_position.distance_to(n.global_position)
+					if inside: rumble_event(pid, "stall_crash")
+					elif dd < 12.0: rumble_event(pid, "stall_crash", clampf(1.0 - dd / 12.0, 0.2, 0.6))
+				elif not f and inside:
+					rumble_event(pid, "stall_warn")
 
 func _on_frost(pid: int, on: bool) -> void:
 	if on: rumble_event(pid, "frost")
@@ -1331,15 +1376,18 @@ const RUMBLE_PATTERNS := {
 	"join":      [[0.4, 0.6, 0.25, 0.0]],
 	"gurke":     [[0.5, 0.0, 0.04, 0.02], [0.3, 0.0, 0.03, 0.02], [0.45, 0.0, 0.03, 0.02], [0.2, 0.0, 0.03, 0.02], [0.4, 0.15, 0.03, 0.02], [0.15, 0.0, 0.03, 0.02], [0.6, 0.35, 0.08, 0.0]],   # saures Kribbeln, dann Plopp
 	"whale_suck": [[0.25, 0.55, 0.14, 0.0]],   # Dauersog, Takt 0,12 s, scale = Nähe zum Maul
+	"grill_burn": [[0.1, 0.45, 0.05, 0.02], [0.05, 0.3, 0.04, 0.0]],   # Brutzeln, solange man drauf steht
+	"stall_warn": [[0.0, 0.25, 0.04, 0.0]],   # Wackel-Tick im Warnstreifen
+	"stall_crash": [[1.0, 0.8, 0.12, 0.0], [0.6, 0.3, 0.2, 0.0]],   # Umkippen
 }
 var _pattern_gen := [0, 0, 0, 0]
 
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
