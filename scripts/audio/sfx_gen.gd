@@ -19,7 +19,10 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"whale_dive", "whale_crash",
 	"sprint_start", "pickup", "pickle_pickup",
 	"pretzel_whistle", "pretzel_die", "pretzel_spawn", "pretzel_hit", "pretzel_dash", "pretzel_rage",
-	"chain_zap", "chain_chord", "tutorial_prompt", "tutorial_done"]
+	"chain_zap", "chain_chord", "tutorial_prompt", "tutorial_done",
+	"grill_burn", "stall_creak", "stall_crash",
+	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_intro", "grillmeister_die", "grillmeister_hit",
+	"grillmeister_tell"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -66,7 +69,8 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"whale_stinger": 4,
 	"pickle_pickup": 8,
 	"chain_chord": 3,      # v = chain length - 2 (2: fifth, 3: major triad, 4: maj9 + glitter arp), in C
-	"tutorial_prompt": 2, "tutorial_done": 1}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"tutorial_prompt": 2, "tutorial_done": 1,
+	"grillmeister_intro": 2}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -82,7 +86,8 @@ const LOUDNESS_DB := {
 	"dazed_loop": -22.0,
 	"frost_loop": -24.0,
 	"suck_loop": -20.0,
-	"sprint_loop": -27.0,   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
+	"sprint_loop": -27.0,
+	"grill_loop": -24.0,    # grill plate sizzle loop (hazard)   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
 	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
@@ -101,6 +106,9 @@ const CATEGORY := {
 	"whale_dive": "ambient", "whale_crash": "impact",
 	"sprint_start": "ambient", "pickup": "ambient", "pickle_pickup": "voice",
 	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui",
+	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
+	"grillmeister_throw": "ambient", "grillmeister_sizzle": "ambient", "grillmeister_intro": "jingle",
+	"grillmeister_die": "impact", "grillmeister_hit": "impact", "grillmeister_tell": "ambient",
 	"pretzel_whistle": "voice", "pretzel_die": "impact", "pretzel_spawn": "voice", "pretzel_hit": "impact",
 	"pretzel_dash": "ambient", "pretzel_rage": "voice", "mint_frost_hit": "impact", "mint_die": "impact",
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
@@ -129,6 +137,10 @@ const MUSIC_TRACKS := {
 	# wasabi whale boss (wave 15): heavier/slower than boss_p*, D "in" pentatonic, taiko, wobble bass
 	"whale_p1": 2600, "whale_p2": 2400, "whale_p3": 2200, "whale_p4": 2000,
 	"whale_suck_loop": 700,
+	"grill_sizzle_loop": 600,   # grill sizzle loop (~3.5 s)
+	"ambient_night": 2100,      # night market ambience (~12.2 s), replaces "ambient" in arena nachtmarkt
+	# night market arena: fight/endless variants (same tempo/structure, heat stem shared with endless_sN/fight)
+	"night_s0": 2000, "night_s1": 1930, "night_s2": 1864, "night_s3": 1803, "night_s4": 1746, "night_s5": 1693, "night_s6": 1642,
 	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
@@ -1187,6 +1199,251 @@ func _gen_tutorial_done(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Ar
 	return b
 
 
+## Erhu-ish: bowed saw with portamento from `from_f`, slow-onset vibrato, nasal bandpass, bow noise.
+func _erhu(freq: float, from_f: float, samples: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	samples = maxi(samples, 600)
+	var src := PackedFloat32Array()
+	src.resize(samples)
+	var ph := 0.0
+	var nz := 0.0
+	var seed_v := int(freq * 10.0)
+	for i in samples:
+		var t := float(i) / R
+		var slide := exp(-t / 0.05)
+		var vib := 0.018 * minf(maxf(t - 0.12, 0.0) / 0.25, 1.0) * sin(TAU * 5.8 * t)
+		var f := lerpf(freq, from_f, slide) * (1.0 + vib)
+		ph = fmod(ph + f / R, 1.0)
+		seed_v = (seed_v * 1103515245 + 12345) & 0x7fffffff
+		nz += (float(seed_v % 2001) / 1000.0 - 1.0 - nz) * 0.3
+		var e := minf(t / 0.06, 1.0) * (0.85 + 0.15 * sin(TAU * 1.3 * t))
+		var rel := samples - i
+		if rel < 800:
+			e *= float(rel) / 800.0
+		src[i] = (Synth.osc(3, ph) + nz * 0.15) * e
+	var a := Synth.resonate(src, 900.0, 900.0, 300.0)
+	var b := Synth.resonate(src, 2400.0, 2400.0, 600.0)
+	for i in samples:
+		src[i] = a[i] + b[i] * 0.5 + src[i] * 0.08
+	return Synth.normalize(src, 0.8)
+
+
+## Wok clang: inharmonic metal partials + scrape.
+func _wok(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := Synth.buf(0.25)
+	for pt in [[520.0, 1.0], [1310.0, 0.6], [2270.0, 0.35], [3450.0, 0.2]]:
+		Synth.mix_into(b, Synth.sweep(0.25, pt[0], pt[0] * 0.995, 0, 0.0005, 0.06), 0, pt[1])
+	Synth.mix_into(b, Synth.noise(0.05, 0.0005, 0.015, 1.0, rng), 0, 0.4)
+	return b
+
+
+## Grill sizzle loop: dense hot crackle + fat spits + hiss, whole-loop LFO (seamless).
+func _sizzle_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var prev := 0.0
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		var w := rng.randf_range(-1.0, 1.0)
+		var hp := w - prev
+		prev = w
+		lp += (hp - lp) * 0.6
+		out[i] += lp * 0.35 * (0.8 + 0.2 * sin(TAU * 3.0 * k))
+	for c in 260:
+		var at := rng.randi_range(0, n - 1)
+		var cr := Synth.noise(0.006, 0.0002, 0.0015, 1.0, rng)
+		Synth.mix_wrap(out, cr, at, rng.randf_range(0.2, 0.7))
+	for sp in 14:
+		var at := rng.randi_range(0, n - 1)
+		Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.05, 0.001, 0.015, 1.0, rng), 3000.0, 1800.0, 1500.0), at, 0.5)
+
+
+## Night market ambience: murmuring crowd (formant babble), lantern hum, distant wok sizzles and bells.
+func _night_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var loop_s := float(n) / R
+	var vowels := [[300.0, 2300.0], [400.0, 2000.0], [600.0, 1700.0], [700.0, 1200.0], [450.0, 900.0], [350.0, 700.0]]
+	# crowd babble: many short random "syllables" from ~12 voices, lowpassed (distance)
+	var babble := PackedFloat32Array()
+	babble.resize(n)
+	for v in 12:
+		var f0 := rng.randf_range(100.0, 240.0)
+		var at := rng.randf_range(0.0, loop_s)
+		while at < loop_s * 3.0:
+			var dur := rng.randf_range(0.08, 0.22)
+			var vw: Array = vowels[rng.randi() % vowels.size()]
+			var src := PackedFloat32Array()
+			src.resize(int(dur * R))
+			var ph := 0.0
+			var fg := f0 * rng.randf_range(0.85, 1.2)
+			for i in src.size():
+				var t := float(i) / R
+				ph = fmod(ph + fg * (1.0 + 0.1 * sin(PI * t / dur)) / R, 1.0)
+				src[i] = Synth.osc(3, ph) * sin(PI * t / dur)
+			var syl := Synth.resonate(src, vw[0], vw[0] * rng.randf_range(0.9, 1.1), 120.0)
+			var syl2 := Synth.resonate(src, vw[1], vw[1], 200.0)
+			for i in syl.size():
+				syl[i] += syl2[i] * 0.5
+			Synth.mix_wrap(babble, syl, int(fmod(at, loop_s) * R), rng.randf_range(0.04, 0.09))
+			at += dur + rng.randf_range(0.02, 0.4)
+	var lp := 0.0
+	for i in n:   # distance lowpass, wraps fine (slow filter)
+		lp += (babble[i] - lp) * 0.25
+		out[i] += lp * (0.85 + 0.15 * sin(TAU * 2.0 * float(i) / n))
+	# lantern hum: 100 Hz buzz + faint whine (whole cycles per loop)
+	var fh := roundf(100.0 * loop_s) / loop_s
+	var fw := roundf(4200.0 * loop_s) / loop_s
+	for i in n:
+		var t := float(i) / R
+		out[i] += (sin(TAU * fh * t) * 0.02 + sin(TAU * 2.0 * fh * t) * 0.01 + sin(TAU * fw * t) * 0.002)
+	# distant wok sizzles + tiny bells
+	for k in 6:
+		var at := int(rng.randf_range(0.0, loop_s) * R)
+		var hiss := Synth.noise(rng.randf_range(0.4, 0.9), 0.02, 0.3, 1.0, rng)
+		Synth.mix_wrap(out, Synth.resonate(hiss, 4200.0, 3600.0, 2000.0), at, 0.12)
+	for k in 5:
+		var at := int(rng.randf_range(0.0, loop_s) * R)
+		Synth.mix_wrap(out, _bell(Synth.midi_hz([84, 86, 88, 91, 93][k]), 0.8, 0.3), at, 0.05)
+	for k in 3:
+		Synth.mix_wrap(out, _wok(rng), int(rng.randf_range(0.0, loop_s) * R), 0.06)
+
+
+func _gen_grill_burn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.6)
+	var hiss := Synth.noise(0.55, 0.003, 0.2, 1.0, rng)
+	Synth.mix_into(b, Synth.resonate(hiss, 4500.0 + 400.0 * v, 3000.0, 2500.0), 0, 1.0)
+	for c in 30:
+		Synth.mix_into(b, Synth.noise(0.005, 0.0002, 0.0012, 1.0, rng), rng.randi_range(0, int(0.4 * Synth.RATE)), rng.randf_range(0.3, 0.8))
+	Synth.mix_into(b, Synth.sweep(0.05, 500.0, 220.0, 0, 0.001, 0.02), 0, 0.4)   # "pft"
+	return b
+
+
+## Wooden stall creaking (stick-slip friction pulses through wood resonances), slowly tilting.
+func _gen_stall_creak(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 0.9 + 0.15 * v
+	var n := int(dur * R)
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var next := 0.0
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		var rate := lerpf(28.0, 70.0, k) * (1.0 + 0.3 * sin(TAU * 1.7 * t + v))
+		if t >= next:
+			next = t + 1.0 / rate * rng.randf_range(0.85, 1.15)
+			src[i] = rng.randf_range(0.6, 1.0)
+	var b := Synth.resonate(src, 380.0 + 40.0 * v, 520.0, 60.0)
+	var c := Synth.resonate(src, 1150.0, 1350.0, 120.0)
+	for i in n:
+		var t := float(i) / R
+		b[i] = (b[i] + c[i] * 0.5) * minf(t / 0.05, 1.0) * minf((dur - t) / 0.1, 1.0)
+	return b
+
+
+## Stall falls: heavy wooden thud, splinters, clattering bowls/pots, bouncing fruit.
+func _gen_stall_crash(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.4)
+	Synth.mix_into(b, Synth.sweep(0.4, 120.0, 40.0, 0, 0.002, 0.15), 0, 1.0)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.3, 0.001, 0.08, 1.0, rng), 300.0, 200.0, 250.0), 0, 1.2)
+	for c in 9:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.0003, 0.008, 1.0, rng), rng.randf_range(1500.0, 3000.0), 1200.0, 900.0), int(rng.randf_range(0.0, 0.25) * R), 0.6)
+	for p in 5 + v:
+		Synth.mix_into(b, _bell(rng.randf_range(700.0, 1800.0), 0.3, 0.07), int(rng.randf_range(0.15, 0.9) * R), 0.25)
+	var at := 0.25
+	for f in 4:
+		Synth.mix_into(b, Synth.sweep(0.06, 220.0, 120.0, 0, 0.001, 0.02), int(at * R), 0.4 * (1.0 - 0.2 * f))
+		at += rng.randf_range(0.1, 0.2) * (1.0 - 0.15 * f)
+	return b
+
+
+## Sausage throw: whoosh + wobbly floppy sausage flapping.
+func _gen_grillmeister_throw(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.resonate(Synth.noise(0.45, 0.04, 0.18, 1.0, rng), 500.0, 1800.0 + 200.0 * v, 700.0)
+	var n := int(0.4 * R)
+	var w := PackedFloat32Array()
+	w.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / R
+		var flap := 0.5 + 0.5 * sin(TAU * (13.0 + 3.0 * v) * t)
+		ph = fmod(ph + (120.0 + 60.0 * flap) / R, 1.0)
+		w[i] = Synth.osc(3, ph) * flap * minf(t / 0.03, 1.0) * (1.0 - float(i) / n)
+	Synth.mix_into(b, Synth.resonate(w, 500.0, 700.0, 200.0), int(0.05 * R), 1.2)
+	return b
+
+
+## Big grill hiss + flame whoosh (flambé).
+func _gen_grillmeister_sizzle(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(1.1)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.9, 0.03, 0.35, 1.0, rng), 300.0, 1500.0, 600.0), 0, 1.4)   # whoomph
+	var hiss := Synth.noise(1.0, 0.01, 0.4, 1.0, rng)
+	Synth.mix_into(b, Synth.resonate(hiss, 5000.0, 4200.0 + 300.0 * v, 2500.0), int(0.05 * Synth.RATE), 0.9)
+	for c in 45:
+		Synth.mix_into(b, Synth.noise(0.005, 0.0002, 0.0015, 1.0, rng), rng.randi_range(0, int(0.9 * Synth.RATE)), rng.randf_range(0.3, 0.8))
+	return b
+
+
+## Flambé tell: igniter clicks + rising gas hiss.
+func _gen_grillmeister_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.8)
+	for c in 3:
+		Synth.mix_into(b, Synth.noise(0.004, 0.0001, 0.001, 1.0, rng), int(c * 0.09 * R), 0.9)
+		Synth.mix_into(b, _bell(3200.0 + 200.0 * v, 0.05, 0.01), int(c * 0.09 * R), 0.2)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.55, 0.4, 0.05, 1.0, rng), 900.0, 3200.0, 900.0), int(0.22 * R), 0.9)
+	return b
+
+
+## Intro jingle (~2.4 s): oompah brass fanfare (tuba + trumpets) and a big "grill gong".
+func _gen_grillmeister_intro(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.6)
+	var beat := 0.2
+	var root := 48 + (2 if v == 1 else 0)
+	var mel := [[0, 7, 1], [1, 12, 1], [2, 16, 1], [3, 19, 2], [5, 16, 1], [6, 19, 3]]
+	for m in mel:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(root + 12 + int(m[1])), int(int(m[2]) * beat * R) - 200, int(m[2]) > 1), int(int(m[0]) * beat * R), 0.35)
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(root + 12 + int(m[1]) - 5), int(int(m[2]) * beat * R) - 200), int(int(m[0]) * beat * R), 0.15)
+	for k in 9:   # oom-pah
+		var at := int(k * beat * R)
+		if k % 2 == 0:
+			Synth.mix_into(b, _trumpet(Synth.midi_hz(root - 12 + (7 if k % 4 == 2 else 0)), int(beat * R * 0.8)), at, 0.4)
+			Synth.mix_into(b, _kick(), at, 0.4)
+		else:
+			Synth.mix_into(b, _snare(rng), at, 0.15)
+	var g_at := int(9 * beat * R)
+	Synth.mix_into(b, _bell(Synth.midi_hz(root - 12), 0.75, 0.6), g_at, 0.7)   # gong
+	Synth.mix_into(b, _bell(Synth.midi_hz(root - 5) * 1.01, 0.75, 0.5), g_at, 0.3)
+	Synth.mix_into(b, Synth.noise(0.6, 0.002, 0.25, 0.7, rng), g_at, 0.25)
+	return b
+
+
+## Grillmeister defeated: tongs clatter, fat flare sizzle, heavy plop.
+func _gen_grillmeister_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.6)
+	for c in 6:
+		var at := int(rng.randf_range(0.0, 0.35) * R)
+		Synth.mix_into(b, _bell(rng.randf_range(2200.0, 3800.0), 0.2, 0.05), at, 0.35)
+		Synth.mix_into(b, Synth.noise(0.01, 0.0003, 0.003, 1.0, rng), at, 0.4)
+	var hiss := Synth.noise(0.9, 0.01, 0.35, 1.0, rng)
+	Synth.mix_into(b, Synth.resonate(hiss, 4800.0, 3800.0, 2400.0), int(0.15 * R), 0.8)
+	Synth.mix_into(b, Synth.sweep(0.45, 110.0 + 10.0 * v, 38.0, 0, 0.003, 0.18), int(0.6 * R), 1.0)    # plumps
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.2, 0.002, 0.07, 0.8, rng), 250.0, 150.0, 200.0), int(0.6 * R), 1.0)
+	return b
+
+
+func _gen_grillmeister_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.sweep(0.18, 170.0 + 15.0 * v, 70.0, 0, 0.001, 0.06)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.08, 0.0005, 0.025, 1.0, rng), 1200.0, 700.0, 500.0), 0, 0.8)   # apron slap
+	return b
+
+
 ## Pickle hiccup: faster, higher, shorter, with a sour squeak ("hik-iih"). Player voice.
 func _gen_hicks_pickle(rng: RandomNumberGenerator, p: int, v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
@@ -1945,6 +2202,12 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.suck_loop
 		elif key.begins_with("sprint_p"):
 			target = LOUDNESS_DB.sprint_loop
+		elif key == "grill_sizzle_loop":
+			target = LOUDNESS_DB.grill_loop
+		elif key == "ambient_night":
+			target = LOUDNESS_DB.ambient_loop
+		if key.begins_with("night_s"):
+			target += 0.25 * float(key.substr(7).to_int())
 		if key == "whale_p4":
 			target += 1.0
 		if key == "boss_p4":
@@ -1976,6 +2239,13 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_whale(out, STEP, rng, int(track.substr(7)))
 	elif track == "whale_suck_loop":
 		_suck_bed(out, rng)
+	elif track.begins_with("night_s"):
+		var nst := track.substr(7, 1).to_int()
+		_song_fight(out, STEP, rng, "all", nst, nst, true)
+	elif track == "grill_sizzle_loop":
+		_sizzle_bed(out, rng)
+	elif track == "ambient_night":
+		_night_bed(out, rng)
 	elif track.begins_with("sprint_p"):
 		_sprint_bed(out, rng, track.substr(8).to_int())
 	elif track == "ambient":
@@ -2068,7 +2338,7 @@ func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 ##   base  = bass + kick + snare + 8th hats      lead = 16th square arpeggio
 ##   extra = counter-melody + 16th offbeat hats + claps     gag = hiccup blips / burp bass layer
 ## tr = transpose (semitones), endless = endless stage (0 = normal): 16th hats, tom fills, lead up an octave from 4.
-func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator, stem: String = "all", tr: int = 0, endless: int = 0) -> void:
+func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator, stem: String = "all", tr: int = 0, endless: int = 0, night: bool = false) -> void:
 	var all := stem == "all"
 	var do_base := all or stem == "base"
 	var do_lead := all or stem == "lead"
@@ -2097,7 +2367,10 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 			if do_lead:
 				var n: int = tones[arp[(s + bar) % 16] % tones.size()]
 				var g := 0.2 if s % 4 == 0 else 0.13
-				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n), STEP - 150, 1, 0.125, s % 8 == 0), at, g)
+				if night:   # pipa-ish plucked arp, softer – the erhu carries the tune
+					Synth.mix_wrap(out, _water_pluck(Synth.midi_hz(n), STEP * 2), at, g * 0.8)
+				else:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n), STEP - 150, 1, 0.125, s % 8 == 0), at, g)
 			if do_base:
 				if s % 2 == 0:
 					var bn: int = r - 12 + (12 if s % 4 == 2 else 0)
@@ -2106,8 +2379,15 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 					Synth.mix_wrap(out, _kick(), at, 0.65)
 				if s == 4 or s == 12 or (bar == 7 and s >= 12):
 					Synth.mix_wrap(out, _snare(rb), at, 0.3)
-				if s % 2 == 0:
+				if s % 2 == 0 and not night:
 					Synth.mix_wrap(out, _hat(rb, 0.01), at, 0.08)
+				if night:   # street-food percussion: wok clang, woodblock, pan-sizzle shaker
+					if s == 10 or (s == 3 and bar % 2 == 1):
+						Synth.mix_wrap(out, _wok(rb), at, 0.22)
+					if s % 4 == 2:
+						Synth.mix_wrap(out, _woodblock(s % 8 == 2), at, 0.14)
+					if s % 2 == 0:
+						Synth.mix_wrap(out, _shaker(rb), at, 0.1 if s % 4 == 0 else 0.07)
 			if do_base and endless > 0:
 				if s % 2 == 1:
 					Synth.mix_wrap(out, _hat(rb, 0.008), at, 0.05)
@@ -2123,7 +2403,12 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 		if do_extra:
 			var mel := [r + 36 + 7, r + 36 + third]
 			for h in 2:
-				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
+				if night:   # erhu line (slides into each note) + lantern bells
+					var prev_n: int = mel[h - 1] if h > 0 else r + 36
+					Synth.mix_wrap(out, _erhu(Synth.midi_hz(mel[h] - 12), Synth.midi_hz(prev_n - 12), STEP * 8 - 300), bar_off + h * 8 * STEP, 0.16)
+					Synth.mix_wrap(out, _bell(Synth.midi_hz(r + 48 + (7 if h == 1 else 0)), 0.6, 0.25), bar_off + h * 8 * STEP + 4 * STEP, 0.05)
+				else:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
 		if do_heat:
 			_heat_bar(out, STEP, bar, bar_off, r, third, rh)
 		if do_gag:
