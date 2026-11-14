@@ -15,6 +15,11 @@ var combo_on := false
 var combo_pop := 0.0      # Puls bei +1
 var combo_fade := 0.0     # Ausblenden nach Combo-Ende
 var combo_sig := false
+var chain_n := 0          # KETTE xN (game.hicks_chain / hicks_chain_multi)
+var chain_hits := 0
+var chain_t := 0.0        # Restzeit Anzeige
+var arena_txt := ""       # Arena-Wechsel-Banner (game.arena_changed)
+var arena_t := 0.0
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -35,6 +40,8 @@ func _process(delta: float) -> void:
 	wave_flash = max(0.0, wave_flash - delta)
 	combo_pop = maxf(0.0, combo_pop - delta * 4.0)
 	combo_fade = maxf(0.0, combo_fade - delta)
+	chain_t = maxf(0.0, chain_t - delta)
+	arena_t = maxf(0.0, arena_t - delta)
 	for k in hic_flash.keys():
 		hic_flash[k] = max(0.0, hic_flash[k] - delta * 3.0)
 	_hook_signals()
@@ -59,6 +66,33 @@ func _hook_signals() -> void:
 	if g and g.has_signal("combo_changed") and not g.combo_changed.is_connected(_on_combo):
 		g.combo_changed.connect(_on_combo)
 		combo_sig = true
+	if g and g.has_signal("hicks_chain") and not g.hicks_chain.is_connected(_on_chain):
+		g.hicks_chain.connect(_on_chain)
+	if g and g.has_signal("hicks_chain_multi") and not g.hicks_chain_multi.is_connected(_on_chain_multi):
+		g.hicks_chain_multi.connect(_on_chain_multi)
+	if g and g.has_signal("arena_changed") and not g.arena_changed.is_connected(_on_arena):
+		g.arena_changed.connect(_on_arena)
+
+func _on_chain(_a = null, _b = null, hits = 0) -> void:
+	_chain_show(2, int(hits) if hits is int else 0)
+
+func _on_chain_multi(players = [], hits = 0) -> void:
+	_chain_show(players.size() if players is Array else 2, int(hits) if hits is int else 0)
+
+func _chain_show(n: int, hits: int) -> void:
+	# Stufen x2 -> x3 -> x4 kurz nacheinander: hoechste Stufe gewinnt
+	if chain_t > 0.6 and n < chain_n:
+		return
+	chain_n = maxi(2, n)
+	chain_hits = hits
+	chain_t = 1.6
+
+func _on_arena(arena = "") -> void:
+	var a := String(arena)
+	if a == "" or a == "kueche" and wave <= 1:
+		return
+	arena_txt = {"nachtmarkt": "NACHTMARKT!", "kueche": "KUECHE!"}.get(a, a.to_upper() + "!")
+	arena_t = 3.0
 
 func _on_combo(c: int, _pos = null) -> void:
 	if c > 0:
@@ -154,6 +188,8 @@ func _draw() -> void:
 			draw_line(o + Vector2(10, 10), o + Vector2(slot_w - 10, 60), Color(1, 0, 0, 0.8), 5)
 	_draw_boss(sz, font)
 	_draw_combo(sz, font)
+	_draw_chain(sz, font)
+	_draw_arena(sz, font)
 	if wave > 0:
 		var txt := "%d" % wave
 		var fs := 40 + int(wave_flash * 30)
@@ -191,6 +227,44 @@ func _draw_combo(sz: Vector2, font: Font) -> void:
 	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(0, 0, 0, 0.6 * a))
 	draw_rect(Rect2(bp + Vector2(bw * (1.0 - left) / 2, 0), Vector2(bw * left, 7)), Color(cc.lerp(Color.WHITE, combo_pop * 0.6), a))
 	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(1, 1, 1, 0.4 * a), false, 1.0)
+
+func _draw_chain(sz: Vector2, font: Font) -> void:
+	if chain_t <= 0.0:
+		return
+	var age := 1.6 - chain_t
+	var a := clampf(chain_t / 0.4, 0.0, 1.0)
+	var fs := int((44 + 10 * (chain_n - 2)) * (1.0 + 0.5 * maxf(0.0, 0.25 - age) * 4.0))
+	var txt := "KETTE x%d!" % chain_n
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var pos := Vector2(sz.x / 2 - w / 2, sz.y * 0.26)
+	var col := Color("7fe8ff") if chain_n == 2 else (Color("c78bff") if chain_n == 3 else Color("ffe34a"))
+	draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
+	draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col, a))
+	if chain_hits > 0:
+		var sub := "%d TREFFER" % chain_hits
+		var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		draw_string_outline(font, Vector2(sz.x / 2 - sw / 2, pos.y + 30), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, Color(0, 0, 0, 0.8 * a))
+		draw_string(font, Vector2(sz.x / 2 - sw / 2, pos.y + 30), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
+
+func _draw_arena(sz: Vector2, font: Font) -> void:
+	if arena_t <= 0.0:
+		return
+	var a := clampf(arena_t / 0.6, 0.0, 1.0) * clampf((3.0 - arena_t) / 0.2, 0.0, 1.0)
+	var fs := 84
+	var w := font.get_string_size(arena_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var y := sz.y * 0.45
+	draw_rect(Rect2(0, y - 78, sz.x, 104), Color(0.08, 0.03, 0.15, 0.6 * a))
+	var x := sz.x / 2 - w / 2
+	for i in arena_txt.length():
+		var ch := arena_txt[i]
+		var lc := Color.from_hsv(fmod(0.02 + i * 0.09 + t * 0.3, 1.0), 0.75, 1.0)
+		var dy := sin(t * 8.0 + i * 0.7) * 6.0
+		draw_string_outline(font, Vector2(x, y + dy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 10, Color(0, 0, 0, a))
+		draw_string(font, Vector2(x, y + dy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(lc, a))
+		x += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var sub := "WELLE %d" % wave
+	var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	draw_string(font, Vector2(sz.x / 2 - sw / 2, y + 18), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.8 * a))
 
 func _badge(pos: Vector2, font: Font, txt: String, col: Color, sc: float) -> void:
 	var fs := int(20 * sc)

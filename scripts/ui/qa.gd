@@ -42,6 +42,10 @@ func _process(delta: float) -> void:
 		for p in get_tree().get_nodes_in_group("players"):
 			if p.has_method("sour"): p.sour(5.0)
 			if p.has_method("frost") and int(p.get("pid")) % 2 == 1: p.frost(3.0)
+		var hud := get_parent().find_child("HUD", true, false)
+		if hud and hud.has_method("_chain_show"):
+			hud._chain_show(get_tree().get_nodes_in_group("players").size(), 7)
+			hud._on_arena("nachtmarkt")
 	if OS.get_environment("HICKS_PAUSE") == "1" and frame == 100:
 		get_parent().get_node("Pause")._toggle(true)
 	var shot := OS.get_environment("HICKS_SHOT")
