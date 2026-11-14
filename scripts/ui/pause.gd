@@ -3,8 +3,8 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AIM, RUMBLE, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_RESET, TITLE }
-const N_ITEMS := 12
+enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_RESET, TITLE }
+const N_ITEMS := 13
 const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash"}
 var pid := 0
 var capturing := ""
@@ -68,6 +68,7 @@ func _change(d: int) -> void:
 	match sel:
 		SFXV: opts.sfx = clampi(int(opts.sfx) + d, 0, 10)
 		MUSICV: opts.music = clampi(int(opts.music) + d, 0, 10)
+		AMBV: opts.amb = clampi(int(opts.get("amb", 7)) + d, 0, 10)
 		AIM: opts.aim_assist = not opts.aim_assist
 		RUMBLE:
 			var inp := UiUtil.autoload("Inputs")
@@ -128,7 +129,7 @@ func _draw() -> void:
 	var gl := func(a: String) -> String:
 		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
 		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE", ("x%.1f" % inp.deadzone_scale) if inp and "deadzone_scale" in inp else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE", ("x%.1f" % inp.deadzone_scale) if inp and "deadzone_scale" in inp else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
 	for i in items.size():
 		var p := Vector2(sz.x * 0.12, sz.y * 0.27 + i * minf(46.0, sz.y * 0.68 / items.size()))
 		var on := i == sel

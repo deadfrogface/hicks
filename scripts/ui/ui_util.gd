@@ -88,7 +88,7 @@ static func load_table() -> Array:
 static func get_opts() -> Dictionary:
 	var c := ConfigFile.new()
 	c.load(SAVE)
-	return {"sfx": int(c.get_value("opts", "sfx", 8)), "music": int(c.get_value("opts", "music", 7)), "aim_assist": bool(c.get_value("opts", "aim_assist", true)), "rumble": bool(c.get_value("opts", "rumble", true))}
+	return {"sfx": int(c.get_value("opts", "sfx", 8)), "music": int(c.get_value("opts", "music", 7)), "aim_assist": bool(c.get_value("opts", "aim_assist", true)), "rumble": bool(c.get_value("opts", "rumble", true)), "amb": int(c.get_value("opts", "amb", 7))}
 
 static func set_opts(o: Dictionary) -> void:
 	var c := ConfigFile.new()
@@ -104,7 +104,11 @@ static func apply_opts(o: Dictionary = {}) -> void:
 	var sf := autoload("Sfx")
 	if sf and sf.has_method("set_bus_volume") and AudioServer.get_bus_index("SFX") != -1:
 		sf.set_bus_volume("SFX", clampi(int(o.sfx), 0, 10) / 10.0)
-		sf.set_bus_volume("Music", clampi(int(o.music), 0, 10) / 10.0)
+		if sf.has_method("set_category_volume"):
+			sf.set_category_volume("music", clampi(int(o.music), 0, 10) / 10.0)
+			sf.set_category_volume("ambience", clampi(int(o.get("amb", 7)), 0, 10) / 10.0)
+		else:
+			sf.set_bus_volume("Music", clampi(int(o.music), 0, 10) / 10.0)
 	else:
 		var v: int = clampi(int(o.sfx), 0, 10)
 		AudioServer.set_bus_mute(0, v == 0)
