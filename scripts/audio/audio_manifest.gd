@@ -2,9 +2,16 @@
 extends RefCounted
 
 const DIR_SFX := "res://audio/sfx/"
-const MUSIC := "res://audio/music/loop.wav"
-## Loop end in samples (16-bit mono, 22050 Hz)
-const MUSIC_LOOP_END := 307200
+const DIR_MUSIC := "res://audio/music/"
+## track -> loop end in samples (16-bit mono, 22050 Hz)
+const MUSIC_LOOP_END := {
+	"title": 307200,
+	"fight": 256000,
+	"boss_p1": 281600,
+	"boss_p2": 249600,
+	"boss_p3": 224000,
+	"boss_p4": 201600,
+}
 const SFX_KEYS := [
 	"hicks_p0_v0",
 	"hicks_p0_v1",
@@ -50,4 +57,30 @@ const SFX_KEYS := [
 	"boss_v0",
 	"boss_v1",
 	"boss_v2",
+	"igel_fart_v0",
+	"igel_fart_v1",
+	"igel_fart_v2",
+	"igel_roll_v0",
+	"igel_roll_v1",
+	"igel_roll_v2",
+	"frog_yawn_v0",
+	"frog_yawn_v1",
+	"frog_yawn_v2",
+	"frog_suck_v0",
+	"frog_suck_v1",
+	"frog_suck_v2",
+	"frog_snap_v0",
+	"frog_snap_v1",
+	"frog_snap_v2",
+	"combo_v0",
+	"combo_v1",
+	"combo_v2",
+	"combo_v3",
+	"combo_v4",
+	"combo_v5",
+	"combo_v6",
+	"combo_v7",
+	"life_lost_v0",
+	"life_lost_v1",
+	"life_lost_v2",
 ]
