@@ -556,6 +556,106 @@ func _on_perk_chosen(pid: int, id: String, level: int) -> void:
 			par.add_child(FxBurst3D.make(pos + Vector3.UP * 1.0, c, 14 + 4 * level, 0.8, false))
 			par.add_child(FxBurst3D.flash_light(pos + Vector3.UP, c, 4.0))
 			return
+## Perk-Icon (2D, fuer Build-Karten): Fx.draw_perk_icon(ci, "hicks"|"chili"|"revive", mitte, groesse px, stufe, alpha)
+func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, level: int = 0, a: float = 1.0) -> void:
+	var r := size * 0.5
+	var col: Color = PERK_COL.get(id, Color.WHITE)
+	var t := _time
+	if level > 0:
+		for i in 3:
+			ci.draw_circle(c, r * (1.0 + 0.12 * (i + 1) + 0.04 * sin(t * 4.0 + i)), Color(col, a * 0.12 * level / (i + 1.0)))
+	ci.draw_circle(c, r + 3.0, Color(COL_OUTLINE, a))
+	ci.draw_circle(c, r, Color(col.darkened(0.55), a))
+	ci.draw_circle(c, r * 0.86, Color(col.darkened(0.35), a))
+	var ol := Color(COL_OUTLINE, a)
+	match id:
+		"hicks":
+			var fc := c + Vector2(-r * 0.12, r * 0.12)
+			ci.draw_circle(fc, r * 0.5, ol)
+			ci.draw_circle(fc, r * 0.44, Color(1, 0.85, 0.2, a))
+			ci.draw_circle(fc + Vector2(-r * 0.15, -r * 0.1), r * 0.06, ol)
+			ci.draw_circle(fc + Vector2(r * 0.15, -r * 0.1), r * 0.06, ol)
+			ci.draw_circle(fc + Vector2(0, r * 0.18), r * 0.12, Color(0.4, 0.05, 0.1, a))
+			for i in 3:
+				var bp := c + Vector2(r * (0.35 + 0.12 * i), -r * (0.25 + 0.2 * i)) + Vector2(0, -fmod(t * 0.4 + i * 0.33, 1.0) * r * 0.1)
+				ci.draw_circle(bp, r * (0.13 - 0.03 * i) + 2.0, ol)
+				ci.draw_circle(bp, r * (0.13 - 0.03 * i), Color(0.85, 0.95, 1.0, a))
+		"chili":
+			var pts := PackedVector2Array()
+			var n := 14
+			for i in n + 1:
+				var u := float(i) / n
+				var p := c + Vector2(lerpf(-0.45, 0.4, u) * r, (sin(u * PI * 0.9) * 0.45 - 0.15) * r)
+				pts.append(p + Vector2(0, -r * (0.26 * (1.0 - u * 0.85))))
+			for i in range(n, -1, -1):
+				var u := float(i) / n
+				var p := c + Vector2(lerpf(-0.45, 0.4, u) * r, (sin(u * PI * 0.9) * 0.45 - 0.15) * r)
+				pts.append(p + Vector2(0, r * (0.26 * (1.0 - u * 0.85))))
+			ci.draw_colored_polygon(pts, Color(1, 0.2, 0.12, a))
+			ci.draw_polyline(pts, ol, 3.0, true)
+			ci.draw_line(c + Vector2(-r * 0.45, -r * 0.15), c + Vector2(-r * 0.62, -r * 0.42), Color(0.3, 0.75, 0.25, a), r * 0.12)
+			ci.draw_line(c + Vector2(-r * 0.2, -r * 0.3), c + Vector2(r * 0.05, -r * 0.25), Color(1, 0.7, 0.6, a * 0.8), r * 0.06)
+			for i in 3:
+				var fp := c + Vector2(r * (0.3 + 0.1 * i), r * (0.35 - 0.05 * i)) + Vector2(sin(t * 9.0 + i) * 2.0, 0)
+				ci.draw_circle(fp, r * 0.06, Color(1, 0.7, 0.1, a * (0.5 + 0.5 * sin(t * 7.0 + i))))
+		"revive":
+			var s := r * 0.42 * (1.0 + 0.06 * sin(t * 6.0))
+			var hc := c + Vector2(0, r * 0.05)
+			var hp := PackedVector2Array()
+			for i in 24:
+				var u := float(i) / 24.0 * TAU
+				hp.append(hc + Vector2(16.0 * pow(sin(u), 3), -(13.0 * cos(u) - 5.0 * cos(2 * u) - 2.0 * cos(3 * u) - cos(4 * u))) * s / 16.0)
+			ci.draw_colored_polygon(hp, Color(0.35, 1, 0.5, a))
+			hp.append(hp[0])
+			ci.draw_polyline(hp, ol, 3.0, true)
+			ci.draw_rect(Rect2(hc + Vector2(-s * 0.12, -s * 0.45), Vector2(s * 0.24, s * 0.8)), Color(1, 1, 1, a))
+			ci.draw_rect(Rect2(hc + Vector2(-s * 0.4, -s * 0.17), Vector2(s * 0.8, s * 0.24)), Color(1, 1, 1, a))
+	for i in level:
+		var pp := c + Vector2((i - (level - 1) * 0.5) * r * 0.32, r * 0.98)
+		ci.draw_circle(pp, r * 0.1 + 2.0, ol)
+		ci.draw_circle(pp, r * 0.1, Color(col.lightened(0.3), a))
+
+## Stufen-Glow am Spieler: Bodenring in Farbe des staerksten Perks, Groesse/Leuchten nach Summe der Stufen
+var _perk_glow := {}
+func _perk_tick() -> void:
+	if FxModels._HL: return
+	for p in _players:
+		if not (is_instance_valid(p) and p is Node3D): continue
+		var pk = p.get("perks")
+		if not (pk is Dictionary): continue
+		var tot := 0
+		var best := ""
+		var bl := 0
+		for k in pk:
+			var l := int(pk[k])
+			tot += l
+			if l > bl: bl = l; best = str(k)
+		var gv = _perk_glow.get(p.get_instance_id())
+		var g: MeshInstance3D = gv if is_instance_valid(gv) else null
+		if tot <= 0 or p.get("alive") == false:
+			if g: g.visible = false
+			continue
+		if g == null:
+			g = MeshInstance3D.new()
+			var tm := TorusMesh.new(); tm.inner_radius = 0.62; tm.outer_radius = 0.7; tm.rings = 32; tm.ring_segments = 6
+			g.mesh = tm
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			g.material_override = m
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			g.position.y = 0.06
+			g.scale = Vector3(1, 0.2, 1)
+			(p as Node3D).add_child(g)
+			_perk_glow[p.get_instance_id()] = g
+		g.visible = true
+		var c: Color = PERK_COL.get(best, Color.WHITE)
+		var k2 := clampf(tot / 6.0, 0.15, 1.0)
+		(g.material_override as StandardMaterial3D).albedo_color = Color(c, 0.5 + 0.45 * k2 * (0.75 + 0.25 * sin(_time * 5.0)))
+		var sc := 1.0 + 0.08 * minf(tot, 6)
+		g.scale = Vector3(sc, 0.2, sc)
+		g.rotation.y = _time * (0.5 + tot * 0.3)
+
 ## Eiskoenig-Miniboss (Eisdiele W14): state 0 idle, 1 tell, 2 wurf/zauber; rage 0..1 schmilzt
 func build_eiskoenig() -> Node3D:
 	var m := FxModels.eiskoenig()
@@ -821,6 +921,7 @@ func _physics_process(delta: float) -> void:
 	_frost_tick(delta)
 	_sprint_tick()
 	_revive_tick()
+	_perk_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
