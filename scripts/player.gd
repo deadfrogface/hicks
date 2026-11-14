@@ -108,6 +108,7 @@ func add_item(kind: String) -> void:
 	Sfx.play("hit", self, pid)
 
 func _physics_process(dt: float) -> void:
+	Sfx.set_heat(pid, heat / max_heat if alive else 0.0)
 	if not alive:
 		_downed(dt)
 		return

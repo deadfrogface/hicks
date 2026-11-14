@@ -309,6 +309,7 @@ func _music_tick() -> void:
 			break
 	if _boss and not had:
 		Sfx.music_track("boss")
+		Sfx.music_boss_phase(1, false)
 	elif not _boss and had:
 		Sfx.music_track("fight")
 
