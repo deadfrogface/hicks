@@ -7,21 +7,24 @@ extends RefCounted
 const Synth = preload("res://scripts/audio/synth.gd")
 
 const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die", "boss",
-	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost"]
+	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger"]
 const HICKS_PITCH := [1.0, 1.3, 0.78, 1.6]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
-const VARIANT_COUNT := {"combo": 8}
+const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4}
 ## Music: every track is 8 bars x 16 steps; value = samples per 16th step @ 22050 Hz
 ## (title ~138 BPM, fight ~165 BPM, boss phases ~150/170/189/210 BPM).
 const MUSIC_STEPS := 128
 const MUSIC_TRACKS := {
 	"title": 2400, "fight": 2000,
+	"fight_base": 2000, "fight_lead": 2000, "fight_extra": 2000, "fight_gag": 2000,
 	"boss_p1": 2200, "boss_p2": 1950, "boss_p3": 1750, "boss_p4": 1575,
 }
 const BOSS_PHASES := 4
+## Fight stems (baked as fight_<stem>.wav), in the order they fade in with the waves.
+const FIGHT_STEMS := ["base", "lead", "extra", "gag"]
 
 
 ## All variant keys of non-hiccup sounds, grouped: {"shot": ["shot_v0", ...], ...}
@@ -408,6 +411,37 @@ func _gen_life_lost(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	return src
 
 
+## Boss phase stinger, variant v = phase-1 (1..2 s): timpani hits + brass-ish square chord
+## stab that climbs with the phase, a cymbal swell and a cheeky hiccup at the end.
+func _gen_boss_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var phase := v + 1
+	var dur := 1.2 + 0.2 * phase
+	var b := Synth.buf(dur)
+	var root: int = 40 + [0, 1, 3, 6][v % 4]       # E, F, G, A# – more tense per phase
+	# timpani hits (phase count)
+	for h in phase:
+		var t_at := int(h * 0.12 * R)
+		Synth.mix_into(b, Synth.sweep(0.35, Synth.midi_hz(root), Synth.midi_hz(root - 5), 0, 0.002, 0.12), t_at, 0.9)
+		Synth.mix_into(b, Synth.noise(0.06, 0.001, 0.015, 0.5, rng), t_at, 0.3)
+	# chord stab (root, minor third, tritone) as detuned squares
+	var stab_at := int(phase * 0.12 * R)
+	var chord := [root + 12, root + 15, root + 18, root + 24]
+	for ci in chord.size():
+		var f := Synth.midi_hz(chord[ci])
+		var len_s := dur - phase * 0.12 - 0.05
+		var tone := Synth.sweep(len_s, f, f * (1.0 + 0.02 * phase), 1, 0.01, 0.35 + 0.1 * phase, 0.3)
+		var tone2 := Synth.sweep(len_s, f * 1.006, f * 1.006 * (1.0 + 0.02 * phase), 1, 0.01, 0.35 + 0.1 * phase, 0.45)
+		Synth.mix_into(b, tone, stab_at, 0.22)
+		Synth.mix_into(b, tone2, stab_at, 0.15)
+	# cymbal swell into the stab
+	var sw := Synth.noise(phase * 0.12 + 0.02, phase * 0.12, 0.02, 1.0, rng)
+	Synth.mix_into(b, sw, 0, 0.25)
+	# hiccup punchline
+	Synth.mix_into(b, Synth.sweep(0.08, 450.0 + 120.0 * phase, 1300.0 + 200.0 * phase, 1, 0.002, 0.03, 0.3), int((dur - 0.15) * R), 0.5)
+	return b
+
+
 # ---------------------------------------------------------------- music
 
 ## Renders a music track to PCM16 bytes (thread-safe; no Resources here).
@@ -424,8 +458,8 @@ func render_music_pcm(track: String = "title") -> PackedByteArray:
 	rng.seed = 4242
 	if track == "title":
 		_song_title(out, STEP, rng)
-	elif track == "fight":
-		_song_fight(out, STEP, rng)
+	elif track.begins_with("fight"):
+		_song_fight(out, STEP, rng, track.substr(6) if track.length() > 5 else "all")
 	else:
 		_song_boss(out, STEP, rng, int(track.substr(6)))
 	for i in out.size():
@@ -481,7 +515,20 @@ func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 
 
 ## Fight: driving A-minor arpeggios, four-on-the-floor, ~165 BPM.
-func _song_fight(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator) -> void:
+## stem: "all" (full mix) or one of FIGHT_STEMS – stems are sample-aligned, equal-length loops:
+##   base  = bass + kick + snare + 8th hats      lead = 16th square arpeggio
+##   extra = counter-melody + 16th offbeat hats + claps     gag = hiccup blips / burp bass layer
+func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator, stem: String = "all") -> void:
+	var all := stem == "all"
+	var do_base := all or stem == "base"
+	var do_lead := all or stem == "lead"
+	var do_extra := all or stem == "extra"
+	var do_gag := all or stem == "gag"
+	# separate deterministic RNGs per stem so the full mix == sum of stems
+	var rb := RandomNumberGenerator.new()
+	rb.seed = 101
+	var re := RandomNumberGenerator.new()
+	re.seed = 202
 	# Am F C G Am F G E
 	var roots := [45, 41, 48, 43, 45, 41, 43, 40]
 	var minor := [true, false, false, false, true, false, false, false]
@@ -493,26 +540,36 @@ func _song_fight(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 		var tones := [r + 24, r + 24 + third, r + 31, r + 36, r + 36 + third]
 		for s in 16:
 			var at: int = bar_off + s * STEP
-			# 16th arpeggio lead, accent every beat
-			var n: int = tones[arp[(s + bar) % 16] % tones.size()]
-			var g := 0.2 if s % 4 == 0 else 0.13
-			Synth.mix_into(out, _chip_note(Synth.midi_hz(n), STEP - 150, 1, 0.125, s % 8 == 0), at, g)
-			# bass: pumping 8ths, octave on offbeat
-			if s % 2 == 0:
-				var bn: int = r - 12 + (12 if s % 4 == 2 else 0)
-				Synth.mix_into(out, _chip_note(Synth.midi_hz(bn), STEP * 2 - 250, 2, 0.5, false), at, 0.42)
-			if s % 4 == 0:
-				Synth.mix_into(out, _kick(), at, 0.65)
-			if s == 4 or s == 12 or (bar == 7 and s >= 12):
-				Synth.mix_into(out, _snare(rng), at, 0.3)
-			Synth.mix_into(out, _hat(rng, 0.01 if s % 2 == 0 else 0.02), at, 0.08)
-		# counter-melody on long notes in the second half
-		if bar >= 4:
+			if do_lead:
+				var n: int = tones[arp[(s + bar) % 16] % tones.size()]
+				var g := 0.2 if s % 4 == 0 else 0.13
+				Synth.mix_into(out, _chip_note(Synth.midi_hz(n), STEP - 150, 1, 0.125, s % 8 == 0), at, g)
+			if do_base:
+				if s % 2 == 0:
+					var bn: int = r - 12 + (12 if s % 4 == 2 else 0)
+					Synth.mix_into(out, _chip_note(Synth.midi_hz(bn), STEP * 2 - 250, 2, 0.5, false), at, 0.42)
+				if s % 4 == 0:
+					Synth.mix_into(out, _kick(), at, 0.65)
+				if s == 4 or s == 12 or (bar == 7 and s >= 12):
+					Synth.mix_into(out, _snare(rb), at, 0.3)
+				if s % 2 == 0:
+					Synth.mix_into(out, _hat(rb, 0.01), at, 0.08)
+			if do_extra:
+				if s % 2 == 1:
+					Synth.mix_into(out, _hat(re, 0.02), at, 0.08)
+				if (s == 6 or s == 14) and bar % 2 == 1:
+					Synth.mix_into(out, _snare(re), at, 0.16)   # clap-ish
+		if do_extra:
 			var mel := [r + 36 + 7, r + 36 + third]
 			for h in 2:
 				Synth.mix_into(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
-		if bar == 3 or bar == 7:
+		if do_gag:
+			# hiccup blips answering the beat + a burpy low "bwomp" every 2 bars
 			_hic_gag(out, bar_off + 15 * STEP, 0.22)
+			if bar % 2 == 0:
+				_hic_gag(out, bar_off + 7 * STEP, 0.15)
+			else:
+				Synth.mix_into(out, Synth.sweep(0.18, Synth.midi_hz(r - 5), Synth.midi_hz(r - 17), 3, 0.005, 0.08), bar_off + 10 * STEP, 0.25)
 
 
 ## Boss: menacing E-phrygian; same notes per phase, only tempo/density rise.
