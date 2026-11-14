@@ -100,6 +100,7 @@ func _split() -> Node:
 	var cs := get_tree().current_scene
 	if cs == null:
 		return null
-	for n in cs.find_children("*", "SplitScreen", true, false):
-		return n
+	for n in cs.find_children("*", "Control", true, false):
+		if n is SplitScreen:
+			return n
 	return null
