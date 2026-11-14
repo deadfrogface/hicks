@@ -8,17 +8,37 @@ var next_hic := 1.0
 var sel := 0          # 0 = Solo, 1 = Koop, 2 = Daily (Tages-Seed, solo)
 const N_MODES := 3
 var axis_latch := {}  # device -> bool
+var has_3d := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	if OS.get_environment("HICKS_TITLE_SEL") != "":
 		sel = clampi(int(OS.get_environment("HICKS_TITLE_SEL")), 0, N_MODES - 1)
 	UiUtil.apply_opts()
+	_add_3d()
 	var s := UiUtil.autoload("Sfx")
 	if s and s.has_method("music_track"):
 		s.music_track("title")
 	elif s and s.has_method("music"):
 		s.music(true)
+
+## 3D-Buehne (Art) hinter dem 2D-Titel
+func _add_3d() -> void:
+	var fx := UiUtil.autoload("Fx")
+	if fx == null or not fx.has_method("build_title_scene"):
+		return
+	var c := SubViewportContainer.new()
+	c.stretch = true
+	c.show_behind_parent = true
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = false
+	vp.add_child(fx.build_title_scene())
+	c.add_child(vp)
+	add_child(c)
+	has_3d = true
 
 func _process(delta: float) -> void:
 	t += delta
@@ -46,7 +66,8 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var sz := get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, sz), Color("1a0f24"))
+	if not has_3d:
+		draw_rect(Rect2(Vector2.ZERO, sz), Color("1a0f24"))
 	# Hintergrund-Blasen
 	for i in 24:
 		var p := Vector2(fmod(i * 173.0 + t * (20 + i), sz.x), fmod(i * 97.0 - t * (30 + i * 2), sz.y))
@@ -77,7 +98,7 @@ func _draw() -> void:
 	for m in N_MODES:
 		var mc := Vector2(sz.x / 2 + (m - 1) * 250, sz.y * 0.63)
 		var on := m == sel
-		draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color(1, 1, 1, 0.18 if on else 0.05))
+		draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), (Color(0.1, 0.05, 0.15, 0.7 if on else 0.45)) if has_3d else Color(1, 1, 1, 0.18 if on else 0.05))
 		if on:
 			draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color.WHITE, false, 4.0)
 		if m == 2:
