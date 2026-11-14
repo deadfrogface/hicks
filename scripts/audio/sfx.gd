@@ -4,6 +4,24 @@
 ## list in scripts/audio/audio_manifest.gd). If a baked file is missing, that variant is
 ## synthesized at runtime via sfx_gen.gd (identical audio). Works with the Dummy driver.
 ##
+## Beat clock (for dancing visuals): signals on the Sfx autoload
+##   Sfx.beat.connect(func(n: int): ...)   # n = beat count since the current song started (0, 1, ...)
+##   Sfx.bar.connect(func(n: int): ...)    # n = bar count (4 beats), fires together with the downbeat
+##   Sfx.get_bpm() -> float                # 0 if no music; title ~132, fight ~165, boss/whale per phase
+##   Sfx.get_beat_phase() -> float         # 0..1 inside the current beat (0 = on the beat)
+##   Timing = active music player's playback position + time since last mix - output latency, on the
+##   track's own 16th grid (MUSIC_TRACKS / STEPS_PER_BEAT), so it follows loops, crossfades and tempo
+##   changes (boss phases, endless stages). Counting restarts when the song changes (title/fight/boss);
+##   phase/stage switches keep counting. Only emitted while music plays.
+##
+## Wasabi whale boss
+##   Sounds (positional): whale_spawn, whale_spout, whale_steam, whale_dive, whale_crash, whale_hit,
+##       whale_die, whale_suck (one-shot via play) – aliases wasabi_*.
+##   Suction loop: Sfx.loop_start("whale_suck", node, dur) / Sfx.loop_stop(node); pitch rises over dur.
+##   Music: boss variant "whale" (own theme, phases 1-4, own stingers) – picked automatically when
+##       music_track("boss") / music_boss_phase() runs while a whale is in group "bosses";
+##       explicit: music_track("boss_whale"), music_track("boss", "whale"), music_boss_variant("whale").
+##
 ## Public API
 ##   Sfx.play(sfx_name: String, pos = null, player_id: int = -1) -> void
 ##       sfx_name: "hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die",
@@ -130,6 +148,10 @@
 ## 3D tuning (split-screen with up to 4 listeners -> gentle falloff), see @export vars below.
 extends Node
 
+## Beat clock (see header): n = beats / bars since the current song started.
+signal beat(n: int)
+signal bar(n: int)
+
 const SfxGen = preload("res://scripts/audio/sfx_gen.gd")
 const Manifest = preload("res://scripts/audio/audio_manifest.gd")
 
@@ -158,10 +180,17 @@ const GAIN_DB := {
 	"barrel_hit": -3.0, "barrel_break": -1.0, "crate_hit": -4.0, "crate_break": -1.0,
 	"combo_tick": -7.0, "highscore": 0.0,
 	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0, "emote": 0.0,
+	"whale_spawn": 1.0, "whale_spout": 0.0, "whale_steam": 0.0, "whale_dive": 0.0, "whale_crash": 1.0,
+	"whale_hit": -4.0, "whale_die": 2.0, "whale_suck": 0.0, "whale_stinger": 0.0,
 	"mole_dig": -3.0, "mole_emerge": -1.0, "mole_warn": -1.0, "mole_burp": 0.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"wasabi_spawn": "whale_spawn", "wasabi_suck": "whale_suck", "wasabi_spout": "whale_spout",
+	"wasabi_steam": "whale_steam", "wasabi_dive": "whale_dive", "wasabi_crash": "whale_crash",
+	"wasabi_hit": "whale_hit", "wasabi_die": "whale_die", "wasabi_stinger": "whale_stinger",
+	"wasabi_whale_spawn": "whale_spawn", "wasabi_whale_die": "whale_die", "whale_blow": "whale_spout",
+	"whale_slam": "whale_crash", "whale_land": "whale_crash", "whale_submerge": "whale_dive", "whale_death": "whale_die",
 	"peppermint_spawn": "mint_spawn", "peppermint_hit": "mint_frost_hit", "peppermint_frost_hit": "mint_frost_hit",
 	"peppermint_die": "mint_die", "ghost_mint_spawn": "mint_spawn", "ghost_mint_hit": "mint_frost_hit",
 	"ghost_mint_frost_hit": "mint_frost_hit", "ghost_mint_die": "mint_die", "mint_ghost_spawn": "mint_spawn",
@@ -197,6 +226,8 @@ const VOICE_LIMIT := {
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
 	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3, "emote": 4,
+	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
+	"whale_die": 1, "whale_suck": 2, "whale_stinger": 1,
 	"barrel_hit": 4, "barrel_break": 3, "crate_hit": 4, "crate_break": 3, "combo_tick": 3,
 }
 const VOICE_LIMIT_DEFAULT := 4
@@ -254,12 +285,13 @@ const MHEAT_PHASER_DEPTH := 0.5   # boss: phaser depth at full heat (0 = off)
 const MHEAT_PHASER_COMP_DB := -4.5  # phaser sums dry+wet -> pull the music down by this at full depth
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
 const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
-	"barrel_break", "crate_break"]
+	"barrel_break", "crate_break", "whale_crash", "whale_die"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
 const LOOPS := {
 	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
+	"whale_suck": {"limit": 2, "db": 0.0, "cat": "ambient", "duration": 2.2, "stream": "whale_suck_loop", "rise": 1.5},
 	"frost": {"limit": 4, "db": -3.0, "cat": "ambient", "duration": 3.0},
 }
 const LOOP_FADE_IN := 0.08
@@ -283,6 +315,7 @@ const MUSIC_FADE_OUT := 0.6       # music(false) / game over fade (s)
 const SFX_BUS := &"SFX"
 const MUSIC_BUS := &"Music"
 const TRACKS := ["title", "fight", "boss"]
+const BOSS_VARIANTS := ["", "whale"]
 const HICKS_RAND := 0.11          # +- random pitch per hiccup
 const HICKS_OUTLIER_CHANCE := 0.1 # chance of a very high / very low hiccup
 const HICKS_HEAT_PITCH := 0.15    # pitch raise at heat 1.0
@@ -335,6 +368,15 @@ var _pause_on := false
 var _pause_manual := false
 var _pause_x := 0.0          # 0 = open, 1 = fully filtered
 var _pause_db := 0.0
+var _boss_variant := ""        # "" = diaphragm boss music, "whale" = wasabi whale theme
+var _beat_song := ""
+var _beat_n := -1
+var _bar_n := -1
+var _beat_idx := -1
+var _beat_player: AudioStreamPlayer = null
+var _beat_key := ""
+var _beat_wait_player: AudioStreamPlayer = null
+var _beat_wait_pos := 0.0
 var _last_emote := {}         # pid -> last emote style k
 var _emote_t := {}             # pid -> last emote time (signal throttle)
 var _frost := {}               # pid -> {lvl, t, on, h}
@@ -450,6 +492,7 @@ func _process(delta: float) -> void:
 			if t.start(gen.render_music_pcm.bind(_thread_key)) == OK:
 				_music_thread = t
 	_update_music()
+	_update_beat()
 	_update_dyn_duck(delta)
 	_update_fades(delta)
 	_update_ambient(delta)
@@ -566,7 +609,7 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			stream = arr[mini((2 if urgent else 0) + _rng.randi() % 2, arr.size() - 1)]
 		pitch = _rng.randf_range(0.95, 1.05)
 		player_id = -1
-	elif LOOPS.has(key):
+	elif LOOPS.has(key) and not _bank.has(key):
 		loop_start(key, pos, float(LOOPS[key].get("duration", 2.0)))
 		return
 	elif key == "mole_warn" and _bank.has(key):
@@ -595,6 +638,8 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream, ANNOUNCE_DUCK_DB)
 	elif key == "boss_stinger" and _bank.has(key):
 		var arr: Array = _bank[key]
+		if _boss_variant == "whale" and _bank.has("whale_stinger"):
+			arr = _bank["whale_stinger"]
 		stream = arr[clampi(player_id, 1, arr.size()) - 1]
 		player_id = -1
 		_duck(stream)
@@ -746,12 +791,17 @@ func music(on: bool, track: String = "") -> void:
 	music_track(track)
 
 
-func music_track(track: String) -> void:
+func music_track(track: String, variant: String = "") -> void:
 	track = track.to_lower()
 	if track == "menu":
 		track = "title"
 	if track.begins_with("boss"):
+		if variant == "" and track.length() > 5:
+			variant = track.substr(5)          # "boss_whale" -> "whale"
 		track = "boss"
+		_boss_variant = _norm_variant(variant) if variant != "" else _detect_boss_variant()
+	else:
+		_boss_variant = ""
 	if not track in TRACKS:
 		push_warning("Sfx: unknown music track '%s'" % track)
 		return
@@ -762,8 +812,38 @@ func music_track(track: String) -> void:
 	_request(_track_key(track))
 
 
+## Boss music variant: "" (default diaphragm boss) or "whale". Applies at the next bar if the boss plays.
+func music_boss_variant(variant: String) -> void:
+	_boss_variant = _norm_variant(variant)
+	if _music_on and _last_track == "boss":
+		_request(_track_key("boss"))
+
+
+func _norm_variant(v: String) -> String:
+	v = v.to_lower()
+	if v.contains("whale") or v.contains("wasabi") or v == "wal":
+		return "whale"
+	return ""
+
+
+## Whale boss in the tree? (group "bosses" + script/name/scene contains whale/wasabi)
+func _detect_boss_variant() -> String:
+	if not is_inside_tree():
+		return ""
+	for b in get_tree().get_nodes_in_group("bosses"):
+		if not is_instance_valid(b) or b.get("dead") == true:
+			continue
+		var sc = b.get_script()
+		var path: String = (sc.resource_path if sc is Script else "") + " " + String(b.name) + " " + b.scene_file_path
+		if _norm_variant(path) == "whale":
+			return "whale"
+	return ""
+
+
 func music_boss_phase(phase: int, stinger: bool = true) -> void:
 	phase = clampi(phase, 1, SfxGen.BOSS_PHASES)
+	if _last_track == "boss" and _boss_variant == "":
+		_boss_variant = _detect_boss_variant()
 	var changed := phase != _boss_phase
 	_boss_phase = phase
 	if changed and stinger:
@@ -881,7 +961,7 @@ func _update_music_heat(delta: float) -> void:
 	for sy in _endless_syncs.values():
 		sy.set_sync_stream_volume(1, STEM_OFF_DB if _mheat_g < 0.001 else maxf(linear_to_db(_mheat_g), STEM_OFF_DB))
 	# boss loops have no stems: mild phaser shimmer on the Music bus instead
-	var boss := _music_on and _cur_key.begins_with("boss")
+	var boss := _music_on and _is_boss_key(_cur_key)
 	_set_music_phaser(_mheat_g if boss else 0.0)
 
 
@@ -914,6 +994,7 @@ func music_victory() -> void:
 func _play_jingle(key: String) -> void:
 	music(false)
 	_boss_phase = 0
+	_boss_variant = ""
 	if not _bank.has(key) or _jingle_player == null:
 		return
 	_jingle_player.stream = _bank[key][0]
@@ -1110,7 +1191,106 @@ func _load_music() -> void:
 func _track_key(track: String) -> String:
 	if track == "fight" and _endless_stage > 0:
 		return "endless_s%d" % _endless_stage
-	return "boss_p%d" % maxi(_boss_phase, 1) if track == "boss" else track
+	if track == "boss":
+		if _boss_variant == "whale" and SfxGen.MUSIC_TRACKS.has("whale_p1"):
+			return "whale_p%d" % maxi(_boss_phase, 1)
+		return "boss_p%d" % maxi(_boss_phase, 1)
+	return track
+
+
+## ---- beat clock ----------------------------------------------------------------
+func _beat_len(key: String) -> float:
+	return float(SfxGen.STEPS_PER_BEAT.get(key, 4)) * SfxGen.MUSIC_TRACKS[key] / SfxGen.Synth.RATE
+
+
+func _beat_ok() -> bool:
+	return _music_on and _music_player != null and _music_player.playing and SfxGen.MUSIC_TRACKS.has(_cur_key)
+
+
+## Playback position of the active music player as heard (latency-compensated), wrapped to the loop.
+func _music_heard_pos() -> float:
+	var loop_len := float(SfxGen.MUSIC_TRACKS[_cur_key] * SfxGen.MUSIC_STEPS) / SfxGen.Synth.RATE
+	var p := _music_player.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
+	return fposmod(p * _music_player.pitch_scale, loop_len)
+
+
+func get_bpm() -> float:
+	if not _beat_ok():
+		return 0.0
+	return 60.0 / _beat_len(_cur_key) * _music_player.pitch_scale
+
+
+func get_beat_phase() -> float:
+	if not _beat_ok():
+		return 0.0
+	return fposmod(_music_heard_pos() / _beat_len(_cur_key), 1.0)
+
+
+func _song_family(k: String) -> String:
+	if _is_boss_key(k):
+		return "boss"
+	if k.begins_with("fight") or k.begins_with("endless"):
+		return "fight"
+	return k
+
+
+func _update_beat() -> void:
+	if not _beat_ok():
+		_beat_idx = -1
+		_beat_player = null
+		if not _music_on:
+			_beat_song = ""
+		return
+	var fam := _song_family(_cur_key)
+	if fam != _beat_song:
+		_beat_song = fam
+		_beat_n = -1
+		_bar_n = -1
+		_beat_player = null
+	var bl := _beat_len(_cur_key)
+	var per_loop: int = SfxGen.MUSIC_STEPS / int(SfxGen.STEPS_PER_BEAT.get(_cur_key, 4))
+	var p := _music_heard_pos()
+	var idx := int(p / bl) % per_loop
+	if _beat_player != _music_player or _beat_key != _cur_key:
+		# new player (switch/crossfade/tempo change): wait until it has really been mixed
+		# (position starts moving), then fire only if we are right on a fresh beat
+		var raw := _music_player.get_playback_position()
+		if _beat_wait_player != _music_player:
+			_beat_wait_player = _music_player
+			_beat_wait_pos = raw
+			return
+		if raw == _beat_wait_pos:
+			return
+		_beat_wait_player = null
+		var fresh := fposmod(p / bl, 1.0) < 0.25 and idx != _beat_idx
+		_beat_player = _music_player
+		_beat_key = _cur_key
+		_beat_idx = idx
+		if fresh:
+			_emit_beat(idx)
+		return
+	if idx == _beat_idx:
+		return
+	var d := posmod(idx - _beat_idx, per_loop)
+	if d > per_loop / 2:
+		return   # position jittered backwards (mix chunk boundary): keep the last beat, no double
+	if d > 2:
+		d = 1   # seek / hitch: don't burst
+	for i in d:
+		_emit_beat(posmod(idx - d + 1 + i, per_loop))
+	_beat_idx = idx
+
+
+func _emit_beat(idx_in_loop: int) -> void:
+	_beat_n += 1
+	if idx_in_loop % 4 == 0:
+		_bar_n += 1
+		bar.emit(_bar_n)
+	beat.emit(_beat_n)
+
+
+func _is_boss_key(k: String) -> bool:
+	return k.begins_with("boss") or k.begins_with("whale_p")
 
 
 func _endless_stage_for(wave: int) -> int:
@@ -1255,7 +1435,7 @@ func _update_music() -> void:
 		if not due and Time.get_ticks_msec() / 1000.0 < _switch_deadline:
 			return
 		# boss phase change keeps the bar position, other songs start from the top
-		if (_cur_key.begins_with("boss") and _want_key.begins_with("boss")) or _cur_key == _want_key:
+		if (_cur_key.begins_with("boss") and _want_key.begins_with("boss")) or (_cur_key.begins_with("whale_p") and _want_key.begins_with("whale_p")) or _cur_key == _want_key:
 			start_bar = _switch_bar
 	var had_music := _music_player.playing
 	_cur_key = _want_key
@@ -1452,9 +1632,12 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 	if node:
 		node.tree_exiting.connect(_on_loop_node_exit.bind(L.h), CONNECT_ONE_SHOT)
 	_loops.append(L)
-	if not _music.has(key) and _render_queue.has(key):   # fallback: render it next
-		_render_queue.erase(key)
-		_render_queue.push_front(key)
+	var sk: String = cfg.get("stream", key)
+	if cfg.has("rise"):
+		L.pitch = _rng.randf_range(0.97, 1.03)
+	if not _music.has(sk) and _render_queue.has(sk):   # fallback: render it next
+		_render_queue.erase(sk)
+		_render_queue.push_front(sk)
 	return L.h
 
 
@@ -1626,10 +1809,11 @@ func _update_loops(delta: float) -> void:
 		else:
 			L.g = minf(L.g + delta / LOOP_FADE_IN, 1.0)
 		var pl: Node = L.p3 if L.p3 else L.p2
-		if not _music.has(L.key):
+		var sk: String = LOOPS[L.key].get("stream", L.key)
+		if not _music.has(sk):
 			continue
-		if pl.stream != _music[L.key]:
-			pl.stream = _music[L.key]
+		if pl.stream != _music[sk]:
+			pl.stream = _music[sk]
 		if L.p3:
 			if node:
 				L.p3.global_position = node.global_position + Vector3.UP * 0.8
@@ -1642,7 +1826,13 @@ func _update_loops(delta: float) -> void:
 		if L.key == "frost" and node and "pid" in node and _oh.has(node.get("pid")) and _oh[node.get("pid")].sv > 0.05:
 			clash = CLASH_DB
 		pl.volume_db = float(cfg.get("db", 0.0)) + sfx_volume_db - dens + clash + linear_to_db(maxf(cat * L.g * float(L.vol), 0.0001))
-		pl.pitch_scale = L.pitch
+		var rise := float(cfg.get("rise", 1.0))
+		if rise != 1.0:   # pitch climbs over the loop's duration (or 3 s if open-ended)
+			var span := (float(L.until) - float(L.t)) if L.until > 0.0 else 3.0
+			L.pitch_now = float(L.pitch) * lerpf(1.0, rise, clampf((now - float(L.t)) / maxf(span, 0.1), 0.0, 1.0))
+			pl.pitch_scale = L.pitch_now
+		else:
+			pl.pitch_scale = L.pitch
 		if not pl.playing:
 			pl.play(_rng.randf_range(0.0, maxf(pl.stream.get_length() - 0.05, 0.0)))
 
