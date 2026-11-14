@@ -1841,6 +1841,8 @@ func _update_music() -> void:
 		return
 	if _cur_key == _want_key and _music_player.playing and _music_player.stream == _stream_for(_cur_key):
 		return
+	if _jingle_player and _jingle_player.playing and not _music_player.playing and String(_jingle_player.get_meta("key", "")) == "victory":
+		return   # let the victory jingle finish; the next wave's music (+ arena stinger) starts right after it
 	var start_bar := 0
 	if _cur_key != "" and _music_player.playing and _switch_bar >= 0:
 		var pos := _music_player.get_playback_position() + AudioServer.get_time_since_last_mix()
