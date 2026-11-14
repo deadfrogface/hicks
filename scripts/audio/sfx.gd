@@ -34,6 +34,15 @@
 ##   Sfx.music_paused(on: bool)   # soft low-pass sweep (+ -4 dB) on the Music bus; also automatic
 ##       when the SceneTree is paused while music runs (AUTO_PAUSE_FILTER)
 ##   music_track("menu") = "title" (own theme: 16 bars, hiccup hook)
+##   Peppermint ghost (positional): "mint_spawn", "mint_frost_hit", "mint_die"
+##       aliases peppermint_*, ghost_mint_*, mint_ghost_*, frost_hit, mint_hit
+##   Frost status: Sfx.loop_start("frost", player_node, duration) (generic loop, max 4, pitch from the
+##       node's pid voice) or comfortably Sfx.set_frost(pid, amount 0..1, node = null): amount is held
+##       0.4 s then decays (1/s) unless refreshed -> just call it while the cold acts; loop on >= 0.25,
+##       off < 0.12, louder with amount. With overheat at the same time both loops are mixed quieter.
+##   Endless music: music_wave(n) for n >= 11 (non-boss waves) switches "fight" to endless stage
+##       1 + (n - 11) / 2 (max 6): +1 semitone and +6 BPM per stage, denser drums; bar-synced
+##       crossfade; heat layer works there too. Boss waves (n % 5 == 0) keep the stage.
 ##   Sfx.set_heat(player_id: int, heat: float, pos_or_node = null) -> void
 ##       heat 0..1 (values > 1 are treated as 0..100). Raises that player's hiccup pitch and
 ##       drives the per-player overheat loop: steam hiss from 70 % (off below 62 %), kettle
@@ -145,10 +154,16 @@ const GAIN_DB := {
 	"mega_hicks": 1.0, "overheat": -4.0,
 	"barrel_hit": -3.0, "barrel_break": -1.0, "crate_hit": -4.0, "crate_break": -1.0,
 	"combo_tick": -7.0, "highscore": 0.0,
+	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0,
 	"mole_dig": -3.0, "mole_emerge": -1.0, "mole_warn": -1.0, "mole_burp": 0.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"peppermint_spawn": "mint_spawn", "peppermint_hit": "mint_frost_hit", "peppermint_frost_hit": "mint_frost_hit",
+	"peppermint_die": "mint_die", "ghost_mint_spawn": "mint_spawn", "ghost_mint_hit": "mint_frost_hit",
+	"ghost_mint_frost_hit": "mint_frost_hit", "ghost_mint_die": "mint_die", "mint_ghost_spawn": "mint_spawn",
+	"mint_ghost_hit": "mint_frost_hit", "mint_ghost_die": "mint_die", "frost_hit": "mint_frost_hit",
+	"mint_hit": "mint_frost_hit", "mint_death": "mint_die", "cold_shock": "mint_frost_hit", "frost_loop": "frost",
 	"water_barrel_hit": "barrel_hit", "water_barrel_break": "barrel_break", "fass_hit": "barrel_hit", "fass_break": "barrel_break",
 	"chili_crate_hit": "crate_hit", "chili_crate_break": "crate_break", "kiste_hit": "crate_hit", "kiste_break": "crate_break",
 	"barrel_destroy": "barrel_break", "prop_splash": "puddle_splat", "barrel_splash": "puddle_splat",
@@ -178,6 +193,7 @@ const VOICE_LIMIT := {
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
+	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3,
 	"barrel_hit": 4, "barrel_break": 3, "crate_hit": 4, "crate_break": 3, "combo_tick": 3,
 }
 const VOICE_LIMIT_DEFAULT := 4
@@ -187,6 +203,7 @@ const DENSITY_DB_PER_DOUBLING := 2.5
 const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
+	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
@@ -196,6 +213,12 @@ const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
 const PAUSE_DB := -4.0
 const PAUSE_SWEEP := 0.5
+## Frost status (set_frost)
+const FROST_ON := 0.25
+const FROST_OFF := 0.12
+const FROST_HOLD := 0.4
+const FROST_DECAY := 1.0        # per second after the hold
+const CLASH_DB := -4.0          # frost + overheat on the same player: both loops this much quieter
 const COMBO_TICK_DEGREES := [0, 2, 4, 7, 9]   # major pentatonic, octave per 5 levels
 ## Announcer queue
 const ANNOUNCE_DUCK_DB := -6.0
@@ -233,6 +256,7 @@ const SUB_DB_PER_DOUBLING := 3.0
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
 const LOOPS := {
 	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
+	"frost": {"limit": 4, "db": -3.0, "cat": "ambient", "duration": 3.0},
 }
 const LOOP_FADE_IN := 0.08
 const LOOP_FADE_OUT := 0.15
@@ -307,6 +331,9 @@ var _pause_on := false
 var _pause_manual := false
 var _pause_x := 0.0          # 0 = open, 1 = fully filtered
 var _pause_db := 0.0
+var _frost := {}               # pid -> {lvl, t, on, h}
+var _endless_stage := 0
+var _endless_syncs := {}       # "endless_sN" -> AudioStreamSynchronized(full, heat)
 var _mheat_manual := -1.0
 var _mheat_smooth := 0.0
 var _mheat_on := false
@@ -420,6 +447,7 @@ func _process(delta: float) -> void:
 	_update_fades(delta)
 	_update_ambient(delta)
 	_update_overheat(delta)
+	_update_frost(delta)
 	_update_loops(delta)
 	_update_music_heat(delta)
 	_update_announce()
@@ -727,6 +755,11 @@ func music_boss_phase(phase: int, stinger: bool = true) -> void:
 
 func music_wave(wave: int) -> void:
 	_wave = maxi(wave, 1)
+	var st := _endless_stage_for(_wave)
+	if st != _endless_stage:
+		_endless_stage = st
+		if _music_on and _last_track == "fight":
+			_request(_track_key("fight"))
 	if not (_music_on and (_last_track == "fight" or _last_track == "boss")):
 		music_track("fight")
 	_apply_wave(false)
@@ -826,6 +859,8 @@ func _update_music_heat(delta: float) -> void:
 	if _fight_sync and _fight_sync.stream_count > SfxGen.FIGHT_STEMS.size():
 		var i: int = SfxGen.FIGHT_STEMS.size()
 		_fight_sync.set_sync_stream_volume(i, STEM_OFF_DB if _mheat_g < 0.001 else maxf(linear_to_db(_mheat_g), STEM_OFF_DB))
+	for sy in _endless_syncs.values():
+		sy.set_sync_stream_volume(1, STEM_OFF_DB if _mheat_g < 0.001 else maxf(linear_to_db(_mheat_g), STEM_OFF_DB))
 	# boss loops have no stems: mild phaser shimmer on the Music bus instead
 	var boss := _music_on and _cur_key.begins_with("boss")
 	_set_music_phaser(_mheat_g if boss else 0.0)
@@ -976,6 +1011,8 @@ func get_bus_volume(bus: String) -> float:
 func stop_all() -> void:
 	_ann_queue.clear()
 	_ann_busy_until = 0.0
+	for pid in _frost:
+		_frost[pid].lvl = 0.0
 	for p in _pool:
 		p.stop()
 	for p in _pool3d:
@@ -1052,7 +1089,17 @@ func _load_music() -> void:
 
 
 func _track_key(track: String) -> String:
+	if track == "fight" and _endless_stage > 0:
+		return "endless_s%d" % _endless_stage
 	return "boss_p%d" % maxi(_boss_phase, 1) if track == "boss" else track
+
+
+func _endless_stage_for(wave: int) -> int:
+	if wave < 11:
+		return 0
+	if wave % 5 == 0:
+		return _endless_stage   # boss wave: keep
+	return mini(1 + (wave - 11) / 2, SfxGen.ENDLESS_STAGES)
 
 
 ## Ask for a music key; starts now if nothing plays, else switches on the next bar line.
@@ -1082,9 +1129,29 @@ func _has_stream(key: String) -> bool:
 	return _music.has(key) or (key == "fight" and _fight_sync != null)
 
 
+## endless stage: full mix + its heat stem, sample-locked (heat volume driven by _update_music_heat)
+func _endless_sync(key: String) -> AudioStream:
+	if _endless_syncs.has(key):
+		return _endless_syncs[key]
+	if not _music.has(key + "_heat"):
+		if _render_queue.has(key + "_heat"):
+			_render_queue.erase(key + "_heat")
+			_render_queue.push_front(key + "_heat")
+		return _music.get(key)
+	var sync := AudioStreamSynchronized.new()
+	sync.stream_count = 2
+	sync.set_sync_stream(0, _music[key])
+	sync.set_sync_stream(1, _music[key + "_heat"])
+	sync.set_sync_stream_volume(1, STEM_OFF_DB if _mheat_g < 0.001 else linear_to_db(_mheat_g))
+	_endless_syncs[key] = sync
+	return sync
+
+
 func _stream_for(key: String) -> AudioStream:
 	if key == "fight" and _fight_sync != null:
 		return _fight_sync
+	if key.begins_with("endless_s") and _music.has(key):
+		return _endless_sync(key)
 	return _music.get(key)
 
 
@@ -1293,6 +1360,9 @@ func _update_overheat(delta: float) -> void:
 		st.kv += (k_t - st.kv) * a
 		var pos = _oh_pos(pid)
 		var wm: float = float(PLAYER_VOICES[int(pid) % PLAYER_VOICES.size()].get("whistle", 1.0))
+		var fr: Dictionary = _frost.get(pid, {})
+		if fr.get("on", false):
+			share += CLASH_DB   # frost loop on the same player -> mix both quieter
 		_oh_drive(st, "steam", st.sv, OH_STEAM_DB + share + cat, lerpf(0.9, 1.35, x) * sqrt(wm), pos)
 		_oh_drive(st, "kettle", st.kv, OH_KETTLE_DB + share + cat, lerpf(1.0, 1.12, kx) * wm, pos)
 
@@ -1351,7 +1421,10 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 		_loop_release(same[0], true)
 	var L := {"h": _loop_next, "key": key, "node": weakref(node) if node else null, "pos": pos,
 		"p3": null, "p2": null, "t": now, "until": now + duration if duration > 0.0 else -1.0,
-		"g": 0.0, "out": false, "pitch": _rng.randf_range(0.95, 1.05)}
+		"g": 0.0, "out": false, "pitch": _rng.randf_range(0.95, 1.05), "vol": 1.0}
+	if node and "pid" in node and node.get("pid") is int and key == "frost":
+		var hp: float = HICKS_PITCH[int(node.get("pid")) % HICKS_PITCH.size()]
+		L.pitch = sqrt(hp) * _rng.randf_range(0.98, 1.02)   # teeth chatter in the player's colour
 	_loop_next += 1
 	if node or pos != null:
 		L.p3 = _loop_free3.pop_back() if not _loop_free3.is_empty() else _new_loop3()
@@ -1364,6 +1437,57 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 		_render_queue.erase(key)
 		_render_queue.push_front(key)
 	return L.h
+
+
+## Change a running loop's level (linear 0..1+) and optionally its pitch.
+func loop_set(handle: int, volume_linear: float, pitch: float = -1.0) -> void:
+	for L in _loops:
+		if L.h == handle and not L.out:
+			L.vol = maxf(volume_linear, 0.0)
+			if pitch > 0.0:
+				L.pitch = pitch
+
+
+## Frost on a player: call while the cold acts (amount 0..1); held FROST_HOLD s, then decays.
+func set_frost(pid: int, amount: float, node = null) -> void:
+	var f: Dictionary = _frost.get(pid, {"lvl": 0.0, "t": 0.0, "on": false, "h": -1})
+	f.lvl = maxf(float(f.lvl), clampf(amount, 0.0, 1.0))
+	f.t = Time.get_ticks_msec() / 1000.0
+	_frost[pid] = f
+	if node is Node3D and is_instance_valid(node):
+		_player_nodes[pid] = weakref(node)
+
+
+func frost_level(pid: int) -> float:
+	return float(_frost.get(pid, {}).get("lvl", 0.0))
+
+
+func _update_frost(delta: float) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for pid in _frost:
+		var f: Dictionary = _frost[pid]
+		if now - float(f.t) > FROST_HOLD:
+			f.lvl = maxf(float(f.lvl) - FROST_DECAY * delta, 0.0)
+		if not f.on and f.lvl >= FROST_ON and now >= float(f.get("retry", 0.0)):
+			var target = null
+			var v = _player_nodes.get(pid)
+			if v is WeakRef:
+				target = v.get_ref()
+			elif v is Vector3:
+				target = v
+			f.h = loop_start("frost", target)
+			f.on = f.h >= 0
+		elif f.on and f.lvl < FROST_OFF:
+			loop_stop(int(f.h))
+			f.on = false
+			f.h = -1
+		if f.on:
+			if loop_count("frost") == 0 or not _loops.any(func(L): return L.h == f.h and not L.out):
+				f.on = false   # stolen (limit) or node gone -> don't fight for the slot every frame
+				f.h = -1
+				f.retry = now + 0.75
+			else:
+				loop_set(int(f.h), lerpf(0.5, 1.0, clampf((float(f.lvl) - FROST_ON) / (1.0 - FROST_ON), 0.0, 1.0)))
 
 
 func loop_stop(what) -> void:
@@ -1474,7 +1598,10 @@ func _update_loops(delta: float) -> void:
 		var cfg: Dictionary = LOOPS[L.key]
 		var cat := get_category_volume(String(cfg.get("cat", "ambient")))
 		var dens := LOOP_DENSITY_DB * log(maxf(int(counts.get(L.key, 1)), 1)) / log(2.0)
-		pl.volume_db = float(cfg.get("db", 0.0)) + sfx_volume_db - dens + linear_to_db(maxf(cat * L.g, 0.0001))
+		var clash := 0.0
+		if L.key == "frost" and node and "pid" in node and _oh.has(node.get("pid")) and _oh[node.get("pid")].sv > 0.05:
+			clash = CLASH_DB
+		pl.volume_db = float(cfg.get("db", 0.0)) + sfx_volume_db - dens + clash + linear_to_db(maxf(cat * L.g * float(L.vol), 0.0001))
 		pl.pitch_scale = L.pitch
 		if not pl.playing:
 			pl.play(_rng.randf_range(0.0, maxf(pl.stream.get_length() - 0.05, 0.0)))
