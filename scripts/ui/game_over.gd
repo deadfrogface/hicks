@@ -7,6 +7,7 @@ var wave := 0
 var cooldown := 0.0
 var score := 0
 var record := false
+var dead_t := 0.0
 var table: Array = []
 var rank := -1
 var stats: Array = []  # [pid, score, kills]
@@ -20,6 +21,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	t += delta
 	if not visible:
+		var g := UiUtil.game()
+		if g and g.has_signal("game_over"):
+			if not g.game_over.is_connected(_show):
+				g.game_over.connect(_show)
 		var players := get_tree().get_nodes_in_group("players")
 		var alive := 0
 		for p in players:
@@ -28,7 +33,9 @@ func _process(delta: float) -> void:
 				alive += 1
 		if players.size() > 0:
 			had_players = true
-		if had_players and alive == 0:
+		# Fallback, falls game_over nicht kommt: 2,5 s niemand am Leben (Death-Slowmo laeuft vorher aus)
+		dead_t = dead_t + delta / maxf(Engine.time_scale, 0.05) if had_players and alive == 0 else 0.0
+		if dead_t > 2.5:
 			_show()
 		return
 	cooldown -= delta
@@ -38,6 +45,8 @@ func _process(delta: float) -> void:
 		get_tree().reload_current_scene()
 
 func _show() -> void:
+	if visible:
+		return
 	visible = true
 	cooldown = 1.0
 	var hud := get_parent().get_node_or_null("HUD")
