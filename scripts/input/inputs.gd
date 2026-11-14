@@ -258,27 +258,53 @@ func to_3d(v: Vector2, cam: Camera3D = null) -> Vector3:
 	return r
 
 func get_move3(pid: int, cam: Camera3D = null) -> Vector3:
-	return to_3d(get_move(pid), cam)
+	return to_3d(get_move(pid), cam if cam else camera_of(pid))
 
 func get_aim3(pid: int, cam: Camera3D = null) -> Vector3:
+	var c: Camera3D = cam if cam else camera_of(pid)
 	if is_keyboard(pid) and _mouse_active:
 		var n = _player_node(pid)
-		if n is Node3D:
-			var c: Camera3D = cam if cam else n.get_viewport().get_camera_3d()
-			if c:
-				var mp: Vector2 = n.get_viewport().get_mouse_position()
-				var o := c.project_ray_origin(mp)
-				var d := c.project_ray_normal(mp)
-				var y: float = n.global_position.y
-				if absf(d.y) > 0.001:
-					var hit: Vector3 = o + d * ((y - o.y) / d.y)
-					var a: Vector3 = hit - n.global_position
-					a.y = 0.0
-					if a.length() > 0.1:
-						a = a.normalized()
-						_last_aim[pid] = Vector2(a.x, a.z) if not cam else Vector2(a.x, a.z).rotated(-cam.global_rotation.y)
-						return a
-	return to_3d(get_aim(pid), cam).normalized()
+		if n is Node3D and c:
+			var mp := _mouse_in_view(pid, c)
+			var o := c.project_ray_origin(mp)
+			var d := c.project_ray_normal(mp)
+			var y: float = n.global_position.y
+			if absf(d.y) > 0.001:
+				var hit: Vector3 = o + d * ((y - o.y) / d.y)
+				var a: Vector3 = hit - n.global_position
+				a.y = 0.0
+				if a.length() > 0.1:
+					a = a.normalized()
+					_last_aim[pid] = Vector2(a.x, a.z).rotated(-c.global_rotation.y)
+					return a
+	return to_3d(get_aim(pid), c).normalized()
+
+## Kamera des Spielers: SplitScreen-View, sonst aktive 3D-Kamera.
+func camera_of(pid: int) -> Camera3D:
+	var ss = _split()
+	if ss and ss.views.has(pid):
+		return ss.views[pid].camera
+	var vp := get_viewport()
+	return vp.get_camera_3d() if vp else null
+
+var _ss_ref: WeakRef
+func _split():
+	if _ss_ref and _ss_ref.get_ref() and is_instance_valid(_ss_ref.get_ref()):
+		return _ss_ref.get_ref()
+	for n in get_tree().root.find_children("*", "Control", true, false):
+		if n.get("views") is Dictionary and n.has_method("rect_for"):
+			_ss_ref = weakref(n)
+			return n
+	return null
+
+func _mouse_in_view(pid: int, c: Camera3D) -> Vector2:
+	var root_mp := get_viewport().get_mouse_position()
+	var ss = _split()
+	if ss and ss.views.has(pid):
+		var r: Rect2 = ss.rect_for(pid)
+		var vsz := Vector2(c.get_viewport().size)
+		return (root_mp - r.position) / r.size * vsz
+	return c.get_viewport().get_mouse_position()
 
 func _player_node(pid: int):
 	for n in get_tree().get_nodes_in_group("players"):
