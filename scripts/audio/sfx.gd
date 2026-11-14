@@ -30,6 +30,15 @@
 ## Tutorial: "tutorial_prompt" (pling + tiny hic echo) when a new hint shows, "tutorial_done" (check
 ##   jingle) when the step's action was done – automatic by watching the game's "Tutorial" node
 ##   (scripts/input/tutorial.gd: step / _done_at). UI category, global, also plays while paused.
+## Night market (arena "nachtmarkt"): automatic via game.arena_changed(name) (+ game.arena_name at
+##   connect) or Sfx.set_arena(name): fight/endless music switches to the night variant (erhu lead,
+##   lantern bells, wok/woodblock percussion; same tempo/stage/heat layer) at the next bar, the arena
+##   ambience crossfades to the night-market loop (crowd babble, lantern hum, wok sizzles). Other
+##   arena -> back. Hazards: loop_start("grill_sizzle", node, dur) / loop_stop(node), play("grill_burn"),
+##   play("stall_creak"), play("stall_crash").
+## Grillmeister mini boss: grillmeister_intro (prio jingle, ducks music), grillmeister_throw,
+##   grillmeister_sizzle (one-shot; loop via loop_start), grillmeister_tell, grillmeister_hit,
+##   grillmeister_die – aliases gm_*, grillmaster_*, grill_boss_*.
 ## Pretzel gang: pretzel_spawn, pretzel_whistle (= pretzel_tell), pretzel_dash, pretzel_rage,
 ##   pretzel_hit, pretzel_die (positional; aliases brezel_*).
 ##
@@ -200,6 +209,9 @@ const GAIN_DB := {
 	"combo_tick": -7.0, "highscore": 0.0,
 	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0, "emote": 0.0,
 	"sprint_start": -7.0, "pickup": -3.0, "pickle_pickup": 0.0,
+	"grill_burn": -3.0, "stall_creak": -3.0, "stall_crash": 0.0,
+	"grillmeister_throw": -2.0, "grillmeister_sizzle": 0.0, "grillmeister_tell": -2.0, "grillmeister_intro": 0.0,
+	"grillmeister_die": 1.0, "grillmeister_hit": -4.0,
 	"chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
@@ -209,6 +221,16 @@ const GAIN_DB := {
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"gm_spawn": "grillmeister_intro", "gm_intro": "grillmeister_intro", "gm_throw": "grillmeister_throw",
+	"gm_flambe_tell": "grillmeister_tell", "gm_flambe": "grillmeister_sizzle", "gm_sizzle": "grillmeister_sizzle",
+	"gm_die": "grillmeister_die", "gm_hit": "grillmeister_hit",
+	"grillmaster_intro": "grillmeister_intro", "grillmaster_spawn": "grillmeister_intro", "grillmaster_throw": "grillmeister_throw",
+	"grillmaster_sizzle": "grillmeister_sizzle", "grillmaster_die": "grillmeister_die", "grillmaster_hit": "grillmeister_hit",
+	"grillmaster_tell": "grillmeister_tell", "grill_boss_intro": "grillmeister_intro", "grill_boss_throw": "grillmeister_throw",
+	"grill_boss_sizzle": "grillmeister_sizzle", "grill_boss_die": "grillmeister_die", "grill_boss_hit": "grillmeister_hit",
+	"grillmeister_spawn": "grillmeister_intro", "grillmeister_flambe": "grillmeister_sizzle",
+	"grillmeister_flambe_tell": "grillmeister_tell", "sausage_throw": "grillmeister_throw",
+	"stall_fall": "stall_crash", "stall_tilt": "stall_creak", "grill_hot": "grill_burn",
 	"pretzel_tell": "pretzel_whistle", "pretzel_signal": "pretzel_whistle", "pretzel_squad": "pretzel_whistle",
 	"brezel_whistle": "pretzel_whistle", "brezel_tell": "pretzel_whistle", "brezel_die": "pretzel_die",
 	"brezel_spawn": "pretzel_spawn", "brezel_hit": "pretzel_hit", "brezel_dash": "pretzel_dash",
@@ -256,6 +278,8 @@ const VOICE_LIMIT := {
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
 	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3, "emote": 4,
 	"sprint_start": 4, "pickup": 3, "pickle_pickup": 2,
+	"grill_burn": 3, "stall_creak": 2, "stall_crash": 2, "grillmeister_throw": 3, "grillmeister_sizzle": 2,
+	"grillmeister_tell": 1, "grillmeister_intro": 1, "grillmeister_die": 1, "grillmeister_hit": 3,
 	"chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
 	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
@@ -270,12 +294,12 @@ const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["grillmeister_intro", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -287,6 +311,8 @@ const SPRINT_OFF_DELAY := 0.25    # ... and be off this long before it stops (hy
 const PICKLE_KINDS := ["gurke", "pickle", "gherkin", "gurkenglas", "sour"]
 const PICKLE_TIME := 5.0
 const CHAIN_DUCK_DB := -4.0
+const INTRO_DUCK_DB := -6.0
+const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
 ## Frost status (set_frost)
 const FROST_ON := 0.25
@@ -325,13 +351,15 @@ const MHEAT_PHASER_DEPTH := 0.5   # boss: phaser depth at full heat (0 = off)
 const MHEAT_PHASER_COMP_DB := -4.5  # phaser sums dry+wet -> pull the music down by this at full depth
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
 const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
-	"barrel_break", "crate_break", "whale_crash", "whale_die"]
+	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
 const LOOPS := {
 	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
 	"sprint": {"limit": 4, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream_pid": "sprint_p%d"},
+	"grill_sizzle": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "grill_sizzle_loop"},
+	"grillmeister_sizzle": {"limit": 1, "db": 2.0, "cat": "ambient", "duration": 2.0, "stream": "grill_sizzle_loop"},
 	"whale_suck": {"limit": 2, "db": 0.0, "cat": "ambient", "duration": 2.2, "stream": "whale_suck_loop", "rise": 1.5},
 	"frost": {"limit": 4, "db": -3.0, "cat": "ambient", "duration": 3.0},
 }
@@ -425,6 +453,10 @@ var _pickle_bank: Array = []   # [player][variant] pickle hiccups
 var _last_pickle := {}
 var _game_ref: WeakRef = null
 var _game_scan_t := 0.0
+var _night := false
+var _arena := ""
+var _amb_night := 0.0
+var _ambient_night_player: AudioStreamPlayer
 var _tut_ref: WeakRef = null
 var _tut_step := -1
 var _tut_done := false
@@ -523,6 +555,9 @@ func _ready() -> void:
 	add_child(_ambient_player)
 	if _music.has("ambient"):
 		_ambient_player.stream = _music["ambient"]
+	_ambient_night_player = AudioStreamPlayer.new()
+	_ambient_night_player.bus = _ambient_player.bus
+	add_child(_ambient_night_player)
 	load_settings()
 
 
@@ -580,6 +615,9 @@ func _exit_tree() -> void:
 	if _ambient_player:
 		_ambient_player.stop()
 		_ambient_player.stream = null
+	if _ambient_night_player:
+		_ambient_night_player.stop()
+		_ambient_night_player.stream = null
 	for st in _oh.values():
 		for k in ["steam3", "steam2", "kettle3", "kettle2"]:
 			st[k].stop()
@@ -656,6 +694,11 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			pitch *= 1.0 + 0.11 * float(player_id / 4)
 		player_id = -1
 		_duck(stream, MEGA_DUCK_DB)
+	elif key == "grillmeister_intro" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pos = null   # jingle: global
+		_duck(stream, INTRO_DUCK_DB)
 	elif key == "chain_chord" and _bank.has(key):
 		var arr: Array = _bank[key]   # v = length-2, built in C -> transpose to the music's key
 		stream = arr[clampi(maxi(player_id, 2) - 2, 0, arr.size() - 1)]
@@ -1178,7 +1221,20 @@ func _update_ambient(delta: float) -> void:
 		_ambient_player.stream = _music["ambient"]
 		_ambient_player.play()
 	var g := sin(_amb_x * PI * 0.5) * maxf(get_category_volume("ambience"), 0.0)
-	_ambient_player.volume_db = ambient_volume_db + lerpf(-9.0, 3.0, _amb_intensity) + linear_to_db(maxf(g, 0.0001))
+	# arena crossfade kitchen <-> night market (equal power)
+	_amb_night = move_toward(_amb_night, 1.0 if _night else 0.0, delta / AMBIENT_FADE)
+	var gk := cos(_amb_night * PI * 0.5)
+	var gn := sin(_amb_night * PI * 0.5)
+	var base := ambient_volume_db + lerpf(-9.0, 3.0, _amb_intensity)
+	_ambient_player.volume_db = base + linear_to_db(maxf(g * gk, 0.0001))
+	if _ambient_night_player:
+		var want := _amb_x > 0.0 and gn > 0.001 and _music.has("ambient_night")
+		if want and not _ambient_night_player.playing:
+			_ambient_night_player.stream = _music["ambient_night"]
+			_ambient_night_player.play()
+		elif not want and _ambient_night_player.playing:
+			_ambient_night_player.stop()
+		_ambient_night_player.volume_db = base + linear_to_db(maxf(g * gn, 0.0001))
 
 
 func get_bus_volume(bus: String) -> float:
@@ -1276,6 +1332,8 @@ func _load_music() -> void:
 
 
 func _track_key(track: String) -> String:
+	if track == "fight" and _night and SfxGen.MUSIC_TRACKS.has("night_s%d" % _endless_stage):
+		return "night_s%d" % _endless_stage
 	if track == "fight" and _endless_stage > 0:
 		return "endless_s%d" % _endless_stage
 	if track == "boss":
@@ -1316,7 +1374,7 @@ func get_beat_phase() -> float:
 func _song_family(k: String) -> String:
 	if _is_boss_key(k):
 		return "boss"
-	if k.begins_with("fight") or k.begins_with("endless"):
+	if k.begins_with("fight") or k.begins_with("endless") or k.begins_with("night_s"):
 		return "fight"
 	return k
 
@@ -1416,18 +1474,27 @@ func _has_stream(key: String) -> bool:
 
 
 ## endless stage: full mix + its heat stem, sample-locked (heat volume driven by _update_music_heat)
+## Heat stem for a full-mix key: endless_sN -> endless_sN_heat; night_sN shares the same-tempo stem.
+func _heat_key_for(key: String) -> String:
+	if key.begins_with("night_s"):
+		var st := key.substr(7).to_int()
+		return "endless_s%d_heat" % st if st > 0 else "fight_" + SfxGen.HEAT_STEM
+	return key + "_heat"
+
+
 func _endless_sync(key: String) -> AudioStream:
 	if _endless_syncs.has(key):
 		return _endless_syncs[key]
-	if not _music.has(key + "_heat"):
-		if _render_queue.has(key + "_heat"):
-			_render_queue.erase(key + "_heat")
-			_render_queue.push_front(key + "_heat")
+	var hk := _heat_key_for(key)
+	if not _music.has(hk):
+		if _render_queue.has(hk):
+			_render_queue.erase(hk)
+			_render_queue.push_front(hk)
 		return _music.get(key)
 	var sync := AudioStreamSynchronized.new()
 	sync.stream_count = 2
 	sync.set_sync_stream(0, _music[key])
-	sync.set_sync_stream(1, _music[key + "_heat"])
+	sync.set_sync_stream(1, _music[hk])
 	sync.set_sync_stream_volume(1, STEM_OFF_DB if _mheat_g < 0.001 else linear_to_db(_mheat_g))
 	_endless_syncs[key] = sync
 	return sync
@@ -1436,7 +1503,7 @@ func _endless_sync(key: String) -> AudioStream:
 func _stream_for(key: String) -> AudioStream:
 	if key == "fight" and _fight_sync != null:
 		return _fight_sync
-	if key.begins_with("endless_s") and _music.has(key):
+	if (key.begins_with("endless_s") or key.begins_with("night_s")) and _music.has(key):
 		return _endless_sync(key)
 	return _music.get(key)
 
@@ -1830,10 +1897,38 @@ func _update_game_hooks(delta: float) -> void:
 	for sn in CHAIN_SIGNALS:
 		if g.has_signal(sn) and not g.is_connected(sn, _on_chain):
 			g.connect(sn, _on_chain)
+	if g.has_signal("arena_changed") and not g.is_connected("arena_changed", _on_arena):
+		g.connect("arena_changed", _on_arena)
+	var an = g.get("arena_name")
+	if an is String or an is StringName:
+		set_arena(String(an))
 	if g.has_signal("pickup") and not g.is_connected("pickup", _on_pickup):
 		g.connect("pickup", _on_pickup)
 	if g.has_signal("sour_changed") and not g.is_connected("sour_changed", _on_sour):
 		g.connect("sour_changed", _on_sour)
+
+
+## ---- arena (night market) ------------------------------------------------------
+func set_arena(arena_name: String) -> void:
+	var a := arena_name.to_lower()
+	if a == _arena:
+		return
+	_arena = a
+	var night := a in NIGHT_ARENAS
+	if night == _night:
+		return
+	_night = night
+	if night:
+		for k in ["ambient_night", "night_s%d" % _endless_stage]:
+			if not _music.has(k) and _render_queue.has(k):   # fallback: render next
+				_render_queue.erase(k)
+				_render_queue.push_front(k)
+	if _music_on and _last_track == "fight":
+		_request(_track_key("fight"))   # bar-synced crossfade
+
+
+func _on_arena(arena_name = "") -> void:
+	set_arena(str(arena_name) if arena_name != null else "")
 
 
 ## ---- hiccup chain ---------------------------------------------------------------
@@ -1856,6 +1951,8 @@ func _chain_semis() -> int:
 	var st := 0
 	if k.begins_with("endless_s"):
 		st = k.substr(9, 1).to_int()
+	elif k.begins_with("night_s"):
+		st = k.substr(7, 1).to_int()
 	elif k.begins_with("boss_p"):
 		st = 4 + int(SfxGen.BOSS_TRANSPOSE[clampi(k.substr(6).to_int(), 1, 4) - 1])
 	elif k.begins_with("whale_p"):
