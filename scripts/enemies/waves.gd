@@ -14,6 +14,7 @@ const GHOST := preload("res://scenes/enemies/sneeze_ghost.tscn")
 const BOSS := preload("res://scenes/enemies/diaphragm_boss.tscn")
 const HEDGEHOG := preload("res://scenes/enemies/fart_hedgehog.tscn")
 const FROG := preload("res://scenes/enemies/yawn_frog.tscn")
+const LLAMA := preload("res://scenes/enemies/spit_llama.tscn")
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
 @export var autostart := false
@@ -49,6 +50,8 @@ func start() -> void:
 		if spawn_parent == null and g.get("world"): spawn_parent = g.world
 	running = true
 	gap = 1.0
+	var sw := OS.get_environment("HICKS_WAVE")   # Test-Hook: Startwelle
+	if sw.is_valid_int() and int(sw) > 1: wave = int(sw) - 1
 
 func stop() -> void:
 	running = false
@@ -108,6 +111,7 @@ func _pick_kind(n: int) -> String:
 	var w := {"bear": 1.0, "ghost": clampf(0.25 + n * 0.08, 0.25, 0.8)}
 	if n >= 3: w["hedgehog"] = clampf(0.2 + (n - 3) * 0.08, 0.2, 0.6)
 	if n >= 4: w["frog"] = clampf(0.2 + (n - 4) * 0.06, 0.2, 0.5)
+	if n >= 4: w["llama"] = clampf(0.15 + (n - 4) * 0.06, 0.15, 0.5)
 	var total := 0.0
 	for k in w: total += w[k]
 	var r := randf() * total
@@ -148,7 +152,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -165,7 +169,7 @@ func _spawn(kind: String, at = null) -> Node:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
-			e.player_scale = 0.85 if is_solo() else 1.0 + 0.4 * (player_count() - 2)
+			e.player_scale = 0.85 if is_solo() else 1.0 + 0.6 * (player_count() - 1)
 			e.spawner = self
 			var c := arena.get_center()
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
@@ -177,6 +181,9 @@ func _spawn(kind: String, at = null) -> Node:
 			e.position = at if at is Vector3 else _edge_point()
 		"frog":
 			e = FROG.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
+		"llama":
+			e = LLAMA.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
 		_:
 			e = BEAR.instantiate()
