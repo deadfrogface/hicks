@@ -15,6 +15,7 @@ const BOSS := preload("res://scenes/enemies/diaphragm_boss.tscn")
 const HEDGEHOG := preload("res://scenes/enemies/fart_hedgehog.tscn")
 const FROG := preload("res://scenes/enemies/yawn_frog.tscn")
 const LLAMA := preload("res://scenes/enemies/spit_llama.tscn")
+const MOLE := preload("res://scenes/enemies/burp_mole.tscn")
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
 @export var autostart := false
@@ -99,7 +100,7 @@ func _begin_wave(n: int) -> void:
 		to_spawn.append("boss")
 	else:
 		var count := 4 + int(n * 2.5) + int((players - 1) * (2.0 + n * 0.12))
-		if is_solo(): count = maxi(3, int(round(count * 0.8)))
+		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else 0.65))))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
@@ -112,6 +113,7 @@ func _pick_kind(n: int) -> String:
 	if n >= 3: w["hedgehog"] = clampf(0.2 + (n - 3) * 0.08, 0.2, 0.6)
 	if n >= 4: w["frog"] = clampf(0.2 + (n - 4) * 0.06, 0.2, 0.5)
 	if n >= 4: w["llama"] = clampf(0.15 + (n - 4) * 0.06, 0.15, 0.5)
+	if n >= 5: w["mole"] = clampf(0.15 + (n - 5) * 0.05, 0.15, 0.4) * (0.6 if is_solo() else 1.0)
 	var total := 0.0
 	for k in w: total += w[k]
 	var r := randf() * total
@@ -152,7 +154,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -185,6 +187,9 @@ func _spawn(kind: String, at = null) -> Node:
 		"llama":
 			e = LLAMA.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
+		"mole":
+			e = MOLE.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
 		_:
 			e = BEAR.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
@@ -196,7 +201,7 @@ func _spawn(kind: String, at = null) -> Node:
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1) * (0.75 if is_solo() else 1.0)
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if wave >= 6 and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, 0.3) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
+		if wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, 0.3) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
