@@ -109,6 +109,7 @@ func _process(d: float) -> void:
 	_emote_tick(d)
 	_frost_hook()
 	_tutorial_hook()
+	_coop_tick(d)
 	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
@@ -975,8 +976,53 @@ func _frost_hook() -> void:
 	_hooked = weakref(g)
 	if g.has_signal("frost_changed") and not g.is_connected("frost_changed", _on_frost):
 		g.connect("frost_changed", _on_frost)
-	if g and g.has_signal("pickup") and not g.is_connected("pickup", _on_pickup):
+	if g.has_signal("pickup") and not g.is_connected("pickup", _on_pickup):
 		g.connect("pickup", _on_pickup)
+	_coop_hint_shown = false
+	_coop_t = 0.0
+	for sig in ["hicks_chain", "chain_window"]:
+		if g.has_signal(sig) and not g.is_connected(sig, _on_chain):
+			g.connect(sig, _on_chain)
+
+## Koop-Hinweis "ZUSAMMEN HICKSEN!" einmal pro Lauf: beim 1. Kettenblitz-Fenster
+## (2 Menschen <= 20 m, ab 8 s Laufzeit) oder spätestens beim ersten game.hicks_chain.
+var _coop_hint_shown := false
+var _coop_t := 0.0
+func _coop_tick(d: float) -> void:
+	if _coop_hint_shown or get_tree().paused or _game_node() == null:
+		return
+	_coop_t += d
+	if _coop_t < 8.0 or Engine.get_process_frames() % 15 != 0:
+		return
+	var ps := []
+	for pid in joined_pids():
+		if bots.has(pid): continue
+		var n = _player_node(pid)
+		if n is Node3D and not n.is_in_group("downed"): ps.append(n.global_position)
+	for i in ps.size():
+		for j in range(i + 1, ps.size()):
+			if ps[i].distance_to(ps[j]) <= 20.0:
+				_on_chain()
+				return
+func _on_chain(_a = null, _b = null, _c = null) -> void:
+	if _coop_hint_shown or not tutorial_enabled or joined_pids().size() - bots.size() < 2:
+		return
+	_coop_hint_shown = true
+	var g := _game_node()
+	if g == null: return
+	var cl := CanvasLayer.new(); cl.layer = 50
+	var l := Label.new()
+	l.text = "ZUSAMMEN HICKSEN! Gleichzeitig hicksen -> Kettenblitz"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0))
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 12)
+	cl.add_child(l); g.add_child(cl)
+	var tw := cl.create_tween()
+	tw.tween_interval(2.5); tw.tween_property(l, "modulate:a", 0.0, 0.5); tw.tween_callback(cl.queue_free)
 
 func _on_frost(pid: int, on: bool) -> void:
 	if on: rumble_event(pid, "frost")
