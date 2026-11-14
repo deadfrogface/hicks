@@ -132,6 +132,7 @@ func _poll(i: int) -> void:
 		var st := {}
 		for a in ACTIONS:
 			st[a] = _raw(dev, a)
+		st["back"] = _raw_back(dev)
 		now[dev] = st
 	for pid in bots.keys():
 		if is_joined(pid):
@@ -172,6 +173,13 @@ func _solo_switch(now: Dictionary) -> void:
 			if dev != KEYBOARD:
 				_mouse_active = false
 			return
+
+## Menü-Zurück (fest, nicht umbelegbar): Pad O / Kreis, Tastatur Backspace (antippen; halten = Verlassen).
+## Nur für Menüs via pressed/any_pressed("back"); nicht in ACTIONS, damit Solo-Wechsel/Rebind unberührt.
+func _raw_back(dev: int) -> bool:
+	if dev == KEYBOARD:
+		return Input.is_physical_key_pressed(KEY_BACKSPACE)
+	return _code_on(dev, "b:1")
 
 func _edge(i: int, dev: int, a: String) -> bool:
 	var c: bool = _cur[i].get(dev, {}).get(a, false)
