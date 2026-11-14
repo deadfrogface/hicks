@@ -22,4 +22,4 @@ Die Waffe feuert nur beim Hicksen (automatisch im Rhythmus). Chili beschleunigt 
 - Umbelegen, Rumble, Deadzone, Zielhilfe und Y-Invertieren gibt es pro Spieler in den Optionen.
 - Tasten-Icons passen sich dem Pad an (PlayStation, Xbox, Nintendo, Tastatur).
 - Wird ein Controller getrennt, pausiert das Spiel, bis er wieder steckt oder ein anderes Gerät übernimmt.
-- Versus: 2–4 Spieler hicksen gegeneinander. Fehlende Spieler übernimmt ein Bot (`HICKS_BOT=1` macht alle zu Bots).
+- Versus: 2–4 Spieler hicksen gegeneinander. `HICKS_BOT=1` macht alle Spieler zu Test-Bots.
