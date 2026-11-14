@@ -889,7 +889,16 @@ func _bot_think(pid: int) -> void:
 	if pk:
 		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * 0.8
 	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
-	for dz in _dangers():
+	# Menschlich: Reaktionszeit + nicht jede Gefahr wird bemerkt (HICKS_BOT_SKILL 0..1, Std 0.7)
+	var dl := _dangers()
+	if dl.size() > int(b.get("dn", 0)):
+		b["react"] = randf_range(0.15, 0.45) * (1.6 - BOT_SKILL)
+		b["dodge"] = randf() < BOT_SKILL
+	b["dn"] = dl.size()
+	b["react"] = float(b.get("react", 0.0)) - get_process_delta_time()
+	if b.get("react", 0.0) > 0.0 or not b.get("dodge", true):
+		dl = []
+	for dz in dl:
 		var away := Vector2(pos.x - dz[0].x, pos.z - dz[0].z)
 		var dd := away.length()
 		var r: float = dz[1]
@@ -927,6 +936,7 @@ func _near_mint(pos: Vector3, r: float) -> bool:
 			return true
 	return false
 
+var BOT_SKILL := clampf(float(OS.get_environment("HICKS_BOT_SKILL")) if OS.get_environment("HICKS_BOT_SKILL") != "" else 0.7, 0.0, 1.0)
 var _dz_frame := -1
 var _dz_cache: Array = []
 ## [[Vector3 pos, float radius], ...], einmal pro Frame gesammelt. Duck-typed, damit fremde Skripte unberührt bleiben.
