@@ -61,8 +61,12 @@ func _process(delta: float) -> void:
 			_set_tab(TABS[posmod(TABS.find(mode) + dx, TABS.size())])
 			UiUtil.sfx("ui_move")
 	if cooldown <= 0.0 and UiUtil.any_pressed("confirm"):
-		get_tree().paused = false
-		get_tree().reload_current_scene()
+		var g := UiUtil.game()
+		if g and g.has_method("restart"):
+			g.restart()
+		else:
+			get_tree().paused = false
+			get_tree().reload_current_scene()
 
 func _show() -> void:
 	if visible:
