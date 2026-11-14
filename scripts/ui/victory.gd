@@ -39,6 +39,7 @@ func _show() -> void:
 	if go and go.visible:
 		return
 	bosses += 1
+	if OS.get_environment("HICKS_QA") != "": print("QA VICTORY boss=%d" % bosses)
 	var g := UiUtil.game()
 	score = int(g.total_score()) if g and g.has_method("total_score") else 0
 	combo = int(UiUtil.prop(g, ["best_combo"], 0)) if g else 0
