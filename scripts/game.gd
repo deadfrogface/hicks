@@ -31,7 +31,7 @@ func hitstop(dur: float = 0.06, scale: float = 0.05) -> void:
 	if until <= _stop_until: return
 	_stop_until = until
 	Engine.time_scale = scale
-	await get_tree().create_timer(dur, true, false, true).timeout
+	await get_tree().create_timer(dur, false, false, true).timeout
 	if Time.get_ticks_msec() >= _stop_until:
 		Engine.time_scale = 1.0
 
@@ -236,7 +236,7 @@ func _on_player_died(p: Node) -> void:
 		solo_lives -= 1
 		Sfx.play("life_lost", p, p.pid)
 		if Inputs.has_method("rumble_event"): Inputs.rumble_event(p.pid, "life_lost")
-		await get_tree().create_timer(2.0).timeout
+		await get_tree().create_timer(2.0, false).timeout
 		if is_instance_valid(p) and not p.alive and not over:
 			p.revive()
 			p.hp = p.max_hp
@@ -313,6 +313,10 @@ func restart() -> void:
 	get_tree().reload_current_scene()
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_stop_until = 0        # pause cancels hitstop/slowmo, menu runs at real speed
+		Engine.time_scale = 1.0
+		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		Sfx.music(false)
 		Engine.time_scale = 1.0
@@ -347,7 +351,7 @@ func _music_tick() -> void:
 	elif not _boss and had:
 		if Sfx.has_method("music_victory"):
 			Sfx.music_victory()
-			await get_tree().create_timer(3.0).timeout
+			await get_tree().create_timer(3.0, false).timeout
 		if not over: Sfx.music_track("fight")
 
 
