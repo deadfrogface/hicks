@@ -8,7 +8,8 @@ extends Node
 ##   any_pressed(action) -> int    (pid oder -1; für Menüs, inkl. nicht beigetretener Geräte = -2)
 ##   get_move3/get_aim3(pid, cam=null) -> Vector3 auf XZ (3D, Maus-Zielen per Raycast im eigenen Split-Viewport)
 ##   solo = true: alle Geräte steuern P1, kein weiterer Beitritt
-##   rumble(pid, weak, strong, dur)
+##   rumble(pid, weak, strong, dur), rumble_event(pid, "hicks"|"hit"|"chili"|...), rumble_enabled, rumble_strength
+##   HICKS_BOT=1: alle Spieler werden Test-Bots (set_bot(pid, on))
 ##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
 ##   is_joined(pid), joined_pids(), device_of(pid) (-1 = Tastatur), reset_players(), leave(pid)
@@ -33,6 +34,10 @@ var _beat_t := [0.0, 0.0, 0.0, 0.0]
 const ACTIONS := ["chili", "water", "dash", "confirm", "pause"]
 
 var join_enabled := true
+## Test-Bots (HICKS_BOT=1): alle Spieler laufen/zielen/essen automatisch.
+var bot_mode := OS.get_environment("HICKS_BOT") == "1"
+var bots := {}   # pid -> true
+var _bot := [{}, {}, {}, {}]
 ## Solo: jedes Gerät steuert P1 (zuletzt benutztes gewinnt), keine weiteren Beitritte.
 var solo := false:
 	set(v):
@@ -117,6 +122,11 @@ func _poll(i: int) -> void:
 		for a in ACTIONS:
 			st[a] = _raw(dev, a)
 		now[dev] = st
+	for pid in bots.keys():
+		if is_joined(pid):
+			if i == 0:
+				_bot_think(pid)
+			now[slots[pid]] = _bot[pid].get("act", {})
 	_cur[i] = now
 	if i == 0 and solo and slots[0] != null:
 		_solo_switch(now)
@@ -193,8 +203,10 @@ func _join(dev: int) -> int:
 			slots[pid] = dev
 			connected[pid] = true
 			_last_aim[pid] = Vector2.RIGHT
+			if bot_mode:
+				bots[pid] = true
 			player_joined.emit(pid)
-			rumble(pid, 0.4, 0.6, 0.25)
+			rumble_event(pid, "join")
 			return pid
 	return -1
 
@@ -354,6 +366,8 @@ func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
 func get_move(pid: int) -> Vector2:
 	if not is_joined(pid):
 		return Vector2.ZERO
+	if bots.has(pid):
+		return _bot[pid].get("move", Vector2.ZERO)
 	var dev: int = slots[pid]
 	var v := Vector2.ZERO
 	if dev == KEYBOARD:
@@ -371,6 +385,9 @@ func get_move(pid: int) -> Vector2:
 func get_aim(pid: int) -> Vector2:
 	if not is_joined(pid):
 		return Vector2.RIGHT
+	if bots.has(pid):
+		_last_aim[pid] = _bot[pid].get("aim", _last_aim[pid])
+		return _last_aim[pid]
 	var dev: int = slots[pid]
 	var a := Vector2.ZERO
 	if dev == KEYBOARD:
@@ -406,7 +423,7 @@ func get_move3(pid: int, cam: Camera3D = null) -> Vector3:
 
 func get_aim3(pid: int, cam: Camera3D = null) -> Vector3:
 	var c: Camera3D = cam if cam else camera_of(pid)
-	if is_keyboard(pid) and _mouse_active:
+	if is_keyboard(pid) and _mouse_active and not bots.has(pid):
 		var n = _player_node(pid)
 		if n is Node3D and c:
 			var mp := _mouse_in_view(pid, c)
@@ -486,6 +503,72 @@ func _player_pos(pid: int):
 			return n.global_position
 	return null
 
+# ---------- Test-Bot ----------
+func _nearest(group: String, from: Vector3, max_d := 1e9):
+	var best = null
+	var bd := max_d
+	for e in get_tree().get_nodes_in_group(group):
+		if not (e is Node3D) or not is_instance_valid(e) or e.is_queued_for_deletion():
+			continue
+		var d: float = Vector2(e.global_position.x - from.x, e.global_position.z - from.z).length()
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+func _bot_think(pid: int) -> void:
+	var b: Dictionary = _bot[pid]
+	var act := {}
+	for a in ACTIONS:
+		act[a] = false
+	b["act"] = act
+	var n = _player_node(pid)
+	if not (n is Node3D):
+		b["move"] = Vector2.ZERO
+		return
+	var pos: Vector3 = n.global_position
+	var t := Time.get_ticks_msec() / 1000.0
+	var wander := Vector2(sin(t * 0.7 + pid * 2.1), cos(t * 0.53 + pid * 1.3))
+	var mv := wander * 0.4
+	var e = _nearest("enemies", pos)
+	if e:
+		var to := Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z)
+		var d := to.length()
+		b["aim"] = to.normalized() if d > 0.01 else b.get("aim", Vector2.RIGHT)
+		var dir := to.normalized()
+		if d > 10.0:
+			mv += dir                       # ranlaufen
+		elif d < 5.0:
+			mv -= dir * 1.2                 # Abstand halten
+		mv += dir.orthogonal() * (0.7 if pid % 2 == 0 else -0.7)   # umkreisen
+		if d < 3.0 and randf() < 0.05:
+			act["dash"] = true
+	var pk = _nearest("pickups", pos, 12.0)
+	if pk:
+		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * 0.8
+	# zur Mitte zurück, wenn am Rand
+	var c := Vector2(pos.x, pos.z)
+	if c.length() > 14.0:
+		mv -= c.normalized() * 0.8
+	b["move"] = mv.limit_length(1.0)
+	var heat = n.get("heat")
+	var mh = n.get("max_heat")
+	var h01 := float(heat) / (float(mh) if mh else 100.0) if heat != null else 0.0
+	var tog: bool = b.get("tog", false)   # nur jeden 2. Frame drücken -> echte Kanten
+	b["tog"] = not tog
+	if not tog:
+		if h01 < 0.45 and randf() < 0.02:
+			act["chili"] = true
+		if h01 > 0.75:
+			act["water"] = true
+
+## Bots an/aus für einen Spieler (z.B. Debug).
+func set_bot(pid: int, on: bool) -> void:
+	if on:
+		bots[pid] = true
+	else:
+		bots.erase(pid)
+
 # ---------- Tastennamen fürs HUD ----------
 const GLYPH_PAD := {"chili": "R2", "water": "L2", "dash": "○", "confirm": "✕", "pause": "OPTIONS", "move": "L-Stick", "aim": "R-Stick"}
 const GLYPH_KEY := {"chili": "E", "water": "Q", "dash": "Shift", "confirm": "Enter", "pause": "Esc", "move": "WASD", "aim": "Maus/Pfeile"}
@@ -495,9 +578,52 @@ func glyph(pid: int, action: String) -> String:
 	return (GLYPH_KEY if kb else GLYPH_PAD).get(action, action)
 
 # ---------- Rumble ----------
-func rumble(pid: int, weak: float, strong: float, dur: float) -> void:
-	if not is_joined(pid):
+var rumble_enabled := true
+var rumble_strength := 1.0
+
+## Rumble-Muster pro Ereignis: Liste von [weak, strong, dauer, pause_danach].
+const RUMBLE_PATTERNS := {
+	"hicks":     [[0.55, 0.0, 0.05, 0.03], [0.2, 0.0, 0.04, 0.0]],          # kurzer Doppel-Hüpfer
+	"shot":      [[0.25, 0.0, 0.03, 0.0]],
+	"hit":       [[0.3, 0.8, 0.12, 0.04], [0.0, 0.3, 0.08, 0.0]],
+	"chili":     [[0.2, 0.0, 0.05, 0.05], [0.4, 0.1, 0.05, 0.05], [0.7, 0.3, 0.1, 0.0]],  # steigend
+	"water":     [[0.0, 0.25, 0.25, 0.0]],                                  # weiches Gluckern
+	"burp":      [[0.1, 0.6, 0.08, 0.02], [0.5, 0.2, 0.15, 0.0]],
+	"explode":   [[1.0, 1.0, 0.35, 0.05], [0.6, 0.8, 0.25, 0.05], [0.2, 0.4, 0.3, 0.0]],
+	"kill":      [[0.35, 0.1, 0.04, 0.0]],
+	"pickup":    [[0.3, 0.0, 0.03, 0.04], [0.3, 0.0, 0.03, 0.0]],
+	"downed":    [[0.8, 0.8, 0.2, 0.15], [0.4, 0.4, 0.2, 0.15], [0.2, 0.2, 0.3, 0.0]],
+	"revive":    [[0.2, 0.0, 0.05, 0.05], [0.4, 0.0, 0.05, 0.05], [0.6, 0.2, 0.12, 0.0]],
+	"life_lost": [[0.9, 0.9, 0.3, 0.1], [0.3, 0.6, 0.4, 0.0]],
+	"boss_stomp":[[0.2, 1.0, 0.25, 0.05], [0.0, 0.5, 0.2, 0.0]],
+	"boss_die":  [[1.0, 1.0, 0.2, 0.1], [1.0, 1.0, 0.2, 0.1], [0.5, 0.8, 0.6, 0.0]],
+	"join":      [[0.4, 0.6, 0.25, 0.0]],
+}
+var _pattern_gen := [0, 0, 0, 0]
+
+## Spielt ein benanntes Muster (s. RUMBLE_PATTERNS). scale skaliert die Stärke.
+func rumble_event(pid: int, event: String, scale := 1.0) -> void:
+	if not RUMBLE_PATTERNS.has(event) or not is_joined(pid):
 		return
+	_pattern_gen[pid] += 1
+	var gen: int = _pattern_gen[pid]
+	for step in RUMBLE_PATTERNS[event]:
+		if _pattern_gen[pid] != gen:
+			return   # neueres Muster hat übernommen
+		rumble(pid, step[0] * scale, step[1] * scale, step[2])
+		var wait: float = step[2] + step[3]
+		if wait > 0.0:
+			await get_tree().create_timer(wait, true, false, true).timeout
+
+func rumble_event_all(event: String, scale := 1.0) -> void:
+	for pid in joined_pids():
+		rumble_event(pid, event, scale)
+
+func rumble(pid: int, weak: float, strong: float, dur: float) -> void:
+	if not rumble_enabled or not is_joined(pid):
+		return
+	weak *= rumble_strength
+	strong *= rumble_strength
 	var dev: int = slots[pid]
 	if dev == KEYBOARD:
 		return
