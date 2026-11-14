@@ -335,6 +335,9 @@ func _chain(grp: Array) -> void:
 	var col: Color = color_of(grp[0].pid)
 	for q in grp: col = col.lerp(color_of(q.pid), 0.5)
 	col = col.lightened(0.4)
+	if n >= 3 and fx3d() and Fx.has_method("chain_poly"):
+		fx("chain_poly", [grp.duplicate(), col])
+		edges = 0
 	for i in edges:
 		var pa: Vector3 = grp[i].global_position + Vector3.UP
 		var pb: Vector3 = grp[(i + 1) % n].global_position + Vector3.UP
@@ -349,8 +352,6 @@ func _chain(grp: Array) -> void:
 		txt += " +%d" % bonus
 		fx("burst", [c + Vector3.UP, col, 24])
 	fx("pop_text", [c + Vector3.UP * 2.5, txt, Color("fff27a")])
-	var ok: bool = "_bank" in Sfx and Sfx.get("_bank") is Dictionary and Sfx.get("_bank").has("hicks_chain")
-	Sfx.play("hicks_chain" if ok else "mega_hicks", grp[0])
 	hicks_chain.emit(grp[0], grp[n - 1], hits)
 	hicks_chain_multi.emit(grp, hits)
 
