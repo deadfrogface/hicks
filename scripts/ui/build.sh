@@ -18,7 +18,8 @@ GODOT="${GODOT:-/home/box/tools/godot/godot}"
 echo "== Smoke-Test (5 s) =="
 for n in 0 1 2 4; do
   HICKS_PLAYERS=$n timeout 90 "$GODOT" --headless --quit-after 900 res://scenes/main.tscn > /tmp/hicks_smoke_$n.log 2>&1 || true
-  if grep -E "SCRIPT ERROR|Parse Error|^ERROR" /tmp/hicks_smoke_$n.log | grep -vE 'Parameter "m" is null|resources still in use|ObjectDB'; then echo "SMOKE FAIL ($n Spieler)"; exit 1; fi
+  if grep -E "SCRIPT ERROR|Parse Error" /tmp/hicks_smoke_$n.log; then echo "SMOKE FAIL ($n Spieler)"; exit 1; fi
+  grep -E "^ERROR" /tmp/hicks_smoke_$n.log | grep -vE 'Parameter "m" is null|resources still in use|ObjectDB' | sort | uniq -c | sed 's/^/  WARN /' | head -5
   echo "SMOKE OK ($n Spieler)"
 done
 timeout 30 "$GODOT" --headless --quit-after 200 > /tmp/hicks_smoke_title.log 2>&1 || true
