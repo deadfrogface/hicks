@@ -1254,14 +1254,16 @@ func _on_perk_offer(pid_v = null, ids_v = null) -> void:
 	var p = _player_node(pid)
 	var perks: Dictionary = p.get("perks") if is_instance_valid(p) and p.get("perks") is Dictionary else {}
 	var solo_run: bool = _group("players").size() <= 1
-	var pref := ["hicks", "chili", "revive"]
-	if not solo_run:   # Koop: Rollen verteilen (P1 hicks, P2 chili, P3 revive, ...)
-		for i in pid % 3: pref.push_back(pref.pop_front())
+	var pref := ["hicks", "range", "chili", "water", "revive", "hp"]
+	if not solo_run:   # Koop: Rollen verteilen (P1 hicks/range, P2 chili/water, P3 revive/hp, ...)
+		for i in 2 * (pid % 3): pref.push_back(pref.pop_front())
+	else:
+		pref = ["hicks", "hp", "chili", "water", "range", "revive"]
 	var best := ""
 	var best_s := 1e9
 	for id in ids:
-		var sc := float(perks.get(id, 0)) * 5.0 + 6.0 * float(pref.find(id) if pref.has(id) else 5)   # Rolle 2x zuerst, dann streuen
-		if id == "revive" and solo_run: sc += 100.0
+		var sc := float(perks.get(id, 0)) * 5.0 + 3.0 * float(pref.find(id) if pref.has(id) else 8)   # Rolle 2x zuerst, dann streuen
+		if (id == "revive" or id == "range") and solo_run: sc += 100.0   # Solo: kein Mitspieler
 		if sc < best_s: best_s = sc; best = id
 	if best == "": return
 	await get_tree().create_timer(randf_range(0.6, 1.6), false).timeout
