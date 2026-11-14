@@ -2457,3 +2457,129 @@ static func animate_rutsch_kugel(model: Node3D, state: int, spin: float, t: floa
 		if br: br.position.y = 0.22 if state == 0 else 0.16
 	var st := model.get_node_or_null("Streak") as Node3D
 	if st: st.visible = state == 2
+
+## --- Versus-Arena: Kirmes-Zaun, Deckungs-Kisten, Power-ups ---
+static func vs_fence(size: Vector2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "VsFence"
+	var hx := size.x * 0.5 + 0.15
+	var hz := size.y * 0.5 + 0.15
+	var red := mat(Color(0.92, 0.18, 0.25), 0.5)
+	var wht := mat(Color(0.98, 0.95, 0.9), 0.5)
+	var gold := mat(Color(1.0, 0.8, 0.2), 0.3, 0.3)
+	# Boden-Markierung: dunkler Rand + Mittellinie + Mittelkreis
+	var line := mat(Color(1, 1, 1, 0.35), 0.9)
+	line.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	line.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	box(root, "LineC", Vector3(0.18, 0.01, size.y - 0.4), Vector3(0, 0.03, 0), line)
+	var ring := torus(root, "LineRing", 2.3, 2.5, Vector3(0, 0.03, 0), line)
+	ring.scale = Vector3(1, 0.02, 1)
+	for s in [-1.0, 1.0]:
+		box(root, "LineB", Vector3(size.x - 0.4, 0.01, 0.12), Vector3(0, 0.03, s * (hz - 0.45)), line)
+		box(root, "LineS", Vector3(0.12, 0.01, size.y - 0.8), Vector3(s * (hx - 0.45), 0.03, 0), line)
+	# Rails (rot/weiss)
+	for s in [-1.0, 1.0]:
+		box(root, "RailT", Vector3(size.x + 0.6, 0.12, 0.14), Vector3(0, 0.62, s * hz), red)
+		box(root, "RailB", Vector3(size.x + 0.6, 0.08, 0.1), Vector3(0, 0.25, s * hz), wht)
+		box(root, "RailT", Vector3(0.14, 0.12, size.y + 0.6), Vector3(s * hx, 0.62, 0), red)
+		box(root, "RailB", Vector3(0.1, 0.08, size.y + 0.6), Vector3(s * hx, 0.25, 0), wht)
+	# Pfosten mit Gold-Knauf, Latten dazwischen abwechselnd
+	var nx := int(size.x / 2.0)
+	var nz := int(size.y / 2.0)
+	for i in nx + 1:
+		var x := -hx + (2.0 * hx) * float(i) / float(nx)
+		for s in [-1.0, 1.0]:
+			cyl(root, "Post", 0.09, 0.11, 0.85, Vector3(x, 0.42, s * hz), red if i % 2 == 0 else wht)
+			sphere(root, "Knob", 0.12, Vector3(x, 0.9, s * hz), gold)
+	for i in nz + 1:
+		var z := -hz + (2.0 * hz) * float(i) / float(nz)
+		for s in [-1.0, 1.0]:
+			cyl(root, "Post", 0.09, 0.11, 0.85, Vector3(s * hx, 0.42, z), red if i % 2 == 0 else wht)
+			sphere(root, "Knob", 0.12, Vector3(s * hx, 0.9, z), gold)
+	# Eck-Wimpel
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			cyl(root, "FlagPole", 0.04, 0.05, 2.2, Vector3(cx * hx, 1.1, cz * hz), wht)
+			var fl := cyl(root, "Flag", 0.0, 0.35, 0.6, Vector3(cx * hx, 2.0, cz * hz), red if cx * cz > 0 else gold)
+			fl.rotation.z = -PI * 0.5 * cx
+			fl.position.x += -0.3 * cx
+	return root
+
+static var _cover_n := 0
+static func vs_cover(size: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.name = "VsCover"
+	var cols := [Color(0.45, 0.25, 0.7), Color(0.2, 0.55, 0.85), Color(0.95, 0.45, 0.2), Color(0.25, 0.7, 0.45)]
+	var base: Color = cols[_cover_n % cols.size()]
+	_cover_n += 1
+	var body := mat(base, 0.55)
+	var dark := mat(base.darkened(0.35), 0.6)
+	var stripe := mat(Color(0.98, 0.95, 0.88), 0.5)
+	var gold := mat(Color(1.0, 0.8, 0.2), 0.3, 0.25)
+	box(root, "Plinth", Vector3(size.x + 0.12, 0.14, size.z + 0.12), Vector3(0, 0.07, 0), dark)
+	box(root, "Body", Vector3(size.x, size.y - 0.3, size.z), Vector3(0, 0.14 + (size.y - 0.3) * 0.5, 0), body)
+	box(root, "Band", Vector3(size.x + 0.03, 0.22, size.z + 0.03), Vector3(0, size.y * 0.55, 0), stripe)
+	box(root, "Lid", Vector3(size.x + 0.16, 0.16, size.z + 0.16), Vector3(0, size.y - 0.08, 0), dark)
+	box(root, "LidPanel", Vector3(size.x - 0.3, 0.04, size.z - 0.3), Vector3(0, size.y + 0.01, 0), body)
+	var st := cyl(root, "LidStar", 0.42, 0.42, 0.04, Vector3(0, size.y + 0.04, 0), stripe)
+	if st.mesh is CylinderMesh: (st.mesh as CylinderMesh).radial_segments = 5
+	if size.x > 2.5 or size.z > 2.5:
+		var st2 := cyl(root, "LidStar", 0.3, 0.3, 0.04, Vector3(-size.x * 0.3, size.y + 0.04, 0) if size.x > size.z else Vector3(0, size.y + 0.04, -size.z * 0.3), stripe)
+		st2.position = st.position + (Vector3(size.x * 0.3, 0, 0) if size.x > size.z else Vector3(0, 0, size.z * 0.3))
+		st.position = st.position - (Vector3(size.x * 0.3, 0, 0) if size.x > size.z else Vector3(0, 0, size.z * 0.3))
+	# Stern-Nieten auf den Ecken
+	for cx in [-0.5, 0.5]:
+		for cz in [-0.5, 0.5]:
+			sphere(root, "Rivet", 0.09, Vector3(cx * (size.x + 0.16), size.y - 0.08, cz * (size.z + 0.16)), gold)
+	# Polka-Dots auf den langen Seiten
+	var along_x := size.x >= size.z
+	var n := int(maxf(size.x, size.z) / 0.9)
+	for i in n:
+		var u := (float(i) + 0.5) / float(n) - 0.5
+		for s in [-1.0, 1.0]:
+			var d := cyl(root, "Dot", 0.13, 0.13, 0.02, Vector3.ZERO, stripe)
+			if along_x:
+				d.position = Vector3(u * size.x, size.y * 0.32, s * (size.z * 0.5 + 0.01))
+				d.rotation.x = PI * 0.5
+			else:
+				d.position = Vector3(s * (size.x * 0.5 + 0.01), size.y * 0.32, u * size.z)
+				d.rotation.z = PI * 0.5
+	return root
+
+static func turbo() -> Node3D:
+	var root := Node3D.new()
+	root.name = "TurboModel"
+	_shadow(root, 0.35)
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position.y = 0.6
+	root.add_child(spin)
+	var y := mat(Color(1.0, 0.85, 0.15), 0.3, 1.2)
+	var a := box(spin, "BoltA", Vector3(0.16, 0.42, 0.12), Vector3(0.05, 0.16, 0), y)
+	a.rotation.z = -0.45
+	var b := box(spin, "BoltB", Vector3(0.16, 0.42, 0.12), Vector3(-0.05, -0.16, 0), y)
+	b.rotation.z = -0.45
+	box(spin, "BoltM", Vector3(0.3, 0.1, 0.12), Vector3(0, 0, 0), y)
+	var r := torus(spin, "Rim", 0.38, 0.44, Vector3.ZERO, mat(Color(1.0, 0.5, 0.1), 0.3, 0.8))
+	r.rotation.x = PI * 0.5
+	return root
+
+static func schild() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SchildModel"
+	_shadow(root, 0.35)
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position.y = 0.6
+	root.add_child(spin)
+	var c := mat(Color(0.45, 0.95, 1.0, 0.55), 0.1, 0.8)
+	c.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var plate := cyl(spin, "Plate", 0.36, 0.36, 0.08, Vector3.ZERO, c)
+	plate.rotation.x = PI * 0.5
+	if plate.mesh is CylinderMesh: (plate.mesh as CylinderMesh).radial_segments = 6
+	var rim := torus(spin, "Rim", 0.34, 0.42, Vector3.ZERO, mat(Color(0.85, 1.0, 1.0), 0.2, 0.9))
+	rim.rotation.x = PI * 0.5
+	var w := mat(Color(1, 1, 1), 0.2, 1.0)
+	box(spin, "CrossV", Vector3(0.08, 0.36, 0.1), Vector3.ZERO, w)
+	box(spin, "CrossH", Vector3(0.26, 0.08, 0.1), Vector3(0, 0.05, 0), w)
+	return root

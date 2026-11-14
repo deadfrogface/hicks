@@ -825,6 +825,10 @@ func build_sausage() -> Node3D:
 		var g := FxModels.box(r, "Mark%d" % i, Vector3(0.3, 0.03, 0.05), Vector3(0, -0.12 + i * 0.12, -0.13), FxModels.toon(Color(0.25, 0.1, 0.05)))
 		g.rotation.z = 0.5
 	return FxModels.outline(r, 0.02)
+func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), 0.03)
+func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.05)
+func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), 0.03)
+func build_schild() -> Node3D: return FxModels.schild()
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
@@ -1075,6 +1079,8 @@ func _physics_process(delta: float) -> void:
 	for p in _players:
 		if p is Node3D and p.has_signal("hiccup") and not p.is_connected("hiccup", _on_hiccup):
 			p.connect("hiccup", _on_hiccup)
+			if p.has_signal("powerup_changed"):
+				p.connect("powerup_changed", _on_powerup.bind(p))
 			if p.has_signal("died"):
 				p.connect("died", _on_player_died)
 	var gm := get_tree().get_first_node_in_group("game")
@@ -2300,3 +2306,68 @@ func victory(dur: float = 6.0) -> void:
 		if is_instance_valid(p2):
 			p2.emitting = false)
 	get_tree().create_timer(dur + p2.lifetime + 0.2, true, false, true).timeout.connect(layer.queue_free)
+
+## Versus-Power-up am Spieler: Schild-Blase / Turbo-Funken.
+var _shield_mat: StandardMaterial3D
+func _on_powerup(kind: String, on: bool, p: Node) -> void:
+	if not (p is Node3D) or not is_instance_valid(p): return
+	var pn := p as Node3D
+	var pos := pn.global_position + Vector3.UP * 0.7
+	var col := Color(1.0, 0.85, 0.15) if kind == "turbo" else Color(0.45, 0.95, 1.0)
+	var tag := "FxTurbo" if kind == "turbo" else "FxShield"
+	var old = pn.get_node_or_null(tag)
+	if on:
+		ring(pos, col, 3.0)
+		burst(pos, col, 10)
+		if old != null or FxModels._HL: return
+		if kind == "schild":
+			if _shield_mat == null:
+				_shield_mat = StandardMaterial3D.new()
+				_shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				_shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				_shield_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				_shield_mat.albedo_color = Color(0.3, 0.75, 1.0, 0.35)
+				_shield_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+			var b := MeshInstance3D.new()
+			b.name = tag
+			var sm := SphereMesh.new(); sm.radius = 0.85; sm.height = 1.7; sm.radial_segments = 20; sm.rings = 10
+			b.mesh = sm
+			b.material_override = _shield_mat
+			b.position = Vector3.UP * 0.7
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pn.add_child(b)
+			var tw := b.create_tween().set_loops()
+			tw.tween_property(b, "scale", Vector3(1.06, 0.96, 1.06), 0.35).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(b, "scale", Vector3(0.97, 1.04, 0.97), 0.35).set_trans(Tween.TRANS_SINE)
+		else:
+			var pt := CPUParticles3D.new()
+			pt.name = tag
+			pt.amount = 18
+			pt.lifetime = 0.35
+			pt.local_coords = false
+			pt.position = Vector3.UP * 0.3
+			pt.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			pt.emission_sphere_radius = 0.35
+			pt.direction = Vector3.UP
+			pt.spread = 30.0
+			pt.initial_velocity_min = 0.5
+			pt.initial_velocity_max = 1.5
+			pt.gravity = Vector3.ZERO
+			pt.scale_amount_min = 0.6
+			pt.scale_amount_max = 1.0
+			var qm := BoxMesh.new(); qm.size = Vector3(0.08, 0.08, 0.3)
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = col
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			qm.material = m
+			pt.mesh = qm
+			pn.add_child(pt)
+	else:
+		if old != null and is_instance_valid(old):
+			(old as Node).queue_free()
+		if kind == "schild":
+			burst(pos, col, 14)
+			ring(pos, Color(0.85, 1.0, 1.0), 4.0)
+		else:
+			burst(pos, col, 6)
