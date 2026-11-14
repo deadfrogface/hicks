@@ -23,6 +23,11 @@ var pickup_timer := 2.0
 func _ready() -> void:
 	add_to_group("game")
 	Inputs.player_joined.connect(_on_player_joined)
+	var bg := ArenaBG.new()
+	bg.set_rect(ARENA)
+	add_child(bg)
+	move_child(bg, 0)
+	add_child(ScreenFx.new())
 	if ResourceLoader.exists("res://scenes/enemies/waves.tscn"):
 		waves = load("res://scenes/enemies/waves.tscn").instantiate()
 		waves.set("arena", ARENA)
@@ -103,5 +108,3 @@ func clamp_to_arena(pos: Vector2, r := 0.0) -> Vector2:
 func restart() -> void:
 	get_tree().reload_current_scene()
 
-func _draw() -> void:
-	Fx.draw_arena(self, ARENA)

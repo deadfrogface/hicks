@@ -20,6 +20,8 @@ var radius := 16.0
 var hp := 100.0
 var max_hp := 100.0
 var heat := 0.0            # 0..100
+var max_heat := 100.0
+var dead := false
 var tempo := 1.0           # >1 faster hiccups (chili), <1 slower (water)
 var chilis := 1
 var waters := 1
@@ -172,6 +174,7 @@ func explode() -> void:
 func die() -> void:
 	if not alive: return
 	alive = false
+	dead = true
 	hp = 0.0
 	remove_from_group("players")
 	died.emit(self)
