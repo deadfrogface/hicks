@@ -111,6 +111,7 @@ func _process(d: float) -> void:
 	_tutorial_hook()
 	_coop_tick(d)
 	_market_tick()
+	_grillmeister_tick()
 	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
@@ -983,9 +984,27 @@ func _frost_hook() -> void:
 	_coop_t = 0.0
 	_market_hint_shown = false
 	_stall_seen.clear()
+	_wurst_seen.clear()
+	_gm_state.clear()
 	for sig in ["hicks_chain", "chain_window"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain):
 			g.connect(sig, _on_chain)
+	for sig in ["hicks_chain", "hicks_chain_multi"]:
+		if g.has_signal(sig) and not g.is_connected(sig, _on_chain_rumble):
+			g.connect(sig, _on_chain_rumble)
+
+## Kettenblitz-Rumble: hicks_chain(a, b, hits) oder hicks_chain_multi(players: Array, hits).
+## 2er = "chain", 3er/4er = "chain_multi" (stärker). hits hebt die Stärke leicht.
+func _on_chain_rumble(a = null, b = null, c = null) -> void:
+	var nodes: Array = a if a is Array else [a, b]
+	var hits: int = int(c) if (c is int or c is float) else (int(b) if a is Array and (b is int or b is float) else 0)
+	var n := 0
+	for x in nodes:
+		if is_instance_valid(x) and x.get("pid") != null: n += 1
+	var ev := "chain_multi" if n >= 3 else "chain"
+	for x in nodes:
+		if is_instance_valid(x) and x.get("pid") != null:
+			rumble_event(int(x.pid), ev, clampf(0.75 + 0.05 * hits, 0.75, 1.0))
 
 ## Koop-Hinweis "ZUSAMMEN HICKSEN!" einmal pro Lauf: beim 1. Kettenblitz-Fenster
 ## (2 Menschen <= 20 m, ab 8 s Laufzeit) oder spätestens beim ersten game.hicks_chain.
@@ -1030,6 +1049,54 @@ func _show_hint(text: String, col: Color, secs: float) -> void:
 	cl.add_child(l); g.add_child(cl)
 	var tw := cl.create_tween()
 	tw.tween_interval(secs); tw.tween_property(l, "modulate:a", 0.0, 0.5); tw.tween_callback(cl.queue_free)
+
+## Grillmeister: Rumble für Wurst-Anflug (Marker unter dir), Einschlag, FLAMBIER!-Ansage + Explosion.
+var _wurst_seen := {}   # instance_id -> Vector3 to
+var _gm_state := {}     # instance_id -> state
+func _grillmeister_tick() -> void:
+	if get_tree().paused: return
+	var hz := _group("hazards")
+	var now_ids := {}
+	for h in hz:
+		if not is_instance_valid(h) or not _script_is(h, "sausage.gd"): continue
+		var id: int = h.get_instance_id()
+		now_ids[id] = true
+		if not _wurst_seen.has(id):
+			_wurst_seen[id] = h.to
+			for pid in joined_pids():
+				var n = _player_node(pid)
+				if n is Node3D and _xz(n.global_position).distance_to(_xz(h.to)) < 2.5:
+					rumble_event(pid, "wurst_warn")
+	for id in _wurst_seen.keys():
+		if now_ids.has(id): continue
+		var to: Vector3 = _wurst_seen[id]
+		_wurst_seen.erase(id)
+		for pid in joined_pids():
+			var n = _player_node(pid)
+			if not (n is Node3D): continue
+			var dd := _xz(n.global_position).distance_to(_xz(to))
+			if dd < 1.4: rumble_event(pid, "wurst_land")
+			elif dd < 5.0: rumble_event(pid, "wurst_land", clampf(0.6 - dd / 10.0, 0.15, 0.5))
+	for m in _group("minibosses"):
+		if not is_instance_valid(m) or not _script_is(m, "grill_master.gd"): continue
+		var id: int = m.get_instance_id()
+		var st: int = int(m.state)
+		var was: int = int(_gm_state.get(id, -1))
+		_gm_state[id] = st
+		if st == was: continue
+		if st == 2 or st == 3:   # TELL / FLAMBE
+			for pid in joined_pids():
+				var n = _player_node(pid)
+				if not (n is Node3D): continue
+				var near := 99.0
+				for g in _group("market_hazards"):
+					if is_instance_valid(g) and g.get("size") is Vector2:
+						near = minf(near, _xz(n.global_position).distance_to(_xz(g.global_position)))
+				if st == 2 and near < 6.0: rumble_event(pid, "flambe_tell")
+				elif st == 3 and near < 8.0: rumble_event(pid, "flambe", 1.0 if near < 3.5 else 0.4)
+
+func _xz(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
 
 ## Nachtmarkt (Gruppe market_hazards): 1x Tutorial-Warnung, Rumble bei Grill (heiss) und Stand (wackeln/kippen).
 var _market_hint_shown := false
@@ -1258,6 +1325,11 @@ func _dangers() -> Array:
 			_dz_cache.append([e.global_position, 3.0])   # kühle Aura
 		elif e.get("dash_dir") is Vector3 and e.get("state") in [1, 2] and _script_is(e, "pretzel.gd"):
 			_dz_cache.append([e.global_position, 1.6, e.global_position + e.dash_dir * 7.0])   # Brezel TELL/DASH
+	for m in _group("minibosses"):
+		if _script_is(m, "grill_master.gd") and int(m.get("state")) in [2, 3]:   # FLAMBIER!: weg von allen Grills
+			for g in _group("market_hazards"):
+				if is_instance_valid(g) and g.get("size") is Vector2:
+					_dz_cache.append([g.global_position, 4.6])
 	for h in _group("hazards"):
 		var hp = h.get("to")
 		_dz_cache.append([hp if hp is Vector3 else h.global_position, float(h.get_meta("hazard_r", 1.5))])
@@ -1379,15 +1451,21 @@ const RUMBLE_PATTERNS := {
 	"grill_burn": [[0.1, 0.45, 0.05, 0.02], [0.05, 0.3, 0.04, 0.0]],   # Brutzeln, solange man drauf steht
 	"stall_warn": [[0.0, 0.25, 0.04, 0.0]],   # Wackel-Tick im Warnstreifen
 	"stall_crash": [[1.0, 0.8, 0.12, 0.0], [0.6, 0.3, 0.2, 0.0]],   # Umkippen
+	"wurst_warn": [[0.0, 0.3, 0.05, 0.08], [0.0, 0.3, 0.05, 0.0]],   # Doppel-Tick: Wurst kommt auf dich
+	"wurst_land": [[0.7, 0.4, 0.09, 0.0]],   # Platsch
+	"flambe_tell": [[0.15, 0.0, 0.1, 0.05], [0.3, 0.1, 0.1, 0.05], [0.5, 0.2, 0.12, 0.0]],   # anschwellen
+	"flambe": [[1.0, 1.0, 0.18, 0.0], [0.5, 0.6, 0.25, 0.0]],   # Stichflamme
+	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],   # Kettenblitz-Zap
+	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
 }
 var _pattern_gen := [0, 0, 0, 0]
 
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
