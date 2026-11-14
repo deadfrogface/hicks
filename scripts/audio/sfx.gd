@@ -36,6 +36,15 @@
 ##       (or after `duration` s if > 0). Same node + same name -> returns the running handle.
 ##       Loops: "mole_dazed" (max 3 at once, oldest is replaced). play("mole_dazed", node) = 1.8 s loop.
 ##   Sfx.loop_stop(handle_or_node_or_name) -> void   # int handle, Node (all its loops) or loop name
+##   Announcer (global, priority, music duck -6 dB; queued so it never overlaps another announcer
+##   line or the boss-phase stinger – a boss stinger jumps the queue):
+##     Sfx.announce(kind: String, arg := -1)   # kind: "wave" (arg = wave n), "boss",
+##         "last_player" (arg = pid -> ends with that player's hicks), "revive" (arg = pid)
+##     = play("announce_wave", null, n) / "announce_boss" / "announce_last_player" / "announce_revive"
+##     aliases: wave_start, boss_intro, last_player, revive
+##   PLAYER_VOICES (P1..P4): hicks pitch + timbre per pid – see sfx_gen.gd PLAYER_VOICES:
+##     P1 "hic" mid/round | P2 "hiip" high/squeaky | P3 "hupp" low/buzzy | P4 "heck" nasal/raspy.
+##     mega_hicks, overheat one-shots (whistle) and the kettle loop use the same colour.
 ##   Heat music layer (automatic via set_heat): hottest player (smoothed) >= 70 % fades in the
 ##       fight_heat stem (latin/chili percussion + mariachi chip trumpets, 0.8 s in, -7..0 dB for
 ##       70..100 %), < 62 % fades it out (1.5 s). Boss tracks: a mild phaser shimmer on the Music bus.
@@ -101,6 +110,7 @@ const Manifest = preload("res://scripts/audio/audio_manifest.gd")
 
 const NAMES := SfxGen.NAMES
 const HICKS_PITCH := SfxGen.HICKS_PITCH
+const PLAYER_VOICES := SfxGen.PLAYER_VOICES   # P1..P4 hicks voice params (pitch, formants, rasp, ...)
 const POOL_SIZE := 14
 const POOL_3D_SIZE := 20
 const MAX_SAME_PER_FRAME := 3
@@ -124,6 +134,8 @@ const GAIN_DB := {
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"wave_start": "announce_wave", "boss_intro": "announce_boss", "last_player": "announce_last_player",
+	"revive": "announce_revive", "announce_last": "announce_last_player",
 	"mole_burrow": "mole_dig", "mole_hide": "mole_dig", "mole_tunnel": "mole_dig", "mole_dig_in": "mole_dig",
 	"mole_up": "mole_emerge", "mole_surface": "mole_emerge", "mole_out": "mole_emerge",
 	"mole_warning": "mole_warn", "mole_rumble": "mole_warn", "mole_charge": "mole_warn", "mole_grumble": "mole_warn",
@@ -157,7 +169,15 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp"]
+const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+	"announce_wave", "announce_boss", "announce_last_player", "announce_revive"]
+## Announcer queue
+const ANNOUNCE_DUCK_DB := -6.0
+const ANNOUNCE_GAP := 0.12      # s between queued lines
+## queued lines older than this are dropped (boss stinger never)
+const ANNOUNCE_MAX_WAIT := {"announce_wave": 3.0, "announce_boss": 5.0, "announce_last_player": 8.0, "announce_revive": 3.0}
+const ANNOUNCE_KINDS := {"wave": "announce_wave", "boss": "announce_boss", "last_player": "announce_last_player",
+	"last": "announce_last_player", "revive": "announce_revive"}
 ## Overheat loops (per player)
 const OH_ON := 0.70
 const OH_OFF := 0.62
@@ -249,6 +269,11 @@ var _sfx_env := 0.0
 var _duck_db := 0.0            # tweened by stingers
 var _wave_boost_db := 0.0
 var _wave := 1
+var _ann_queue := []          # [{key, arg, t}]
+var _ann_busy_until := 0.0
+var _ann_bypass := false
+var _ann_last := {}            # key -> time last started
+var _last_stream: AudioStream
 var _mheat_manual := -1.0
 var _mheat_smooth := 0.0
 var _mheat_on := false
@@ -364,6 +389,7 @@ func _process(delta: float) -> void:
 	_update_overheat(delta)
 	_update_loops(delta)
 	_update_music_heat(delta)
+	_update_announce()
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
 		save_settings()
 
@@ -410,6 +436,11 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			_player_nodes[pv] = weakref(pos)
 			if player_id < 0:
 				player_id = pv
+	if (key.begins_with("announce_") or key == "boss_stinger") and not _ann_bypass:
+		_ann_request(key, player_id)
+		return
+	if key.begins_with("announce_"):
+		pos = null   # announcer is always global
 	var stream: AudioStream
 	var pitch := 1.0
 	if key == "hicks" or key == "hick" or key == "hiccup":
@@ -442,7 +473,10 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	elif key == "overheat" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var urgent: bool = float(_heat.get(player_id, 0.0)) >= OH_KETTLE_ON
-		stream = arr[mini((2 if urgent else 0) + _rng.randi() % 2, arr.size() - 1)]
+		if arr.size() >= 8:   # v = 2*player + urgent (player colour)
+			stream = arr[(maxi(player_id, 0) % 4) * 2 + (1 if urgent else 0)]
+		else:
+			stream = arr[mini((2 if urgent else 0) + _rng.randi() % 2, arr.size() - 1)]
 		pitch = _rng.randf_range(0.95, 1.05)
 		player_id = -1
 	elif LOOPS.has(key):
@@ -458,6 +492,20 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pitch = _rng.randf_range(0.94, 1.04)
 		if _interval_peek(key):
 			_duck(stream, MOLE_DUCK_DB)
+	elif key.begins_with("announce_") and _bank.has(key):
+		var arr: Array = _bank[key]
+		var i := 0
+		if key == "announce_wave":
+			var wv := maxi(player_id, 1)
+			i = mini(wv, arr.size()) - 1
+			if wv > arr.size():
+				pitch = minf(1.0 + 0.03 * float(wv - arr.size()), 1.25)
+		elif arr.size() > 1:
+			i = player_id % 4 if player_id >= 0 else arr.size() - 1
+			i = mini(i, arr.size() - 1)
+		stream = arr[i]
+		player_id = -1
+		_duck(stream, ANNOUNCE_DUCK_DB)
 	elif key == "boss_stinger" and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[clampi(player_id, 1, arr.size()) - 1]
@@ -497,6 +545,7 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		vol += PRIORITY_BOOST_DB
 	else:
 		vol -= float(DENSITY_OVERRIDE.get(key, DENSITY_DB_PER_DOUBLING)) * log(1.0 + active) / log(2.0)
+	_last_stream = stream
 	var p3: Variant = null
 	if pos is Vector3:
 		p3 = pos
@@ -577,6 +626,58 @@ func set_heat(player_id: int, heat: float, pos_or_node = null) -> void:
 		_player_nodes[player_id] = weakref(pos_or_node)
 	elif pos_or_node is Vector3:
 		_player_nodes[player_id] = pos_or_node
+
+
+## Announcer: kind "wave" (arg = wave number), "boss", "last_player" (arg = pid), "revive" (arg = pid).
+func announce(kind: String, arg := -1) -> void:
+	var k := kind.to_lower()
+	k = ANNOUNCE_KINDS.get(k, ALIASES.get(k, k))
+	if not k.begins_with("announce_"):
+		push_warning("Sfx: unknown announce '%s'" % kind)
+		return
+	_ann_request(k, arg)
+
+
+func _ann_request(key: String, arg: int) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	# same line again right away (e.g. several revives at wave clear) -> once
+	if now - float(_ann_last.get(key, -100.0)) < 0.6:
+		return
+	for q in _ann_queue:
+		if q.key == key:
+			q.arg = maxi(q.arg, arg) if key == "announce_wave" else q.arg
+			return
+	var item := {"key": key, "arg": arg, "t": now}
+	if now >= _ann_busy_until and _ann_queue.is_empty():
+		_ann_play(item)
+	elif key == "boss_stinger":
+		_ann_queue.push_front(item)
+	else:
+		_ann_queue.append(item)
+
+
+func _ann_play(item: Dictionary) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	_ann_bypass = true
+	_last_stream = null
+	play(item.key, null, item.arg)
+	_ann_bypass = false
+	_ann_last[item.key] = now
+	var len := _last_stream.get_length() if _last_stream else 0.5
+	_ann_busy_until = now + maxf(len - 0.35, 0.3) + ANNOUNCE_GAP
+
+
+func _update_announce() -> void:
+	if _ann_queue.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _ann_busy_until:
+		return
+	while not _ann_queue.is_empty():
+		var it: Dictionary = _ann_queue.pop_front()
+		if it.key == "boss_stinger" or now - float(it.t) <= float(ANNOUNCE_MAX_WAIT.get(it.key, 4.0)):
+			_ann_play(it)
+			return
 
 
 ## Manual heat intensity for the music layer (0..1); negative = automatic (hottest set_heat player).
@@ -758,6 +859,8 @@ func get_bus_volume(bus: String) -> float:
 
 
 func stop_all() -> void:
+	_ann_queue.clear()
+	_ann_busy_until = 0.0
 	for p in _pool:
 		p.stop()
 	for p in _pool3d:
@@ -1074,8 +1177,9 @@ func _update_overheat(delta: float) -> void:
 		st.sv += (s_t - st.sv) * a
 		st.kv += (k_t - st.kv) * a
 		var pos = _oh_pos(pid)
-		_oh_drive(st, "steam", st.sv, OH_STEAM_DB + share + cat, lerpf(0.9, 1.35, x), pos)
-		_oh_drive(st, "kettle", st.kv, OH_KETTLE_DB + share + cat, lerpf(1.0, 1.12, kx), pos)
+		var wm: float = float(PLAYER_VOICES[int(pid) % PLAYER_VOICES.size()].get("whistle", 1.0))
+		_oh_drive(st, "steam", st.sv, OH_STEAM_DB + share + cat, lerpf(0.9, 1.35, x) * sqrt(wm), pos)
+		_oh_drive(st, "kettle", st.kv, OH_KETTLE_DB + share + cat, lerpf(1.0, 1.12, kx) * wm, pos)
 
 
 func _oh_drive(st: Dictionary, k: String, lin: float, db: float, pitch: float, pos) -> void:
