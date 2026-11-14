@@ -17,6 +17,10 @@ signal pickup(pid: int, kind: String)
 signal sour_changed(pid: int, on: bool)
 ## Koop "Hicks-Kette": 2 players hiccup < CHAIN_WINDOW apart -> lightning between them.
 signal hicks_chain(a: Node, b: Node, hits: int)
+## Any revive (touch, Hicks-Revive from range, wave clear). Hicks-Revive: max 1x per wave, team-wide.
+signal player_revived(pid: int)
+signal hick_revive_used(pid: int)
+var hick_revive_left := 1
 ## Every chain incl. 3er/4er: players in ring order, total hits. size() = 2..4.
 signal hicks_chain_multi(players: Array, hits: int)
 const CHAIN_BONUS := 50   # per player: 50*(n-2)*n -> x3 = 150, x4 = 400
@@ -541,7 +545,16 @@ func set_arena(arena: String) -> void:
 	arena_name = arena
 	arena_changed.emit(arena)
 
+func hick_revive_ready() -> bool:
+	return hick_revive_left > 0 and not is_solo()
+
+func use_hick_revive(p: Node) -> void:
+	hick_revive_left -= 1
+	fx("pop_text", [p.global_position + Vector3.UP * 2.6, "HICKS-REVIVE!", color_of(p.pid)])
+	hick_revive_used.emit(p.pid)
+
 func _on_wave_cleared(_n: int = 0) -> void:
+	hick_revive_left = 1
 	for p in get_tree().get_nodes_in_group("downed"):
 		if is_instance_valid(p) and not p.alive and p.has_method("revive"):
 			p.revive()

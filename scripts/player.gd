@@ -380,21 +380,39 @@ func deal(e: Node, dmg: float) -> void:
 	elif was_alive and is_instance_valid(e):
 		InfectScript.apply(e, self)
 
+## Koop "Hicks-Revive": teammate within HICK_REVIVE_RANGE aims at me and keeps hiccuping
+## -> fills the same revive bar from range (2 s). Team-wide max 1x per wave (game.hick_revive_ready()).
+const HICK_REVIVE_RANGE := 8.0
+const HICK_REVIVE_TIME := 2.0
+var _hick_revive := false
+func _hicking_at_me(q: Node) -> bool:
+	var d: Vector3 = global_position - q.global_position
+	d.y = 0.0
+	if d.length() > HICK_REVIVE_RANGE or d.length() < 0.01: return false
+	if q.aim.dot(d.normalized()) < 0.9: return false
+	var ht: Array = q.get("_hick_times")
+	return ht != null and not ht.is_empty() and float(q.get("_now")) - float(ht[-1]) < 1.0
+
 func _downed(dt: float) -> void:
 	var helper := false
+	var ranged := false
+	var game := get_tree().get_first_node_in_group("game")
 	for q in get_tree().get_nodes_in_group("players"):
 		if G.dist_xz(q.global_position, global_position) < REVIVE_RANGE:
 			helper = true
-	var game := get_tree().get_first_node_in_group("game")
-	if helper and not (game and game.over):
+		elif game and game.has_method("hick_revive_ready") and game.hick_revive_ready() and _hicking_at_me(q):
+			ranged = true
+	if (helper or ranged) and not (game and game.over):
 		revive_t += dt
-		if revive_t >= revive_time():
+		_hick_revive = ranged and not helper
+		if revive_t >= (revive_time() if helper else HICK_REVIVE_TIME):
+			if _hick_revive and game and game.has_method("use_hick_revive"): game.use_hick_revive(self)
 			revive()
 	else:
 		revive_t = maxf(0.0, revive_t - dt)
 
 func revive_progress() -> float:
-	return revive_t / revive_time()
+	return revive_t / (HICK_REVIVE_TIME if _hick_revive else revive_time())
 
 func revive() -> void:
 	_rum("revive")
@@ -410,6 +428,9 @@ func revive() -> void:
 	velocity = Vector3.ZERO
 	add_to_group("players")
 	remove_from_group("downed")
+	_hick_revive = false
+	var gm := get_tree().get_first_node_in_group("game")
+	if gm and gm.has_signal("player_revived"): gm.player_revived.emit(pid)
 	if visual:
 		visual.rotation.x = 0.0
 		visual.position.y = 0.0
