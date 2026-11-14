@@ -14,6 +14,12 @@ var stats: Array = []  # [{pid, score, kills, hicks, revives, perks}] (game.run_
 var mode := ""  # Tab: "solo" | "coop" | "daily"
 var run_mode := ""  # Modus dieses Laufs
 var run_rank := -1
+var cnt := 0.0  # Hochzaehl-Fortschritt 0..1
+var tick_t := 0.0
+var last_sum := -1
+var cnt_done := false
+const CNT_START := 0.9
+const CNT_DUR := 1.4
 const TABS := ["solo", "coop", "daily"]
 const HS_PATH := "res://scripts/highscore.gd"
 var HS: Script = load(HS_PATH) if ResourceLoader.exists(HS_PATH) else null
@@ -49,6 +55,7 @@ func _process(delta: float) -> void:
 			_show()
 		return
 	cooldown -= delta
+	_count(delta)
 	queue_redraw()
 	if HS and run_mode != "":
 		var dx := 0
@@ -73,6 +80,11 @@ func _show() -> void:
 		return
 	visible = true
 	cooldown = 1.0
+	t = 0.0
+	cnt = 0.0
+	tick_t = 0.0
+	last_sum = -1
+	cnt_done = false
 	var hud := get_parent().get_node_or_null("HUD")
 	if hud:
 		wave = int(hud.get("wave"))
@@ -107,6 +119,28 @@ func _show() -> void:
 	if fx and fx.has_method("shake"):
 		fx.shake(20.0)
 	get_tree().paused = true
+
+## Stats hochzaehlen: stats_tick pro sichtbarem Schritt, am Ende stats_done (1 = Rekord).
+func _count(delta: float) -> void:
+	if cnt_done or stats.is_empty(): return
+	cnt = clampf((t - CNT_START) / CNT_DUR, 0.0, 1.0)
+	tick_t -= delta
+	var sm := 0
+	for e in stats:
+		sm += _cv(e, "score") + _cv(e, "kills") + _cv(e, "hicks") + _cv(e, "revives")
+	if sm != last_sum and cnt > 0.0 and tick_t <= 0.0:
+		last_sum = sm
+		tick_t = 0.06
+		UiUtil.sfx("stats_tick")
+	if cnt >= 1.0:
+		cnt_done = true
+		var s := UiUtil.autoload("Sfx")
+		if s and s.has_method("play"):
+			s.play("stats_done", null, 1 if record else 0)
+
+func _cv(e: Dictionary, k: String) -> int:
+	var v: float = float(e.get(k, 0))
+	return int(round(v * (1.0 - pow(1.0 - cnt, 3.0))))
 
 static func _tab_of(m: String) -> String:
 	if m.begins_with("daily"): return "daily"
@@ -197,10 +231,10 @@ func _draw_stats(sz: Vector2, font: Font) -> void:
 		if a <= 0.0: continue
 		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(cw * 0.92, 92)), Color(0, 0, 0, 0.35 * a))
 		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(4, 92)), Color(col, a))
-		var head := "P%d  %d" % [pid + 1, int(e.get("score", 0))]
+		var head := "P%d  %d" % [pid + 1, _cv(e, "score")]
 		_center(font, head, Vector2(x, y0), 20, Color(col, a))
-		var line := "%d KILLS  %d HICKS" % [int(e.get("kills", 0)), int(e.get("hicks", 0))]
-		if coop: line += "  %d REV" % int(e.get("revives", 0))
+		var line := "%d KILLS  %d HICKS" % [_cv(e, "kills"), _cv(e, "hicks")]
+		if coop: line += "  %d REV" % _cv(e, "revives")
 		_center(font, line, Vector2(x, y0 + 24), 14 if coop else 16, Color(1, 1, 1, 0.85 * a))
 		var pk = e.get("perks", {})
 		if pk is Dictionary and fx and fx.has_method("draw_perk_icon"):
