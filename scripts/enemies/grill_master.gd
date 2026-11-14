@@ -60,7 +60,7 @@ func build_visual() -> void:
 	arm = part(tong, Vector3(0.7, 1.3, -0.4), Color(0.6, 0.6, 0.65), Vector3.ONE, body)
 
 func take_damage(amount: float, source = null) -> void:
-	if source is Object and not is_instance_valid(source): source = null
+	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	super.take_damage(amount, source)
 	if not dead: sfx("gm_hit")
 

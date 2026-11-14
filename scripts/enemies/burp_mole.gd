@@ -53,7 +53,7 @@ func _ready() -> void:
 	sfx("mole_emerge")
 
 func take_damage(amount: float, source = null) -> void:
-	if source is Object and not is_instance_valid(source): source = null
+	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	if depth > 0.5: return   # unter der Erde: Treffer prallen ab
 	if state == S.DAZED: amount *= 1.5
 	super.take_damage(amount, source)

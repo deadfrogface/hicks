@@ -2,7 +2,7 @@ extends "res://scripts/enemies/enemy_base.gd"
 ## Eiskoenig (Mini-Boss Eisdiele, W14 / W29 ...): gleitet auf Abstand (~7 m), alle 6-8 s FROST-KREISE
 ## (1 s Ansage, je Spieler ein Kreis, +1 ab halber HP) -> eingefroren + Eisflaeche.
 ## Alle 7-9 s wirft er einen Kugel-Kumpel (ab halber HP groesser). Max 6 Kugeln gleichzeitig.
-## Hooks: Fx.build_eiskoenig(), Fx.animate_eiskoenig(model, 0 idle|1 tell|2 wurf, rage 0..1), optional Fx.build_frost_circle(r)
+## Hooks: Fx.build_eiskoenig(), Fx.animate_eiskoenig(model, 0 idle|1 tell|2 wurf, rage 0..1), Fx.build_freeze_circle(r)
 ## Sfx: ek_spawn, ek_frost_tell, ek_frost, ek_throw, ek_hit, ek_die
 const CIRCLE := preload("res://scripts/enemies/frost_circle.gd")
 const TOSS := preload("res://scripts/enemies/scoop_toss.gd")
@@ -60,7 +60,7 @@ func build_visual() -> void:
 		part(sphere(0.09), Vector3(x, 2.0, -0.8), Color.BLACK, Vector3.ONE, body)
 
 func take_damage(amount: float, source = null) -> void:
-	if source is Object and not is_instance_valid(source): source = null
+	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	super.take_damage(amount, source)
 	if not dead: sfx("ek_hit")
 

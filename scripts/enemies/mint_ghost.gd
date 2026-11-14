@@ -44,8 +44,8 @@ func build_visual() -> void:
 	add_child(aura)
 
 func take_damage(amount: float, source = null) -> void:
-	if source is Object and not is_instance_valid(source): source = null
-	var h = source.get("heat") if source is Object and is_instance_valid(source) else null
+	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
+	var h = source.get("heat") if typeof(source) == TYPE_OBJECT and is_instance_valid(source) else null
 	if h != null:
 		if float(h) < 50.0:
 			amount *= 0.35

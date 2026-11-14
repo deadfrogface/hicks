@@ -73,7 +73,7 @@ func think(delta: float) -> Vector3:
 	return vel
 
 func take_damage(amount: float, source = null) -> void:
-	if source is Object and not is_instance_valid(source): source = null
+	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	super.take_damage(amount, source)
 	if not dead: sfx("scoop_hit")
 
