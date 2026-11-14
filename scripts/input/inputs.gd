@@ -108,6 +108,7 @@ func _process(d: float) -> void:
 	_lost_input_check()
 	_emote_tick(d)
 	_frost_hook()
+	_tutorial_hook()
 	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
@@ -424,6 +425,7 @@ func save_bindings() -> void:
 	c.set_value("opts", "rumble_strength", rumble_strength)
 	c.set_value("opts", "aim_assist_strength", aim_assist_strength)
 	c.set_value("opts", "deadzone_pid", deadzone_pid)
+	c.set_value("opts", "tutorial_enabled", tutorial_enabled)
 	if c.has_section("pad_profiles"):
 		c.erase_section("pad_profiles")
 	var i := 0
@@ -459,6 +461,7 @@ func load_bindings() -> void:
 			deadzone_pid[i] = clampf(float(dzp[i]), 0.3, 2.0)
 	aim_assist_strength = c.get_value("opts", "aim_assist_strength", 0.6)
 	rumble_enabled = c.get_value("opts", "rumble_enabled", true)
+	tutorial_enabled = c.get_value("opts", "tutorial_enabled", true)
 	rumble_strength = c.get_value("opts", "rumble_strength", 1.0)
 	_cfg_loading = false
 	set_block_signals(false)
@@ -905,6 +908,25 @@ func _mouse_in_view(pid: int, c: Camera3D) -> Vector2:
 		var vsz := Vector2(c.get_viewport().size)
 		return (root_mp - r.position) / r.size * vsz
 	return c.get_viewport().get_mouse_position()
+
+## Tutorial-Hinweise (erste ~30 s Solo). Optionen: tutorial_enabled (gespeichert).
+var tutorial_enabled := true:
+	set(v):
+		tutorial_enabled = v
+		if not _cfg_loading and is_inside_tree():
+			save_bindings()
+var _tut_game: WeakRef = null
+func _tutorial_hook() -> void:
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or (_tut_game and _tut_game.get_ref() == g):
+		return
+	_tut_game = weakref(g)
+	var is_solo: bool = g.is_solo() if g.has_method("is_solo") else solo
+	if not tutorial_enabled or not is_solo or bots.has(0) or OS.get_environment("HICKS_BOT") != "":
+		return
+	var tut: Node = load("res://scripts/input/tutorial.gd").new()
+	tut.name = "Tutorial"
+	g.add_child(tut)
 
 ## Gurkenglas: game.pickup(pid, kind) -> Muster "gurke".
 func _on_pickup(pid: int, kind) -> void:
