@@ -24,6 +24,8 @@ static func _mat(c: Color, unshaded := false) -> StandardMaterial3D:
 	return m
 
 func _ready() -> void:
+	add_to_group("hazards")
+	set_meta("hazard_r", 1.6)
 	top_level = true
 	global_position = Vector3(to.x, 0.0, to.z)
 	marker = MeshInstance3D.new()

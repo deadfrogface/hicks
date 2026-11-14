@@ -10,6 +10,8 @@ var shadow: MeshInstance3D
 var _start_h := 14.0
 
 func _ready() -> void:
+	add_to_group("hazards")
+	set_meta("hazard_r", 1.5)
 	shadow = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.9
