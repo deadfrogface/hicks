@@ -8,11 +8,15 @@ var connected := {}   # instance_id -> true
 var t := 0.0
 var join_time := {}  # pid -> t beim Beitritt
 var boss_seen_max := 0.0
+var leave_prog := {}  # pid -> [progress, t]
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var inp := UiUtil.autoload("Inputs")
+	if inp and inp.has_signal("leaving"):
+		inp.leaving.connect(func(pid: int, pr: float): leave_prog[pid] = [pr, t])
 
 func _process(delta: float) -> void:
 	t += delta
@@ -73,6 +77,11 @@ func _draw() -> void:
 		var a := 0.35 if dead else 1.0
 		draw_rect(Rect2(o, Vector2(slot_w, 70)), Color(0, 0, 0, 0.45 * a))
 		draw_rect(Rect2(o, Vector2(6, 70)), Color(col, a))
+		var lv: Array = leave_prog.get(pid, [0.0, -9.0])
+		if lv[0] > 0.0 and t - lv[1] < 0.25:
+			draw_rect(Rect2(o + Vector2(0, -30), Vector2(slot_w, 24)), Color(0, 0, 0, 0.6))
+			draw_rect(Rect2(o + Vector2(0, -30), Vector2(slot_w * clampf(lv[0], 0, 1), 24)), Color(1, 0.3, 0.3, 0.8))
+			draw_string(font, o + Vector2(8, -12), "VERLASSEN...", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		# Hicks-Blase
 		var f: float = hic_flash.get(pid, 0.0)
 		draw_circle(o + Vector2(36, 35), 18 + f * 10, Color(col, 0.3 + 0.7 * f) if not dead else Color(0.3, 0.3, 0.3))
