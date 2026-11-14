@@ -135,6 +135,8 @@ func _ready() -> void:
 	Inputs.player_joined.connect(_on_player_joined)
 	if Inputs.has_signal("player_left"):
 		Inputs.player_left.connect(_on_player_left)
+	if Inputs.has_signal("recenter"):
+		Inputs.recenter.connect(recenter_cam)
 	if ResourceLoader.exists("res://scenes/enemies/waves.tscn"):
 		var w: Node = load("res://scenes/enemies/waves.tscn").instantiate()
 		if w is Node3D:   # 2D leftovers would break the 3D world
@@ -423,6 +425,19 @@ func cam_zoom(pid: int, fov: float, hold: float = 0.8) -> void:
 	tw.tween_property(cam, "fov", fov, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(hold)
 	tw.tween_property(cam, "fov", base, 0.5).set_trans(Tween.TRANS_SINE)
+
+## R3 recenter: snap that player's split cam onto him, reset FOV + tilt.
+func recenter_cam(pid: int) -> void:
+	if not split or not split.views.has(pid): return
+	var p = players.get(pid)
+	if not is_instance_valid(p): return
+	var cam: Camera3D = split.views[pid].camera
+	var off: Vector3 = split.get("cam_offset") if split.get("cam_offset") != null else Vector3(0, 14, 9)
+	cam.fov = split.get("cam_fov") if split.get("cam_fov") != null else 55.0
+	cam.global_position = p.global_position + off
+	cam.look_at(cam.global_position - off, Vector3.UP)
+	cam.h_offset = 0.0
+	cam.v_offset = 0.0
 
 func on_revived(p: Node) -> void:
 	if not is_instance_valid(p): return
