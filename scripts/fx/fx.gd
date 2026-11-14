@@ -510,6 +510,17 @@ func build_grillmeister() -> Node3D:
 	return m
 func animate_grillmeister(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_grillmeister(model, state, rage, _time)
+## Wurst-Geschoss (Gegner sausage.gd): Laengsachse y wie CapsuleMesh, Grillstreifen
+func build_sausage() -> Node3D:
+	var r := Node3D.new(); r.name = "Sausage"
+	var m := FxModels.toon(Color(0.72, 0.33, 0.17))
+	FxModels.cyl(r, "Mid", 0.14, 0.14, 0.42, Vector3.ZERO, m)
+	FxModels.sphere(r, "EndA", 0.14, Vector3(0, 0.21, 0), m)
+	FxModels.sphere(r, "EndB", 0.14, Vector3(0, -0.21, 0), m)
+	for i in 3:
+		var g := FxModels.box(r, "Mark%d" % i, Vector3(0.3, 0.03, 0.05), Vector3(0, -0.12 + i * 0.12, -0.13), FxModels.toon(Color(0.25, 0.1, 0.05)))
+		g.rotation.z = 0.5
+	return FxModels.outline(r, 0.02)
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
@@ -654,27 +665,6 @@ func _physics_process(delta: float) -> void:
 				e.set_meta("fx_elite", true)
 				FxModels.outline(em, 0.06, Color(1.0, 0.8, 0.15), true)
 
-## Arena-Thema (Nachtmarkt ab W11): waves.wave_started -> arena_theme.gd
-var _arena_node: Node = null
-func _arena_hook() -> void:
-	if is_instance_valid(_arena_node):
-		return
-	var g := get_tree().get_first_node_in_group("game")
-	if g == null:
-		return
-	var arena := g.find_child("Arena", true, false)
-	if arena == null or not arena.has_method("set_theme"):
-		return
-	for n in g.find_children("*", "Node", true, false):
-		if n.has_signal("wave_started"):
-			if not n.is_connected("wave_started", arena._on_wave):
-				n.connect("wave_started", arena._on_wave)
-			_arena_node = arena
-			var w = n.get("wave")
-			if w is int and int(w) >= 11:
-				arena.set_theme("nachtmarkt", true)
-			return
-
 ## Koop "Hicks-Kette": zackiger Blitz zwischen zwei Spielern (Positionen oder Nodes), Farben der beiden pids.
 ## 3x neu gezackt in 0.27 s, Funken an beiden Enden, kleiner Shake. Core ruft: Fx.chain_lightning(a, b, pid_a, pid_b)
 func chain_lightning(a, b, pid_a: int = 0, pid_b: int = 1, col: Color = Color.WHITE) -> void:
@@ -693,7 +683,7 @@ func chain_lightning(a, b, pid_a: int = 0, pid_b: int = 1, col: Color = Color.WH
 
 ## Core-Hook 3er/4er-Kette: pts = Array von Vector3/Node3D (Spieler), geschlossener Dreieck/Viereck-Blitz
 ## + leuchtende Flaeche, Ringe an allen Ecken, Mitte-Explosion. Fx.chain_poly(pts, col)
-func chain_poly(pts: Array, col: Color = Color.WHITE) -> void:
+func chain_poly(pts: Array, col: Color = Color.WHITE, bolts := true) -> void:
 	var ps: Array[Vector3] = []
 	for p in pts:
 		if p is Node3D and is_instance_valid(p):
@@ -712,7 +702,7 @@ func chain_poly(pts: Array, col: Color = Color.WHITE) -> void:
 	burst(c, col.lightened(0.5), 14 + n * 4)
 	ring(c, col.lightened(0.3), 2.0 + n)
 	shake(0.2 + 0.06 * n)
-	for i in n:
+	for i in (n if bolts else 0):
 		if n == 2 and i == 1:
 			break
 		_spawn_bolt(ps[i], ps[(i + 1) % n], col, col.lightened(0.2))
@@ -788,10 +778,6 @@ func _bolt_mesh(bolts: Array[MeshInstance3D], pa: Vector3, pb: Vector3, segs: in
 			im.surface_add_vertex(pts[i] + side * w - Vector3.UP * w * 0.5)
 		im.surface_end()
 		bolts[k].mesh = im
-
-func set_arena_theme(name: String) -> void:
-	if is_instance_valid(_arena_node):
-		_arena_node.set_theme(name)
 
 func _on_hiccup(p: Node) -> void:
 	if not (p is Node3D) or not is_instance_valid(p):
