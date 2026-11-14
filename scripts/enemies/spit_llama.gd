@@ -87,8 +87,10 @@ func _spit() -> void:
 	sfx("burp")
 
 func animate(_delta: float) -> void:
-	if neck == null: return
 	var back := 0.0
-	if state == S.AIM: back = 0.6
-	elif state == S.RECOVER: back = -0.5 * clampf(timer / 0.6, 0.0, 1.0)
-	neck.rotation.x = lerpf(neck.rotation.x, back, 0.3)
+	if state == S.AIM: back = 1.0 - clampf(timer / 0.5, 0.0, 1.0)
+	elif state == S.RECOVER: back = -clampf(timer / 0.6, 0.0, 1.0)
+	if neck == null:
+		fx_anim("animate_llama", [back])
+		return
+	neck.rotation.x = lerpf(neck.rotation.x, back * 0.6, 0.3)
