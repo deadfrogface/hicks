@@ -38,6 +38,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"rutschkugel_spawn", "rutschkugel_tell", "rutschkugel_roll", "rutschkugel_bounce", "rutschkugel_hit",
 	"rutschkugel_die",
 	"powerup_turbo", "powerup_schild", "shield_break",
+	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
@@ -82,6 +83,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
+	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
 	"versus_round_win": 4,     # v = winner pid (voice colour)
 	"versus_match_win": 4,     # v = winner pid   # v0 normal, v1 "big" (record run)
@@ -158,6 +160,8 @@ const CATEGORY := {
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
 	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
+	"mod_eiszeit": "jingle", "mod_nachtschicht": "jingle", "mod_glaskanone": "jingle", "mod_dauerhicks": "jingle",
+	"mod_turbo": "jingle", "mod_gurkenregen": "jingle", "mod_generic": "jingle",
 	"powerup_turbo": "ui", "powerup_schild": "ui", "shield_break": "impact",
 	"laternengeist_spawn": "voice", "laternengeist_blink": "voice", "laternengeist_tell": "ambient", "laternengeist_shot": "impact", "laternengeist_hit": "impact",
 	"laternengeist_die": "impact", "laternengeist_ember_hit": "impact",
@@ -4455,3 +4459,99 @@ func _schild_bed(out: PackedFloat32Array, _rng: RandomNumberGenerator) -> void:
 	for i in n:
 		var t := float(i) / R
 		out[i] += (sin(TAU * f1 * t) * 0.4 + sin(TAU * f2 * t) * 0.25 + sin(TAU * f3 * t) * 0.2) * (0.7 + 0.3 * sin(TAU * sh * t)) + sin(TAU * f3 * 4.0 * t) * 0.05 * (0.5 + 0.5 * sin(TAU * sh * 2.0 * t))
+
+
+## ---- Daily challenge modifier stingers (built in C / A minor, transposed to the music key at runtime) ----
+func _gen_mod_eiszeit(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.4)
+	var gl := [72, 76, 79, 83, 84, 88, 91, 95, 96]
+	for i in gl.size():
+		Synth.mix_into(b, _celesta(Synth.midi_hz(gl[i]), 0.6), int(i * 0.045 * R), 0.2)
+	for n in [84, 88, 91, 95]:
+		Synth.mix_into(b, _bell(Synth.midi_hz(n), 0.9, 0.4), int(0.42 * R), 0.09)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(1.0, 0.3, 0.5, 1.0, rng), 7000.0, 9000.0, 3000.0), int(0.2 * R), 0.12)
+	return Synth.fade_tail(b, 0.08)
+
+
+func _gen_mod_nachtschicht(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.5)
+	var org := PackedFloat32Array()
+	var n := int(1.3 * R)
+	org.resize(n)
+	var notes := [45, 57, 60, 64]
+	for i in n:
+		var t := float(i) / R
+		var e := minf(t / 0.06, 1.0) * minf(float(n - i) / (0.3 * R), 1.0)
+		var v := 0.0
+		for m in notes:
+			var f := Synth.midi_hz(m)
+			v += sin(TAU * f * t) + 0.5 * sin(TAU * f * 2.0 * t) + 0.25 * sin(TAU * f * 3.0 * t)
+		org[i] = v * e * (0.85 + 0.15 * sin(TAU * 5.5 * t)) / 7.0
+	Synth.mix_into(b, Synth.resonate(org, 900.0, 700.0, 900.0), 0, 0.6)   # muffled
+	Synth.mix_into(b, org, 0, 0.2)
+	for k in 2:   # owl "huu-huu"
+		var o := Synth.sweep(0.22 if k == 0 else 0.4, 440.0, 392.0, 0, 0.04, 0.12)
+		Synth.mix_into(b, o, int((0.5 + 0.32 * k) * R), 0.25)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.3, 0.1, 0.15, 1.0, rng), 300.0, 200.0, 200.0), 0, 0.1)
+	return Synth.fade_tail(b, 0.08)
+
+
+func _gen_mod_glaskanone(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.3)
+	for i in 3:   # glasses clink
+		Synth.mix_into(b, _bell(Synth.midi_hz([88, 91, 96][i]), 0.4, 0.12), int(i * 0.09 * R), 0.22)
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.0005, 0.008, 1.0, rng), 5000.0, 4000.0, 3000.0), int(i * 0.09 * R), 0.2)
+	var at := int(0.42 * R)   # cannon
+	Synth.mix_into(b, Synth.sweep(0.5, 90.0, 32.0, 0, 0.002, 0.2), at, 0.85)
+	Synth.mix_into(b, Synth.noise(0.6, 0.002, 0.25, 0.25, rng), at, 0.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.5, 0.01, 0.3, 1.0, rng), 6000.0, 3000.0, 4000.0), at + int(0.05 * R), 0.15)   # glass rain
+	return Synth.fade_tail(b, 0.08)
+
+
+func _gen_mod_dauerhicks(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.4)
+	var deg := [60, 64, 67, 72]
+	for voice in 4:   # 4-voice hiccup canon, each voice 3 hiccups, entries 0.12 s apart
+		for k in 3:
+			var f := Synth.midi_hz(deg[voice] + [0, 7, 12][k])
+			var at := 0.12 * voice + 0.3 * k
+			Synth.mix_into(b, Synth.sweep(0.08, f * 0.7, f * 1.6, 1, 0.002, 0.03, 0.3), int(at * R), 0.22)
+			Synth.mix_into(b, _musicbox(f, 0.3), int(at * R), 0.08)
+	Synth.mix_into(b, Synth.sweep(0.12, 150.0, 50.0, 0, 0.001, 0.05), int(1.05 * R), 0.4)
+	return Synth.fade_tail(b, 0.08)
+
+
+func _gen_mod_turbo(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.25)
+	Synth.mix_into(b, _gen_powerup_turbo(rng, 0), 0, 0.7)
+	for n in [60, 64, 67, 72]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(n), int(0.45 * R), true), int(0.62 * R), 0.13)
+	Synth.mix_into(b, Synth.sweep(0.2, 140.0, 45.0, 0, 0.002, 0.08), int(0.62 * R), 0.5)
+	return Synth.fade_tail(b, 0.08)
+
+
+func _gen_mod_gurkenregen(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.4)
+	var sc := [84, 81, 79, 76, 74, 72, 69, 67, 64, 62, 60, 57]
+	for i in sc.size():   # pickle "plopp" cascade (descending A minor pentatonic), slightly wet
+		var f := Synth.midi_hz(sc[i])
+		var at := 0.07 * i + rng.randf_range(0.0, 0.02)
+		Synth.mix_into(b, Synth.sweep(0.07, f * 0.6, f, 0, 0.002, 0.03), int(at * R), 0.35)
+		Synth.mix_into(b, _water_pluck(f, int(0.15 * R)), int(at * R), 0.12)
+	Synth.mix_into(b, Synth.sweep(0.15, 300.0, 120.0, 0, 0.002, 0.06), int(0.9 * R), 0.4)   # final big plopp
+	return Synth.fade_tail(b, 0.08)
+
+
+func _gen_mod_generic(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.1)
+	Synth.mix_into(b, _bell(Synth.midi_hz(72), 0.9, 0.35), 0, 0.25)
+	for n in [60, 64, 67, 72]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(n), int(0.4 * R), true), int(0.15 * R), 0.13)
+	return Synth.fade_tail(b, 0.08)

@@ -256,6 +256,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -1.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -1.0,
+	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
 	"powerup_turbo": -2.0, "powerup_schild": -2.0, "shield_break": 0.0,
 	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
@@ -384,6 +385,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
+	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"powerup_turbo": 2, "powerup_schild": 2, "shield_break": 3,
 	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
@@ -868,6 +870,7 @@ func _process(delta: float) -> void:
 	_update_mb(delta)
 	_update_stats(delta)
 	_update_versus(delta)
+	_update_mod()
 	_update_highscore()
 	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
@@ -1136,6 +1139,13 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var arr: Array = _bank[key]
 		stream = arr[_rng.randi() % arr.size()]
 		pitch = _rng.randf_range(0.88, 1.15)   # every volley a bit different
+	elif key.begins_with("mod_") and _bank.has(key):
+		var arr: Array = _bank[key]   # built in C / A minor -> music key
+		stream = arr[0]
+		pitch = pow(2.0, float(_chain_semis()) / 12.0)
+		pos = null
+		player_id = -1
+		_duck(stream, PERK_DUCK_DB)
 	elif (key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break") and _bank.has(key):
 		var arr: Array = _bank[key]   # pid-aware: pitch toward the player's voice; turbo/schild start the active loop on the player
 		stream = arr[_rng.randi() % arr.size()]
@@ -1922,6 +1932,7 @@ func _emit_beat(idx_in_loop: int) -> void:
 		_bar_n += 1
 		_mb_on_bar()
 		bar.emit(_bar_n)
+	_mod_on_beat()
 	beat.emit(_beat_n)
 	if _perk_offer_pending >= 0.0:
 		_on_beat_perk()
@@ -2315,6 +2326,112 @@ func music_versus_match_win(pid: int = 0) -> void:
 	if _jingle_player and _jingle_player.playing and _jingle_player.get_meta("key", "") == "versus_match_win":
 		return   # no double (signal + direct call)
 	_play_jingle("versus_match_win", maxi(pid, 0) % 4)
+
+
+## ---- Daily challenge modifier ------------------------------------------------------------------
+## game.daily_mod_set(id) (emitted deferred at setup, so game.daily_mod is also read when the game node is
+## found): stinger mod_<id> (unknown id -> mod_generic) on the next beat, transposed to the music key,
+## + cheap Music-bus colour (no new stems): eiszeit reverb + high shelf up, nachtschicht high shelf down
+## (dark/muffled), glaskanone mild overdrive; dauerhicks/gurkenregen/turbo: none (turbo pitch would detune
+## the key-matched stingers). Cleared when the game node changes/is freed or a new mod is set.
+const MOD_KNOWN := ["eiszeit", "nachtschicht", "glaskanone", "dauerhicks", "turbo", "gurkenregen"]
+var _mod_id := ""
+var _mod_game_id := 0
+var _mod_pending := ""
+var _mod_pending_t := 0.0
+var _mod_fx: Array = []
+
+
+func _on_daily_mod_set(id = "") -> void:
+	var m: String = String(id) if (id is String or id is StringName) else ""
+	if m == "" or m == _mod_id:
+		return
+	_mod_clear_fx()
+	_mod_id = m
+	_mod_pending = "mod_" + m if MOD_KNOWN.has(m) else "mod_generic"
+	_mod_pending_t = Time.get_ticks_msec() / 1000.0
+	_mod_apply_fx(m)
+
+
+func _mod_fire() -> void:
+	if _mod_pending == "":
+		return
+	var k := _mod_pending
+	_mod_pending = ""
+	if not _bank.has(k):
+		k = "mod_generic"
+	play(k)
+
+
+## Beat line: play a pending mod stinger on the beat.
+func _mod_on_beat() -> void:
+	if _mod_pending != "":
+		_mod_fire()
+
+
+func _update_mod() -> void:
+	var g = _game_ref.get_ref() if _game_ref else null
+	var gid: int = g.get_instance_id() if g else 0
+	if gid != _mod_game_id:   # new run / scene reload / back to title
+		_mod_game_id = gid
+		if _mod_id != "":
+			_mod_clear_fx()
+			_mod_id = ""
+			_mod_pending = ""
+		if g:
+			var dm = g.get("daily_mod")
+			if (dm is String or dm is StringName) and String(dm) != "":
+				_on_daily_mod_set(String(dm))
+	if _mod_pending != "" and Time.get_ticks_msec() / 1000.0 - _mod_pending_t > 2.0:
+		_mod_fire()   # no beat clock (music not running yet): don't wait forever
+
+
+func _mod_apply_fx(m: String) -> void:
+	var b := AudioServer.get_bus_index(BusSetup.MUSIC_BUS)
+	if b == -1:
+		return
+	var fx: Array = []
+	match m:
+		"eiszeit":
+			var rv := AudioEffectReverb.new()
+			rv.room_size = 0.55
+			rv.damping = 0.3
+			rv.wet = 0.12
+			rv.dry = 1.0
+			var hs := AudioEffectHighShelfFilter.new()
+			hs.cutoff_hz = 6000.0
+			hs.gain = 1.4
+			fx = [rv, hs]
+		"nachtschicht":
+			var hs := AudioEffectHighShelfFilter.new()
+			hs.cutoff_hz = 2500.0
+			hs.gain = 0.45
+			fx = [hs]
+		"glaskanone":
+			var d := AudioEffectDistortion.new()
+			d.mode = AudioEffectDistortion.MODE_OVERDRIVE
+			d.drive = 0.12
+			d.pre_gain = 0.0
+			d.post_gain = -2.0
+			d.keep_hf_hz = 16000.0
+			fx = [d]
+	for e in fx:
+		AudioServer.add_bus_effect(b, e)
+		_mod_fx.append(e)
+
+
+func _mod_clear_fx() -> void:
+	var b := AudioServer.get_bus_index(BusSetup.MUSIC_BUS)
+	if b != -1:
+		for i in range(AudioServer.get_bus_effect_count(b) - 1, -1, -1):
+			if _mod_fx.has(AudioServer.get_bus_effect(b, i)):
+				AudioServer.remove_bus_effect(b, i)
+	_mod_fx.clear()
+
+
+## Active daily modifier id ("" if none) as Sfx sees it.
+func daily_mod() -> String:
+	return _mod_id
 
 
 ## ---- Versus power-ups --------------------------------------------------------------------------
@@ -2899,6 +3016,8 @@ func _update_game_hooks(delta: float) -> void:
 		g.connect("pickup", _on_pickup)
 	if g.has_signal("sour_changed") and not g.is_connected("sour_changed", _on_sour):
 		g.connect("sour_changed", _on_sour)
+	if g.has_signal("daily_mod_set") and not g.is_connected("daily_mod_set", _on_daily_mod_set):
+		g.connect("daily_mod_set", _on_daily_mod_set)
 	for sn in ["vs_round_started", "vs_round_won", "vs_match_won"]:
 		var cb := Callable(self, "_on_" + sn)
 		if g.has_signal(sn) and not g.is_connected(sn, cb):

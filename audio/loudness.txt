@@ -490,6 +490,13 @@ powerup_schild_v2            -5.4    -15.0    -20.9
 shield_break_v0              -2.4    -12.0    -18.9
 shield_break_v1              -2.6    -12.0    -18.9
 shield_break_v2              -2.9    -12.0    -18.8
+mod_eiszeit_v0               -2.8    -13.0    -17.3
+mod_nachtschicht_v0          -4.1    -13.0    -16.2
+mod_glaskanone_v0            -6.7    -13.0    -22.1
+mod_dauerhicks_v0            -6.2    -13.0    -18.9
+mod_turbo_v0                 -6.4    -13.0    -19.7
+mod_gurkenregen_v0           -5.2    -13.0    -18.4
+mod_generic_v0               -5.2    -13.0    -17.1
 laternengeist_spawn_v0       -4.8    -12.0    -15.5
 laternengeist_spawn_v1       -4.1    -12.0    -15.4
 laternengeist_spawn_v2       -4.2    -12.0    -15.4
@@ -677,12 +684,19 @@ music/sprint_p3             -10.3    -22.9    -27.0
   softserve_shot impact    -12.0   -2.0     -   -14.0    -2.0   -0.6     3     4 0.42s 
   softserve_hit  impact    -12.0   -2.0     -   -14.0    -2.0   -1.1    10     4 0.35s 
   pretzel_rage   voice     -12.0   -2.0     -   -14.0    -2.0   -1.1    12     2 0.75s 
+  mod_glaskanone jingle    -13.0   -2.0     -   -15.0    -3.0   -6.7    52     1 1.30s 
   suppenkasper_steam_tell ambient   -14.0   -1.0     -   -15.0    -3.0   -2.0     1     2 1.00s 
+  mod_generic    jingle    -13.0   -2.0     -   -15.0    -3.0   -5.2    23     1 1.10s 
   zuckerwatte_tell ambient   -14.0   -1.0     -   -15.0    -3.0   -3.2     2     2 0.80s 
+  mod_eiszeit    jingle    -13.0   -2.0     -   -15.0    -3.0   -2.8     0     1 1.40s 
+  mod_gurkenregen jingle    -13.0   -2.0     -   -15.0    -3.0   -5.2     7     1 1.40s 
   suppenkasper_steam ambient   -14.0   -1.0     -   -15.0    -3.0   -3.7     1     2 0.95s 
   enemy_die      impact    -12.0   -3.0     -   -15.0    -3.0   -7.3    29     5 0.42s 
   laternengeist_shot impact    -12.0   -3.0     -   -15.0    -3.0   -3.6    12     3 0.45s 
   mole_warn      ambient   -14.0   -1.0     -   -15.0    -3.0   -4.3    39     3 0.78s 
+  mod_dauerhicks jingle    -13.0   -2.0     -   -15.0    -3.0   -6.2    19     1 1.40s 
+  mod_turbo      jingle    -13.0   -2.0     -   -15.0    -3.0   -6.4    34     1 1.25s 
+  mod_nachtschicht jingle    -13.0   -2.0     -   -15.0    -3.0   -4.1    11     1 1.50s 
   igel_fart      ambient   -14.0   -1.0     -   -15.0    -3.0   -3.2    47     3 0.78s 
   eiskoenig_frost_tell ambient   -14.0   -1.0     -   -15.0    -3.0   -2.0     0     2 0.90s 
   chain_zap      impact    -12.0   -3.0     -   -15.0    -3.0   -1.5    27     4 0.51s 
