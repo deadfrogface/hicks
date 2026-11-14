@@ -3,8 +3,8 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, TUTOR, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_RESET, B_PROFILE, TITLE }
-const N_ITEMS := 17
+enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, TUTOR, BOTLV, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_RESET, B_PROFILE, TITLE }
+const N_ITEMS := 18
 const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash", B_SPRINT: "sprint", B_RECENTER: "recenter"}
 var pid := 0
 var capturing := ""
@@ -86,6 +86,11 @@ func _change(d: int) -> void:
 				opts.aim_assist = st > 0.0
 			else:
 				opts.aim_assist = not opts.aim_assist
+		BOTLV:
+			var bi := UiUtil.autoload("Inputs")
+			if bi and "bot_level" in bi:
+				bi.bot_level = posmod(int(bi.bot_level) + (d if d != 0 else 1), 3)
+				UiUtil.sfx("ui_move")
 		TUTOR:
 			var ti := UiUtil.autoload("Inputs")
 			if ti and "tutorial_enabled" in ti:
@@ -161,7 +166,7 @@ func _draw() -> void:
 	var gl := func(a: String) -> String:
 		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
 		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", _aim_text(inp)], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["SPRINT", gl.call("sprint")], ["KAMERA", gl.call("recenter")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", _aim_text(inp)], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["BOTS", ("< %s >" % inp.bot_level_name()) if inp and inp.has_method("bot_level_name") else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["SPRINT", gl.call("sprint")], ["KAMERA", gl.call("recenter")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
 	for i in items.size():
 		var rh := minf(46.0, sz.y * 0.68 / items.size())
 		var p := Vector2(sz.x * 0.12, sz.y * 0.25 + i * rh)
