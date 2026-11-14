@@ -3,8 +3,11 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AIM, RUMBLE, TITLE }
-const N_ITEMS := 6
+enum { RESUME, SFXV, MUSICV, AIM, RUMBLE, B_CHILI, B_WATER, B_DASH, B_RESET, TITLE }
+const N_ITEMS := 10
+const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash"}
+var pid := 0
+var capturing := ""
 var t := 0.0
 var sel := 0
 var latch := {}
@@ -23,7 +26,15 @@ func _process(delta: float) -> void:
 	var over := get_parent().get_node_or_null("GameOver")
 	if over and over.visible:
 		return
+	var inp := UiUtil.autoload("Inputs")
+	if capturing != "":
+		queue_redraw()
+		if inp and inp.has_method("is_capturing") and not inp.is_capturing():
+			capturing = ""
+		return
 	if UiUtil.any_pressed("pause"):
+		if inp and inp.has_method("any_pressed"):
+			pid = maxi(0, int(inp.any_pressed("pause")))
 		_toggle(not visible)
 		return
 	if not visible:
@@ -42,6 +53,14 @@ func _process(delta: float) -> void:
 				var s := UiUtil.autoload("Sfx")
 				if s and s.has_method("music"): s.music(false)
 				get_tree().change_scene_to_file(TITLE_SCENE)
+			B_CHILI, B_WATER, B_DASH:
+				if inp and inp.has_method("start_capture"):
+					capturing = BIND[sel]
+					inp.start_capture(pid, capturing)
+			B_RESET:
+				if inp and inp.has_method("reset_bindings"):
+					inp.reset_bindings()
+					UiUtil.sfx("burp")
 			_: _change(1)
 	queue_redraw()
 
@@ -87,19 +106,23 @@ func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0.65))
-	var c := Vector2(sz.x * 0.33, sz.y * 0.16)
+	var c := Vector2(sz.x * 0.33, sz.y * 0.12)
 	var s := 1.0 + 0.05 * sin(t * 4)
 	draw_rect(Rect2(c + Vector2(-30, -36) * s, Vector2(20, 72) * s), Color.WHITE)
 	draw_rect(Rect2(c + Vector2(10, -36) * s, Vector2(20, 72) * s), Color.WHITE)
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["TITEL", ""]]
+	var inp := UiUtil.autoload("Inputs")
+	var gl := func(a: String) -> String:
+		if capturing == a: return "…" if fmod(t * 3.0, 1.0) > 0.5 else "?"
+		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
 	for i in items.size():
-		var p := Vector2(sz.x * 0.12, sz.y * 0.3 + i * 56)
+		var p := Vector2(sz.x * 0.12, sz.y * 0.27 + i * 46)
 		var on := i == sel
 		if on:
-			draw_rect(Rect2(p - Vector2(20, 38), Vector2(sz.x * 0.46, 52)), Color(1, 1, 1, 0.15))
-			draw_rect(Rect2(p - Vector2(20, 38), Vector2(sz.x * 0.46, 52)), Color.WHITE, false, 3.0)
+			draw_rect(Rect2(p - Vector2(20, 32), Vector2(sz.x * 0.46, 42)), Color(1, 1, 1, 0.15))
+			draw_rect(Rect2(p - Vector2(20, 32), Vector2(sz.x * 0.46, 42)), Color.WHITE, false, 3.0)
 		var col := Color(1, 1, 1, 1.0 if on else 0.55)
-		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, col)
+		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
 		if items[i][1] != "":
 			draw_string(font, p + Vector2(sz.x * 0.25, 0), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d") if on else col)
 	# Highscores

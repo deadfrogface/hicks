@@ -111,6 +111,14 @@ func _draw() -> void:
 		elif dead:
 			draw_line(o + Vector2(10, 10), o + Vector2(slot_w - 10, 60), Color(1, 0, 0, 0.8), 5)
 	_draw_boss(sz, font)
+	var g := UiUtil.game()
+	var combo := int(UiUtil.prop(g, ["combo"], 0)) if g else 0
+	if combo >= 2:
+		var ct := "%d× COMBO" % combo
+		var cfs := 28 + mini(combo, 20) * 2
+		var cw := font.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+		var cc := Color("ffd94d").lerp(Color("ff3355"), clampf(combo / 15.0, 0.0, 1.0))
+		draw_string(font, Vector2(sz.x / 2 - cw / 2 + sin(t * 30) * minf(combo, 10), sz.y - 30), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, cc)
 	if wave > 0:
 		var txt := "%d" % wave
 		var fs := 40 + int(wave_flash * 30)
@@ -139,7 +147,7 @@ func _split() -> Node:
 func _draw_boss(sz: Vector2, font: Font) -> void:
 	var boss: Node = null
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.is_in_group("boss") or (e.get_script() and "boss" in String(e.get_script().resource_path)):
+		if e.is_in_group("bosses") or e.is_in_group("boss") or "boss_phase" in e or (e.get_script() and "boss" in String(e.get_script().resource_path)):
 			boss = e
 			break
 	if boss == null or boss.is_queued_for_deletion():
@@ -152,6 +160,10 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 	draw_rect(Rect2(pos - Vector2(4, 4), Vector2(w + 8, 26)), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(pos, Vector2(w * clampf(hp / max(1.0, mx), 0.0, 1.0), 18)), Color("ff4d8a").lerp(Color("ffffff"), 0.25 * pulse))
 	draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, 0.6), false, 2.0)
+	var ph := int(UiUtil.prop(boss, ["boss_phase"], 0))
+	if ph > 0:
+		for k in 3:
+			draw_circle(Vector2(pos.x + w + 22 + k * 18, pos.y + 9), 6, Color("ff4d8a") if k < ph else Color(1, 1, 1, 0.2))
 	var name := "DAS ZWERCHFELL"
 	var nw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	draw_string(font, Vector2(sz.x / 2 - nw / 2, pos.y + 40), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.9))
