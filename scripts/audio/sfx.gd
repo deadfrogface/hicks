@@ -255,6 +255,7 @@ const GAIN_DB := {
 	"versus_round_start": -2.0, "versus_round_win": -1.0, "versus_round_draw": -2.0, "versus_match_win": 0.0,
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -1.0,
+	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -1.0,
 	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
@@ -284,6 +285,8 @@ const ALIASES := {
 	"irrlicht": "laternengeist_shot", "irrlicht_shot": "laternengeist_shot", "irrlicht_hit": "laternengeist_ember_hit", "ember_hit": "laternengeist_ember_hit",
 	"pc_spawn": "popcorn_spawn", "pc_tell": "popcorn_tell", "pc_pop": "popcorn_pop", "pc_hit": "popcorn_hit", "pc_die": "popcorn_die",
 	"popcorn_tuete_die": "popcorn_die", "popcorn_burst": "popcorn_die",
+	"rk_spawn": "rutschkugel_spawn", "rk_tell": "rutschkugel_tell", "rk_roll": "rutschkugel_roll", "rk_bounce": "rutschkugel_bounce",
+	"rk_hit": "rutschkugel_hit", "rk_die": "rutschkugel_die", "rutsch_kugel_roll": "rutschkugel_roll",
 	"lg_spawn": "laternengeist_spawn", "lg_blink": "laternengeist_blink", "lg_tell": "laternengeist_tell",
 	"lg_shot": "laternengeist_shot", "lg_hit": "laternengeist_hit", "lg_die": "laternengeist_die",
 	"lg_ember_hit": "laternengeist_ember_hit", "lg_irrlicht": "laternengeist_irrlicht", "lg_irrlicht_loop": "laternengeist_irrlicht",
@@ -377,6 +380,7 @@ const VOICE_LIMIT := {
 	"versus_round_start": 2, "versus_round_win": 1, "versus_round_draw": 1, "versus_match_win": 1,
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
+	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
 	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
@@ -394,7 +398,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
@@ -455,6 +459,9 @@ var _vs_cd_step := 0.7
 var _vs_seen_pending := false
 ## Popcorn-Tuete (popcorn_tuete.gd, Gegner pc_* -> popcorn_*): spawn (bag rustle + kernel rattle), tell
 ## (0.9 s rising sizzle), pop (volley, pitch 0.88-1.15), hit (paper crunch, -7 dB, 0.1 s), die (bag burst).
+## Rutsch-Kugel (Gegner rk_* -> rutschkugel_*): spawn, tell (0.7 s wind-up crunch), roll (1.2 s one-shot;
+## loop_start("rk_roll", node) = node-bound icy roll loop), bounce (glassy, play("rk_bounce", pos, speed)
+## -> pitch), hit, die (ice shards).
 ## Laternen-Geist (lantern_ghost.gd): lg_spawn, lg_blink (glassy out/in teleport), lg_tell, lg_shot
 ## (+ hum loop "laternengeist_irrlicht" auto-attached to the new lantern_ember orb), lg_ember_hit, lg_hit, lg_die.
 ## Mini-boss rage (enemy_base.check_rage -> Sfx "miniboss_rage"): growl + brass stab (music duck -3 dB);
@@ -571,6 +578,7 @@ const LOOPS := {
 	"laternengeist_irrlicht": {"limit": 4, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "laternengeist_irrlicht_loop"},
 	"zw_cloud": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "zw_cloud_loop"},
 	"steam_hiss": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "steam_hiss_loop"},
+	"rutschkugel_roll": {"limit": 3, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream": "scoop_roll_loop"},   # only via loop_start(); play() = one-shot
 	"scoop_roll": {"limit": 3, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream": "scoop_roll_loop"},
 	"grillmeister_sizzle": {"limit": 1, "db": 2.0, "cat": "ambient", "duration": 2.0, "stream": "grill_sizzle_loop"},
 	"whale_suck": {"limit": 2, "db": 0.0, "cat": "ambient", "duration": 2.2, "stream": "whale_suck_loop", "rise": 1.5},
@@ -1119,6 +1127,11 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var arr: Array = _bank[key]
 		stream = arr[_rng.randi() % arr.size()]
 		pitch = _rng.randf_range(0.88, 1.15)   # every volley a bit different
+	elif key == "rutschkugel_bounce" and _bank.has(key):
+		var arr: Array = _bank[key]   # player_id >= 0: speed in m/s (9 = dash) -> pitch
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = clampf(0.8 + float(player_id) / 30.0, 0.8, 1.3) if player_id >= 0 else _rng.randf_range(0.95, 1.08)
+		player_id = -1
 	elif key == "laternengeist_shot" and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[_rng.randi() % arr.size()]

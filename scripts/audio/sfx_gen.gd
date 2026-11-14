@@ -35,6 +35,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"stats_tick", "stats_done", "miniboss_rage",
 	"versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win",
 	"popcorn_spawn", "popcorn_tell", "popcorn_pop", "popcorn_hit", "popcorn_die",
+	"rutschkugel_spawn", "rutschkugel_tell", "rutschkugel_roll", "rutschkugel_bounce", "rutschkugel_hit",
+	"rutschkugel_die",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
@@ -151,6 +153,8 @@ const CATEGORY := {
 	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
+	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
+	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
 	"laternengeist_spawn": "voice", "laternengeist_blink": "voice", "laternengeist_tell": "ambient", "laternengeist_shot": "impact", "laternengeist_hit": "impact",
 	"laternengeist_die": "impact", "laternengeist_ember_hit": "impact",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
@@ -4275,4 +4279,86 @@ func _gen_popcorn_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	for i in 8:
 		Synth.mix_into(b, _corn_pop(rng, rng.randf_range(600.0, 1200.0)), int((0.06 + 0.04 * i + rng.randf_range(0.0, 0.03)) * R), 0.35)
 	Synth.mix_into(b, _bag_crumple(rng, 0.5, 30.0), int(0.3 * R), 0.35)
+	return Synth.fade_tail(b, 0.04)
+
+
+## ---- Rutsch-Kugel (eisdiele) --------------------------------------------------------------------
+## Ice shard tinkle: short inharmonic glassy ping.
+func _ice_ping(rng: RandomNumberGenerator, f: float, dec: float) -> PackedFloat32Array:
+	var b := Synth.sweep(dec * 3.0, f, f * 0.995, 0, 0.0005, dec)
+	Synth.mix_into(b, Synth.sweep(dec * 2.0, f * 2.76, f * 2.74, 0, 0.0005, dec * 0.6), 0, 0.4)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.01, 0.0003, 0.004, 1.0, rng), f * 1.5, f, f), 0, 0.3)
+	return b
+
+
+## Spawn (~0.6 s): icy "plop" onto the floor + crystalline shimmer.
+func _gen_rutschkugel_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.6)
+	Synth.mix_into(b, Synth.sweep(0.12, 260.0 + 20.0 * v, 110.0, 0, 0.002, 0.05), 0, 0.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.06, 0.001, 0.025, 1.0, rng), 2500.0, 1500.0, 1500.0), 0, 0.3)
+	for i in 5:
+		Synth.mix_into(b, _ice_ping(rng, rng.randf_range(2600.0, 4200.0), 0.05), int((0.08 + 0.06 * i) * R), 0.18)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Tell (0.7 s, "Andrehen"): ice grinding/crunching that speeds up and rises (wind-up).
+func _gen_rutschkugel_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.68)
+	var t := 0.0
+	while t < 0.64:
+		var k := t / 0.68
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.001, 0.012, 1.0, rng), 900.0 + 2200.0 * k, 700.0, 900.0), int(t * R), 0.25 + 0.3 * k)
+		t += lerpf(0.07, 0.02, k) * rng.randf_range(0.7, 1.3) * (1.0 + 0.08 * v)
+	Synth.mix_into(b, Synth.sweep(0.66, 70.0, 140.0, 2, 0.4, 0.03), 0, 0.3)   # rising low spin
+	return Synth.fade_tail(b, 0.01)
+
+
+## Roll (one-shot, ~1.2 s = the 1.1 s dash): icy rumble + fast crackle, fades as it stops.
+## (loop_start("rk_roll", node) uses the scoop_roll_loop bed instead, node-bound / freed-safe.)
+func _gen_rutschkugel_roll(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.2)
+	var n := b.size()
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.06
+		var e := minf(k / 0.05, 1.0) * (1.0 - k) * (1.0 - k)
+		b[i] += (lp * 1.4 * (0.7 + 0.3 * sin(TAU * (18.0 + 4.0 * v) * float(i) / R))) * e
+	var t := 0.0
+	while t < 1.05:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.012, 0.0005, 0.005, 1.0, rng), rng.randf_range(3000.0, 6000.0), 3000.0, 2500.0), int(t * R), 0.25 * (1.0 - t))
+		t += rng.randf_range(0.015, 0.04)
+	return Synth.fade_tail(b, 0.05)
+
+
+## Bounce (wall): glassy "klonk" – hard ice knock + bright ping.
+func _gen_rutschkugel_bounce(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.4)
+	Synth.mix_into(b, Synth.sweep(0.08, 320.0 + 30.0 * v, 140.0, 0, 0.001, 0.03), 0, 0.6)
+	Synth.mix_into(b, _ice_ping(rng, [1760.0, 1975.0, 1568.0][v % 3], 0.09), 0, 0.45)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.015, 1.0, rng), 4000.0, 2500.0, 3000.0), 0, 0.3)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Hit: icy thunk + small crack.
+func _gen_rutschkugel_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.18)
+	Synth.mix_into(b, Synth.sweep(0.06, 420.0 + 40.0 * v, 220.0, 0, 0.001, 0.02), 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.05, 0.0005, 0.015, 1.0, rng), 3500.0, 2200.0, 2500.0), 0, 0.4)
+	Synth.mix_into(b, _ice_ping(rng, 2800.0 + 200.0 * v, 0.03), 0, 0.15)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Die (~0.9 s): shatters into ice shards – crack, burst, cascade of falling shard tinkles.
+func _gen_rutschkugel_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.9)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.2, 0.0005, 0.06, 1.0, rng), 3000.0, 1200.0, 3000.0), 0, 0.6)
+	Synth.mix_into(b, Synth.sweep(0.18, 180.0 + 15.0 * v, 55.0, 0, 0.001, 0.06), 0, 0.6)
+	for i in 14:
+		var at := 0.03 + 0.05 * i + rng.randf_range(0.0, 0.03)
+		Synth.mix_into(b, _ice_ping(rng, rng.randf_range(2000.0, 5200.0) * (1.0 - 0.02 * i), 0.05), int(at * R), 0.22 * (1.0 - 0.05 * i))
 	return Synth.fade_tail(b, 0.04)
