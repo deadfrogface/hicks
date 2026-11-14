@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Zeigt alle Geräte, Sticks, Trigger, Tasten und Spieler-Zuordnung. Wird von Inputs automatisch angehängt.
 
 var label: Label
+var _share_t := {}
 var _share_prev := {}
 
 func _ready() -> void:
@@ -23,10 +24,16 @@ func _unhandled_input(e: InputEvent) -> void:
 func _process(_d: float) -> void:
 	for dev in Input.get_connected_joypads():
 		var s := Input.is_joy_button_pressed(dev, JOY_BUTTON_BACK)
-		if s and not _share_prev.get(dev, false):
-			visible = not visible
-			if visible:
-				Input.start_joy_vibration(dev, 0.5, 0.5, 0.3)
+		var held: float = _share_t.get(dev, 0.0)
+		if s:
+			_share_t[dev] = held + _d
+		elif _share_prev.get(dev, false):
+			# kurz tippen = Anzeige an/aus (lang halten = Spiel verlassen, siehe Inputs)
+			if held < 0.5:
+				visible = not visible
+				if visible:
+					Input.start_joy_vibration(dev, 0.5, 0.5, 0.3)
+			_share_t[dev] = 0.0
 		_share_prev[dev] = s
 	if not visible:
 		return

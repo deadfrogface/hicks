@@ -15,7 +15,7 @@ extends Node
 ##   HICKS_BOT=1: alle Spieler werden Test-Bots (set_bot(pid, on))
 ##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
-##   is_joined(pid), joined_pids(), device_of(pid) (-1 = Tastatur), reset_players(), leave(pid)
+##   is_joined(pid), joined_pids(), device_of(pid) (-1 = Tastatur), reset_players(), leave(pid); Share/Rücktaste 1,5 s halten = verlassen (Signal leaving(pid, 0..1))
 
 signal player_joined(pid: int)
 signal player_left(pid: int)
@@ -91,6 +91,8 @@ func _input(e: InputEvent) -> void:
 func _process(d: float) -> void:
 	_poll(0)
 	_nav_tick(d)
+	_leave_tick(d)
+	_hotjoin_tick(d)
 	_lost_input_check()
 	if heat_heartbeat:
 		_heartbeat(d)
@@ -354,6 +356,52 @@ func leave(pid: int) -> void:
 	if pid >= 0 and pid < MAX_PLAYERS and slots[pid] != null:
 		slots[pid] = null
 		player_left.emit(pid)
+
+## Verlassen: Share (bzw. Rücktaste) 1,5 s halten. Signal leaving(pid, 0..1) für eine HUD-Anzeige.
+signal leaving(pid: int, progress: float)
+const LEAVE_HOLD := 1.5
+var _leave_t := {}   # pid -> Sekunden gehalten
+
+func _leave_tick(d: float) -> void:
+	if solo or not join_enabled:
+		_leave_t.clear()
+		return
+	for pid in joined_pids():
+		var dev := device_of(pid)
+		var h := false
+		if dev == KEYBOARD:
+			h = Input.is_physical_key_pressed(KEY_BACKSPACE)
+		elif dev < 100:
+			h = Input.is_joy_button_pressed(dev, JOY_BUTTON_BACK)
+		if not h:
+			if _leave_t.has(pid):
+				_leave_t.erase(pid)
+				leaving.emit(pid, 0.0)
+			continue
+		_leave_t[pid] = float(_leave_t.get(pid, 0.0)) + d
+		leaving.emit(pid, minf(_leave_t[pid] / LEAVE_HOLD, 1.0))
+		if _leave_t[pid] >= LEAVE_HOLD:
+			_leave_t.erase(pid)
+			rumble_event(pid, "life_lost")
+			leave(pid)
+
+## Test: HICKS_HOTJOIN=1 lässt alle 4 s einen virtuellen Spieler beitreten bzw. wieder gehen.
+var _hot_t := 4.0
+var _hot_pid := -1
+func _hotjoin_tick(d: float) -> void:
+	if OS.get_environment("HICKS_HOTJOIN") != "1":
+		return
+	_hot_t -= d
+	if _hot_t > 0.0:
+		return
+	_hot_t = 4.0
+	if _hot_pid >= 0 and is_joined(_hot_pid):
+		print("HOTJOIN leave P%d" % (_hot_pid + 1))
+		leave(_hot_pid)
+		_hot_pid = -1
+	else:
+		_hot_pid = join_virtual()
+		print("HOTJOIN join P%d" % (_hot_pid + 1))
 
 func reset_players() -> void:
 	for pid in MAX_PLAYERS:
