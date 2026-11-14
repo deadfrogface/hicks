@@ -70,6 +70,7 @@ const BOSS_TRANSPOSE := [0, 0, 1, 2]
 const FIGHT_STEMS := ["base", "lead", "extra", "gag"]
 ## Extra fight stem, not part of the wave layers / full mix: faded in by player heat (>= 70 %).
 const HEAT_STEM := "heat"
+const HEAT_GAIN := 1.8   # heat stem level vs the other stems (~ lead stem loudness)
 
 
 ## All variant keys of non-hiccup sounds, grouped: {"shot": ["shot_v0", ...], ...}
@@ -1213,27 +1214,27 @@ func _heat_bar(out: PackedFloat32Array, STEP: int, bar: int, bar_off: int, r: in
 	var clave := [0, 3, 6, 10, 12]
 	for st in 16:
 		var at := bar_off + st * STEP
-		Synth.mix_wrap(out, _shaker(rng), at, 0.07 if st % 4 == 2 else 0.04)
+		Synth.mix_wrap(out, _shaker(rng), at, (0.07 if st % 4 == 2 else 0.04) * HEAT_GAIN)
 		if st in clave:
-			Synth.mix_wrap(out, _cowbell(st == 0), at, 0.14)
+			Synth.mix_wrap(out, _cowbell(st == 0), at, (0.14) * HEAT_GAIN)
 		if st == 7 or st == 15:
-			Synth.mix_wrap(out, Synth.sweep(0.09, 340.0, 270.0, 0, 0.002, 0.05), at, 0.22)
+			Synth.mix_wrap(out, Synth.sweep(0.09, 340.0, 270.0, 0, 0.002, 0.05), at, (0.22) * HEAT_GAIN)
 		if st == 14:
-			Synth.mix_wrap(out, Synth.sweep(0.12, 210.0, 175.0, 0, 0.002, 0.07), at, 0.22)
+			Synth.mix_wrap(out, Synth.sweep(0.12, 210.0, 175.0, 0, 0.002, 0.07), at, (0.22) * HEAT_GAIN)
 	var tones := [r + 24, r + 24 + third, r + 31, r + 36, r + 36 + third, r + 43]
 	if bar == 1 or bar == 5:
 		for st in [10, 11, 14]:
 			var len: int = STEP - 200 if st != 14 else STEP * 2 - 200
-			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[3]), len), bar_off + st * STEP, 0.13)
-			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[2]), len), bar_off + st * STEP, 0.09)
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[3]), len), bar_off + st * STEP, (0.13) * HEAT_GAIN)
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[2]), len), bar_off + st * STEP, (0.09) * HEAT_GAIN)
 	elif bar == 3 or bar == 7:
 		for k in 6:
 			var st: int = 8 + k
 			var hn: int = tones[maxi(k - 1, 0)] - (12 if k == 0 else 0)
-			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[k]), STEP - 150), bar_off + st * STEP, 0.12)
-			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(hn), STEP - 150), bar_off + st * STEP, 0.07)
-		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[5]), STEP * 2 - 100, true), bar_off + 14 * STEP, 0.14)
-		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[4]), STEP * 2 - 100, true), bar_off + 14 * STEP, 0.09)
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[k]), STEP - 150), bar_off + st * STEP, (0.12) * HEAT_GAIN)
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(hn), STEP - 150), bar_off + st * STEP, (0.07) * HEAT_GAIN)
+		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[5]), STEP * 2 - 100, true), bar_off + 14 * STEP, (0.14) * HEAT_GAIN)
+		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[4]), STEP * 2 - 100, true), bar_off + 14 * STEP, (0.09) * HEAT_GAIN)
 
 
 func _shaker(rng: RandomNumberGenerator) -> PackedFloat32Array:
