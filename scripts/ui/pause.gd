@@ -33,12 +33,12 @@ func _process(delta: float) -> void:
 		if inp and inp.has_method("is_capturing") and not inp.is_capturing():
 			capturing = ""
 		return
-	if UiUtil.any_pressed("pause"):
-		if inp and inp.has_method("any_pressed"):
+	if (_mp("pause") if visible else UiUtil.any_pressed("pause")):
+		if not visible and inp and inp.has_method("any_pressed"):
 			pid = maxi(0, int(inp.any_pressed("pause")))
 		_toggle(not visible)
 		return
-	if visible and UiUtil.any_pressed("back"):
+	if visible and _mp("back"):
 		UiUtil.sfx("ui_back")
 		_toggle(false)
 		return
@@ -50,10 +50,11 @@ func _process(delta: float) -> void:
 		UiUtil.sfx("ui_move")
 	if d.x != 0:
 		_change(d.x)
-	if UiUtil.any_pressed("confirm"):
+	if _mp("confirm"):
 		match sel:
 			RESUME: _toggle(false)
 			TITLE:
+				if inp and inp.has_method("close_menu"): inp.close_menu()
 				get_tree().paused = false
 				var s := UiUtil.autoload("Sfx")
 				if s and s.has_method("music"): s.music(false)
@@ -124,7 +125,16 @@ func _change(d: int) -> void:
 	UiUtil.set_opts(opts)
 	UiUtil.sfx("ui_move")
 
+func _mp(a: String) -> bool:
+	var ip := UiUtil.autoload("Inputs")
+	if ip and ip.has_method("menu_pressed"): return ip.menu_pressed(a)
+	return UiUtil.any_pressed(a)
+
 func _toggle(on: bool) -> void:
+	var mi := UiUtil.autoload("Inputs")
+	if mi and mi.has_method("open_menu"):
+		if on: mi.open_menu(pid)
+		else: mi.close_menu()
 	visible = on
 	sel = 0
 	if on:
@@ -145,6 +155,8 @@ func _toggle(on: bool) -> void:
 
 func _nav() -> Vector2i:
 	var ip := UiUtil.autoload("Inputs")
+	if ip and ip.has_method("menu_nav"):
+		return ip.menu_nav()
 	if ip and ip.has_method("nav"):
 		return ip.nav(-1)
 	var d := Vector2i.ZERO
@@ -181,7 +193,7 @@ func _draw() -> void:
 		var on := i == sel
 		if on:
 			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), Color(1, 1, 1, 0.15))
-			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), Color.WHITE, false, 3.0)
+			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), inp.menu_color() if inp and inp.has_method("menu_color") else Color.WHITE, false, 3.0)
 		var col := Color(1, 1, 1, 1.0 if on else 0.55)
 		var fs := int(clampf(rh * 0.8, 12, 26))
 		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
