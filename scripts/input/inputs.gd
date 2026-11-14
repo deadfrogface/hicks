@@ -181,6 +181,7 @@ func _solo_switch(now: Dictionary) -> void:
 			active = true
 		if active:
 			slots[0] = dev
+			_light(0)
 			if not connected[0]:
 				connected[0] = true
 				device_returned.emit(0)
@@ -348,6 +349,7 @@ func _join(dev: int) -> int:
 			_consume(dev, "confirm")
 			device_returned.emit(0)
 			_update_lost_pause()
+		_light(0)
 		return 0
 	# Controller neu verbunden (evtl. neue ID): verlorenen Slot übernehmen
 	for pid in MAX_PLAYERS:
@@ -356,6 +358,7 @@ func _join(dev: int) -> int:
 			connected[pid] = true
 			_consume(dev, "confirm")
 			device_returned.emit(pid)
+			_light(pid)
 			rumble(pid, 0.4, 0.6, 0.25)
 			_update_lost_pause()
 			return pid
@@ -368,9 +371,21 @@ func _join(dev: int) -> int:
 				bots[pid] = true
 			calibrate(dev)
 			player_joined.emit(pid)
+			_light(pid)
 			rumble_event(pid, "join")
 			return pid
 	return -1
+
+## DS4/DualSense-Lightbar in Spielerfarbe (wie HUD). Godot 4.3 hat keine API -> no-op; ab Godot mit
+## Input.set_joy_light (SDL-Backend) automatisch aktiv.
+const PLAYER_COLORS := [Color("ff4d4d"), Color("4dc3ff"), Color("ffd94d"), Color("7dff6b")]
+func _light(pid: int) -> void:
+	var dev = slots[pid]
+	if dev == null or dev == KEYBOARD or dev >= 100 or not Input.has_method("set_joy_light"):
+		return
+	if Input.has_method("has_joy_light") and not Input.call("has_joy_light", dev):
+		return
+	Input.call("set_joy_light", dev, PLAYER_COLORS[pid])
 
 ## Manuell beitreten (z.B. Tests/Solo-Start). dev = -1 Tastatur.
 func join_device(dev: int) -> int:
