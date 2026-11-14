@@ -511,6 +511,16 @@ func build_bullet(pid: int) -> Node3D:
 var _bullet_mega_script: Script = load("res://scripts/fx/bullet_mega.gd")
 ## Arena inkl. Licht + WorldEnvironment, size in Metern (x, z), zentriert um den Ursprung
 func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D: return FxModels.arena(size)
+## Ab W11 (Core tauscht die Arena): gleiche Banden/Boden, Nachtmarkt-Deko + Nachtlicht
+func build_arena_nachtmarkt(size: Vector2 = Vector2(32, 18)) -> Node3D:
+	var a := FxModels.arena(size)
+	a.call("set_theme", "nachtmarkt", true)
+	return a
+func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), 0.03)
+func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), 0.03)
+## Core-Hook Hicks-Kette
+func chain_bolt(pa: Vector3, pb: Vector3, col: Color = Color.WHITE) -> void:
+	chain_lightning(pa - Vector3.UP * 0.9, pb - Vector3.UP * 0.9, -1, -1, col)
 
 ## Pro Frame aus _process aufrufen
 func animate_player(model: Node3D, pid: int, heat: float, squash: float, alive: bool = true) -> void:
@@ -636,6 +646,92 @@ func _physics_process(delta: float) -> void:
 			if em is Node3D:
 				e.set_meta("fx_elite", true)
 				FxModels.outline(em, 0.06, Color(1.0, 0.8, 0.15), true)
+
+## Arena-Thema (Nachtmarkt ab W11): waves.wave_started -> arena_theme.gd
+var _arena_node: Node = null
+func _arena_hook() -> void:
+	if is_instance_valid(_arena_node):
+		return
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null:
+		return
+	var arena := g.find_child("Arena", true, false)
+	if arena == null or not arena.has_method("set_theme"):
+		return
+	for n in g.find_children("*", "Node", true, false):
+		if n.has_signal("wave_started"):
+			if not n.is_connected("wave_started", arena._on_wave):
+				n.connect("wave_started", arena._on_wave)
+			_arena_node = arena
+			var w = n.get("wave")
+			if w is int and int(w) >= 11:
+				arena.set_theme("nachtmarkt", true)
+			return
+
+## Koop "Hicks-Kette": zackiger Blitz zwischen zwei Spielern (Positionen oder Nodes), Farben der beiden pids.
+## 3x neu gezackt in 0.27 s, Funken an beiden Enden, kleiner Shake. Core ruft: Fx.chain_lightning(a, b, pid_a, pid_b)
+func chain_lightning(a, b, pid_a: int = 0, pid_b: int = 1, col: Color = Color.WHITE) -> void:
+	var pa: Vector3 = (a as Node3D).global_position if a is Node3D else a
+	var pb: Vector3 = (b as Node3D).global_position if b is Node3D else b
+	pa.y += 0.9
+	pb.y += 0.9
+	var ca := player_color(pid_a) if pid_a >= 0 else col
+	var cb := player_color(pid_b) if pid_b >= 0 else col
+	burst(pa, ca.lightened(0.4), 10)
+	burst(pb, cb.lightened(0.4), 10)
+	ring(pa, ca, 1.4)
+	ring(pb, cb, 1.4)
+	shake(0.18)
+	if FxModels._HL:
+		return
+	var holder := Node3D.new()
+	holder.name = "ChainBolt"
+	_fx_parent().add_child(holder)
+	var segs := clampi(int(pa.distance_to(pb) / 0.7), 4, 24)
+	var bolts: Array[MeshInstance3D] = []
+	for k in 2:   # Kern (weiss) + Huelle (Farbverlauf)
+		var mi := MeshInstance3D.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if k == 1 else BaseMaterial3D.BLEND_MODE_MIX
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = m
+		holder.add_child(mi)
+		bolts.append(mi)
+	var tw := holder.create_tween()
+	for step in 3:
+		tw.tween_callback(_bolt_mesh.bind(bolts, pa, pb, segs, ca, cb))
+		tw.tween_interval(0.09)
+	tw.tween_callback(holder.queue_free)
+
+func _bolt_mesh(bolts: Array[MeshInstance3D], pa: Vector3, pb: Vector3, segs: int, ca: Color, cb: Color) -> void:
+	var pts: Array[Vector3] = []
+	var dir := (pb - pa)
+	var side := dir.cross(Vector3.UP).normalized()
+	for i in segs + 1:
+		var f := float(i) / segs
+		var off := 0.0 if i == 0 or i == segs else randf_range(-0.45, 0.45) * sin(f * PI)
+		pts.append(pa + dir * f + side * off + Vector3.UP * randf_range(-0.15, 0.15) * sin(f * PI))
+	for k in bolts.size():
+		var w := 0.06 if k == 0 else 0.22
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in pts.size():
+			var f := float(i) / segs
+			var col := Color(1, 1, 1, 1) if k == 0 else ca.lerp(cb, f) * Color(1, 1, 1, 0.8)
+			im.surface_set_color(col)
+			im.surface_add_vertex(pts[i] - side * w + Vector3.UP * w * 0.5)
+			im.surface_set_color(col)
+			im.surface_add_vertex(pts[i] + side * w - Vector3.UP * w * 0.5)
+		im.surface_end()
+		bolts[k].mesh = im
+
+func set_arena_theme(name: String) -> void:
+	if is_instance_valid(_arena_node):
+		_arena_node.set_theme(name)
 
 func _on_hiccup(p: Node) -> void:
 	if not (p is Node3D) or not is_instance_valid(p):

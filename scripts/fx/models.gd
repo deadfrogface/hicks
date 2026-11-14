@@ -856,8 +856,9 @@ static func bullet(color: Color) -> Node3D:
 
 ## Arena: Schachbrett-Boden, Wand-Bande, Licht, Environment. size in Metern (x, z), zentriert um 0
 static func arena(size: Vector2) -> Node3D:
-	var root := cantine(Rect2(-size / 2.0, size))
+	var root := Node3D.new()
 	root.name = "Arena"
+	root.add_child(cantine(Rect2(-size / 2.0, size)))
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-60, 30, 0)
@@ -880,6 +881,136 @@ static func arena(size: Vector2) -> Node3D:
 	env.glow_hdr_threshold = 1.2
 	we.environment = env
 	root.add_child(we)
+	root.set_script(load("res://scripts/fx/arena_theme.gd"))
+	root.set("rect", Rect2(-size / 2.0, size))
+	return root
+
+## Kipp-Stand (Gegner-Hazard market_stall.gd): 1,8 m breit, ~3,6 m hoch, kippt Richtung -z
+static func stall(k: int = 0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "StallModel"
+	var wood := toon(Color(0.5, 0.3, 0.16))
+	var awn := [[Color(0.9, 0.15, 0.15), Color(1, 0.95, 0.85)], [Color(0.15, 0.45, 0.9), Color(1, 0.95, 0.85)], [Color(0.95, 0.7, 0.1), Color(0.9, 0.2, 0.1)]]
+	var ac: Array = awn[k % awn.size()]
+	box(root, "Counter", Vector3(1.8, 1.0, 0.9), Vector3(0, 0.5, 0), wood)
+	box(root, "CounterTop", Vector3(1.95, 0.1, 1.05), Vector3(0, 1.05, 0), toon(Color(0.7, 0.45, 0.25)))
+	for px: float in [-0.85, 0.85]:
+		box(root, "Post%d" % int(px * 10), Vector3(0.12, 2.6, 0.12), Vector3(px, 1.3, 0.35), wood)
+	for j in 4:
+		var sb := box(root, "Awn%d" % j, Vector3(0.48, 0.07, 1.3), Vector3(-0.72 + j * 0.48, 2.6, -0.15), toon(ac[j % 2]))
+		sb.rotation.x = 0.3
+	var goods := [Color(0.85, 0.2, 0.1), Color(0.95, 0.8, 0.3), Color(0.4, 0.75, 0.25)]
+	for j in 3:
+		sphere(root, "Good%d" % j, 0.2, Vector3(-0.55 + j * 0.55, 1.25, -0.1), toon(goods[(j + k) % 3]), Vector3(1.2, 0.8, 1.0))
+	var lp := sphere(root, "Lamp", 0.22, Vector3(0.6, 2.25, -0.55), mat(Color(1, 0.55, 0.15), 0.4, 2.2), Vector3(1, 1.25, 1))
+	lp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+## Heisse Grillplatte (Gegner-Hazard grill_plate.gd), size = x/z in m: Gussplatte, gluehende Roststaebe, Wuerstchen, Rauch
+static func grill(size: Vector2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "GrillModel"
+	box(root, "Plate", Vector3(size.x, 0.12, size.y), Vector3(0, 0.06, 0), mat(Color(0.18, 0.16, 0.16), 0.5))
+	box(root, "Rim", Vector3(size.x + 0.16, 0.05, size.y + 0.16), Vector3(0, 0.02, 0), mat(Color(0.35, 0.33, 0.33), 0.3))
+	var hot := mat(Color(1.0, 0.35, 0.08), 0.4, 2.5)
+	var bars := maxi(3, int(size.y / 0.3))
+	for i in bars:
+		var b := box(root, "Bar%d" % i, Vector3(size.x * 0.92, 0.03, 0.06), Vector3(0, 0.135, -size.y * 0.42 + i * size.y * 0.84 / (bars - 1)), hot)
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var wurst := toon(Color(0.75, 0.35, 0.2))
+	for i in 3:
+		var w := cyl(root, "Wurst%d" % i, 0.08, 0.08, 0.5, Vector3(-size.x * 0.3 + i * size.x * 0.3, 0.22, size.y * (0.15 if i % 2 == 0 else -0.2)), wurst)
+		w.rotation.z = PI / 2
+		w.rotation.y = 0.3 * (i - 1)
+	var sm := _steam(Vector3(0, 0.3, 0))
+	root.add_child(sm)
+	return root
+
+## 2. Arena "Nachtmarkt" (ab W11): Buden mit Streifen-Markisen aussen, Lampion-Ketten ueber den Banden,
+## warme Omni-Lichter (ohne Schatten). Nur Deko ausserhalb des Felds; Boden/Banden tauscht arena_theme.gd.
+static func nachtmarkt(rect: Rect2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Nachtmarkt"
+	var c := rect.get_center()
+	var size := rect.size
+	var wood := toon(Color(0.5, 0.3, 0.16))
+	var awn := [[Color(0.9, 0.15, 0.15), Color(1, 0.95, 0.85)], [Color(0.15, 0.45, 0.9), Color(1, 0.95, 0.85)], [Color(0.95, 0.7, 0.1), Color(0.9, 0.2, 0.1)], [Color(0.2, 0.7, 0.35), Color(1, 0.95, 0.85)]]
+	var goods := [Color(0.85, 0.2, 0.1), Color(0.95, 0.8, 0.3), Color(0.6, 0.35, 0.15), Color(0.4, 0.75, 0.25), Color(1, 0.6, 0.75)]
+	var signs := ["BREZELN", "WASABI", "CHILI", "GURKEN", "ZUCKERWATTE", "SUSHI", "GRILL", "LIMO"]
+	var stalls: Array = []
+	for i in 5:   # Nordseite (hinten)
+		stalls.append([Vector3(c.x - size.x * 0.4 + i * size.x * 0.2, 0, rect.position.y - 3.2), 0.0])
+	for i in 3:   # Seiten
+		stalls.append([Vector3(rect.position.x - 3.4, 0, c.y - size.y * 0.3 + i * size.y * 0.3), PI / 2])
+		stalls.append([Vector3(rect.end.x + 3.4, 0, c.y - size.y * 0.3 + i * size.y * 0.3), -PI / 2])
+	for k in stalls.size():
+		var st := Node3D.new()
+		st.name = "Stall%d" % k
+		st.position = stalls[k][0]
+		st.rotation.y = stalls[k][1]
+		root.add_child(st)
+		var ac: Array = awn[k % awn.size()]
+		box(st, "Counter", Vector3(4.2, 1.0, 1.4), Vector3(0, 0.5, 0), wood)
+		box(st, "CounterTop", Vector3(4.4, 0.1, 1.6), Vector3(0, 1.05, 0), toon(Color(0.7, 0.45, 0.25)))
+		for px: float in [-2.0, 2.0]:
+			box(st, "Post%d" % int(px), Vector3(0.15, 3.0, 0.15), Vector3(px, 1.5, -0.6), wood)
+		for j in 6:
+			var sb := box(st, "Awn%d" % j, Vector3(0.72, 0.08, 2.0), Vector3(-1.8 + j * 0.72, 3.0, 0.1), toon(ac[j % 2]))
+			sb.rotation.x = -0.35
+			sb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for j in 5:
+			var g := sphere(st, "Good%d" % j, 0.22, Vector3(-1.6 + j * 0.8, 1.25, 0.1), toon(goods[(j + k) % goods.size()]), Vector3(1.2, 0.8, 1.0))
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var lb := Label3D.new()
+		lb.name = "Sign"
+		lb.text = signs[k % signs.size()]
+		lb.font_size = 72
+		lb.pixel_size = 0.01
+		lb.outline_size = 12
+		lb.modulate = Color(1, 0.9, 0.6)
+		lb.position = Vector3(0, 3.6, 0.6)
+		lb.rotation.x = -0.6
+		st.add_child(lb)
+	# Lampion-Ketten ueber den 4 Banden (Feld bleibt frei, Kamera sieht durch)
+	var lam := [Color(1, 0.3, 0.15), Color(1, 0.65, 0.15), Color(1, 0.85, 0.3)]
+	var lam_m: Array = []
+	for col: Color in lam:
+		lam_m.append(mat(col, 0.4, 2.2))
+	var cord := mat(Color(0.08, 0.06, 0.06))
+	var runs := [[Vector3(c.x, 3.4, rect.position.y - 0.4), size.x, 0.0], [Vector3(c.x, 3.4, rect.end.y + 0.4), size.x, 0.0], [Vector3(rect.position.x - 0.4, 3.4, c.y), size.y, PI / 2], [Vector3(rect.end.x + 0.4, 3.4, c.y), size.y, PI / 2]]
+	for r in runs.size():
+		var ls := Node3D.new()
+		ls.name = "LString%d" % r
+		ls.position = runs[r][0]
+		ls.rotation.y = runs[r][2]
+		root.add_child(ls)
+		var ln: float = runs[r][1]
+		var cb := box(ls, "Cord", Vector3(ln, 0.03, 0.03), Vector3.ZERO, cord)
+		cb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var n := int(ln / 2.2)
+		for i in n:
+			var x := -ln / 2.0 + (i + 0.5) * ln / n
+			var sag := -0.35 * (1.0 - pow((x / (ln / 2.0)), 2.0))
+			var lp := sphere(ls, "Lamp%d" % i, 0.32, Vector3(x, sag - 0.35, 0), lam_m[(i + r) % lam_m.size()], Vector3(1, 1.25, 1))
+			lp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Warme Lichter: 6 Omnis, keine Schatten
+	var lpos := [Vector3(rect.position.x + size.x * 0.2, 4.0, rect.position.y), Vector3(rect.end.x - size.x * 0.2, 4.0, rect.position.y),
+		Vector3(rect.position.x + size.x * 0.2, 4.0, rect.end.y), Vector3(rect.end.x - size.x * 0.2, 4.0, rect.end.y),
+		Vector3(rect.position.x, 4.0, c.y), Vector3(rect.end.x, 4.0, c.y)]
+	for i in lpos.size():
+		var ol := OmniLight3D.new()
+		ol.name = "Glow%d" % i
+		ol.position = lpos[i]
+		ol.light_color = Color(1.0, 0.6, 0.3)
+		ol.light_energy = 2.4
+		ol.omni_range = 13.0
+		ol.omni_attenuation = 1.2
+		ol.shadow_enabled = false
+		root.add_child(ol)
+	# Grill-Glut an der Grill-Bude (Funken)
+	var grill: Node3D = root.get_node("Stall6")
+	root.add_child(_steam(grill.position + Vector3(0, 1.4, 0)))
+	merge_tree(root)
 	return root
 
 ## Alberne Kantine um/auf ein Rect2 (x/z, Meter). Ohne Licht/Env (macht Core).
