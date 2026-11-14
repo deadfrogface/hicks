@@ -49,6 +49,14 @@ func _process(delta: float) -> void:
 	if OS.get_environment("HICKS_PERK") == "1" and frame == 140:
 		var g := get_tree().get_first_node_in_group("game")
 		if g and g.has_method("offer_perks"): g.offer_perks()
+	if OS.get_environment("HICKS_GO") == "1" and frame == 120:
+		var i := 0
+		for p in get_tree().get_nodes_in_group("players"):
+			if p.has_method("add_perk"):
+				for k in i + 1: p.add_perk(["hicks", "chili", "revive"][k % 3])
+			i += 1
+		var go := get_parent().get_node_or_null("GameOver")
+		if go and go.has_method("_show"): go._show()
 	if OS.get_environment("HICKS_PAUSE") == "1" and frame == 100:
 		get_parent().get_node("Pause")._toggle(true)
 	var shot := OS.get_environment("HICKS_SHOT")

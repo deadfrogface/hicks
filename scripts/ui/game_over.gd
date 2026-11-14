@@ -10,7 +10,7 @@ var record := false
 var dead_t := 0.0
 var table: Array = []
 var rank := -1
-var stats: Array = []  # [pid, score, kills]
+var stats: Array = []  # [{pid, score, kills, hicks, revives, perks}] (game.run_stats)
 var mode := ""  # Tab: "solo" | "coop" | "daily"
 var run_mode := ""  # Modus dieses Laufs
 var run_rank := -1
@@ -90,10 +90,14 @@ func _show() -> void:
 		rank = UiUtil.last_rank
 		table = UiUtil.load_table()
 	stats.clear()
-	for grp in ["players", "downed"]:
-		for p in get_tree().get_nodes_in_group(grp):
-			stats.append([int(UiUtil.prop(p, ["pid"], 0)), int(UiUtil.prop(p, ["score"], 0)), int(UiUtil.prop(p, ["kills"], 0))])
-	stats.sort_custom(func(a, b): return a[0] < b[0])
+	if g and g.has_method("run_stats"):
+		for e in g.run_stats():
+			if e is Dictionary: stats.append(e)
+	if stats.is_empty():
+		for grp in ["players", "downed"]:
+			for p in get_tree().get_nodes_in_group(grp):
+				stats.append({"pid": int(UiUtil.prop(p, ["pid"], 0)), "score": int(UiUtil.prop(p, ["score"], 0)), "kills": int(UiUtil.prop(p, ["kills"], 0)), "hicks": int(UiUtil.prop(p, ["hicks_n"], 0)), "revives": int(UiUtil.prop(p, ["revives_n"], 0)), "perks": UiUtil.prop(p, ["perks"], {})})
+	stats.sort_custom(func(a, b): return int(a.get("pid", 0)) < int(b.get("pid", 0)))
 	UiUtil.sfx("explode")
 	var fx := UiUtil.autoload("Fx")
 	if fx and fx.has_method("shake"):
@@ -129,11 +133,7 @@ func _draw() -> void:
 		var rt := "NEUER REKORD!"
 		var rw := font.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
 		draw_string(font, Vector2(sz.x * 0.36 - rw / 2, sz.y * 0.73), rt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color("ffd94d").lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 8)))
-	if stats.size() > 1:
-		for i in stats.size():
-			var s: Array = stats[i]
-			var x := sz.x * 0.36 + (i - (stats.size() - 1) / 2.0) * 150 - 60
-			draw_string(font, Vector2(x, sz.y * 0.79), "P%d %d  K%d" % [s[0] + 1, s[1], s[2]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiUtil.player_color(s[0]))
+	_draw_stats(sz, font)
 	var hx := sz.x * 0.68
 	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.2), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
 	draw_string(font, Vector2(hx, sz.y * 0.285), _header(), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
@@ -164,8 +164,8 @@ func _draw() -> void:
 			if int(e.get("combo", 0)) >= 2: info += "  x%d" % int(e.get("combo", 0))
 		draw_string(font, Vector2(hx + 160, y), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(col, 0.7))
 	if cooldown <= 0.0:
-		var c := Vector2(sz.x * 0.36, sz.y * 0.86)
-		draw_circle(c, 30, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
+		var c := Vector2(sz.x * 0.36, sz.y * 0.94)
+		draw_circle(c, 24, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 		draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
 		draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 5)
 
@@ -175,3 +175,37 @@ func _header() -> String:
 		"coop": return "* KOOP"
 		"daily": return "* DAILY " + Time.get_date_string_from_system()
 	return "* HIGHSCORES"
+
+## Run-Stats pro Spieler (game.run_stats): Score, Kills, Hicks, Revives (nur Koop), Perk-Icons.
+func _draw_stats(sz: Vector2, font: Font) -> void:
+	if stats.is_empty(): return
+	var n := stats.size()
+	var cw := minf(190.0, sz.x * 0.66 / n)
+	var y0 := sz.y * 0.76
+	var fx := UiUtil.autoload("Fx")
+	var coop := n > 1
+	for i in n:
+		var e: Dictionary = stats[i]
+		var pid := int(e.get("pid", 0))
+		var col := UiUtil.player_color(pid)
+		var x := sz.x * 0.36 + (i - (n - 1) / 2.0) * cw
+		var a := clampf(t * 2.0 - 0.6 - i * 0.25, 0, 1)
+		if a <= 0.0: continue
+		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(cw * 0.92, 92)), Color(0, 0, 0, 0.35 * a))
+		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(4, 92)), Color(col, a))
+		var head := "P%d  %d" % [pid + 1, int(e.get("score", 0))]
+		_center(font, head, Vector2(x, y0), 20, Color(col, a))
+		var line := "%d KILLS  %d HICKS" % [int(e.get("kills", 0)), int(e.get("hicks", 0))]
+		if coop: line += "  %d REV" % int(e.get("revives", 0))
+		_center(font, line, Vector2(x, y0 + 24), 14 if coop else 16, Color(1, 1, 1, 0.85 * a))
+		var pk = e.get("perks", {})
+		if pk is Dictionary and fx and fx.has_method("draw_perk_icon"):
+			var ids: Array = []
+			for k in pk.keys():
+				if int(pk[k]) > 0: ids.append(k)
+			for j in ids.size():
+				fx.draw_perk_icon(self, str(ids[j]), Vector2(x + (j - (ids.size() - 1) / 2.0) * 30, y0 + 50), 24, int(pk[ids[j]]), a)
+
+func _center(font: Font, txt: String, p: Vector2, fs: int, col: Color) -> void:
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, p - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
