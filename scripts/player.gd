@@ -45,6 +45,15 @@ var score := 0
 var kills := 0
 var _streak := 0
 var _streak_t := 0.0
+## Combo-Hicks: 3 hiccups within MEGA_WINDOW -> next salvo is a MEGA-HICKS (piercing, big)
+const MEGA_WINDOW := 2.6
+const MEGA_DMG := 7.0
+var _hick_times: Array[float] = []
+var mega_count := 0
+var _now := 0.0
+## Overheat feedback state
+var _heat_lvl := 0          # 0 ok, 1 >=70 HEISS, 2 >=90 GLEICH PLATZT'S
+var _steam_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
@@ -149,6 +158,8 @@ func _physics_process(dt: float) -> void:
 	if heat >= 100.0:
 		explode()
 		return
+	_now += dt
+	_overheat_fx(dt)
 	invuln -= dt
 	_streak_t -= dt
 	if _streak_t <= 0.0: _streak = 0
@@ -192,8 +203,44 @@ func burp_dash(dir: Vector3) -> void:
 		if e is Node3D and G.dist_xz(e.global_position, global_position) < BURP_RADIUS:
 			deal(e, 4.0)
 
+func _sfx(n: String, alt: String) -> void:
+	var ok: bool = "_bank" in Sfx and Sfx.get("_bank") is Dictionary and Sfx.get("_bank").has(n)
+	Sfx.play(n if ok else alt, self, pid)
+
+func _rum2(ev: String, alt: String) -> void:
+	var pats = Inputs.get("RUMBLE_PATTERNS")
+	_rum(ev if pats is Dictionary and pats.has(ev) else alt)
+
+## Heat >= 70: steam puffs, warning text, rumble ticks; >= 90 faster + shake + water hint.
+func _overheat_fx(dt: float) -> void:
+	var lvl := 2 if heat >= 90.0 else (1 if heat >= 70.0 else 0)
+	if lvl > _heat_lvl:
+		var top := global_position + Vector3.UP * 2.2
+		if lvl == 1:
+			G.fx("pop_text", [top, "HEISS!", Color("ff8030")])
+		else:
+			G.fx("pop_text", [top, "GLEICH PLATZT'S!" if waters <= 0 else "L2 WASSER!", Color("ff3020")])
+			G.fx("shake", [4.0])
+		_sfx("overheat", "chili")
+		_rum2("overheat", "chili")
+	_heat_lvl = lvl
+	if lvl == 0: return
+	_steam_t -= dt
+	if _steam_t <= 0.0:
+		_steam_t = 0.35 if lvl == 1 else 0.14
+		G.fx("burst", [global_position + Vector3(randf_range(-0.3, 0.3), 2.0, randf_range(-0.3, 0.3)), Color(1, 1, 1, 0.8) if lvl == 1 else Color("ffb080"), 3 if lvl == 1 else 5])
+		if lvl == 2:
+			_rum2("overheat_tick", "shot")
+
 func do_hiccup() -> void:
 	_next_hiccup()
+	_hick_times.append(_now)
+	while _hick_times.size() > 0 and _now - _hick_times[0] > MEGA_WINDOW:
+		_hick_times.pop_front()
+	var mega := _hick_times.size() >= 3
+	if mega:
+		_hick_times.clear()
+		mega_count += 1
 	squash = 1.0
 	if position.y < 0.05:
 		velocity.y = HOP_VEL
@@ -211,7 +258,8 @@ func do_hiccup() -> void:
 		b.dmg = BULLET_DMG
 		b.pid = pid
 		get_parent().add_child(b)
-	vel -= aim * 5.5
+	if mega: _mega_shot()
+	vel -= aim * (9.0 if mega else 5.5)
 	hiccup.emit(self)
 	Sfx.play("hicks", self, pid)
 	Sfx.play("shot", self, pid)
@@ -240,6 +288,29 @@ func take_damage(dmg: float, source = null) -> void:
 	_rum("hit")
 	if hp <= 0.0:
 		die()
+
+func _mega_shot() -> void:
+	var b := Node3D.new()
+	b.set_script(BulletScript)
+	b.vel = aim * 26.0
+	b.position = global_position + aim * (radius + 0.4) + Vector3(0, 0.9, 0)
+	b.color = color.lightened(0.6)
+	b.shooter = self
+	b.dmg = MEGA_DMG
+	b.pid = pid
+	b.radius = 0.55
+	b.pierce = 4
+	b.life = 1.4
+	b.mega = true
+	get_parent().add_child(b)
+	var top := global_position + Vector3.UP * 2.4
+	G.fx("pop_text", [top, "MEGA-HICKS!", color.lightened(0.4)])
+	G.fx("burst", [global_position + aim + Vector3.UP, color.lightened(0.5), 16])
+	G.fx("shake", [7.0])
+	_sfx("mega_hicks", "burp")
+	_rum2("mega_hicks", "burp")
+	var gm = get_tree().get_first_node_in_group("game")
+	if gm and gm.has_method("hitstop"): gm.hitstop(0.06, 0.15)
 
 func explode() -> void:
 	if not alive: return

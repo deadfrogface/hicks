@@ -9,6 +9,9 @@ var color := Color.WHITE
 var shooter: Node = null
 var pid := 0
 var ignore: Node = null   # infected enemy does not hit itself
+var pierce := 0           # MEGA-HICKS: passes through this many enemies
+var mega := false
+var _hit: Array = []
 
 func _ready() -> void:
 	var v = G.fx("build_bullet", [pid])
@@ -20,6 +23,8 @@ func _ready() -> void:
 		m.mesh = s
 		m.material_override = G.mat(color, 2.0)
 		v = m
+	if mega and v is Node3D:
+		v.scale = Vector3.ONE * 2.6
 	add_child(v)
 
 func _physics_process(dt: float) -> void:
@@ -32,7 +37,7 @@ func _physics_process(dt: float) -> void:
 	if vel.length() > 0.01:
 		look_at(global_position + vel, Vector3.UP)
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if not (e is Node3D) or e == ignore: continue
+		if not (e is Node3D) or e == ignore or _hit.has(e): continue
 		var er: float = e.get("radius") if e.get("radius") != null else 0.6
 		if G.dist_xz(e.global_position, global_position) < er + radius:
 			if is_instance_valid(shooter) and shooter.has_method("deal"):
@@ -41,5 +46,9 @@ func _physics_process(dt: float) -> void:
 				e.take_damage(dmg, shooter)
 			G.fx("burst", [global_position, color, 4])
 			Sfx.play("hit", global_position)
+			if pierce > 0:
+				pierce -= 1
+				_hit.append(e)
+				continue
 			queue_free()
 			return
