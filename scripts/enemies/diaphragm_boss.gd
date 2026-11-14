@@ -5,7 +5,10 @@ const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
 const Tray := preload("res://scripts/enemies/falling_tray.gd")
 
 signal phase_changed(n: int)
-enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN, SLAM }
+enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN, SLAM, TELL }
+const TELL_TIME := 0.6
+var tell_next := P.IDLE
+var tell_label: Label3D
 var phase := P.IDLE
 var ptimer := 2.0
 var rings: Array = []  # [radius, hit_set, MeshInstance3D]
@@ -82,6 +85,17 @@ func think(delta: float) -> Vector3:
 		P.IDLE:
 			if ptimer <= 0: _next_phase()
 			return move
+		P.TELL:
+			# Ansage: Boss blinkt, Symbol ueber dem Kopf, dann Angriff
+			pulse = 0.5 + 0.5 * sin(ptimer * 40.0)
+			if fmod(ptimer, 0.15) < delta: flash = 0.08
+			if tell_label:
+				tell_label.visible = true
+				tell_label.scale = Vector3.ONE * (1.0 + 0.3 * (1.0 - ptimer / TELL_TIME))
+			if ptimer <= 0:
+				if tell_label: tell_label.visible = false
+				_start_phase(tell_next)
+			return Vector3.ZERO
 		P.SPASM:
 			if ptimer <= 0:
 				_next_phase()
@@ -150,6 +164,7 @@ func _check_boss_phase() -> void:
 	boss_phase = want
 	phase_pause = 1.2
 	phase = P.IDLE
+	if tell_label: tell_label.visible = false
 	ptimer = 0.5
 	visual.position.y = 0.0
 	fx_shake(20.0)
@@ -159,7 +174,7 @@ func _check_boss_phase() -> void:
 	phase_changed.emit(boss_phase)
 	if boss_phase == 2:
 		phase_pause = 0.6
-		_start_phase(P.INHALE)   # sofort alle ansaugen
+		_tell(P.INHALE)   # sofort alle ansaugen
 
 func _quake(delta: float) -> void:
 	quake_cd -= delta
@@ -199,7 +214,50 @@ func _next_phase() -> void:
 	var opts := [P.SPASM, P.SPASM, P.SPAWN]
 	if boss_phase >= 2: opts += [P.INHALE, P.INHALE, P.SLAM]
 	if boss_phase >= 3: opts += [P.SLAM, P.SPASM]
-	_start_phase(opts.pick_random())
+	_tell(opts.pick_random())
+
+## Angriff 0,6 s vorher ansagen.
+func _tell(ph: int) -> void:
+	tell_next = ph
+	phase = P.TELL
+	ptimer = TELL_TIME
+	var txt := "!"
+	var col := Color(1, 0.3, 0.3)
+	match ph:
+		P.SPASM:
+			txt = "((!))"
+			call_al("Fx", "ring", [Vector3(global_position.x, 0.1, global_position.z), Color(1, 0.5, 0.6), radius + 1.0])
+		P.INHALE:
+			txt = "<< SAUG >>"
+			col = Color(0.5, 0.8, 1)
+		P.SPAWN:
+			txt = "+ + +"
+			col = Color(0.6, 1, 0.5)
+		P.SLAM:
+			txt = "HICKS!?"
+			_lock_slam_target()
+	if tell_label == null:
+		tell_label = Label3D.new()
+		tell_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tell_label.position = Vector3(0, radius * 2.7, 0)
+		tell_label.font_size = 96
+		tell_label.pixel_size = 0.012
+		tell_label.outline_size = 16
+		tell_label.no_depth_test = true
+		add_child(tell_label)
+	tell_label.text = txt
+	tell_label.modulate = col
+	tell_label.visible = true
+	sfx("hicks")
+
+func _lock_slam_target() -> void:
+	slam_from = global_position
+	var tp := nearest_player()
+	slam_to = Vector3(tp.global_position.x, 0, tp.global_position.z) if tp else global_position
+	var a := arena.grow(-radius)
+	slam_to.x = clampf(slam_to.x, a.position.x, a.end.x)
+	slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)
+	call_al("Fx", "ring", [slam_to + Vector3.UP * 0.1, Color(1, 0.2, 0.3), radius + 1.5])
 
 func _start_phase(ph: int) -> void:
 	phase = ph
@@ -209,13 +267,7 @@ func _start_phase(ph: int) -> void:
 		P.SLAM:
 			ptimer = SLAM_TIME
 			slam_from = global_position
-			var tp := nearest_player()
-			slam_to = Vector3(tp.global_position.x, 0, tp.global_position.z) if tp else global_position
-			var a := arena.grow(-radius)
-			slam_to.x = clampf(slam_to.x, a.position.x, a.end.x)
-			slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)
 			call_al("Fx", "ring", [slam_to + Vector3.UP * 0.1, Color(1, 0.2, 0.3), radius + 1.5])
-			sfx("hicks")
 		P.SPAWN:
 			ptimer = 1.2
 			if spawner and spawner.has_method("spawn_minions"):
