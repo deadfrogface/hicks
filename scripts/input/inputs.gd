@@ -140,10 +140,13 @@ func _poll(i: int) -> void:
 	_cur[i] = now
 	if i == 0 and solo and slots[0] != null:
 		_solo_switch(now)
-	if i == 0 and join_enabled:
+	if i == 0:
+		var reclaim := not lost_pids().is_empty()
 		for dev in now.keys():
 			if _edge(i, dev, "confirm") and pid_of(dev) == -1:
-				_join(dev)
+				# Rückkehr eines abgezogenen Controllers geht immer, neue Beitritte nur mit join_enabled
+				if join_enabled or (reclaim and dev != KEYBOARD):
+					_join(dev)
 
 func _solo_switch(now: Dictionary) -> void:
 	for dev in now.keys():
@@ -161,6 +164,10 @@ func _solo_switch(now: Dictionary) -> void:
 			active = true
 		if active:
 			slots[0] = dev
+			if not connected[0]:
+				connected[0] = true
+				device_returned.emit(0)
+				_update_lost_pause()
 			if dev != KEYBOARD:
 				_mouse_active = false
 			return
@@ -304,6 +311,11 @@ func load_bindings() -> void:
 # ---------- Spieler/Slots ----------
 func _join(dev: int) -> int:
 	if solo and slots[0] != null:
+		if not connected[0] and dev != KEYBOARD:
+			slots[0] = dev
+			connected[0] = true
+			device_returned.emit(0)
+			_update_lost_pause()
 		return 0
 	# Controller neu verbunden (evtl. neue ID): verlorenen Slot übernehmen
 	for pid in MAX_PLAYERS:
@@ -444,6 +456,7 @@ func _on_joy_changed(dev: int, is_conn: bool) -> void:
 # ---------- Controller verloren: Spiel pausieren ----------
 var pause_on_lost := true
 var _lost_paused := false
+var _was_paused := false   # Pausemenü war schon offen -> beim Fortsetzen nicht entpausieren
 var _lost_layer: CanvasLayer
 
 func lost_pids() -> Array:
@@ -460,13 +473,15 @@ func _update_lost_pause() -> void:
 	if lost.is_empty():
 		if _lost_paused:
 			_lost_paused = false
-			get_tree().paused = false
+			if not _was_paused:
+				get_tree().paused = false
 		if _lost_layer:
 			_lost_layer.queue_free()
 			_lost_layer = null
 		return
 	if not _lost_paused:
 		_lost_paused = true
+		_was_paused = get_tree().paused
 		get_tree().paused = true
 	if not _lost_layer:
 		_lost_layer = CanvasLayer.new()
@@ -491,7 +506,13 @@ func _update_lost_pause() -> void:
 func _lost_input_check() -> void:
 	if _lost_paused and Input.is_physical_key_pressed(KEY_ENTER):
 		for pid in lost_pids():
-			leave(pid)
+			if pid == 0 and (solo or joined_pids().size() == 1):
+				# P1 nicht rauswerfen: Tastatur übernimmt
+				slots[0] = KEYBOARD
+				connected[0] = true
+				device_returned.emit(0)
+			else:
+				leave(pid)
 		_update_lost_pause()
 
 # ---------- Abfragen ----------
