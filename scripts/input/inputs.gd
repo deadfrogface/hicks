@@ -107,6 +107,7 @@ func _process(d: float) -> void:
 	_hotjoin_tick(d)
 	_lost_input_check()
 	_emote_tick(d)
+	_frost_hook()
 	var pz := get_tree().paused
 	if pz and not _tree_paused:
 		stop_rumble_all()   # Pause/Game Over: laufende Muster sofort aus
@@ -832,6 +833,15 @@ func _mouse_in_view(pid: int, c: Camera3D) -> Vector2:
 		var vsz := Vector2(c.get_viewport().size)
 		return (root_mp - r.position) / r.size * vsz
 	return c.get_viewport().get_mouse_position()
+
+## Frost-Rumble direkt über game.frost_changed – kein Hook in Gegner-Code nötig.
+func _frost_hook() -> void:
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.has_signal("frost_changed") and not g.is_connected("frost_changed", _on_frost):
+		g.connect("frost_changed", _on_frost)
+
+func _on_frost(pid: int, on: bool) -> void:
+	if on: rumble_event(pid, "frost")
 
 func _player_node(pid: int):
 	for n in get_tree().get_nodes_in_group("players"):
