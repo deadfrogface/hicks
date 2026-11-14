@@ -7,6 +7,7 @@ extends Node
 ##   held(pid, action) -> bool
 ##   any_pressed(action) -> int    (pid oder -1; für Menüs, inkl. nicht beigetretener Geräte = -2)
 ##   get_move3/get_aim3(pid, cam=null) -> Vector3 auf XZ (3D, Maus-Zielen per Raycast im eigenen Split-Viewport)
+##   solo = true: alle Geräte steuern P1, kein weiterer Beitritt
 ##   rumble(pid, weak, strong, dur)
 ##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
@@ -32,6 +33,13 @@ var _beat_t := [0.0, 0.0, 0.0, 0.0]
 const ACTIONS := ["chili", "water", "dash", "confirm", "pause"]
 
 var join_enabled := true
+## Solo: jedes Gerät steuert P1 (zuletzt benutztes gewinnt), keine weiteren Beitritte.
+var solo := false:
+	set(v):
+		solo = v
+		if v:
+			for pid in range(1, MAX_PLAYERS):
+				leave(pid)
 ## pid -> device der beigetretenen Spieler (read-only, für game.gd)
 var devices: Dictionary:
 	get:
@@ -63,6 +71,8 @@ func _ready() -> void:
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and e.relative.length() > 2.0:
 		_mouse_active = true
+		if solo and slots[0] != null:
+			slots[0] = KEYBOARD
 	elif e is InputEventKey and e.pressed and e.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 		_mouse_active = false
 
@@ -107,10 +117,32 @@ func _poll(i: int) -> void:
 			st[a] = _raw(dev, a)
 		now[dev] = st
 	_cur[i] = now
+	if i == 0 and solo and slots[0] != null:
+		_solo_switch(now)
 	if i == 0 and join_enabled:
 		for dev in now.keys():
 			if _edge(i, dev, "confirm") and pid_of(dev) == -1:
 				_join(dev)
+
+func _solo_switch(now: Dictionary) -> void:
+	for dev in now.keys():
+		if dev == slots[0]:
+			continue
+		var active := false
+		for a in ACTIONS:
+			if now[dev][a]:
+				active = true
+		if dev == KEYBOARD:
+			for k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+				if Input.is_physical_key_pressed(k):
+					active = true
+		elif _stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, 0.5) != Vector2.ZERO or _stick(dev, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, 0.5) != Vector2.ZERO:
+			active = true
+		if active:
+			slots[0] = dev
+			if dev != KEYBOARD:
+				_mouse_active = false
+			return
 
 func _edge(i: int, dev: int, a: String) -> bool:
 	var c: bool = _cur[i].get(dev, {}).get(a, false)
@@ -144,6 +176,8 @@ func _raw(dev: int, a: String) -> bool:
 
 # ---------- Spieler/Slots ----------
 func _join(dev: int) -> int:
+	if solo and slots[0] != null:
+		return 0
 	for pid in MAX_PLAYERS:
 		if slots[pid] == null:
 			slots[pid] = dev
@@ -241,6 +275,8 @@ func any_pressed(action: String) -> int:
 	for dev in _cur[i].keys():
 		if _edge(i, dev, action):
 			var p := pid_of(dev)
+			if p == -1 and solo and slots[0] != null:
+				return 0
 			return p if p != -1 else -2
 	return -1
 
