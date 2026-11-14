@@ -1215,10 +1215,49 @@ func _on_enemy_died(e: Node) -> void:
 		get_tree().create_timer(0.4, true, false, true).timeout.connect(confetti.bind(e3.global_position + Vector3(2, 0, -1), 80))
 		return
 	_fx_parent().add_child(FxBurst3D.ring(e3.global_position, Color(1, 0.9, 0.5, 0.8), big * 2.5, 0.25))
+	var ec = e.get("color")
+	var col: Color = ec if ec is Color else Color(1, 0.6, 0.4)
+	_fx_parent().add_child(FxBurst3D.make(e3.global_position + Vector3.UP * big, col, 10, 0.7, false))
+	_splat(e3.global_position, col, big * 1.3)
 	if randf() < 0.5:
 		pop_text(e3.global_position, DEATH_WORDS[randi() % DEATH_WORDS.size()], Color(1, 0.95, 0.8))
 	shake(0.12)
 	hitstop(0.025)
+
+## Boden-Klecks beim Tod in Gegnerfarbe, gepoolt (max 24), verblasst
+var _splats: Array = []
+var _splat_i := 0
+func _splat(pos: Vector3, col: Color, r: float) -> void:
+	if FxModels._HL: return
+	var mi: MeshInstance3D
+	if _splats.size() < 24:
+		mi = MeshInstance3D.new()
+		var cm := CylinderMesh.new(); cm.top_radius = 0.5; cm.bottom_radius = 0.5; cm.height = 0.01; cm.radial_segments = 10; cm.rings = 1
+		mi.mesh = cm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fx_parent().add_child(mi)
+		_splats.append(mi)
+	else:
+		var v = _splats[_splat_i % 24]
+		_splat_i += 1
+		if not is_instance_valid(v):
+			_splats.clear(); _splat_i = 0
+			return
+		mi = v
+	var m2 := mi.material_override as StandardMaterial3D
+	m2.albedo_color = Color(col.darkened(0.15), 0.55)
+	mi.global_position = Vector3(pos.x, 0.025 + randf() * 0.01, pos.z)
+	mi.rotation.y = randf() * TAU
+	mi.scale = Vector3(r * 0.3, 1, r * 0.3)
+	mi.visible = true
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(r * 1.1, 1, r * 0.9), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.0)
+	tw.tween_property(m2, "albedo_color:a", 0.0, 1.5)
 
 func _on_player_died(p: Node) -> void:
 	if p is Node3D and is_instance_valid(p):
