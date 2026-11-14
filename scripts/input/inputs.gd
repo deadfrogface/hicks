@@ -10,6 +10,7 @@ extends Node
 ##   solo = true: alle Geräte steuern P1, kein weiterer Beitritt
 ##   rumble(pid, weak, strong, dur), rumble_event(pid, "hicks"|"hit"|"chili"|...), rumble_enabled, rumble_strength
 ##   Umbelegen: start_capture(pid, action) -> Signal rebound(action, label); reset_bindings(); glyph() folgt
+##   Optionen: swap_sticks, deadzone_scale (0.3-2), calibrate(dev) gegen Stick-Drift (auto bei Join)
 ##   HICKS_BOT=1: alle Spieler werden Test-Bots (set_bot(pid, on))
 ##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
@@ -274,6 +275,8 @@ func save_bindings() -> void:
 	for a in REBINDABLE:
 		c.set_value("pad", a, bind_pad[a])
 		c.set_value("key", a, bind_key[a])
+	c.set_value("opts", "swap_sticks", swap_sticks)
+	c.set_value("opts", "deadzone_scale", deadzone_scale)
 	c.save(CFG_PATH)
 
 func load_bindings() -> void:
@@ -283,6 +286,10 @@ func load_bindings() -> void:
 	for a in REBINDABLE:
 		bind_pad[a] = c.get_value("pad", a, bind_pad[a])
 		bind_key[a] = c.get_value("key", a, bind_key[a])
+	set_block_signals(true)
+	swap_sticks = c.get_value("opts", "swap_sticks", false)
+	deadzone_scale = c.get_value("opts", "deadzone_scale", 1.0)
+	set_block_signals(false)
 
 # ---------- Spieler/Slots ----------
 func _join(dev: int) -> int:
@@ -304,6 +311,7 @@ func _join(dev: int) -> int:
 			_last_aim[pid] = Vector2.RIGHT
 			if bot_mode:
 				bots[pid] = true
+			calibrate(dev)
 			player_joined.emit(pid)
 			rumble_event(pid, "join")
 			return pid
@@ -455,8 +463,35 @@ func any_pressed(action: String) -> int:
 			return p if p != -1 else -2
 	return -1
 
+## Optionen (gespeichert in input.cfg): Sticks tauschen (Linkshänder), Deadzone-Faktor.
+var swap_sticks := false:
+	set(v):
+		swap_sticks = v
+		save_bindings()
+var deadzone_scale := 1.0:
+	set(v):
+		deadzone_scale = clampf(v, 0.3, 2.0)
+		save_bindings()
+var _rest := {}   # "dev:ax" -> Ruhe-Offset (Stick-Drift)
+
+## Misst die Ruheposition der Sticks (bei Join automatisch). Nur kleine Offsets werden übernommen.
+func calibrate(dev: int) -> void:
+	if dev < 0 or dev >= 100:
+		return
+	for ax in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+		var v := Input.get_joy_axis(dev, ax)
+		_rest["%d:%d" % [dev, ax]] = v if absf(v) < 0.15 else 0.0
+
+func _axis(dev: int, ax: int) -> float:
+	if swap_sticks:
+		ax = {JOY_AXIS_LEFT_X: JOY_AXIS_RIGHT_X, JOY_AXIS_LEFT_Y: JOY_AXIS_RIGHT_Y, JOY_AXIS_RIGHT_X: JOY_AXIS_LEFT_X, JOY_AXIS_RIGHT_Y: JOY_AXIS_LEFT_Y}.get(ax, ax)
+	var r: float = _rest.get("%d:%d" % [dev, ax], 0.0)
+	var v := Input.get_joy_axis(dev, ax) - r
+	return clampf(v / (1.0 - absf(r)), -1.0, 1.0) if v * r < 0 else clampf(v, -1.0, 1.0)
+
 func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
-	var v := Vector2(Input.get_joy_axis(dev, ax), Input.get_joy_axis(dev, ay))
+	dz = clampf(dz * deadzone_scale, 0.02, 0.9)
+	var v := Vector2(_axis(dev, ax), _axis(dev, ay))
 	var l := v.length()
 	if l < dz:
 		return Vector2.ZERO
