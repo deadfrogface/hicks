@@ -112,6 +112,7 @@ func _process(d: float) -> void:
 	_coop_tick(d)
 	_market_tick()
 	_grillmeister_tick()
+	_revive_hint_tick()
 	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
@@ -430,6 +431,7 @@ func save_bindings() -> void:
 	c.set_value("opts", "aim_assist_strength", aim_assist_strength)
 	c.set_value("opts", "deadzone_pid", deadzone_pid)
 	c.set_value("opts", "tutorial_enabled", tutorial_enabled)
+	c.set_value("opts", "bot_level", bot_level)
 	if c.has_section("pad_profiles"):
 		c.erase_section("pad_profiles")
 	var i := 0
@@ -466,6 +468,7 @@ func load_bindings() -> void:
 	aim_assist_strength = c.get_value("opts", "aim_assist_strength", 0.6)
 	rumble_enabled = c.get_value("opts", "rumble_enabled", true)
 	tutorial_enabled = c.get_value("opts", "tutorial_enabled", true)
+	bot_level = int(c.get_value("opts", "bot_level", 1))
 	rumble_strength = c.get_value("opts", "rumble_strength", 1.0)
 	_cfg_loading = false
 	set_block_signals(false)
@@ -989,9 +992,33 @@ func _frost_hook() -> void:
 	for sig in ["hicks_chain", "chain_window"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain):
 			g.connect(sig, _on_chain)
+	_revive_hint_shown = false
+	if g.has_signal("player_revived") and not g.is_connected("player_revived", _on_revived):
+		g.connect("player_revived", _on_revived)
 	for sig in ["hicks_chain", "hicks_chain_multi"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain_rumble):
 			g.connect(sig, _on_chain_rumble)
+
+## Revive-Rumble: Wiederbelebter voll, Helfer in 8 m leicht.
+func _on_revived(pid = 0) -> void:
+	if typeof(pid) != TYPE_INT: return
+	rumble_event(pid, "revive")
+	var rn = _player_node(pid)
+	if not (rn is Node3D): return
+	for q in joined_pids():
+		if q == pid: continue
+		var n = _player_node(q)
+		if n is Node3D and _xz(n.global_position).distance_to(_xz(rn.global_position)) < 8.5:
+			rumble_event(q, "revive", 0.6)
+
+## Revive-Hinweis 1x pro Lauf, sobald im Koop jemand umfällt.
+var _revive_hint_shown := false
+func _revive_hint_tick() -> void:
+	if _revive_hint_shown or not tutorial_enabled or joined_pids().size() < 2 or joined_pids().size() <= bots.size():
+		return
+	if _group("downed").is_empty(): return
+	_revive_hint_shown = true
+	_show_hint("MITSPIELER UMGEFALLEN! Anzielen + 2 s hicksen = Revive", Color(0.55, 1.0, 0.6), 3.0)
 
 ## Kettenblitz-Rumble: hicks_chain(a, b, hits) oder hicks_chain_multi(players: Array, hits).
 ## 2er = "chain", 3er/4er = "chain_multi" (stärker). hits hebt die Stärke leicht.
@@ -1212,7 +1239,7 @@ func _bot_think(pid: int) -> void:
 	if e:
 		var to := Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z)
 		var d := to.length()
-		b["aim"] = to.normalized() if d > 0.01 else b.get("aim", Vector2.RIGHT)
+		b["aim"] = to.normalized().rotated(sin(t * 1.7 + pid) * (1.0 - BOT_SKILL) * 0.45) if d > 0.01 else b.get("aim", Vector2.RIGHT)
 		var dir := to.normalized()
 		if d > 10.0:
 			mv += dir                       # ranlaufen
@@ -1297,7 +1324,18 @@ func _near_mint(pos: Vector3, r: float) -> bool:
 			return true
 	return false
 
+## Bot-Stärke fürs Solo-/Koop-Menü: 0 LEICHT, 1 MITTEL, 2 SCHWER (gespeichert). HICKS_BOT_SKILL (0..1) überschreibt.
+const BOT_LEVELS := ["LEICHT", "MITTEL", "SCHWER"]
+const BOT_LEVEL_SKILL := [0.35, 0.7, 0.95]
 var BOT_SKILL := clampf(float(OS.get_environment("HICKS_BOT_SKILL")) if OS.get_environment("HICKS_BOT_SKILL") != "" else 0.7, 0.0, 1.0)
+var bot_level := 1:
+	set(v):
+		bot_level = clampi(v, 0, 2)
+		var env := OS.get_environment("HICKS_BOT_SKILL")
+		BOT_SKILL = clampf(float(env), 0.0, 1.0) if env != "" else BOT_LEVEL_SKILL[bot_level]
+		if not _cfg_loading and is_inside_tree(): save_bindings()
+func bot_level_name(l := -1) -> String:
+	return BOT_LEVELS[clampi(bot_level if l < 0 else l, 0, 2)]
 var _dz_frame := -1
 var _dz_cache: Array = []
 ## [[Vector3 pos, float radius], ...], einmal pro Frame gesammelt. Duck-typed, damit fremde Skripte unberührt bleiben.
