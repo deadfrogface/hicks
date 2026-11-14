@@ -320,14 +320,18 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 
 
 ## Perk-Wahl (game.perk_offer): pro Spieler 3 Karten in seiner View, links/rechts + X, Auto-Pick nach 8 s (Core).
-func _on_perk_offer(pid: int, ids: Array) -> void:
+func _on_perk_offer(pid, ids) -> void:
+	if pid == null or not (ids is Array) or ids.is_empty(): return
+	pid = int(pid)
 	perk_off[pid] = {"ids": ids, "sel": 1 if ids.size() > 1 else 0, "t": 0.0, "lx": 0.0}
 	UiUtil.sfx("ui_pause")
 
-func _on_perk_chosen(pid: int, id: String, lvl: int) -> void:
+func _on_perk_chosen(pid, id, lvl) -> void:
+	if pid == null or id == null: return
+	pid = int(pid); id = str(id); lvl = int(lvl) if lvl != null else 1
 	perk_off.erase(pid)
 	var g := _game()
-	var nm := id.to_upper()
+	var nm: String = id.to_upper()
 	if g and "PERKS" in g and g.PERKS.has(id): nm = g.PERKS[id].name
 	perk_done[pid] = [nm, lvl, 1.2]
 	UiUtil.sfx("ui_select")
