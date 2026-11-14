@@ -60,7 +60,7 @@ func _draw() -> void:
 	# Rekord
 	var best := UiUtil.load_best()
 	if best.score > 0:
-		var bt := "★ %d   ~ %d" % [best.score, best.wave]
+		var bt := "* %d   W %d" % [best.score, best.wave]
 		var bw := font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 		draw_string(font, Vector2(sz.x / 2 - bw / 2, sz.y * 0.48), bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d"))
 	# Chili + Wasser Icons

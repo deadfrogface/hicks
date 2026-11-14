@@ -3,8 +3,8 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AIM, RUMBLE, B_CHILI, B_WATER, B_DASH, B_RESET, TITLE }
-const N_ITEMS := 10
+enum { RESUME, SFXV, MUSICV, AIM, RUMBLE, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_RESET, TITLE }
+const N_ITEMS := 12
 const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash"}
 var pid := 0
 var capturing := ""
@@ -73,6 +73,13 @@ func _change(d: int) -> void:
 			opts.rumble = not opts.rumble
 			var inp := UiUtil.autoload("Inputs")
 			if opts.rumble and inp and inp.has_method("rumble_all"): inp.rumble_all(0.4, 0.4, 0.2)
+		STICKS, DEADZ:
+			var ip := UiUtil.autoload("Inputs")
+			if ip and "swap_sticks" in ip:
+				if sel == STICKS: ip.swap_sticks = not ip.swap_sticks
+				else: ip.deadzone_scale = snappedf(clampf(ip.deadzone_scale + d * 0.1, 0.3, 2.0), 0.1)
+			UiUtil.sfx("hicks")
+			return
 		_: return
 	UiUtil.set_opts(opts)
 	UiUtil.sfx("hicks")
@@ -112,11 +119,11 @@ func _draw() -> void:
 	draw_rect(Rect2(c + Vector2(10, -36) * s, Vector2(20, 72) * s), Color.WHITE)
 	var inp := UiUtil.autoload("Inputs")
 	var gl := func(a: String) -> String:
-		if capturing == a: return "…" if fmod(t * 3.0, 1.0) > 0.5 else "?"
+		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
 		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE", ("x%.1f" % inp.deadzone_scale) if inp and "deadzone_scale" in inp else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
 	for i in items.size():
-		var p := Vector2(sz.x * 0.12, sz.y * 0.27 + i * 46)
+		var p := Vector2(sz.x * 0.12, sz.y * 0.27 + i * minf(46.0, sz.y * 0.68 / items.size()))
 		var on := i == sel
 		if on:
 			draw_rect(Rect2(p - Vector2(20, 32), Vector2(sz.x * 0.46, 42)), Color(1, 1, 1, 0.15))
@@ -128,9 +135,9 @@ func _draw() -> void:
 	# Highscores
 	var hx := sz.x * 0.66
 	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.24), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
-	draw_string(font, Vector2(hx, sz.y * 0.31), "★ HIGHSCORES", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	draw_string(font, Vector2(hx, sz.y * 0.31), "* HIGHSCORES", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
 	if table.is_empty():
-		draw_string(font, Vector2(hx, sz.y * 0.4), "–", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, 0.5))
+		draw_string(font, Vector2(hx, sz.y * 0.4), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, 0.5))
 	for i in table.size():
 		var e: Dictionary = table[i]
 		var y := sz.y * 0.4 + i * 44
@@ -139,4 +146,4 @@ func _draw() -> void:
 		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.6))
 
 func _bar(v: int) -> String:
-	return "◀ " + "■".repeat(v) + "□".repeat(10 - v) + " ▶"
+	return "< " + "#".repeat(v) + "-".repeat(10 - v) + " >"

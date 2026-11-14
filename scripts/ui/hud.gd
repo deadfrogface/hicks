@@ -114,7 +114,7 @@ func _draw() -> void:
 	var g := UiUtil.game()
 	var combo := int(UiUtil.prop(g, ["combo"], 0)) if g else 0
 	if combo >= 2:
-		var ct := "%d× COMBO" % combo
+		var ct := "%dx COMBO" % combo
 		var cfs := 28 + mini(combo, 20) * 2
 		var cw := font.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
 		var cc := Color("ffd94d").lerp(Color("ff3355"), clampf(combo / 15.0, 0.0, 1.0))

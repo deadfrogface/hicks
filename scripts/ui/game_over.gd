@@ -62,7 +62,7 @@ func _draw() -> void:
 		var wt := "%d" % wave
 		var ww := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
 		draw_string(font, Vector2(sz.x / 2 - ww / 2, sz.y * 0.58), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color.WHITE)
-	var st := ("★ " if record else "") + str(score)
+	var st := ("* " if record else "") + str(score)
 	var sw := font.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
 	draw_string(font, Vector2(sz.x / 2 - sw / 2, sz.y * 0.66), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color("ffd94d") if record else Color.WHITE)
 	if cooldown <= 0.0:
