@@ -13,6 +13,7 @@ func _init() -> void:
 	score = 15
 
 func build_visual() -> void:
+	if use_model("build_bear"): return
 	body = part(sphere(radius), Vector3(0, radius, 0), color)
 	var head := part(sphere(0.55), Vector3(0, radius * 2.0 + 0.2, 0.15), color.lightened(0.05))
 	part(sphere(0.2), Vector3(-0.4, 0.45, 0), color.darkened(0.2), Vector3.ONE, head)
@@ -47,5 +48,8 @@ func cough(dir: Vector3) -> void:
 		c.global_position = global_position + dir * radius + Vector3.UP * 1.4
 
 func animate(_delta: float) -> void:
+	if model:
+		fx_anim("animate_bear", [cough_anim / 0.4])
+		return
 	var s := 1.0 + (0.25 if cough_anim > 0 else 0.0) + sin(t * 6.0) * 0.03
 	body.scale = Vector3(s, 1.0 / s, s)

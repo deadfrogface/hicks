@@ -30,6 +30,9 @@ func _ready() -> void:
 	fx_shake(12.0)
 
 func build_visual() -> void:
+	if use_model("build_diaphragm", [radius]):
+		_make_bar()
+		return
 	membrane = part(sphere(radius), Vector3(0, radius * 0.7, 0), color, Vector3(1.4, 0.7, 1.0))
 	for i in 7:
 		var rib := part(BoxMesh.new(), Vector3(-2.7 + i * 0.9, radius * 0.7, 0), color.lightened(0.25), Vector3(0.15, radius * 1.3, radius * 1.9))
@@ -39,6 +42,9 @@ func build_visual() -> void:
 	part(sphere(0.25), Vector3(-1.0, radius * 1.1, radius * 0.85 + 0.4), Color.BLACK)
 	part(sphere(0.25), Vector3(1.0, radius * 1.1, radius * 0.85 + 0.4), Color.BLACK)
 	mouth = part(sphere(0.5), Vector3(0, radius * 0.5, radius * 0.95), Color(0.25, 0.02, 0.05))
+	_make_bar()
+
+func _make_bar() -> void:
 	bar = Label3D.new()
 	bar.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	bar.position = Vector3(0, radius * 2.2, 0)
@@ -151,6 +157,9 @@ func animate(_delta: float) -> void:
 	var s := 1.0 + pulse * 0.25 + sin(t * 3.0) * 0.05
 	if phase == P.INHALE: s += 0.3 * (1.0 - ptimer / 1.8)
 	visual.scale = Vector3(s, 1.0 / sqrt(s), s)
-	mouth.scale = Vector3.ONE * (2.5 if phase in [P.INHALE, P.EXHALE] else 1.0)
+	if model:
+		fx_anim("animate_diaphragm", [clampf(pulse + (0.5 if hp < max_hp * 0.5 else 0.0), 0.0, 1.0)])
+	else:
+		mouth.scale = Vector3.ONE * (2.5 if phase in [P.INHALE, P.EXHALE] else 1.0)
 	var n := int(20.0 * hp / max_hp)
 	bar.text = "ZWERCHFELL\n" + "|".repeat(n) + ".".repeat(20 - n)

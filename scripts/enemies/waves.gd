@@ -12,6 +12,8 @@ signal enemy_killed(enemy: Node, score: int)
 const BEAR := preload("res://scenes/enemies/cough_bear.tscn")
 const GHOST := preload("res://scenes/enemies/sneeze_ghost.tscn")
 const BOSS := preload("res://scenes/enemies/diaphragm_boss.tscn")
+const HEDGEHOG := preload("res://scenes/enemies/fart_hedgehog.tscn")
+const FROG := preload("res://scenes/enemies/yawn_frog.tscn")
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
 @export var autostart := false
@@ -81,10 +83,21 @@ func _begin_wave(n: int) -> void:
 	else:
 		var count := 3 + n * 2 + (players - 1) * 2
 		for i in count:
-			var ghost_share := clampf(0.2 + n * 0.06, 0.2, 0.6)
-			to_spawn.append("ghost" if randf() < ghost_share else "bear")
+			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
 	wave_started.emit(n)
+
+func _pick_kind(n: int) -> String:
+	var w := {"bear": 1.0, "ghost": clampf(0.25 + n * 0.08, 0.25, 0.8)}
+	if n >= 3: w["hedgehog"] = clampf(0.2 + (n - 3) * 0.08, 0.2, 0.6)
+	if n >= 4: w["frog"] = clampf(0.2 + (n - 4) * 0.06, 0.2, 0.5)
+	var total := 0.0
+	for k in w: total += w[k]
+	var r := randf() * total
+	for k in w:
+		r -= w[k]
+		if r <= 0: return k
+	return "bear"
 
 func _edge_point() -> Vector3:
 	var v := _edge2()
@@ -109,6 +122,12 @@ func _spawn(kind: String) -> Node:
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
 		"ghost":
 			e = GHOST.instantiate()
+			e.position = _edge_point()
+		"hedgehog":
+			e = HEDGEHOG.instantiate()
+			e.position = _edge_point()
+		"frog":
+			e = FROG.instantiate()
 			e.position = _edge_point()
 		_:
 			e = BEAR.instantiate()

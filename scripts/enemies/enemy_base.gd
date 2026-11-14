@@ -24,6 +24,7 @@ var arena := Rect2(-18, -12, 36, 24)   # XZ-Rechteck in Metern, setzt waves.gd
 var visual: Node3D
 var _contact_cd := 0.0
 var _mats: Array[StandardMaterial3D] = []
+var model: Node3D = null   # Art-Modell aus Fx.build_* (schaut nach -Z)
 
 func _ready() -> void:
 	hp = max_hp
@@ -40,6 +41,21 @@ func _ready() -> void:
 	visual.name = "Visual"
 	add_child(visual)
 	build_visual()
+
+## Art-Modell holen (Fx.build_<name>), sonst null -> eigene Primitive bauen.
+func use_model(builder: String, args := []) -> bool:
+	var f := al("Fx")
+	if f == null or not f.has_method(builder): return false
+	var m = f.callv(builder, args)
+	if not (m is Node3D): return false
+	model = m
+	visual.add_child(model)
+	return true
+
+func fx_anim(method: String, args: Array) -> void:
+	if model == null: return
+	var f := al("Fx")
+	if f and f.has_method(method): f.callv(method, [model] + args)
 
 ## Ueberschreiben: Mesh unter `visual` bauen (mit mat()/part()).
 func build_visual() -> void:
@@ -93,6 +109,9 @@ static func call_al(node_name: String, method: String, args: Array) -> void:
 func sfx(n: String) -> void: call_al("Sfx", "play", [n, global_position])
 func fx_burst(c: Color, n: int) -> void: call_al("Fx", "burst", [global_position + Vector3.UP * radius, c, n])
 func fx_shake(a: float) -> void: call_al("Fx", "shake", [a])
+
+func face_angle(dir: Vector3) -> float:
+	return atan2(-dir.x, -dir.z) if model else atan2(dir.x, dir.z)
 
 static func flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0, v.z)
@@ -157,7 +176,7 @@ func _physics_process(delta: float) -> void:
 	if hover > 0.0:
 		velocity.y = (hover + sin(t * 3.0) * 0.15 - global_position.y) * 6.0
 	else:
-		velocity.y = 0.0 if is_on_floor() else vy - gravity * delta
+		velocity.y = 0.0 if is_on_floor() and vy <= 0.0 else vy - gravity * delta
 		if global_position.y < -0.01 and not is_on_floor():
 			global_position.y = 0.0
 			velocity.y = 0.0
@@ -169,7 +188,7 @@ func _physics_process(delta: float) -> void:
 	if hover <= 0.0 and global_position.y < 0.0: global_position.y = 0.0
 	var f := flat(v)
 	if f.length() > 0.1 and visual:
-		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(f.x, f.z), 10.0 * delta)
+		visual.rotation.y = lerp_angle(visual.rotation.y, face_angle(f), 10.0 * delta)
 	for m in _mats:
 		m.emission = Color(1, 1, 1) * (2.0 if flash > 0 else 0.0)
 	if contact_damage > 0 and _contact_cd <= 0:

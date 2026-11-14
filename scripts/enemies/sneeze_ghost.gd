@@ -20,6 +20,7 @@ func _ready() -> void:
 	collision_mask = 0
 
 func build_visual() -> void:
+	if use_model("build_ghost"): return
 	part(sphere(radius), Vector3(0, radius, 0), color)
 	var cone := CylinderMesh.new()
 	cone.top_radius = radius
@@ -65,9 +66,13 @@ func think(delta: float) -> Vector3:
 	return Vector3.ZERO
 
 func animate(_delta: float) -> void:
+	if model:
+		fx_anim("animate_ghost", [(1.0 - timer / 0.7) if state == S.WINDUP else 0.0, state == S.DASH])
+		if state == S.DASH or state == S.WINDUP: visual.rotation.y = face_angle(dash_dir)
+		return
 	var blink := state == S.WINDUP and int(t * 14) % 2 == 0
 	for e in eyes: e.scale = Vector3(1.3, 0.15 if blink else 1.0, 1.0)
 	nose.scale = Vector3.ONE * (2.0 + sin(t * 30.0) * 0.3 if state == S.WINDUP else 1.0)
 	visual.scale = Vector3(0.8, 1.3, 0.8) if state == S.DASH else Vector3.ONE
 	if state == S.DASH or state == S.WINDUP:
-		visual.rotation.y = atan2(dash_dir.x, dash_dir.z)
+		visual.rotation.y = face_angle(dash_dir)

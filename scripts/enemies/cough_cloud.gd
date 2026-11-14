@@ -11,14 +11,23 @@ var _hit := {}
 var _t := 0.0
 var _blobs: Array[MeshInstance3D] = []
 var _mat: StandardMaterial3D
+var _model: Node3D = null
+var tint := Color(0.6, 0.85, 0.35)
+var use_art := true
+var drift_damp := 2.5
 
 func _ready() -> void:
 	add_to_group("enemy_projectiles")
 	max_life = life
 	_mat = StandardMaterial3D.new()
-	_mat.albedo_color = Color(0.6, 0.85, 0.35, 0.6)
+	_mat.albedo_color = Color(tint, 0.6)
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var f := EB.al("Fx")
+	if use_art and f and f.has_method("build_cough_cloud"):
+		_model = f.build_cough_cloud(1.0)
+		add_child(_model)
+		return
 	for i in 5:
 		var mi := MeshInstance3D.new()
 		mi.mesh = EB.sphere(1.0)
@@ -30,13 +39,17 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	position += vel * delta
-	vel = vel.move_toward(Vector3.ZERO, 2.5 * delta)
+	vel = vel.move_toward(Vector3.ZERO, drift_damp * delta)
 	r = minf(r + 0.6 * delta, max_r)
 	life -= delta
 	if life <= 0:
 		queue_free()
 		return
-	_mat.albedo_color.a = clampf(life, 0.0, 1.0) * 0.6
+	if _model:
+		_model.scale = Vector3.ONE * r * clampf(life * 2.0, 0.2, 1.0)
+		_model.rotation.y += delta
+	else:
+		_mat.albedo_color.a = clampf(life, 0.0, 1.0) * 0.6
 	for i in _blobs.size():
 		var ang := _t * 1.5 + i * TAU / 5.0
 		var b := _blobs[i]
