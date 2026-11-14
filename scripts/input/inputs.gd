@@ -1026,6 +1026,7 @@ func _frost_hook() -> void:
 	_market_hint_shown = false
 	_stall_seen.clear()
 	_wurst_seen.clear()
+	_fc_seen.clear()
 	_gm_state.clear()
 	for sig in ["hicks_chain", "chain_window"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain):
@@ -1192,6 +1193,7 @@ func _show_hint(text: String, col: Color, secs: float) -> void:
 
 ## Grillmeister: Rumble für Wurst-Anflug (Marker unter dir), Einschlag, FLAMBIER!-Ansage + Explosion.
 var _wurst_seen := {}   # instance_id -> Vector3 to
+var _fc_seen := {}   # Eiskönig-Frostkreise: instance_id -> true
 var _gm_state := {}     # instance_id -> state
 func _grillmeister_tick() -> void:
 	if get_tree().paused: return
@@ -1217,6 +1219,21 @@ func _grillmeister_tick() -> void:
 			var dd := _xz(n.global_position).distance_to(_xz(to))
 			if dd < 1.4: rumble_event(pid, "wurst_land")
 			elif dd < 5.0: rumble_event(pid, "wurst_land", clampf(0.6 - dd / 10.0, 0.15, 0.5))
+	# Eiskönig: Frostkreis unter dir -> 1 s anschwellendes Kribbeln (Ansage), Frost selbst kommt über frost_changed
+	var fc_now := {}
+	for h in hz:
+		if not is_instance_valid(h) or not _script_is(h, "frost_circle.gd"): continue
+		var id: int = h.get_instance_id()
+		fc_now[id] = true
+		if _fc_seen.has(id): continue
+		_fc_seen[id] = true
+		var rr: float = float(h.get("r")) + 1.5
+		for pid in joined_pids():
+			var n = _player_node(pid)
+			if n is Node3D and _xz(n.global_position).distance_to(_xz(h.global_position)) < rr:
+				rumble_event(pid, "ek_tell")
+	for id in _fc_seen.keys():
+		if not fc_now.has(id): _fc_seen.erase(id)
 	for m in _group("minibosses"):
 		if not is_instance_valid(m) or not _script_is(m, "grill_master.gd"): continue
 		var id: int = m.get_instance_id()
@@ -1623,7 +1640,8 @@ const RUMBLE_PATTERNS := {
 	"flambe_tell": [[0.15, 0.0, 0.1, 0.05], [0.3, 0.1, 0.1, 0.05], [0.5, 0.2, 0.12, 0.0]],   # anschwellen
 	"flambe": [[1.0, 1.0, 0.18, 0.0], [0.5, 0.6, 0.25, 0.0]],   # Stichflamme
 	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],
-	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],   # Kufen-Surren beim Rutschen
+	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],
+	"ek_tell": [[0.0, 0.15, 0.12, 0.08], [0.1, 0.3, 0.12, 0.08], [0.25, 0.5, 0.15, 0.0]],   # Frostkreis knistert unter dir   # Kufen-Surren beim Rutschen
 	"softeis_tell": [[0.0, 0.2, 0.06, 0.1], [0.0, 0.35, 0.06, 0.1], [0.2, 0.5, 0.08, 0.0]],   # Kanone lädt auf dich   # Kettenblitz-Zap
 	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
 }
@@ -1632,9 +1650,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
