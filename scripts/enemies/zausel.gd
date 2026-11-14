@@ -108,7 +108,7 @@ func _tell_targets() -> void:
 	timer = 0.8
 	targets.clear()
 	sfx("zw_tell")
-	var n := 1 + (1 if hp < max_hp * 0.5 else 0)
+	var n := 1 + (1 if hp < max_hp * 0.5 else 0) + (1 if is_raging else 0)
 	for i in n:
 		var pl: Node3D = nearest_player() if i == 0 else ps.pick_random()
 		var tp := flat(pl.global_position)
@@ -122,7 +122,7 @@ func _tell_targets() -> void:
 
 func _puff() -> void:
 	state = S.WALK
-	puff_t = randf_range(5.0, 6.5)
+	puff_t = randf_range(5.0, 6.5) * rage_k()
 	puff_anim = 0.5
 	sfx("zw_puff")
 	fx_burst(Color(1, 0.75, 0.9), 16)

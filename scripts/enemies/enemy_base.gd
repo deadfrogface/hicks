@@ -161,6 +161,26 @@ func take_damage(amount: float, source = null) -> void:
 	call_al("Fx", "hit_flash", [self])
 	sfx("elite_hit" if has_meta("elite") else "hit")
 	if hp <= 0: die()
+	else: check_rage()
+
+## Mini-Boss-Wutphase: einmalig unter RAGE_AT HP. Tempo x1.3, Cooldowns x0.7 (rage_k()).
+## Hooks: Fx.rage(enemy) optional, Sfx "miniboss_rage", Signal raged.
+signal raged(enemy)
+const RAGE_AT := 0.4
+var is_raging := false
+func check_rage() -> void:
+	if is_raging or dead or not is_in_group("minibosses") or hp > max_hp * RAGE_AT: return
+	is_raging = true
+	speed *= 1.3
+	flash = 0.4
+	fx_shake(10.0)
+	fx_burst(Color(1, 0.2, 0.1), 24)
+	sfx("miniboss_rage")
+	call_al("Fx", "rage", [self])
+	call_al("Fx", "pop_text", [global_position + Vector3.UP * 3.6, "WUT!", Color(1, 0.25, 0.15)])
+	raged.emit(self)
+func rage_k() -> float:
+	return 0.7 if is_raging else 1.0
 
 func die() -> void:
 	if dead: return

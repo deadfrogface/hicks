@@ -93,7 +93,7 @@ func think(delta: float) -> Vector3:
 			if fmod(timer, 0.15) < delta: flash = 0.06
 			if timer <= 0.0:
 				state = S.GLIDE
-				frost_t = randf_range(6.0, 8.0)
+				frost_t = randf_range(6.0, 8.0) * rage_k()
 				if tell_label: tell_label.visible = false
 			return vel
 	return Vector3.ZERO
@@ -116,7 +116,7 @@ func _frost_circles() -> void:
 		get_parent().add_child(c)
 
 func _throw() -> void:
-	throw_t = randf_range(7.0, 9.0)
+	throw_t = randf_range(7.0, 9.0) * rage_k()
 	var scoops := 0
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e.get("tier") != null: scoops += 1

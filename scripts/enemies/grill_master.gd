@@ -128,7 +128,7 @@ func think(delta: float) -> Vector3:
 func _throw() -> void:
 	var ps := alive_players()
 	if ps.is_empty(): return
-	throw_t = randf_range(2.2, 3.0)
+	throw_t = randf_range(2.2, 3.0) * rage_k()
 	throw_anim = 0.4
 	sfx("gm_throw")
 	var n := 2 + (1 if hp < max_hp * 0.5 else 0)
@@ -150,7 +150,7 @@ func _throw() -> void:
 func _flambe() -> void:
 	state = S.FLAMBE
 	timer = 0.6
-	flambe_t = randf_range(9.0, 11.0)
+	flambe_t = randf_range(9.0, 11.0) * rage_k()
 	sfx("gm_flambe")
 	fx_shake(10.0)
 	for g in _grills():

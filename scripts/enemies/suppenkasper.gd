@@ -96,10 +96,10 @@ func think(delta: float) -> Vector3:
 func _throw() -> void:
 	var ps := alive_players()
 	if ps.is_empty(): return
-	throw_t = randf_range(3.5, 4.5)
+	throw_t = randf_range(3.5, 4.5) * rage_k()
 	throw_anim = 0.4
 	sfx("sk_throw")
-	var n := 1 + (1 if hp < max_hp * 0.5 else 0)
+	var n := 1 + (1 if hp < max_hp * 0.5 else 0) + (1 if is_raging else 0)
 	for i in n:
 		var pl: Node3D = ps.pick_random() if i > 0 else nearest_player()
 		var tp := flat(pl.global_position)
@@ -118,7 +118,7 @@ func _throw() -> void:
 func _steam() -> void:
 	state = S.STEAM
 	timer = 0.6
-	steam_t = randf_range(10.0, 12.0)
+	steam_t = randf_range(10.0, 12.0) * rage_k()
 	sfx("sk_steam")
 	fx_shake(8.0)
 	for i in 3: fx_burst(Color(1, 1, 1, 0.7), 16)
