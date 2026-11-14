@@ -48,6 +48,9 @@ func _ready() -> void:
 	process_priority = -1000
 	process_physics_priority = -1000
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	var dbg = load("res://scripts/input/input_debug.gd")
+	if dbg:
+		add_child.call_deferred(dbg.new())
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and e.relative.length() > 2.0:
