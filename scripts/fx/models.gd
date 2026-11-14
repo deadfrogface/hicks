@@ -25,6 +25,30 @@ static func toon(c: Color) -> StandardMaterial3D:
 	m.rim = 0.4
 	return m
 
+## Toon-Outline (Inverted Hull) fuer alle opaken Meshes eines Modells
+static var _outline_mats := {}
+static func outline(root: Node3D, w: float = 0.035, c: Color = Color(0.08, 0.04, 0.1), force := false) -> Node3D:
+	var key := "%.3f%s" % [w, c.to_html()]
+	if not _outline_mats.has(key):
+		var o := StandardMaterial3D.new()
+		o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		o.albedo_color = c
+		o.cull_mode = BaseMaterial3D.CULL_FRONT
+		o.grow = true
+		o.grow_amount = w
+		_outline_mats[key] = o
+	var om: Material = _outline_mats[key]
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if String(mi.name).findn("shadow") >= 0:
+			continue
+		var m := mi.material_override as BaseMaterial3D
+		if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+			continue
+		if m.next_pass == null or force:
+			m.next_pass = om
+	return root
+
 static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Material, scale := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = name

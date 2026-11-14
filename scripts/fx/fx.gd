@@ -152,6 +152,8 @@ func hit_flash(node: Node) -> void:
 	hit_squash(node)
 	if node is Node3D and is_instance_valid(node):
 		_flash3d(node as Node3D)
+		if node.is_in_group("enemies"):
+			_fx_parent().add_child(FxBurst3D.make((node as Node3D).global_position + Vector3.UP * 0.8, Color(1, 0.95, 0.7), 5, 0.35, false))
 		return
 	if not (node is CanvasItem) or not is_instance_valid(node):
 		return
@@ -404,13 +406,13 @@ func _flash3d(n: Node3D) -> void:
 				(m as MeshInstance3D).material_overlay = null)
 
 ## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
-func build_player(pid: int) -> Node3D: return FxModels.player(player_color(pid))
-func build_bear() -> Node3D: return FxModels.bear()
-func build_ghost() -> Node3D: return FxModels.ghost()
-func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.diaphragm(radius)
+func build_player(pid: int) -> Node3D: return FxModels.outline(FxModels.player(player_color(pid)), 0.03)
+func build_bear() -> Node3D: return FxModels.outline(FxModels.bear())
+func build_ghost() -> Node3D: return FxModels.outline(FxModels.ghost())
+func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.diaphragm(radius), 0.06)
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
-func build_chili() -> Node3D: return FxModels.chili()
-func build_water() -> Node3D: return FxModels.water()
+func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.025)
+func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
 func build_bullet(pid: int) -> Node3D: return FxModels.bullet(player_color(pid))
 ## Arena inkl. Licht + WorldEnvironment, size in Metern (x, z), zentriert um den Ursprung
 func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D: return FxModels.arena(size)
@@ -456,11 +458,11 @@ func update_player(node: Node3D, heat: float, squash: float, alive: bool = true)
 		return
 	animate_player(node, int(node.get_meta("pid", 0)), heat, squash, alive)
 
-func build_hedgehog() -> Node3D: return FxModels.hedgehog()
+func build_hedgehog() -> Node3D: return FxModels.outline(FxModels.hedgehog())
 func animate_hedgehog(model: Node3D, rolling: bool) -> void:
 	FxModels.animate_hedgehog(model, rolling, _time)
 func build_frog() -> Node3D:
-	var m := FxModels.frog()
+	var m := FxModels.outline(FxModels.frog())
 	m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
 	return m
 func animate_frog(model: Node3D, open: float) -> void:
@@ -487,6 +489,11 @@ func _physics_process(delta: float) -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e is Node3D and e.has_signal("died") and not e.is_connected("died", _on_enemy_died):
 			e.connect("died", _on_enemy_died)
+		if e is Node3D and (e.has_meta("elite") or e.is_in_group("elites")) and not e.has_meta("fx_elite"):
+			var em = e.get("model")
+			if em is Node3D:
+				e.set_meta("fx_elite", true)
+				FxModels.outline(em, 0.06, Color(1.0, 0.8, 0.15), true)
 
 func _on_hiccup(p: Node) -> void:
 	if not (p is Node3D) or not is_instance_valid(p):
