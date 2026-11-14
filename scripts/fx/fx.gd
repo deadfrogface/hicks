@@ -34,6 +34,8 @@ func player_color(pid: int) -> Color:
 
 ## amt ~ 0.1 (klein) bis 1.0 (riesig)
 func shake(amt: float) -> void:
+	if amt > 1.5:
+		amt = amt / 20.0  # Pixel-Angaben (z.B. 3, 16) in Trauma umrechnen
 	_trauma = clampf(_trauma + amt, 0.0, 1.2)
 
 ## Kurzes Einfrieren fuer fette Treffer (Sekunden Echtzeit)
@@ -127,6 +129,8 @@ func _outline_circle(ci: CanvasItem, p: Vector2, r: float, c: Color) -> void:
 
 ## Spielerfigur: runder Kerl mit Knarre. heat 0..1, squash 0..1 (direkt nach Hicks = 1)
 func draw_player(ci: CanvasItem, pid: int, aim: Vector2, heat: float = 0.0, squash: float = 0.0, alive: bool = true) -> void:
+	if heat > 1.0:
+		heat /= 100.0  # 0..100 erlaubt
 	var base := player_color(pid)
 	var hot := base.lerp(Color(1.0, 0.15, 0.05), clampf(heat, 0.0, 1.0) * 0.8)
 	if heat > 0.8:
