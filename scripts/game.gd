@@ -27,7 +27,7 @@ var started := false
 var over := false
 var pickup_timer := 2.0
 ## Solo mode: with exactly 1 player there is no coop revive, so you get extra lives.
-const SOLO_LIVES := 3
+const SOLO_LIVES := 2
 var solo_lives := SOLO_LIVES
 ## Short freeze-frame for impact. Real-time timer, nested calls keep the longest.
 ## Budget: small hitstops (kills, revive) share a refilling real-time budget + min gap,
@@ -278,7 +278,7 @@ func _on_player_died(p: Node) -> void:
 			p.revive()
 			p.hp = p.max_hp
 			p.heat = 0.0
-			p.invuln = 2.5
+			p.invuln = 1.25
 		return
 	if final:
 		await get_tree().create_timer(1.6, true, false, true).timeout
