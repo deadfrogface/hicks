@@ -102,7 +102,9 @@ func _process(delta: float) -> void:
 
 ## Nachtmarkt: 2 Grillplatten liegen fest, Marktstaende kippen alle 5-8 s neben Spielern um.
 func _market(delta: float) -> void:
-	if wave < MARKET_WAVE: return
+	if not _is_market():
+		for h in get_tree().get_nodes_in_group("market_hazards"): h.queue_free()
+		return
 	if get_tree().get_nodes_in_group("market_hazards").is_empty() or not _has_grill():
 		var c := arena.get_center()
 		for sx in [-1.0, 1.0]:
@@ -127,6 +129,11 @@ func _market(delta: float) -> void:
 	# kippt Richtung Spieler
 	var to := Vector3(p.global_position.x - pos.x, 0.0, p.global_position.z - pos.z)
 	if to.length() > 0.1: st.look_at(pos + to, Vector3.UP)
+
+func _is_market() -> bool:
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.get("arena_name") != null: return g.arena_name == "nachtmarkt"
+	return wave >= MARKET_WAVE
 
 func _has_grill() -> bool:
 	for h in get_tree().get_nodes_in_group("market_hazards"):
