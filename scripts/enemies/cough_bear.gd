@@ -37,6 +37,13 @@ func cough(dir: Vector2) -> void:
 		get_parent().add_child(c)
 
 func _draw() -> void:
+	var f := al("Fx")
+	if f and f.has_method("draw_bear"):
+		f.draw_bear(self, cough_anim / 0.4, _facing())
+		return
+	_draw_fallback()
+
+func _draw_fallback() -> void:
 	var c := body_color()
 	var sq := 1.0 + (0.25 if cough_anim > 0 else 0.0)
 	draw_circle(Vector2(-12, -16), 7, c.darkened(0.2))
@@ -49,3 +56,7 @@ func _draw() -> void:
 	draw_circle(Vector2(7, -4), 3, Color.BLACK)
 	if cough_anim > 0:
 		draw_circle(Vector2(0, 8), 5, Color(0.3, 0.05, 0.05))
+
+func _facing() -> Vector2:
+	var p := nearest_player()
+	return global_position.direction_to(p.global_position) if p else Vector2.RIGHT

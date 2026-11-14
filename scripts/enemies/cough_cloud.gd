@@ -28,6 +28,10 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	var f := EB.al("Fx")
+	if f and f.has_method("draw_cough_cloud"):
+		f.draw_cough_cloud(self, r, clampf(life, 0.0, 1.0))
+		return
 	var a := clampf(life, 0.0, 1.0) * 0.7
 	for i in 5:
 		var ang := _t * 1.5 + i * TAU / 5.0

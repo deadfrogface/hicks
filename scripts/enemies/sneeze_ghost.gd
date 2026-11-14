@@ -52,6 +52,13 @@ func think(delta: float) -> Vector2:
 	return Vector2.ZERO
 
 func _draw() -> void:
+	var f := al("Fx")
+	if f and f.has_method("draw_ghost"):
+		f.draw_ghost(self, (1.0 - timer / 0.7) if state == S.WINDUP else 0.0, state == S.DASH, dash_dir if dash_dir != Vector2.ZERO else Vector2.RIGHT)
+		return
+	_draw_fallback()
+
+func _draw_fallback() -> void:
 	var c := body_color()
 	c.a = 0.85
 	var pts := PackedVector2Array()

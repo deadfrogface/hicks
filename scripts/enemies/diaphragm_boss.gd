@@ -105,6 +105,15 @@ func die() -> void:
 	super()
 
 func _draw() -> void:
+	var f := al("Fx")
+	if f and f.has_method("draw_diaphragm"):
+		f.draw_diaphragm(self, hp / max_hp, pulse + (0.5 if hp < max_hp * 0.5 else 0.0), radius)
+		for r in rings:
+			draw_arc(Vector2.ZERO, r[0], 0, TAU, 64, Color(1, 0.5, 0.6, clampf(1.0 - r[0] / 900.0, 0, 1)), 6)
+		return
+	_draw_fallback()
+
+func _draw_fallback() -> void:
 	var c := body_color()
 	var s := 1.0 + pulse * 0.25 + sin(t * 3.0) * 0.05
 	if phase == P.INHALE: s += 0.3 * (1.0 - ptimer / 1.8)
