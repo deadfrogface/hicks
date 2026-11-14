@@ -10,7 +10,7 @@ var shooter: Node = null
 var pid := 0
 
 func _ready() -> void:
-	var v = G.fx("make_bullet", [pid])
+	var v = G.fx("build_bullet", [pid])
 	if v == null:
 		var m := MeshInstance3D.new()
 		var s := SphereMesh.new()

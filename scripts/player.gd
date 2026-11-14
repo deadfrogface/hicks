@@ -51,7 +51,7 @@ func _ready() -> void:
 	add_child(col)
 	collision_layer = 2      # players
 	collision_mask = 1 | 4   # world + enemies
-	visual = G.fx("make_player", [pid])
+	visual = G.fx("build_player", [pid])
 	if visual == null:
 		visual = _fallback_visual()
 	add_child(visual)
@@ -72,7 +72,7 @@ func _fallback_visual() -> Node3D:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.2, 0.2, 0.8)
 	gun.mesh = bm
-	gun.position = Vector3(0, 0.9, 0.7)
+	gun.position = Vector3(0, 0.9, -0.7)
 	gun.material_override = G.mat(Color.WHITE)
 	v.add_child(gun)
 	for s in [-1, 1]:
@@ -81,7 +81,7 @@ func _fallback_visual() -> Node3D:
 		sm.radius = 0.12
 		sm.height = 0.24
 		eye.mesh = sm
-		eye.position = Vector3(0.22 * s, 1.25, 0.5)
+		eye.position = Vector3(0.22 * s, 1.25, -0.5)
 		eye.material_override = G.mat(Color.WHITE, 0.5)
 		v.add_child(eye)
 	return v
@@ -144,9 +144,9 @@ func _physics_process(dt: float) -> void:
 
 func _update_visual() -> void:
 	if not visual: return
-	visual.rotation.y = atan2(aim.x, aim.z)
+	visual.rotation.y = atan2(-aim.x, -aim.z)   # models face -Z
 	if G.fx3d():
-		G.fx("update_player", [visual, heat, squash, alive])
+		G.fx("animate_player", [visual, pid, heat, squash, alive])
 	else:
 		visual.scale = Vector3(1.0 + squash * 0.25, 1.0 - squash * 0.2, 1.0 + squash * 0.25)
 		visual.visible = invuln <= 0.0 or fmod(invuln, 0.12) > 0.06 or not alive
@@ -237,6 +237,6 @@ func die() -> void:
 	remove_from_group("players")
 	died.emit(self)
 	if visual:
-		visual.rotation.x = -PI / 2   # flat on the floor
+		visual.rotation.x = PI / 2   # flat on the floor
 		visual.position.y = 0.3
 		visual.visible = true

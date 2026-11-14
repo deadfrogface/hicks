@@ -9,6 +9,7 @@ signal game_over
 signal player_spawned(player: Node)
 
 const ARENA := Rect2(-30, -17, 60, 34)
+const ARENA3 := ARENA   # x, z, width, depth in meters (for waves.gd)
 const PlayerScript := preload("res://scripts/player.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 
@@ -23,7 +24,7 @@ var pickup_timer := 2.0
 
 # ---------- Fx bridge: only calls Art's 3D API once it exists ----------
 static func fx3d() -> bool:
-	return Engine.get_main_loop().root.has_node("Fx") and Engine.get_main_loop().root.get_node("Fx").has_method("make_player")
+	return Engine.get_main_loop().root.has_node("Fx") and Engine.get_main_loop().root.get_node("Fx").has_method("build_player")
 
 static func fx(method: String, args: Array = []) -> Variant:
 	var f: Node = Engine.get_main_loop().root.get_node_or_null("Fx")
@@ -82,6 +83,15 @@ func _ready() -> void:
 		Inputs.join_device(-1)
 
 func _build_world() -> void:
+	var art_arena = fx("build_arena", [ARENA.size])
+	if art_arena != null:
+		art_arena.position = Vector3(ARENA.get_center().x, 0, ARENA.get_center().y)
+		world.add_child(art_arena)
+	else:
+		_fallback_arena()
+	_colliders()
+
+func _fallback_arena() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -98,9 +108,8 @@ func _build_world() -> void:
 	sun.light_energy = 1.1
 	sun.shadow_enabled = true
 	world.add_child(sun)
-	var arena = fx("make_arena", [ARENA])
-	if arena == null:
-		arena = Node3D.new()
+	var arena := Node3D.new()
+	if true:
 		var ground := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
 		pm.size = ARENA.size
@@ -123,6 +132,8 @@ func _build_world() -> void:
 				3: w.position = Vector3(ARENA.end.x + 0.25, 0.6, ARENA.get_center().y)
 			arena.add_child(w)
 	world.add_child(arena)
+
+func _colliders() -> void:
 	# invisible colliders, independent of Art's visuals (layer 1 = world)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1

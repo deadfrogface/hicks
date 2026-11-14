@@ -8,7 +8,7 @@ var visual: Node3D
 
 func _ready() -> void:
 	add_to_group("pickups")
-	visual = G.fx("make_chili" if kind == "chili" else "make_water", [])
+	visual = G.fx("build_chili" if kind == "chili" else "build_water", [])
 	if visual == null:
 		var m := MeshInstance3D.new()
 		if kind == "chili":
@@ -31,8 +31,11 @@ func _ready() -> void:
 
 func _physics_process(dt: float) -> void:
 	t += dt
-	visual.position.y = 0.6 + sin(t * 4.0) * 0.15
-	visual.rotation.y = t * 2.0
+	if G.fx3d():
+		G.fx("animate_pickup", [visual])
+	else:
+		visual.position.y = 0.6 + sin(t * 4.0) * 0.15
+		visual.rotation.y = t * 2.0
 	for p in get_tree().get_nodes_in_group("players"):
 		if G.dist_xz(p.global_position, global_position) < radius + p.radius:
 			p.add_item(kind)
