@@ -1,0 +1,265 @@
+extends Node
+## Autoload "Inputs" – PS-Controller + Tastatur für bis zu 4 lokale Spieler.
+## API:
+##   get_move(pid) -> Vector2 (Länge 0..1, Deadzone + D-Pad)
+##   get_aim(pid)  -> Vector2 (normiert, behält letzte Richtung; Tastatur: Pfeile oder Maus)
+##   pressed(pid, action) -> bool  (gerade gedrückt; funktioniert in _process UND _physics_process)
+##   held(pid, action) -> bool
+##   any_pressed(action) -> int    (pid oder -1; für Menüs, inkl. nicht beigetretener Geräte = -2)
+##   rumble(pid, weak, strong, dur)
+##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
+##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
+##   is_joined(pid), joined_pids(), device_of(pid) (-1 = Tastatur), reset_players(), leave(pid)
+
+signal player_joined(pid: int)
+signal player_left(pid: int)
+signal device_lost(pid: int)
+signal device_returned(pid: int)
+
+const MAX_PLAYERS := 4
+const KEYBOARD := -1
+const DEADZONE := 0.2
+const AIM_DEADZONE := 0.35
+const TRIGGER_ON := 0.55
+const TRIGGER_OFF := 0.35
+const ACTIONS := ["chili", "water", "dash", "confirm", "pause"]
+
+var join_enabled := true
+## pid -> device der beigetretenen Spieler (read-only, für game.gd)
+var devices: Dictionary:
+	get:
+		var d := {}
+		for pid in MAX_PLAYERS:
+			if slots[pid] != null:
+				d[pid] = slots[pid]
+		return d
+var slots: Array = [null, null, null, null]   # pid -> device id (int) oder null
+var connected: Array = [true, true, true, true]
+var _last_aim: Array = [Vector2.RIGHT, Vector2.RIGHT, Vector2.RIGHT, Vector2.RIGHT]
+var _mouse_active := false
+var _trig_state := {}   # "dev:axis" -> bool (Hysterese)
+
+# Zustände getrennt für Idle- und Physik-Frames: {device: {action: bool}}
+var _cur := [{}, {}]
+var _prev := [{}, {}]
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = -1000
+	process_physics_priority = -1000
+	Input.joy_connection_changed.connect(_on_joy_changed)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and e.relative.length() > 2.0:
+		_mouse_active = true
+	elif e is InputEventKey and e.pressed and e.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+		_mouse_active = false
+
+func _process(_d: float) -> void:
+	_poll(0)
+
+func _physics_process(_d: float) -> void:
+	_poll(1)
+
+func _devices() -> Array:
+	var d: Array = [KEYBOARD]
+	d.append_array(Input.get_connected_joypads())
+	return d
+
+func _poll(i: int) -> void:
+	_prev[i] = _cur[i]
+	var now := {}
+	for dev in _devices():
+		var st := {}
+		for a in ACTIONS:
+			st[a] = _raw(dev, a)
+		now[dev] = st
+	_cur[i] = now
+	if i == 0 and join_enabled:
+		for dev in now.keys():
+			if _edge(i, dev, "confirm") and pid_of(dev) == -1:
+				_join(dev)
+
+func _edge(i: int, dev: int, a: String) -> bool:
+	var c: bool = _cur[i].get(dev, {}).get(a, false)
+	var p: bool = _prev[i].get(dev, {}).get(a, false)
+	return c and not p
+
+func _trigger(dev: int, axis: int) -> bool:
+	var k := "%d:%d" % [dev, axis]
+	var v := Input.get_joy_axis(dev, axis)
+	var on: bool = _trig_state.get(k, false)
+	on = v > TRIGGER_OFF if on else v > TRIGGER_ON
+	_trig_state[k] = on
+	return on
+
+func _raw(dev: int, a: String) -> bool:
+	if dev == KEYBOARD:
+		match a:
+			"chili": return Input.is_physical_key_pressed(KEY_E) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			"water": return Input.is_physical_key_pressed(KEY_Q)
+			"dash": return Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SPACE)
+			"confirm": return Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_KP_ENTER)
+			"pause": return Input.is_physical_key_pressed(KEY_ESCAPE) or Input.is_physical_key_pressed(KEY_P)
+		return false
+	match a:
+		"chili": return _trigger(dev, JOY_AXIS_TRIGGER_RIGHT) or Input.is_joy_button_pressed(dev, JOY_BUTTON_RIGHT_SHOULDER)
+		"water": return _trigger(dev, JOY_AXIS_TRIGGER_LEFT) or Input.is_joy_button_pressed(dev, JOY_BUTTON_LEFT_SHOULDER)
+		"dash": return Input.is_joy_button_pressed(dev, JOY_BUTTON_B)      # Kreis
+		"confirm": return Input.is_joy_button_pressed(dev, JOY_BUTTON_A)   # Kreuz
+		"pause": return Input.is_joy_button_pressed(dev, JOY_BUTTON_START) # Options
+	return false
+
+# ---------- Spieler/Slots ----------
+func _join(dev: int) -> int:
+	for pid in MAX_PLAYERS:
+		if slots[pid] == null:
+			slots[pid] = dev
+			connected[pid] = true
+			_last_aim[pid] = Vector2.RIGHT
+			player_joined.emit(pid)
+			rumble(pid, 0.4, 0.6, 0.25)
+			return pid
+	return -1
+
+## Manuell beitreten (z.B. Tests/Solo-Start). dev = -1 Tastatur.
+func join_device(dev: int) -> int:
+	var p := pid_of(dev)
+	return p if p != -1 else _join(dev)
+
+## Alias für join_device.
+func join(dev: int) -> int:
+	return join_device(dev)
+
+func leave(pid: int) -> void:
+	if pid >= 0 and pid < MAX_PLAYERS and slots[pid] != null:
+		slots[pid] = null
+		player_left.emit(pid)
+
+func reset_players() -> void:
+	for pid in MAX_PLAYERS:
+		slots[pid] = null
+		connected[pid] = true
+
+func is_joined(pid: int) -> bool:
+	return pid >= 0 and pid < MAX_PLAYERS and slots[pid] != null
+
+func joined_pids() -> Array:
+	var r := []
+	for pid in MAX_PLAYERS:
+		if slots[pid] != null:
+			r.append(pid)
+	return r
+
+func device_of(pid: int) -> int:
+	return slots[pid] if is_joined(pid) else -999
+
+func pid_of(dev: int) -> int:
+	for pid in MAX_PLAYERS:
+		if slots[pid] != null and slots[pid] == dev:
+			return pid
+	return -1
+
+func is_keyboard(pid: int) -> bool:
+	return device_of(pid) == KEYBOARD
+
+func _on_joy_changed(dev: int, is_conn: bool) -> void:
+	var pid := pid_of(dev)
+	if pid == -1:
+		return
+	connected[pid] = is_conn
+	if is_conn:
+		device_returned.emit(pid)
+	else:
+		device_lost.emit(pid)
+
+# ---------- Abfragen ----------
+func _frame() -> int:
+	return 1 if Engine.is_in_physics_frame() else 0
+
+func pressed(pid: int, action: String) -> bool:
+	if not is_joined(pid):
+		return false
+	return _edge(_frame(), slots[pid], action)
+
+func held(pid: int, action: String) -> bool:
+	if not is_joined(pid):
+		return false
+	return _cur[_frame()].get(slots[pid], {}).get(action, false)
+
+## Für Menüs: liefert pid des Drückers, -2 wenn ein nicht beigetretenes Gerät gedrückt hat, sonst -1.
+func any_pressed(action: String) -> int:
+	var i := _frame()
+	for dev in _cur[i].keys():
+		if _edge(i, dev, action):
+			var p := pid_of(dev)
+			return p if p != -1 else -2
+	return -1
+
+func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
+	var v := Vector2(Input.get_joy_axis(dev, ax), Input.get_joy_axis(dev, ay))
+	var l := v.length()
+	if l < dz:
+		return Vector2.ZERO
+	return v / l * clampf((l - dz) / (1.0 - dz), 0.0, 1.0)
+
+func get_move(pid: int) -> Vector2:
+	if not is_joined(pid):
+		return Vector2.ZERO
+	var dev: int = slots[pid]
+	var v := Vector2.ZERO
+	if dev == KEYBOARD:
+		v.x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+		v.y = float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
+		return v.normalized()
+	v = _stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, DEADZONE)
+	var dp := Vector2(
+		float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)),
+		float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)))
+	if dp != Vector2.ZERO:
+		v = dp.normalized()
+	return v.limit_length(1.0)
+
+func get_aim(pid: int) -> Vector2:
+	if not is_joined(pid):
+		return Vector2.RIGHT
+	var dev: int = slots[pid]
+	var a := Vector2.ZERO
+	if dev == KEYBOARD:
+		a.x = float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
+		a.y = float(Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_UP))
+		if a == Vector2.ZERO and _mouse_active:
+			var p = _player_pos(pid)
+			if p != null:
+				var vp := get_viewport()
+				var m: Vector2 = vp.get_canvas_transform().affine_inverse() * vp.get_mouse_position()
+				a = m - p
+				if a.length() < 4.0:
+					a = Vector2.ZERO
+	else:
+		a = _stick(dev, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, AIM_DEADZONE)
+		if a == Vector2.ZERO:
+			# Kein rechter Stick: in Laufrichtung zielen
+			a = _stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, AIM_DEADZONE)
+	if a != Vector2.ZERO:
+		_last_aim[pid] = a.normalized()
+	return _last_aim[pid]
+
+func _player_pos(pid: int):
+	for n in get_tree().get_nodes_in_group("players"):
+		if n is Node2D and n.get("pid") == pid:
+			return n.global_position
+	return null
+
+# ---------- Rumble ----------
+func rumble(pid: int, weak: float, strong: float, dur: float) -> void:
+	if not is_joined(pid):
+		return
+	var dev: int = slots[pid]
+	if dev == KEYBOARD:
+		return
+	Input.start_joy_vibration(dev, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), maxf(dur, 0.0))
+
+func rumble_all(weak: float, strong: float, dur: float) -> void:
+	for pid in joined_pids():
+		rumble(pid, weak, strong, dur)
