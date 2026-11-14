@@ -19,6 +19,7 @@ func _init() -> void:
 func _ready() -> void:
 	super()
 	collision_mask = 0
+	sfx("mint_spawn")
 	orbit = 1.0 if randf() < 0.5 else -1.0
 
 func build_visual() -> void:
@@ -61,6 +62,7 @@ func think(delta: float) -> Vector3:
 	for pl in alive_players():
 		if to_player(pl).length() < AURA_R and pl.get("heat") != null:
 			pl.heat = maxf(0.0, pl.heat - 12.0 * delta)
+			call_al("Sfx", "set_frost", [pl.get("pid") if pl.get("pid") != null else 0, 0.5, pl])
 	var to := to_player(p)
 	var d := to.length()
 	var dir := to.normalized()
@@ -79,12 +81,16 @@ func _physics_process(delta: float) -> void:
 		for pl in alive_players():
 			if to_player(pl).length() < radius + 0.8 and pl.get("heat") != null:
 				pl.heat = maxf(0.0, pl.heat - 35.0)
+				if pl.has_method("frost"): pl.frost(1.5)
 				call_al("Fx", "pop_text", [pl.global_position + Vector3.UP * 2.0, "BRRR!", Color(0.6, 1, 0.9)])
 				call_al("Fx", "burst", [pl.global_position + Vector3.UP, Color(0.7, 1, 0.9), 10])
-				sfx("frog_yawn")
+				sfx("mint_frost_hit")
 
 func animate(_delta: float) -> void:
 	if aura:
 		aura.global_position = Vector3(global_position.x, 0.04, global_position.z)
 		var s := 1.0 + sin(t * 2.5) * 0.06
 		aura.scale = Vector3(s, 1, s)
+
+func sfx(n: String) -> void:
+	super.sfx("mint_die" if n == "enemy_die" or n == "elite_die" else n)

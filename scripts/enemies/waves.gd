@@ -16,6 +16,7 @@ const HEDGEHOG := preload("res://scenes/enemies/fart_hedgehog.tscn")
 const FROG := preload("res://scenes/enemies/yawn_frog.tscn")
 const LLAMA := preload("res://scenes/enemies/spit_llama.tscn")
 const MOLE := preload("res://scenes/enemies/burp_mole.tscn")
+const WHALE := preload("res://scenes/enemies/wasabi_whale.tscn")
 const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
 const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
 
@@ -104,7 +105,7 @@ func _begin_wave(n: int) -> void:
 		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
 		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
-		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else 0.8)))))
+		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else 1.0)))))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
@@ -175,7 +176,8 @@ func _spawn(kind: String, at = null) -> Node:
 	var e: Node3D
 	match kind:
 		"boss":
-			e = BOSS.instantiate()
+			var lv := int(wave / 5)
+			e = (WHALE if lv >= 3 and lv % 2 == 1 else BOSS).instantiate()
 			e.level = int(wave / 5)
 			e.dmg_mult = (0.7 if wave < 10 else 0.9) if is_solo() else 1.0
 			e.player_scale = 0.7 if is_solo() else 1.0 + 0.2 * (player_count() - 1)
@@ -206,12 +208,12 @@ func _spawn(kind: String, at = null) -> Node:
 	var pc := player_count()
 	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.07) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.08)
 	hp_scale *= 1.0 + maxi(0, wave - 10) * 0.1
-	if is_solo(): hp_scale *= 1.0 + maxi(0, wave - 7) * 0.15   # Solo-Ziel GO W9-12
+	if is_solo(): hp_scale *= 1.0 + maxi(0, wave - 7) * 0.2   # Solo-Ziel GO W9-11
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
-		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1 + maxi(0, wave - 10) * 0.05) * (0.75 if is_solo() else 1.0)
+		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1 + maxi(0, wave - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
 		# Elite ab Welle 6: groesser, zaeher, haerter
 		if wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
