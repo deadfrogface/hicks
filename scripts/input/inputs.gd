@@ -1023,6 +1023,15 @@ func _dangers() -> Array:
 	for b in get_tree().get_nodes_in_group("bosses"):
 		var ph = b.get("phase")
 		var r := float(b.get("radius") if b.get("radius") != null else 2.0)
+		if b.get("dive_to") is Vector3:   # Wasabi-Wal: eigenes Enum (SWIM,TELL,SUCK,SPOUT,STEAM,DIVE,CRASH)
+			var tn = b.get("tell_next")
+			if ph == 2 or (ph == 1 and tn == 2):   # SOG: weg vom Maul
+				var vis = b.get("visual")
+				var face := Vector3.FORWARD.rotated(Vector3.UP, vis.rotation.y) if vis is Node3D else Vector3.ZERO
+				_dz_cache.append([b.global_position + face * r, 11.0])
+			elif ph == 5 or (ph == 1 and tn == 5):   # ABTAUCHEN: Einschlagstelle
+				_dz_cache.append([b.dive_to, 5.0])
+			continue
 		if ph == 1:   # SPASM: Ring um den Boss
 			_dz_cache.append([b.global_position, r + 2.0])
 		var tl = b.get("tell_label")
