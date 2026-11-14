@@ -545,7 +545,25 @@ func build_kugel_kumpel(r: float = 0.6, flavor: int = -1) -> Node3D:
 func animate_kugel_kumpel(model: Node3D, roll_speed: float = 0.0, split: float = 0.0) -> void:
 	FxModels.animate_kugel_kumpel(model, roll_speed, split, _time, get_physics_process_delta_time())
 func build_softeis_kanone() -> Node3D: return FxModels.outline(FxModels.softeis_kanone(), 0.03)
-func build_ice_patch(r: float = 2.0) -> Node3D: return FxModels.ice_patch(r)
+func build_softeis_cannon() -> Node3D: return build_softeis_kanone()
+func animate_softeis_cannon(model: Node3D, charge: float = 0.0) -> void: FxModels.animate_softeis_cannon(model, charge, _time)
+func build_softeis_blob() -> Node3D: return FxModels.outline(FxModels.softeis_blob(), 0.03)
+## size: float = Radius, Vector2 = Durchmesser x/z (Gegner ice_patch.gd)
+func build_ice_patch(size: Variant = 2.0) -> Node3D:
+	if size is Vector2:
+		var v: Vector2 = size
+		var p := FxModels.ice_patch(0.5)
+		p.scale = Vector3(v.x, 1.0, v.y)
+		return p
+	return FxModels.ice_patch(float(size))
+## Kugel-Kumpel fuer scoop_buddy.gd: Modell sitzt im rollenden "ball" -> Gesicht gegenrotieren
+func build_scoop_buddy(tier: int = 3, color: Color = Color(1, 0.75, 0.82)) -> Node3D:
+	var r: float = [0.38, 0.55, 0.8][clampi(tier, 1, 3) - 1]
+	return FxModels.outline(FxModels.kugel_kumpel(r, 0, color), 0.03)
+func animate_scoop_buddy(model: Node3D, roll: float = 0.0, _tier: int = 3) -> void:
+	if not is_instance_valid(model): return
+	var face := model.get_node_or_null("Mouth") as Node3D
+	if face: face.rotation.x = roll
 func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), 0.03)
 func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), 0.03)
 ## Core-Hook Hicks-Kette

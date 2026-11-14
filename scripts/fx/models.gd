@@ -1037,13 +1037,14 @@ static func eisdiele(rect: Rect2) -> Node3D:
 	return root
 
 ## Kugel-Kumpel (Gegner): rollende Eiskugel mit Gesicht, flavor 0..5, teilt sich (r = Radius)
-static func kugel_kumpel(r: float = 0.6, flavor: int = 0) -> Node3D:
+static func kugel_kumpel(r: float = 0.6, flavor: int = 0, tint: Color = Color(0, 0, 0, 0)) -> Node3D:
 	var flavors := [Color(1, 0.75, 0.82), Color(0.55, 0.35, 0.2), Color(0.98, 0.96, 0.85), Color(0.6, 0.9, 0.55), Color(1, 0.85, 0.35), Color(0.65, 0.5, 0.9)]
 	var root := Node3D.new()
 	root.name = "KugelKumpel"
 	root.set_meta("r", r)
 	var roll := Node3D.new(); roll.name = "Roll"; roll.position.y = r; root.add_child(roll)
 	var col: Color = flavors[flavor % flavors.size()]
+	if tint.a > 0.0: col = tint
 	sphere(roll, "Ball", r, Vector3.ZERO, toon(col))
 	for i in 7:
 		var a := float(i) * 2.4
@@ -1089,6 +1090,28 @@ static func softeis_kanone() -> Node3D:
 	mz.rotation.x = PI / 2
 	for j in 3:
 		sphere(head, "Swirl%d" % j, 0.3 - j * 0.08, Vector3(0, 0.4 + j * 0.18, 0), toon(Color(0.98, 0.96, 0.85)), Vector3(1, 0.6, 1))
+	return root
+
+## Softeis-Kanone: Ladung 0..1 (Kopf blaeht sich, Muendung zittert/leuchtet)
+static func animate_softeis_cannon(model: Node3D, charge: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var head := model.find_child("Spin", true, false) as Node3D
+	if head == null: return
+	var sw := 1.0 + charge * 0.18 + sin(t * 40.0) * 0.03 * charge
+	head.scale = Vector3(sw, 1.0 / sqrt(sw), sw)
+	head.position.x = sin(t * 55.0) * 0.04 * charge
+	var mz := head.get_node_or_null("Muzzle") as Node3D
+	if mz: mz.scale = Vector3.ONE * (1.0 + charge * 0.5)
+
+## Softeis-Klecks (Projektil): weisse Spirale mit Waffel-Splitter
+static func softeis_blob() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SofteisBlob"
+	var white := toon(Color(0.98, 0.96, 0.9))
+	for j in 3:
+		sphere(root, "Swirl%d" % j, 0.3 - j * 0.08, Vector3(0, -0.1 + j * 0.15, 0), white, Vector3(1, 0.65, 1))
+	sphere(root, "Tip", 0.07, Vector3(0, 0.35, 0), white)
+	sphere(root, "Cherry", 0.08, Vector3(0.12, 0.2, -0.1), toon(Color(0.95, 0.15, 0.25)))
 	return root
 
 ## Eisflaeche (Gegner-Hazard): flache, glaenzende Scheibe r, mit Funkeln
