@@ -149,6 +149,7 @@ func pop_text(pos, text: String, color: Color = Color.WHITE) -> void:
 
 ## Weisser Treffer-Blitz auf einem CanvasItem
 func hit_flash(node: Node) -> void:
+	hit_squash(node)
 	if node is Node3D and is_instance_valid(node):
 		_flash3d(node as Node3D)
 		return
@@ -499,6 +500,92 @@ func _on_hiccup(p: Node) -> void:
 	_hicks_count[id] = int(_hicks_count.get(id, 0)) + 1
 	if _hicks_count[id] % 4 == 1:
 		pop_text(p3.global_position, "HICKS!", col)
+	cam_punch(int(p.get("pid")) if p.get("pid") != null else 0, 0.06)
+
+## Kamera-Punch: kurzer FOV-Kick der Kamera dieses Spielers
+func cam_punch(pid: int, amt: float = 0.06) -> void:
+	var inp := get_node_or_null("/root/Inputs")
+	var cam: Camera3D = null
+	if inp and inp.has_method("camera_of"):
+		cam = inp.camera_of(pid)
+	if cam == null or not is_instance_valid(cam) or cam.projection != Camera3D.PROJECTION_PERSPECTIVE:
+		return
+	var base: float = cam.get_meta("fx_fov", cam.fov)
+	cam.set_meta("fx_fov", base)
+	var tw0: Tween = cam.get_meta("fx_tw", null)
+	if tw0 and tw0.is_valid():
+		tw0.kill()
+	cam.fov = base * (1.0 - amt)
+	var tw: Tween = cam.create_tween()
+	tw.tween_property(cam, "fov", base, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	cam.set_meta("fx_tw", tw)
+
+## Treffer-Squash: Modell kurz platt druecken und federnd zurueck
+func hit_squash(node: Node, amt: float = 0.3) -> void:
+	if not (node is Node3D) or not is_instance_valid(node):
+		return
+	var m: Node3D = null
+	if node.get("model") is Node3D:
+		m = node.get("model")
+	elif node is CollisionObject3D:
+		for c in node.get_children():
+			if c is Node3D and String(c.name).findn("model") >= 0:
+				m = c
+				break
+	else:
+		m = node as Node3D
+	if m == null or not is_instance_valid(m):
+		return
+	if not m.has_meta("fx_scale"):
+		m.set_meta("fx_scale", m.scale)
+	var base: Vector3 = m.get_meta("fx_scale")
+	var tw0: Tween = m.get_meta("fx_sq", null)
+	if tw0 and tw0.is_valid():
+		tw0.kill()
+	m.scale = base * Vector3(1.0 + amt, 1.0 - amt, 1.0 + amt)
+	var tw: Tween = m.create_tween()
+	tw.tween_property(m, "scale", base, 0.22).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	m.set_meta("fx_sq", tw)
+
+## Konfetti-Regen (Boss-Tod)
+func confetti(pos: Vector3, n: int = 120) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = n
+	p.lifetime = 2.5
+	p.position = pos + Vector3.UP * 1.5
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.0
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = 6.0
+	p.initial_velocity_max = 12.0
+	p.gravity = Vector3(0, -6.0, 0)
+	p.damping_min = 2.0
+	p.damping_max = 4.0
+	p.angular_velocity_min = -400.0
+	p.angular_velocity_max = 400.0
+	p.particle_flag_rotate_y = true
+	var q := QuadMesh.new()
+	q.size = Vector2(0.18, 0.1)
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	q.material = mt
+	p.mesh = q
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8])
+	g.colors = PackedColorArray([Color(1, 0.3, 0.3), Color(1, 0.85, 0.2), Color(0.3, 0.9, 0.4), Color(0.3, 0.6, 1), Color(0.9, 0.4, 1)])
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	p.color_initial_ramp = g
+	_fx_parent().add_child(p)
+	p.emitting = true
+	get_tree().create_timer(p.lifetime + 0.5, true, false, true).timeout.connect(p.queue_free)
 
 func _on_enemy_died(e: Node) -> void:
 	if not (e is Node3D) or not is_instance_valid(e):
@@ -508,6 +595,8 @@ func _on_enemy_died(e: Node) -> void:
 	if big > 1.5:
 		explosion(e3.global_position, big * 2.0)
 		pop_text(e3.global_position + Vector3.UP * big, "BESIEGT!", Color(1, 0.9, 0.3))
+		confetti(e3.global_position)
+		get_tree().create_timer(0.4, true, false, true).timeout.connect(confetti.bind(e3.global_position + Vector3(2, 0, -1), 80))
 		return
 	_fx_parent().add_child(FxBurst3D.ring(e3.global_position, Color(1, 0.9, 0.5, 0.8), big * 2.5, 0.25))
 	if randf() < 0.5:

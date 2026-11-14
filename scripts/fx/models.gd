@@ -162,7 +162,52 @@ static func animate_player(model: Node3D, base: Color, heat: float, squash: floa
 	if flame:
 		flame.emitting = alive and h > 0.6
 		flame.amount_ratio = clampf((h - 0.6) / 0.4, 0.2, 1.0)
+	# Dampf aus den Ohren ab 30 % Hitze
+	var steam := model.get_node_or_null("Steam") as CPUParticles3D
+	if steam == null and h > 0.3 and DisplayServer.get_name() != "headless":
+		steam = _heat_steam()
+		model.add_child(steam)
+	if steam:
+		steam.emitting = alive and h > 0.3
+		steam.amount_ratio = clampf((h - 0.3) / 0.7, 0.15, 1.0)
 	model.rotation.z = 0.0 if alive else PI / 2
+
+static func _heat_steam() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "Steam"
+	p.position = Vector3(0, 0.8, 0)
+	p.amount = 16
+	p.lifetime = 0.9
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	p.emission_points = PackedVector3Array([Vector3(-0.42, 0, 0), Vector3(0.42, 0, 0)])
+	p.direction = Vector3.UP
+	p.spread = 35.0
+	p.gravity = Vector3(0, 1.5, 0)
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.4
+	p.damping_min = 0.5
+	p.damping_max = 1.0
+	var m := SphereMesh.new()
+	m.radius = 0.1
+	m.height = 0.2
+	m.radial_segments = 6
+	m.rings = 3
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.8))
+	g.set_color(g.get_point_count() - 1, Color(0.85, 0.85, 0.9, 0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.6))
+	cv.add_point(Vector2(1, 2.2))
+	p.scale_amount_curve = cv
+	return p
 
 ## Hustenbaer. Kind "Body" zum Aufblasen (scale) beim Husten
 static func bear() -> Node3D:
