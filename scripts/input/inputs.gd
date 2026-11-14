@@ -1035,7 +1035,10 @@ func _bot_think(pid: int) -> void:
 	if b.get("react", 0.0) > 0.0 or not b.get("dodge", true):
 		dl = []
 	for dz in dl:
-		var away := Vector2(pos.x - dz[0].x, pos.z - dz[0].z)
+		var c: Vector3 = dz[0]
+		if dz.size() > 2:   # Linie (z.B. Brezel-Dash): nächster Punkt auf der Strecke
+			c = Geometry3D.get_closest_point_to_segment(Vector3(pos.x, 0, pos.z), Vector3(c.x, 0, c.z), Vector3(dz[2].x, 0, dz[2].z))
+		var away := Vector2(pos.x - c.x, pos.z - c.z)
 		var dd := away.length()
 		var r: float = dz[1]
 		if dd < r + 1.5:
@@ -1070,6 +1073,10 @@ func _bot_think(pid: int) -> void:
 		if randf() < 0.3:
 			act["emote"] = true
 		b["ecd"] = randf_range(4.0, 9.0)
+
+func _script_is(e, f: String) -> bool:
+	var sc = e.get_script()
+	return sc != null and sc.resource_path.ends_with(f)
 
 func _is_mint(e) -> bool:
 	var sc = e.get_script()
@@ -1115,6 +1122,8 @@ func _dangers() -> Array:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if _is_mint(e):
 			_dz_cache.append([e.global_position, 3.0])   # kühle Aura
+		elif e.get("dash_dir") is Vector3 and e.get("state") in [1, 2] and _script_is(e, "pretzel.gd"):
+			_dz_cache.append([e.global_position, 1.6, e.global_position + e.dash_dir * 7.0])   # Brezel TELL/DASH
 	for h in get_tree().get_nodes_in_group("hazards"):
 		var hp = h.get("to")
 		_dz_cache.append([hp if hp is Vector3 else h.global_position, float(h.get_meta("hazard_r", 1.5))])
