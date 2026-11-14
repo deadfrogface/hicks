@@ -14,6 +14,7 @@ var mega := false
 var _hit: Array = []
 
 func _ready() -> void:
+	add_to_group("bullets")
 	var v = G.fx("build_bullet", [pid])
 	if v == null:
 		var m := MeshInstance3D.new()
@@ -36,6 +37,14 @@ func _physics_process(dt: float) -> void:
 		return
 	if vel.length() > 0.01:
 		look_at(global_position + vel, Vector3.UP)
+	if game and game.get("versus") == true:   # VERSUS: hit other players
+		for q in get_tree().get_nodes_in_group("players"):
+			if q.get("pid") == pid or not (q is Node3D): continue
+			if G.dist_xz(q.global_position, global_position) < float(q.get("radius")) + radius:
+				q.take_damage(game.VS_HIT_DMG * (2.0 if mega else 1.0), shooter)
+				G.fx("burst", [global_position, color, 6])
+				queue_free()
+				return
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not (e is Node3D) or e == ignore or _hit.has(e): continue
 		var er: float = e.get("radius") if e.get("radius") != null else 0.6

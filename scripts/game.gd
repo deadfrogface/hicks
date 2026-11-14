@@ -133,6 +133,7 @@ func total_score() -> int:
 	return s
 
 func is_solo() -> bool:
+	if versus: return false
 	return Inputs.get("solo") == true or players.size() == 1
 
 # ---------- Fx bridge: only calls Art's 3D API once it exists ----------
@@ -171,12 +172,28 @@ static func dist_xz(a: Vector3, b: Vector3) -> float:
 
 ## Daily-Seed: same arena/waves for everyone today. Set by env HICKS_DAILY=1 or Engine.set_meta("hicks_daily", true) before main.tscn loads.
 var daily := false
+## VERSUS (2-4P hicks duel): Engine.set_meta("hicks_versus", true) or HICKS_VERSUS=1. No enemies, pickups stay,
+## bullets hit other players (VS_HIT_DMG), no revive. Last one standing wins the round, VS_WIN round wins = match.
+## Signals vs_round_started(round), vs_round_won(pid, wins) (pid -1 = draw), vs_match_won(pid, wins) -> over=true (no game_over).
+signal vs_round_started(round: int)
+signal vs_round_won(pid: int, wins: Dictionary)
+signal vs_match_won(pid: int, wins: Dictionary)
+const VS_WIN := 3
+const VS_HIT_DMG := 20.0
+const VS_ROUND_GAP := 3.0
+const VS_START_DELAY := 2.0
+var versus := false
+var vs_wins := {}
+var vs_round := 0
+var vs_active := false
+var _vs_pending := false
 static func daily_seed() -> int:
 	return int(Time.get_date_string_from_system().replace("-", ""))
 
 func _ready() -> void:
 	add_to_group("game")
 	daily = OS.get_environment("HICKS_DAILY") == "1" or bool(Engine.get_meta("hicks_daily", false))
+	versus = OS.get_environment("HICKS_VERSUS") == "1" or bool(Engine.get_meta("hicks_versus", false))
 	if daily: seed(daily_seed())
 	_build_world()
 	split = SplitScreen.new()
@@ -317,8 +334,14 @@ func _on_player_joined(pid: int) -> void:
 		started = true
 		Sfx.music(true, "fight")
 		if Sfx.has_method("ambient"): Sfx.ambient(true)
-		if waves and waves.has_method("start"):
+		if waves and waves.has_method("start") and not versus:
 			waves.start()
+	if versus:
+		vs_wins[pid] = int(vs_wins.get(pid, 0))
+		if vs_active: p.die()   # joined mid-round: waits for next round
+		elif players.size() >= 2 and not _vs_pending:
+			_vs_pending = true
+			get_tree().create_timer(VS_START_DELAY, false).timeout.connect(_vs_start_round)
 
 static func _perk_of(p: Node, id: String) -> int:
 	return p.perk(id) if p.has_method("perk") else 0
@@ -422,6 +445,9 @@ func _chain_fallback(pa: Vector3, pb: Vector3, col: Color) -> void:
 	tw.tween_callback(m.queue_free)
 
 func _on_player_died(p: Node) -> void:
+	if versus:
+		_vs_check.call_deferred()
+		return
 	var last := get_tree().get_nodes_in_group("players").is_empty()
 	var a := get_tree().get_nodes_in_group("players")
 	if a.size() == 1 and not is_solo() and Sfx.has_method("announce"):
@@ -453,6 +479,48 @@ func _on_player_died(p: Node) -> void:
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
 		else: Sfx.music(false)
 		if HighscoreScript.last_rank >= 0 and Sfx.has_method("music_highscore"): Sfx.music_highscore()
+
+func _vs_spawn_pos(i: int, n: int) -> Vector3:
+	var a := TAU * float(i) / float(maxi(n, 1)) + PI
+	var c := ARENA.get_center()
+	return Vector3(c.x + cos(a) * 7.0, 0, c.y + sin(a) * 5.0)
+
+func _vs_start_round() -> void:
+	_vs_pending = false
+	if over or players.size() < 2: return
+	vs_round += 1
+	var ids := players.keys()
+	ids.sort()
+	for i in ids.size():
+		var p = players.get(ids[i])
+		if not is_instance_valid(p): continue
+		if not p.alive: p.revive()
+		p.hp = p.max_hp
+		p.heat = 0.0
+		p.tempo = 1.0
+		p.invuln = 1.0
+		p.global_position = _vs_spawn_pos(i, ids.size())
+	for b in get_tree().get_nodes_in_group("bullets"): b.queue_free()
+	vs_active = true
+	vs_round_started.emit(vs_round)
+	fx("pop_text", [Vector3(ARENA.get_center().x, 3.0, ARENA.get_center().y), "RUNDE %d!" % vs_round, Color("fff27a")])
+
+func _vs_check() -> void:
+	if not vs_active or over: return
+	var alive := get_tree().get_nodes_in_group("players")
+	if alive.size() > 1: return
+	vs_active = false
+	var w: int = alive[0].pid if alive.size() == 1 else -1
+	if w >= 0: vs_wins[w] = int(vs_wins.get(w, 0)) + 1
+	vs_round_won.emit(w, vs_wins.duplicate())
+	if w >= 0 and vs_wins[w] >= VS_WIN:
+		over = true
+		Engine.time_scale = 1.0
+		vs_match_won.emit(w, vs_wins.duplicate())
+		Sfx.music(false)
+		return
+	_vs_pending = true
+	get_tree().create_timer(VS_ROUND_GAP, false).timeout.connect(_vs_start_round)
 
 func _hitstop_tick() -> void:
 	if _hs_active and Time.get_ticks_msec() >= _stop_until:
@@ -592,6 +660,7 @@ func set_arena(arena: String) -> void:
 	arena_changed.emit(arena)
 
 func hick_revive_ready() -> bool:
+	if versus: return false
 	return hick_revive_left > 0 and not is_solo()
 
 func use_hick_revive(p: Node) -> void:
@@ -683,10 +752,12 @@ func save_score() -> void:
 ## Top-5 per mode (Highscore.table("solo"/"coop"), Highscore.last_rank). Once per run.
 var _hs_recorded := false
 func mode_name() -> String:
+	if versus: return "versus"
 	return "daily" if daily else ("solo" if is_solo() else "coop")
 func combo_left() -> float:
 	return clampf(combo_t / COMBO_WINDOW, 0.0, 1.0) if combo > 0 else 0.0
 func _record_highscore() -> void:
+	if versus: return
 	if _hs_recorded or not started: return
 	_hs_recorded = true
 	run_stats_ready.emit(run_stats())

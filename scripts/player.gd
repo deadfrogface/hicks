@@ -435,6 +435,7 @@ func _hicking_at_me(q: Node) -> bool:
 
 var _reviver: Node
 func _downed(dt: float) -> void:
+	if is_instance_valid(_game_ref) and _game_ref.get("versus") == true: return
 	var helper := false
 	var ranged := false
 	var rate := 1.0
