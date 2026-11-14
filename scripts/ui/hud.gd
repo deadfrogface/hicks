@@ -411,8 +411,14 @@ func _draw_perks(sz: Vector2, font: Font) -> void:
 			if pop < 1.0: continue
 			var fs := int(clampf(cw * 0.1, 12, 20))
 			var nw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			draw_string(font, rc.position + Vector2((rc.size.x - nw) * 0.5, rc.size.y * 0.3), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col if sel else Color.WHITE)
-			draw_multiline_string(font, rc.position + Vector2(8, rc.size.y * 0.5), desc, HORIZONTAL_ALIGNMENT_CENTER, rc.size.x - 16, maxi(10, fs - 5), 3, Color(1, 1, 1, 0.85))
+			var fx := UiUtil.autoload("Fx")
+			var iy := rc.size.y * 0.3
+			if fx and fx.has_method("draw_perk_icon"):
+				var isz := clampf(rc.size.y * 0.26, 18, 44)
+				fx.draw_perk_icon(self, id, rc.position + Vector2(rc.size.x * 0.5, 8 + isz * 0.5), isz, lvl, 1.0)
+				iy = 14 + isz + fs * 0.8
+			draw_string(font, rc.position + Vector2((rc.size.x - nw) * 0.5, iy), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col if sel else Color.WHITE)
+			draw_multiline_string(font, rc.position + Vector2(8, iy + fs * 1.1), desc, HORIZONTAL_ALIGNMENT_CENTER, rc.size.x - 16, maxi(10, fs - 5), 3, Color(1, 1, 1, 0.85))
 			var lv := "Stufe %d > %d" % [lvl, lvl + 1]
 			var lw := font.get_string_size(lv, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, fs - 6)).x
 			draw_string(font, rc.position + Vector2((rc.size.x - lw) * 0.5, rc.size.y - 10), lv, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, fs - 6), Color(1, 0.85, 0.3, 0.9))
