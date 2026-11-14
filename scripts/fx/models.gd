@@ -2333,3 +2333,73 @@ static func irrlicht() -> Node3D:
 		var f := sphere(sp, "Spark%d" % i, 0.05, Vector3(0.32 if i == 0 else -0.32, 0, 0), mat(Color(1, 0.75, 0.3), 0.2, 4.0))
 		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
+
+
+## Popcorn-Tuete (Nachtmarkt): rot-weiss gestreifte Tuete, Popcorn-Haufen "Corn" (fill), Gesicht, Fuesse
+static func popcorn_tuete() -> Node3D:
+	var root := Node3D.new()
+	root.name = "PopcornTuete"
+	var body := Node3D.new(); body.name = "Body"; root.add_child(body)
+	var red := toon(Color(0.92, 0.18, 0.2))
+	var white := toon(Color(1, 0.97, 0.92))
+	cyl(body, "Bag", 0.5, 0.38, 1.0, Vector3(0, 0.6, 0), red)
+	for i in 6:
+		var a := i * TAU / 6.0
+		var st := box(body, "Stripe%d" % i, Vector3(0.14, 1.0, 0.04), Vector3(sin(a) * 0.45, 0.6, cos(a) * 0.45), white)
+		st.rotation = Vector3(0.12, a, 0)
+	var _rim := torus(body, "Rim", 0.46, 0.54, Vector3(0, 1.1, 0), white)
+	var corn := Node3D.new(); corn.name = "Corn"; corn.position.y = 1.1; body.add_child(corn)
+	var pc := toon(Color(1, 0.96, 0.8))
+	var butter := toon(Color(1, 0.85, 0.4))
+	var offs := [Vector3(0, 0.12, 0), Vector3(0.25, 0.05, 0.1), Vector3(-0.22, 0.06, -0.12), Vector3(0.05, 0.08, 0.28), Vector3(-0.1, 0.1, -0.28), Vector3(0.2, 0.18, -0.15), Vector3(-0.2, 0.2, 0.15), Vector3(0, 0.3, 0)]
+	for i in offs.size():
+		sphere(corn, "K%d" % i, 0.14 + (i % 3) * 0.02, offs[i], butter if i % 3 == 0 else pc, Vector3(1, 0.85, 1.1))
+	var face := Node3D.new(); face.name = "Head"; face.position = Vector3(0, 0.7, -0.47); body.add_child(face)
+	var plate := box(face, "Label", Vector3(0.5, 0.36, 0.03), Vector3(0, 0, 0), white)
+	plate.name = "Label"
+	var dark := toon(Color(0.12, 0.03, 0.05))
+	for ex: float in [-0.12, 0.12]:
+		sphere(face, "Eye%d" % int(ex * 100), 0.06, Vector3(ex, 0.05, -0.03), dark, Vector3(1, 1.2, 0.5))
+	sphere(face, "Mouth", 0.07, Vector3(0, -0.09, -0.03), toon(Color(0.6, 0.1, 0.15)), Vector3(1.6, 0.8, 0.5))
+	for fx: float in [-0.18, 0.18]:
+		var ft := Node3D.new(); ft.name = "Foot%d" % (0 if fx < 0 else 1); ft.position = Vector3(fx, 0.08, 0); root.add_child(ft)
+		sphere(ft, "Shoe", 0.11, Vector3(0, 0, -0.04), dark, Vector3(1, 0.6, 1.4))
+	return root
+
+## state 0 walk (watscheln), 1 tell (ruetteln, Koerner huepfen), 2 pop (Stauchung); fill 0..1 Popcorn-Haufen
+static func animate_popcorn_tuete(model: Node3D, state: int, fill: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var b := model.get_node_or_null("Body") as Node3D
+	if b == null: return
+	var f0 := model.get_node_or_null("Foot0") as Node3D
+	var f1 := model.get_node_or_null("Foot1") as Node3D
+	var k := Vector3.ONE
+	if state == 0:
+		b.rotation.z = sin(t * 9.0) * 0.12
+		b.position = Vector3(0, absf(sin(t * 9.0)) * 0.06, 0)
+		if f0: f0.position.z = sin(t * 9.0) * 0.12
+		if f1: f1.position.z = -sin(t * 9.0) * 0.12
+	elif state == 1:
+		b.rotation.z = sin(t * 55.0) * 0.08
+		b.position = Vector3(sin(t * 70.0) * 0.04, 0, 0)
+		k = Vector3(1.06, 0.94, 1.06)
+	else:
+		b.rotation.z = 0.0
+		k = Vector3(1.25, 0.75, 1.25)
+	b.scale = b.scale.lerp(k, 0.35)
+	var c := b.get_node_or_null("Corn") as Node3D
+	if c:
+		var fl := clampf(fill, 0.0, 1.0)
+		c.scale = Vector3.ONE * (0.4 + 0.6 * fl)
+		c.position.y = 1.0 + 0.1 * fl + (absf(sin(t * 30.0)) * 0.08 if state == 1 else 0.0)
+
+## Popcorn-Korn (Projektil): 3 Klumpen, butterig
+static func popcorn_korn() -> Node3D:
+	var root := Node3D.new()
+	root.name = "PopcornKorn"
+	var sp := Node3D.new(); sp.name = "Spin"; root.add_child(sp)
+	var pc := toon(Color(1, 0.97, 0.82))
+	sphere(sp, "A", 0.13, Vector3.ZERO, pc)
+	sphere(sp, "B", 0.1, Vector3(0.1, 0.06, 0), pc)
+	sphere(sp, "C", 0.09, Vector3(-0.05, 0.08, 0.08), toon(Color(1, 0.82, 0.35)))
+	return root
