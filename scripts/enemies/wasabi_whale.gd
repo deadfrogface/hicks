@@ -96,6 +96,7 @@ func take_damage(amount: float, source = null) -> void:
 	if source is Object and not is_instance_valid(source): source = null
 	if phase == P.DIVE: return   # untergetaucht
 	super.take_damage(amount, source)
+	if not dead: sfx("whale_hit")
 	_check_boss_phase()
 
 func _check_boss_phase() -> void:
