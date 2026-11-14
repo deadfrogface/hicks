@@ -635,7 +635,66 @@ static func cantine(rect: Rect2) -> Node3D:
 		cyl(root, "Shade%d" % i, 0.3, 0.9, 0.6, lp, toon(Color(0.95, 0.8, 0.3)))
 		sphere(root, "Bulb%d" % i, 0.2, lp + Vector3(0, -0.3, 0), mat(Color(1, 0.95, 0.7), 0.2, 3.0))
 	_decor(root, rect, steel)
+	_props(root, rect)
 	return root
+
+## Zerstoerbare Props im Feld: 2 Chili-Kisten, 1 Wasserfass (Logik in prop.gd)
+static func _props(root: Node3D, rect: Rect2) -> void:
+	var c := rect.get_center()
+	var spots := [[Vector2(-0.33, 0.3), "crate"], [Vector2(0.35, -0.28), "crate"], [Vector2(-0.05, -0.33), "barrel"]]
+	var ps: Script = load("res://scripts/fx/prop.gd")
+	for sp in spots:
+		var v: Vector2 = sp[0]
+		var kind: String = sp[1]
+		var holder := Node3D.new()
+		holder.name = "Prop_" + kind
+		holder.position = Vector3(c.x + v.x * rect.size.x, 0, c.y + v.y * rect.size.y)
+		holder.rotation.y = randf() * TAU
+		var m := chili_crate() if kind == "crate" else water_barrel()
+		holder.add_child(outline(m, 0.03))
+		holder.set_script(ps)
+		holder.set("kind", kind)
+		root.add_child(holder)
+
+static func chili_crate() -> Node3D:
+	var r := Node3D.new()
+	r.name = "Crate"
+	var wood := toon(Color(0.72, 0.5, 0.28))
+	var wood_d := toon(Color(0.52, 0.34, 0.18))
+	box(r, "Box", Vector3(1.2, 0.7, 0.9), Vector3(0, 0.35, 0), wood)
+	for k in 2:
+		box(r, "Slat%d" % k, Vector3(1.25, 0.1, 0.95), Vector3(0, 0.2 + k * 0.32, 0), wood_d)
+	for x: float in [-0.55, 0.55]:
+		box(r, "Post%d" % int(x * 10), Vector3(0.12, 0.72, 0.95), Vector3(x, 0.36, 0), wood_d)
+	var red := toon(Color(0.9, 0.12, 0.08))
+	var grn := toon(Color(0.2, 0.65, 0.2))
+	for i in 5:
+		var px := -0.4 + i * 0.2
+		var ch := sphere(r, "Chili%d" % i, 0.12, Vector3(px, 0.74, randf_range(-0.2, 0.2)), red, Vector3(1, 1, 2.2))
+		ch.rotation.y = randf_range(-0.8, 0.8)
+		sphere(r, "Stem%d" % i, 0.04, ch.position + Vector3(0, 0.08, 0), grn)
+	var lbl := Label3D.new()
+	lbl.text = "SCHARF!"
+	lbl.font_size = 64
+	lbl.pixel_size = 0.006
+	lbl.outline_size = 10
+	lbl.modulate = Color(1, 0.9, 0.2)
+	lbl.position = Vector3(0, 0.38, 0.48)
+	r.add_child(lbl)
+	return r
+
+static func water_barrel() -> Node3D:
+	var r := Node3D.new()
+	r.name = "Barrel"
+	var blue := toon(Color(0.25, 0.5, 0.85))
+	var steel := toon(Color(0.7, 0.72, 0.75))
+	cyl(r, "Body", 0.5, 0.5, 1.1, Vector3(0, 0.55, 0), blue)
+	for k in 2:
+		cyl(r, "Hoop%d" % k, 0.53, 0.53, 0.08, Vector3(0, 0.25 + k * 0.6, 0), steel)
+	cyl(r, "Lid", 0.46, 0.46, 0.04, Vector3(0, 1.11, 0), steel)
+	var drop := sphere(r, "Drop", 0.16, Vector3(0, 0.6, 0.5), toon(Color(0.95, 0.98, 1.0)), Vector3(1, 1.3, 0.4))
+	drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return r
 
 ## Rand-Deko ausserhalb des Feldes: Kachelwand, Uhr, Automat, Muelleimer, Pflanzen + Ambient-Staub
 static func _decor(root: Node3D, rect: Rect2, steel: Material) -> void:

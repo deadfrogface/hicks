@@ -193,6 +193,8 @@ func burst(pos, color: Color = Color.WHITE, n: int = 12) -> void:
 func explosion(pos, radius: float = 120.0) -> void:
 	if pos is Vector3:
 		var rad := radius if radius < 30.0 else radius / 40.0  # Pixel -> Meter
+		for pr in get_tree().get_nodes_in_group("fx_props"):
+			pr.call("blast", pos, rad)
 		var par := _fx_parent()
 		par.add_child(FxBurst3D.make(pos, Color(1, 0.45, 0.1), 40, rad / 1.5, false))
 		par.add_child(FxBurst3D.make(pos, Color(0.35, 0.3, 0.35, 0.8), 16, rad / 2.0, true))
@@ -613,6 +615,41 @@ func _on_hiccup(p: Node) -> void:
 	if _hicks_count[id] % 4 == 1:
 		pop_text(p3.global_position, "HICKS!", col)
 	cam_punch(int(p.get("pid")) if p.get("pid") != null else 0, 0.06)
+	_outline_pulse(p.get("visual") as Node3D, col)
+
+## Outline-Puls beim Hicksen: eigene Outline-Kopie pro Spieler, kurz dick + Spielerfarbe
+func _outline_pulse(v: Node3D, col: Color) -> void:
+	if v == null or not is_instance_valid(v):
+		return
+	var om: StandardMaterial3D = v.get_meta("fx_ol") if v.has_meta("fx_ol") else null
+	if om == null:
+		for n in v.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if not (mi.mesh is ArrayMesh) or mi.material_override != null:
+				continue
+			for si in mi.mesh.get_surface_count():
+				var sm := mi.mesh.surface_get_material(si) as BaseMaterial3D
+				if sm and sm.next_pass is StandardMaterial3D:
+					if om == null:
+						om = (sm.next_pass as StandardMaterial3D).duplicate()
+						om.set_meta("base_c", om.albedo_color)
+						om.set_meta("base_w", om.grow_amount)
+					sm.next_pass = om
+		if om == null:
+			return
+		v.set_meta("fx_ol", om)
+	var bc: Color = om.get_meta("base_c")
+	var bw: float = om.get_meta("base_w")
+	if om.has_meta("tw"):
+		var old: Tween = om.get_meta("tw")
+		if old and old.is_valid():
+			old.kill()
+	om.albedo_color = col.lightened(0.5)
+	om.grow_amount = bw * 2.6
+	var tw := v.create_tween().set_parallel(true)
+	tw.tween_property(om, "albedo_color", bc, 0.18)
+	tw.tween_property(om, "grow_amount", bw, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	om.set_meta("tw", tw)
 
 ## Kamera-Punch: kurzer FOV-Kick der Kamera dieses Spielers
 func cam_punch(pid: int, amt: float = 0.06) -> void:
@@ -885,8 +922,6 @@ func _burp_watch() -> void:
 var _burp_mesh: SphereMesh
 ## Gruene Ruelps-Wolke hinter dem Dash: dicke Gasballen, wachsen, driften nach hinten, verblassen
 func burp_cloud(pos: Vector3, dash_vel: Vector3) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
 	if _burp_mesh == null:
 		_burp_mesh = SphereMesh.new()
 		_burp_mesh.radius = 0.22
@@ -900,6 +935,11 @@ func burp_cloud(pos: Vector3, dash_vel: Vector3) -> void:
 		mt.emission_enabled = true
 		mt.emission = Color(0.25, 0.4, 0.05)
 		_burp_mesh.material = mt
+	_fx_parent().add_child(FxBurst3D.ring(pos + Vector3.UP * 0.15, Color(0.75, 1.0, 0.4, 0.85), 2.2, 0.3))
+	for pr in get_tree().get_nodes_in_group("fx_props"):
+		pr.call("blast", pos, 1.3)
+	if DisplayServer.get_name() == "headless":
+		return
 	var back := -dash_vel.normalized() if dash_vel.length() > 0.1 else Vector3.BACK
 	var p := CPUParticles3D.new()
 	p.one_shot = true
@@ -935,6 +975,33 @@ func burp_cloud(pos: Vector3, dash_vel: Vector3) -> void:
 	_fx_parent().add_child(p)
 	p.emitting = true
 	get_tree().create_timer(1.3, true, false, true).timeout.connect(p.queue_free)
+
+## Lache am Boden (Prop zerbrochen), verblasst nach ~4 s
+func prop_puddle(pos: Vector3, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	if DisplayServer.get_name() != "headless":
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.2
+		cm.bottom_radius = 1.2
+		cm.height = 0.02
+		cm.radial_segments = 16
+		cm.rings = 1
+		mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = col
+	m.roughness = 0.1
+	m.metallic_specular = 0.9
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(pos.x, 0.025, pos.z)
+	mi.scale = Vector3(0.2, 1, 0.2)
+	_fx_parent().add_child(mi)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(3.0)
+	tw.tween_property(m, "albedo_color:a", 0.0, 1.0)
+	tw.tween_callback(mi.queue_free)
 
 # ---------------- Maulwurf-Krater ----------------
 var _crater_mat: StandardMaterial3D
