@@ -106,6 +106,8 @@ func _ready() -> void:
 			waves.set("arena", ARENA)
 			waves.set("spawn_parent", world)
 			world.add_child(waves)
+			if waves.has_signal("wave_cleared"):
+				waves.wave_cleared.connect(_on_wave_cleared)
 		else:
 			w.free()
 	if ResourceLoader.exists("res://scenes/ui/ui.tscn"):
@@ -309,3 +311,11 @@ func _music_tick() -> void:
 		Sfx.music_track("boss")
 	elif not _boss and had:
 		Sfx.music_track("fight")
+
+
+## Koop: downed players stand up again when a wave is cleared.
+func _on_wave_cleared(_n: int = 0) -> void:
+	for p in get_tree().get_nodes_in_group("downed"):
+		if is_instance_valid(p) and not p.alive and p.has_method("revive"):
+			p.revive()
+			p.hp = maxf(p.hp, p.max_hp * 0.5)

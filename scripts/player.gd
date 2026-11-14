@@ -217,11 +217,22 @@ func do_hiccup() -> void:
 	G.fx("shake", [3.0])
 	_rum("hicks")
 
-func take_damage(dmg: float, _source = null) -> void:
+const KNOCK := 9.0
+const IFRAMES := 0.7
+func take_damage(dmg: float, source = null) -> void:
 	if not alive or invuln > 0.0:
 		return
 	hp -= dmg
-	invuln = 0.4
+	invuln = IFRAMES
+	var push := Vector3.ZERO
+	if source is Vector3:
+		push = Vector3(source.x, 0, source.z)
+	elif source is Node3D and is_instance_valid(source) and source != self:
+		push = (global_position - source.global_position) * Vector3(1, 0, 1)
+		push = push.normalized() * KNOCK if push.length() > 0.01 else Vector3.ZERO
+	vel += push.limit_length(KNOCK * 1.5)
+	if position.y < 0.05 and push != Vector3.ZERO:
+		velocity.y = HOP_VEL * 0.6
 	G.fx("hit_flash", [visual])
 	G.fx("shake", [5.0])
 	Sfx.play("hit", self, pid)
@@ -300,6 +311,8 @@ func revive() -> void:
 	tempo = 1.0
 	revive_t = 0.0
 	invuln = 1.5
+	vel = Vector3.ZERO
+	velocity = Vector3.ZERO
 	add_to_group("players")
 	remove_from_group("downed")
 	if visual:
@@ -310,8 +323,8 @@ func revive() -> void:
 	_rum("burp")
 
 func die() -> void:
-	_rum("downed")
 	if not alive: return
+	_rum("downed")
 	alive = false
 	dead = true
 	hp = 0.0
