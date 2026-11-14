@@ -27,6 +27,91 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
 
+# ---------------- Boss-Arena-Look ----------------
+var _boss_amt := 0.0
+var _floor_mat: ShaderMaterial = null
+var _floor_node: Node = null
+var _menu_label: Label3D = null
+var _menu_text := ""
+
+func _boss_arena(dt: float) -> void:
+	var boss: Node3D = null
+	for b in get_tree().get_nodes_in_group("bosses"):
+		if b is Node3D and is_instance_valid(b) and b.is_inside_tree():
+			boss = b
+			break
+	var target := 1.0 if boss else 0.0
+	if _boss_amt == 0.0 and target == 0.0:
+		return
+	if _floor_mat == null or not is_instance_valid(_floor_node):
+		var s := get_tree().current_scene
+		var fl := s.find_child("Floor", true, false) as MeshInstance3D if s else null
+		if fl == null or not (fl.material_override is ShaderMaterial):
+			return
+		_floor_mat = fl.material_override as ShaderMaterial
+		_floor_node = fl
+		_menu_label = s.find_child("Menu", true, false) as Label3D
+		if _menu_label:
+			_menu_text = _menu_label.text
+	_boss_amt = move_toward(_boss_amt, target, dt * 0.6)
+	_floor_mat.set_shader_parameter("boss", _boss_amt)
+	if boss:
+		_floor_mat.set_shader_parameter("boss_pos", Vector2(boss.global_position.x, boss.global_position.z))
+		var r = boss.get("radius")
+		if r is float:
+			_floor_mat.set_shader_parameter("boss_r", r)
+	if is_instance_valid(_menu_label):
+		_menu_label.text = "ACHTUNG:\nZWERCHFELL\nim Krampf!\n\nKueche geschlossen" if target > 0.5 else _menu_text
+		_menu_label.modulate = Color(1, 0.45, 0.4) if target > 0.5 else Color(0.95, 0.95, 0.9)
+
+# ---------------- Hit-Funken (Pool, feste Node-Anzahl) ----------------
+const SPARK_POOL := 10
+var _sparks: Array[CPUParticles3D] = []
+var _spark_i := 0
+
+func _hit_sparks(pos: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_sparks = _sparks.filter(func(x): return is_instance_valid(x))
+	if _sparks.size() < SPARK_POOL:
+		var p := CPUParticles3D.new()
+		p.name = "FxSparks"
+		p.one_shot = true
+		p.emitting = false
+		p.explosiveness = 1.0
+		p.amount = 9
+		p.lifetime = 0.3
+		p.direction = Vector3.UP
+		p.spread = 75.0
+		p.gravity = Vector3(0, -14, 0)
+		p.initial_velocity_min = 4.0
+		p.initial_velocity_max = 9.0
+		p.damping_min = 6.0
+		p.damping_max = 10.0
+		p.particle_flag_align_y = true
+		var m := BoxMesh.new()
+		m.size = Vector3(0.05, 0.32, 0.05)
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.vertex_color_use_as_albedo = true
+		m.material = mt
+		p.mesh = m
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 0.85))
+		g.add_point(0.4, Color(1, 0.75, 0.25))
+		g.set_color(g.get_point_count() - 1, Color(0.9, 0.3, 0.1))
+		p.color_ramp = g
+		var cv := Curve.new()
+		cv.add_point(Vector2(0, 1.0))
+		cv.add_point(Vector2(1, 0.0))
+		p.scale_amount_curve = cv
+		_fx_parent().add_child(p)
+		_sparks.append(p)
+	var e: CPUParticles3D = _sparks[_spark_i % _sparks.size()]
+	_spark_i += 1
+	e.global_position = pos
+	e.restart()
+
 func player_color(pid: int) -> Color:
 	return PLAYER_COLORS[posmod(pid, PLAYER_COLORS.size())]
 
@@ -153,7 +238,7 @@ func hit_flash(node: Node) -> void:
 	if node is Node3D and is_instance_valid(node):
 		_flash3d(node as Node3D)
 		if node.is_in_group("enemies"):
-			_fx_parent().add_child(FxBurst3D.make((node as Node3D).global_position + Vector3.UP * 0.8, Color(1, 0.95, 0.7), 5, 0.35, false))
+			_hit_sparks((node as Node3D).global_position + Vector3.UP * 0.9)
 		return
 	if not (node is CanvasItem) or not is_instance_valid(node):
 		return
@@ -477,6 +562,7 @@ var _hook_t := 0.0
 var _hicks_count := {}
 
 func _physics_process(delta: float) -> void:
+	_boss_arena(delta)
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
