@@ -63,10 +63,11 @@ func think(delta: float) -> Vector3:
 		timer = randf_range(2.5, 4.0)
 		var p := nearest_player()
 		if p: dir = to_player(p).normalized().rotated(Vector3.UP, randf_range(-0.4, 0.4))
-		sfx("burp")
+		sfx("igel_roll")
 	return Vector3.ZERO
 
 func _fart() -> void:
+	if randf() < 0.35: sfx("igel_fart")
 	var c := Cloud.new()
 	c.use_art = false
 	c.tint = Color(0.55, 0.45, 0.2)

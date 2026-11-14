@@ -2,6 +2,9 @@ extends "res://scripts/enemies/enemy_base.gd"
 ## Boss "Das Zwerchfell": riesige pulsierende Membran.
 ## Phasen: KRAMPF (Schockwellen-Ringe am Boden), EINATMEN (saugt Spieler an), AUSATMEN (Wolkenfaecher), Minions.
 const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
+const Tray := preload("res://scripts/enemies/falling_tray.gd")
+
+signal phase_changed(n: int)
 enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN, SLAM }
 var phase := P.IDLE
 var ptimer := 2.0
@@ -17,6 +20,9 @@ var slam_from := Vector3.ZERO
 var slam_to := Vector3.ZERO
 var slam_hop := 0.0
 const SLAM_TIME := 1.1
+var boss_phase := 1        # 1: Krampf, 2: Saug-Phase, 3: Kantinen-Beben
+var quake_cd := 2.0
+var phase_pause := 0.0
 
 func _init() -> void:
 	max_hp = 60.0
@@ -60,6 +66,12 @@ func _make_bar() -> void:
 	add_child(bar)
 
 func think(delta: float) -> Vector3:
+	_check_boss_phase()
+	if phase_pause > 0.0:
+		phase_pause -= delta
+		pulse = 1.0
+		return Vector3.ZERO
+	if boss_phase >= 3: _quake(delta)
 	ptimer -= delta
 	pulse = maxf(pulse - delta * 3.0, 0.0)
 	_update_rings(delta)
@@ -79,7 +91,7 @@ func think(delta: float) -> Vector3:
 			for pl in alive_players():
 				var pull := flat(global_position - pl.global_position).normalized()
 				if pl is CharacterBody3D:
-					pl.velocity += pull * 40.0 * delta
+					pl.velocity += pull * (40.0 if boss_phase < 2 else 70.0) * delta
 				else:
 					pl.global_position += pull * 4.0 * delta
 			if ptimer <= 0:
@@ -119,7 +131,7 @@ func think(delta: float) -> Vector3:
 					if to_player(pl).length() < radius + 1.5:
 						hurt_player(pl, 2.0, self)
 				_spawn_ring()
-				if rage() > 0.6: _spawn_ring_delayed(0.25)
+				if boss_phase >= 3: _spawn_ring_delayed(0.25)
 				_next_phase()
 			return Vector3.ZERO
 	return move
@@ -128,20 +140,66 @@ func _physics_process(delta: float) -> void:
 	contact_damage = 0.0 if phase == P.SLAM else 2.0
 	super(delta)
 
+func _check_boss_phase() -> void:
+	var want := 1
+	if hp < max_hp * 0.66: want = 2
+	if hp < max_hp * 0.33: want = 3
+	if want <= boss_phase: return
+	boss_phase = want
+	phase_pause = 1.2
+	phase = P.IDLE
+	ptimer = 0.5
+	visual.position.y = 0.0
+	fx_shake(20.0)
+	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.5, "PHASE %d!" % boss_phase, Color(1, 0.3, 0.4)])
+	call_al("Sfx", "music_boss_phase", [boss_phase])
+	sfx("boss")
+	phase_changed.emit(boss_phase)
+	if boss_phase == 2:
+		phase_pause = 0.6
+		_start_phase(P.INHALE)   # sofort alle ansaugen
+
+func _quake(delta: float) -> void:
+	quake_cd -= delta
+	if quake_cd > 0: return
+	quake_cd = randf_range(1.6, 2.6)
+	fx_shake(10.0)
+	sfx("explode")
+	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "BEBEN!", Color(1, 0.8, 0.3)])
+	var targets := alive_players()
+	var n := 3 + targets.size() * 2
+	for i in n:
+		var tr := Tray.new()
+		var c: Vector3
+		if targets.size() > 0 and i < targets.size() * 2:
+			var tp: Node3D = targets[i % targets.size()]
+			c = tp.global_position + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
+		else:
+			c = Vector3(randf_range(arena.position.x, arena.end.x), 0, randf_range(arena.position.y, arena.end.y))
+		c.x = clampf(c.x, arena.position.x + 1, arena.end.x - 1)
+		c.z = clampf(c.z, arena.position.y + 1, arena.end.y - 1)
+		c.y = 0.0
+		tr.fall_time = randf_range(0.9, 1.4)
+		get_parent().add_child(tr)
+		tr.global_position = c
+
 func rage() -> float:
 	return clampf(1.0 - hp / max_hp, 0.0, 1.0)
 
 func ring_interval() -> float:
-	return 0.6 if hp > max_hp * 0.3 else 0.35
+	return 0.6 if boss_phase < 3 else 0.35
 
 func _spawn_ring_delayed(d: float) -> void:
 	get_tree().create_timer(d).timeout.connect(func(): if is_instance_valid(self) and not dead: _spawn_ring())
 
 func _next_phase() -> void:
-	var opts := [P.SPASM, P.INHALE, P.SPAWN]
-	if hp < max_hp * 0.6: opts += [P.SLAM, P.SLAM]
-	if hp < max_hp * 0.3: opts.append(P.SPASM)
-	phase = opts.pick_random()
+	var opts := [P.SPASM, P.SPASM, P.SPAWN]
+	if boss_phase >= 2: opts += [P.INHALE, P.INHALE, P.SLAM]
+	if boss_phase >= 3: opts += [P.SLAM, P.SPASM]
+	_start_phase(opts.pick_random())
+
+func _start_phase(ph: int) -> void:
+	phase = ph
 	match phase:
 		P.SPASM: ptimer = 2.4
 		P.INHALE: ptimer = 1.8

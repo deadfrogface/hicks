@@ -6,6 +6,7 @@ enum S { HOP, YAWN, SNAP, REST }
 var state := S.HOP
 var timer := 1.0
 var hop_dir := Vector3.ZERO
+var _sucked := false
 var body: MeshInstance3D
 var jaw: Node3D
 const PULL_RANGE := 7.0
@@ -44,6 +45,9 @@ func think(delta: float) -> Vector3:
 					velocity.y = 6.0
 			return hop_dir * speed if not is_on_floor() or timer > 0.4 else Vector3.ZERO
 		S.YAWN:
+			if not _sucked and timer < 0.7:
+				_sucked = true
+				sfx("frog_suck")
 			for pl in alive_players():
 				var to := flat(global_position - pl.global_position)
 				var d := to.length()
@@ -55,7 +59,7 @@ func think(delta: float) -> Vector3:
 				state = S.SNAP
 				timer = 0.25
 				fx_shake(4.0)
-				sfx("hit")
+				sfx("frog_snap")
 				for pl in alive_players():
 					if to_player(pl).length() < radius + 1.3:
 						hurt_player(pl, 2.0, self)
@@ -77,7 +81,8 @@ func start_yawn() -> void:
 	state = S.YAWN
 	timer = 1.1
 	hop_dir = Vector3.ZERO
-	sfx("water")
+	sfx("frog_yawn")
+	_sucked = false
 	call_al("Fx", "pop_text", [global_position + Vector3.UP * 2.2, "GÄÄÄHN", Color(0.8, 1, 0.6)])
 	# ansteckend
 	for e in get_tree().get_nodes_in_group("enemies"):
