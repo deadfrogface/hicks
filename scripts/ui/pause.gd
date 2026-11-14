@@ -65,7 +65,7 @@ func _process(delta: float) -> void:
 				if inp and inp.has_method("reset_bindings"):
 					inp.reset_bindings()
 					UiUtil.sfx("ui_select")
-			_: _change(0 if sel == RUMBLE else 1)
+			_: _change(0 if sel == RUMBLE or sel == AIM else 1)
 	queue_redraw()
 
 func _change(d: int) -> void:
@@ -73,7 +73,15 @@ func _change(d: int) -> void:
 		SFXV: opts.sfx = clampi(int(opts.sfx) + d, 0, 10)
 		MUSICV: opts.music = clampi(int(opts.music) + d, 0, 10)
 		AMBV: opts.amb = clampi(int(opts.get("amb", 7)) + d, 0, 10)
-		AIM: opts.aim_assist = not opts.aim_assist
+		AIM:
+			var ia := UiUtil.autoload("Inputs")
+			if ia and "aim_assist_strength" in ia:
+				var st := float(ia.aim_assist_strength)
+				st = snappedf(clampf(st + d * 0.1, 0.0, 1.0), 0.1) if d != 0 else (0.0 if st >= 1.0 else snappedf(minf(st + 0.1, 1.0), 0.1))
+				ia.aim_assist_strength = st
+				opts.aim_assist = st > 0.0
+			else:
+				opts.aim_assist = not opts.aim_assist
 		RUMBLE:
 			var inp := UiUtil.autoload("Inputs")
 			var lv := _rumble_level()
@@ -84,9 +92,10 @@ func _change(d: int) -> void:
 			elif opts.rumble and inp and inp.has_method("rumble_all"): inp.rumble_all(0.4, 0.4, 0.2)
 		STICKS, DEADZ:
 			var ip := UiUtil.autoload("Inputs")
-			if ip and "swap_sticks" in ip:
-				if sel == STICKS: ip.swap_sticks = not ip.swap_sticks
-				else: ip.deadzone_scale = snappedf(clampf(ip.deadzone_scale + d * 0.1, 0.3, 2.0), 0.1)
+			if ip and sel == STICKS and "swap_sticks" in ip:
+				ip.swap_sticks = not ip.swap_sticks
+			if ip and sel == DEADZ:
+				_set_dz(ip, snappedf(clampf(_get_dz(ip) + d * 0.1, 0.3, 2.0), 0.1))
 			UiUtil.sfx("ui_move")
 			return
 		_: return
@@ -133,7 +142,7 @@ func _draw() -> void:
 	var gl := func(a: String) -> String:
 		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
 		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE", ("x%.1f" % inp.deadzone_scale) if inp and "deadzone_scale" in inp else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", _aim_text(inp)], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
 	for i in items.size():
 		var p := Vector2(sz.x * 0.12, sz.y * 0.27 + i * minf(46.0, sz.y * 0.68 / items.size()))
 		var on := i == sel
@@ -159,6 +168,25 @@ func _draw() -> void:
 
 func _bar(v: int) -> String:
 	return "< " + "#".repeat(v) + "-".repeat(10 - v) + " >"
+
+func _aim_text(inp: Node) -> String:
+	if inp and "aim_assist_strength" in inp:
+		var v := roundi(float(inp.aim_assist_strength) * 10.0)
+		return _bar(v) + (" AUS" if v == 0 else " %d%%" % (v * 10))
+	return "AN" if opts.get("aim_assist", true) else "AUS"
+
+func _get_dz(ip: Node) -> float:
+	if ip and ip.has_method("get_deadzone"):
+		return float(ip.get_deadzone(pid))
+	if ip and "deadzone_scale" in ip:
+		return float(ip.deadzone_scale)
+	return 1.0
+
+func _set_dz(ip: Node, v: float) -> void:
+	if ip.has_method("set_deadzone"):
+		ip.set_deadzone(pid, v)
+	elif "deadzone_scale" in ip:
+		ip.deadzone_scale = v
 
 func _rumble_level() -> int:
 	if not opts.get("rumble", true):
