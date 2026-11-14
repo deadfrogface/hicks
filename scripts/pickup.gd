@@ -39,6 +39,7 @@ func _physics_process(dt: float) -> void:
 	for p in get_tree().get_nodes_in_group("players"):
 		if G.dist_xz(p.global_position, global_position) < radius + p.radius:
 			p.add_item(kind)
+			if p.has_method("_rum"): p._rum("pickup")
 			G.fx("burst", [global_position + Vector3.UP * 0.6, Color("ff3020") if kind == "chili" else Color("40a0ff"), 8])
 			queue_free()
 			return

@@ -210,6 +210,7 @@ func _on_player_died(p: Node) -> void:
 	if is_solo() and solo_lives > 0:
 		solo_lives -= 1
 		Sfx.play("life_lost", p, p.pid)
+		if Inputs.has_method("rumble_event"): Inputs.rumble_event(p.pid, "life_lost")
 		await get_tree().create_timer(2.0).timeout
 		if is_instance_valid(p) and not p.alive and not over:
 			p.revive()

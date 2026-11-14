@@ -170,9 +170,10 @@ func eat_chili() -> void:
 	hick_timer = minf(hick_timer, 0.25)
 	Sfx.play("chili", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("ff4020"), 10])
-	Inputs.rumble(pid, 0.3, 0.0, 0.2)
+	_rum("chili")
 
 func drink_water() -> void:
+	_rum("water")
 	waters -= 1
 	heat = maxf(0.0, heat - 40.0)
 	tempo = maxf(tempo - 0.5, 0.45)
@@ -214,7 +215,7 @@ func do_hiccup() -> void:
 	Sfx.play("hicks", self, pid)
 	Sfx.play("shot", self, pid)
 	G.fx("shake", [3.0])
-	Inputs.rumble(pid, 0.5, 0.2, 0.12)
+	_rum("hicks")
 
 func take_damage(dmg: float, _source = null) -> void:
 	if not alive or invuln > 0.0:
@@ -224,7 +225,7 @@ func take_damage(dmg: float, _source = null) -> void:
 	G.fx("hit_flash", [visual])
 	G.fx("shake", [5.0])
 	Sfx.play("hit", self, pid)
-	Inputs.rumble(pid, 0.2, 0.7, 0.2)
+	_rum("hit")
 	if hp <= 0.0:
 		die()
 
@@ -235,7 +236,7 @@ func explode() -> void:
 	var gm0 = get_tree().get_first_node_in_group("game")
 	if gm0 and gm0.has_method("hitstop"): gm0.hitstop(0.25, 0.1)
 	G.fx("explosion", [global_position, BOOM_RADIUS])
-	Inputs.rumble(pid, 1.0, 1.0, 0.6)
+	_rum("explode")
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e is Node3D and G.dist_xz(e.global_position, global_position) < BOOM_RADIUS:
 			deal(e, 80.0)
@@ -259,6 +260,7 @@ func deal(e: Node, dmg: float) -> void:
 		var base: int = int(e.get("score")) if is_instance_valid(e) and e.get("score") != null else 10
 		score += base * m
 		kills += 1
+		_rum("kill")
 		_streak += 1
 		_streak_t = 0.6
 		if _streak >= 3 or base >= 100:
@@ -289,6 +291,7 @@ func revive_progress() -> float:
 	return revive_t / REVIVE_TIME
 
 func revive() -> void:
+	_rum("revive")
 	alive = true
 	dead = false
 	hp = max_hp * 0.4
@@ -303,9 +306,10 @@ func revive() -> void:
 		visual.position.y = 0.0
 	Sfx.play("burp", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, color, 20])
-	Inputs.rumble(pid, 0.6, 0.3, 0.3)
+	_rum("burp")
 
 func die() -> void:
+	_rum("downed")
 	if not alive: return
 	alive = false
 	dead = true
@@ -317,3 +321,8 @@ func die() -> void:
 		visual.rotation.x = PI / 2   # flat on the floor
 		visual.position.y = 0.3
 		visual.visible = true
+
+
+func _rum(ev: String) -> void:
+	if Inputs.has_method("rumble_event"):
+		Inputs.rumble_event(pid, ev)
