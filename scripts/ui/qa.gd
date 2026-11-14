@@ -1,0 +1,30 @@
+extends Node
+## QA-Hook: HICKS_PLAYERS=N lässt N Testspieler beitreten, HICKS_SHOT=pfad speichert nach HICKS_SHOT_FRAME Frames einen Screenshot,
+## HICKS_QA=1 druckt einmal pro Sekunde Status (Spieler, Views, Gegner, Welle).
+
+var frame := 0
+var t := 0.0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var n := int(OS.get_environment("HICKS_PLAYERS"))
+	if n <= 0:
+		return
+	await get_tree().process_frame
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.has_method("_on_player_joined"):
+		for pid in n:
+			g._on_player_joined(pid)
+
+func _process(delta: float) -> void:
+	frame += 1
+	t += delta
+	if OS.get_environment("HICKS_QA") == "1" and frame % 60 == 0:
+		var g := get_tree().get_first_node_in_group("game")
+		var views: int = g.split.views.size() if g and g.get("split") else -1
+		var hud := get_parent().get_node_or_null("HUD")
+		print("QA f=%d players=%d views=%d enemies=%d wave=%s over=%s" % [frame, get_tree().get_nodes_in_group("players").size(), views, get_tree().get_nodes_in_group("enemies").size(), str(hud.get("wave") if hud else "?"), str(get_parent().get_node("GameOver").visible)])
+	var shot := OS.get_environment("HICKS_SHOT")
+	if shot != "" and frame == int(OS.get_environment("HICKS_SHOT_FRAME") if OS.get_environment("HICKS_SHOT_FRAME") != "" else "180"):
+		get_viewport().get_texture().get_image().save_png(shot)
+		print("QA shot ", shot)

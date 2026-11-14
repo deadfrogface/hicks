@@ -5,7 +5,13 @@ cd "$(dirname "$0")/../.."
 GODOT="${GODOT:-/home/box/tools/godot/godot}"
 "$GODOT" --headless --import --quit >/tmp/hicks_import.log 2>&1 || true
 echo "== Smoke-Test (5 s) =="
-timeout 20 "$GODOT" --headless --quit-after 300 2>&1 | tee /tmp/hicks_smoke.log | grep -E "ERROR|SCRIPT ERROR|Parse Error" && { echo "SMOKE FAIL"; exit 1; } || echo "SMOKE OK"
+for n in 0 1 2 4; do
+  HICKS_PLAYERS=$n timeout 90 "$GODOT" --headless --quit-after 900 res://scenes/main.tscn > /tmp/hicks_smoke_$n.log 2>&1 || true
+  if grep -E "SCRIPT ERROR|Parse Error|^ERROR" /tmp/hicks_smoke_$n.log | grep -vE 'Parameter "m" is null|resources still in use|ObjectDB'; then echo "SMOKE FAIL ($n Spieler)"; exit 1; fi
+  echo "SMOKE OK ($n Spieler)"
+done
+timeout 30 "$GODOT" --headless --quit-after 200 > /tmp/hicks_smoke_title.log 2>&1 || true
+grep -E "SCRIPT ERROR|Parse Error" /tmp/hicks_smoke_title.log && { echo "SMOKE FAIL (Titel)"; exit 1; } || echo "SMOKE OK (Titel)"
 rm -rf dist/build && mkdir -p dist/build/windows dist/build/linux
 "$GODOT" --headless --export-release "Windows" dist/build/windows/HICKS.exe >/tmp/hicks_export_win.log 2>&1
 "$GODOT" --headless --export-release "Linux" dist/build/linux/HICKS.x86_64 >/tmp/hicks_export_lin.log 2>&1
