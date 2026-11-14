@@ -169,18 +169,18 @@ music/mole_dazed             -9.6    -16.9    -22.0
   mega_hicks     impact    -12.0    1.0   yes    -9.5    +2.5   -4.8    33     4 1.50s S
   life_lost      voice     -12.0    0.0   yes   -10.5    +1.5   -6.0     5     - 1.20s 
   mole_burp      impact    -12.0    0.0   yes   -10.5    +1.5   -4.3    60     3 1.28s S
+  announce_boss  jingle    -13.0    0.0   yes   -11.5    +0.5   -3.3    10     - 2.60s 
+  announce_revive jingle    -13.0    0.0   yes   -11.5    +0.5   -7.6    13     - 1.70s 
   elite_spawn    jingle    -13.0    0.0   yes   -11.5    +0.5   -3.9    25     2 1.30s S
   game_over      jingle    -13.0    0.0   yes   -11.5    +0.5   -6.2    47     1 3.20s 
+  announce_wave  jingle    -13.0    0.0   yes   -11.5    +0.5   -4.1    26     - 1.50s 
   boss_stinger   jingle    -13.0    0.0   yes   -11.5    +0.5   -5.8    44     1 2.00s 
   victory        jingle    -13.0    0.0   yes   -11.5    +0.5   -4.4    28     1 2.40s 
+  announce_last_player jingle    -13.0    0.0   yes   -11.5    +0.5   -4.3    43     - 2.10s 
   hicks          voice     -12.0    0.0     -   -12.0    +0.0   -1.2     6     8 0.56s 
-  announce_boss  jingle    -13.0    0.0     -   -13.0    -1.0   -3.3    10     - 2.60s 
-  announce_revive jingle    -13.0    0.0     -   -13.0    -1.0   -7.6    13     - 1.70s 
-  announce_wave  jingle    -13.0    0.0     -   -13.0    -1.0   -4.1    26     - 1.50s 
   mole_emerge    impact    -12.0   -1.0     -   -13.0    -1.0   -5.6    51     3 0.60s S
   explode        impact    -12.0   -1.0     -   -13.0    -1.0   -5.7    47     4 1.00s S
   elite_die      impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    30     - 1.00s S
-  announce_last_player jingle    -13.0    0.0     -   -13.0    -1.0   -4.3    43     - 2.10s 
   boss           impact    -12.0   -1.0     -   -13.0    -1.0   -3.1    45     - 1.30s S
   burp           voice     -12.0   -1.0     -   -13.0    -1.0   -2.0    33     4 0.66s 
   llama_spit     voice     -12.0   -1.0     -   -13.0    -1.0   -0.7     5     - 0.79s 
