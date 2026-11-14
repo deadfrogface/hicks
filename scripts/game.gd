@@ -25,6 +25,7 @@ signal perk_offer(pid: int, ids: Array)
 signal perk_chosen(pid: int, id: String, level: int)
 const PERK_EVERY := 3
 const PERK_TIMEOUT := 8.0
+const PERK_MAX := 4   # per perk; maxed perks are not offered again
 const PERKS := {
 	"hicks": {"name": "HICKS-RATE", "desc": "+12% schneller hicksen"},
 	"chili": {"name": "CHILI-DAUER", "desc": "Chili-Tempo haelt 35% laenger"},
@@ -521,7 +522,10 @@ func clamp_to_arena(pos: Vector3, r := 0.0) -> Vector3:
 func view_rect(pid: int) -> Rect2:
 	return split.rect_for(pid) if split else get_viewport().get_visible_rect()
 
+## Same players (Inputs.devices) rejoin automatically after reload; mode (solo/coop/daily) stays.
 func restart() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
 	get_tree().reload_current_scene()
 
 func _notification(what: int) -> void:
@@ -617,7 +621,8 @@ func offer_perks() -> void:
 		if perk_pending.has(pid): continue
 		var p = players.get(pid)
 		if not is_instance_valid(p): continue
-		var ids: Array = PERKS.keys()
+		var ids: Array = PERKS.keys().filter(func(id): return _perk_of(p, id) < PERK_MAX)
+		if ids.is_empty(): continue
 		ids.shuffle()
 		ids = ids.slice(0, 3)   # 1 aus 3
 		perk_pending[pid] = ids
