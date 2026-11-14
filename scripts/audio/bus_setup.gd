@@ -1,7 +1,7 @@
 ## BusSetup – creates the HICKS! audio buses + protective effects if missing.
 ##   Master  <- HardLimiter (ceiling -0.5 dBFS)  – 4 players at full chaos never clip
 ##   SFX     -> Master, Compressor (thr -6 dB, 3:1, 2 ms attack) – tames stacked hiccups/shots
-##   Music   -> Master
+##   Music   -> Master, Phaser (disabled; sfx.gd enables it mildly as boss-music heat shimmer)
 ##   Ambient -> Master   (arena ambience loop)
 ## Idempotent: safe to call repeatedly (sfx.gd _enter_tree, bake_audio.gd for the .tres).
 extends RefCounted
@@ -35,6 +35,16 @@ static func ensure() -> void:
 		c.release_ms = 150.0
 		c.gain = 0.0
 		AudioServer.add_bus_effect(sfx, c)
+	var music := AudioServer.get_bus_index(MUSIC_BUS)
+	if music != -1 and not _has_effect(music, "Phaser"):
+		var ph := AudioEffectPhaser.new()
+		ph.range_min_hz = 500.0
+		ph.range_max_hz = 3000.0
+		ph.rate_hz = 0.35
+		ph.feedback = 0.2
+		ph.depth = 0.1
+		AudioServer.add_bus_effect(music, ph)
+		AudioServer.set_bus_effect_enabled(music, AudioServer.get_bus_effect_count(music) - 1, false)
 
 
 static func _ensure_bus(bus: StringName) -> void:

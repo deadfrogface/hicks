@@ -36,6 +36,11 @@
 ##       (or after `duration` s if > 0). Same node + same name -> returns the running handle.
 ##       Loops: "mole_dazed" (max 3 at once, oldest is replaced). play("mole_dazed", node) = 1.8 s loop.
 ##   Sfx.loop_stop(handle_or_node_or_name) -> void   # int handle, Node (all its loops) or loop name
+##   Heat music layer (automatic via set_heat): hottest player (smoothed) >= 70 % fades in the
+##       fight_heat stem (latin/chili percussion + mariachi chip trumpets, 0.8 s in, -7..0 dB for
+##       70..100 %), < 62 % fades it out (1.5 s). Boss tracks: a mild phaser shimmer on the Music bus.
+##   Sfx.music_heat(x: float) -> void   # manual heat intensity 0..1; x < 0 = back to automatic
+##   Sfx.music_heat_level() -> float     # current layer gain 0..1 (debug/tests)
 ##       Hiccups: player base pitch, random +-11 %, ~10 % squeaky/deep outliers,
 ##       never the same variant twice in a row per player.
 ##   play("boss_stinger", null, phase)  # phase 1..4 stinger (ducks the music briefly)
@@ -164,6 +169,20 @@ const OH_SHARE_DB_PER_DOUBLING := 3.0   # several overheating players share one 
 const OH_SMOOTH := 0.15
 const MEGA_DUCK_DB := -4.0
 const MOLE_DUCK_DB := -3.0
+## Heat music layer
+const MHEAT_ON := 0.70
+const MHEAT_OFF := 0.62
+const MHEAT_IN := 0.8          # s, fade in (0 -> full)
+const MHEAT_OUT := 1.5         # s, fade out
+const MHEAT_MIN_LIN := 0.45    # layer gain at 70 % (-7 dB), 1.0 at 100 %
+const MHEAT_RISE := 0.25       # smoothing of the hottest player's heat (s)
+const MHEAT_FALL := 0.8
+const MHEAT_PHASER_DEPTH := 0.5   # boss: phaser depth at full heat (0 = off)
+const MHEAT_PHASER_COMP_DB := -4.5  # phaser sums dry+wet -> pull the music down by this at full depth
+## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
+const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn"]
+const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
+const SUB_DB_PER_DOUBLING := 3.0
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
 const LOOPS := {
 	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
@@ -230,6 +249,11 @@ var _sfx_env := 0.0
 var _duck_db := 0.0            # tweened by stingers
 var _wave_boost_db := 0.0
 var _wave := 1
+var _mheat_manual := -1.0
+var _mheat_smooth := 0.0
+var _mheat_on := false
+var _mheat_g := 0.0
+var _mheat_comp_db := 0.0
 var _fight_sync: AudioStreamSynchronized
 var _stem_tweens := {}
 var _duck_tween: Tween
@@ -339,6 +363,7 @@ func _process(delta: float) -> void:
 	_update_ambient(delta)
 	_update_overheat(delta)
 	_update_loops(delta)
+	_update_music_heat(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
 		save_settings()
 
@@ -461,6 +486,13 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	var active := _count_active(key)
 	var vol: float = GAIN_DB.get(key, 0.0) + sfx_volume_db + linear_to_db(cat_lin)
+	if key in SUB_GROUP:
+		var sub := 0
+		for k in SUB_GROUP:
+			sub += _count_active(k)
+		if sub >= SUB_LIMIT and not _is_priority(key):
+			return
+		vol -= SUB_DB_PER_DOUBLING * log(1.0 + sub) / log(2.0)
 	if _is_priority(key):
 		vol += PRIORITY_BOOST_DB
 	else:
@@ -545,6 +577,59 @@ func set_heat(player_id: int, heat: float, pos_or_node = null) -> void:
 		_player_nodes[player_id] = weakref(pos_or_node)
 	elif pos_or_node is Vector3:
 		_player_nodes[player_id] = pos_or_node
+
+
+## Manual heat intensity for the music layer (0..1); negative = automatic (hottest set_heat player).
+func music_heat(x: float) -> void:
+	_mheat_manual = clampf(x, 0.0, 1.0) if x >= 0.0 else -1.0
+
+
+func music_heat_level() -> float:
+	return _mheat_g
+
+
+func _update_music_heat(delta: float) -> void:
+	var raw := _mheat_manual
+	if raw < 0.0:
+		raw = 0.0
+		for pid in _heat:
+			raw = maxf(raw, float(_heat[pid]))
+	var tau := MHEAT_RISE if raw > _mheat_smooth else MHEAT_FALL
+	_mheat_smooth += (raw - _mheat_smooth) * clampf(delta / tau, 0.0, 1.0)
+	if _mheat_manual >= 0.0:
+		_mheat_smooth = raw
+	var h := _mheat_smooth
+	if not _mheat_on and h >= MHEAT_ON:
+		_mheat_on = true
+	elif _mheat_on and h < MHEAT_OFF:
+		_mheat_on = false
+	var target := lerpf(MHEAT_MIN_LIN, 1.0, clampf((h - MHEAT_ON) / (1.0 - MHEAT_ON), 0.0, 1.0)) if _mheat_on else 0.0
+	if _mheat_g < target:
+		_mheat_g = minf(_mheat_g + delta / MHEAT_IN, target)
+	elif _mheat_g > target:
+		_mheat_g = maxf(_mheat_g - delta / MHEAT_OUT, target)
+	if _fight_sync and _fight_sync.stream_count > SfxGen.FIGHT_STEMS.size():
+		var i: int = SfxGen.FIGHT_STEMS.size()
+		_fight_sync.set_sync_stream_volume(i, STEM_OFF_DB if _mheat_g < 0.001 else maxf(linear_to_db(_mheat_g), STEM_OFF_DB))
+	# boss loops have no stems: mild phaser shimmer on the Music bus instead
+	var boss := _music_on and _cur_key.begins_with("boss")
+	_set_music_phaser(_mheat_g if boss else 0.0)
+
+
+func _set_music_phaser(x: float) -> void:
+	var b := AudioServer.get_bus_index(BusSetup.MUSIC_BUS)
+	if b == -1:
+		return
+	for i in AudioServer.get_bus_effect_count(b):
+		var e := AudioServer.get_bus_effect(b, i)
+		if e is AudioEffectPhaser:
+			var on := x > 0.01
+			if AudioServer.is_bus_effect_enabled(b, i) != on:
+				AudioServer.set_bus_effect_enabled(b, i, on)
+			if on:
+				(e as AudioEffectPhaser).depth = maxf(MHEAT_PHASER_DEPTH * x, 0.1)
+			_mheat_comp_db = MHEAT_PHASER_COMP_DB * minf(x * 1.5, 1.0) if on else 0.0
+			return
 
 
 ## Fade the music out and play the sad game-over jingle on the Music bus (no loop).
@@ -792,10 +877,17 @@ func _try_build_fight_sync() -> void:
 	for st in SfxGen.FIGHT_STEMS:
 		if not _music.has("fight_" + st):
 			return
+	var heat_key := "fight_" + SfxGen.HEAT_STEM
+	if not _music.has(heat_key) and SfxGen.MUSIC_TRACKS.has(heat_key):
+		return   # fallback: wait for the heat stem too (full fight mix plays meanwhile)
 	var sync := AudioStreamSynchronized.new()
-	sync.stream_count = SfxGen.FIGHT_STEMS.size()
-	for i in SfxGen.FIGHT_STEMS.size():
+	var n_st: int = SfxGen.FIGHT_STEMS.size()
+	sync.stream_count = n_st + (1 if _music.has(heat_key) else 0)
+	for i in n_st:
 		sync.set_sync_stream(i, _music["fight_" + SfxGen.FIGHT_STEMS[i]])
+	if _music.has(heat_key):
+		sync.set_sync_stream(n_st, _music[heat_key])
+		sync.set_sync_stream_volume(n_st, STEM_OFF_DB if _mheat_g < 0.001 else linear_to_db(_mheat_g))
 	_fight_sync = sync
 	_apply_wave(true)
 	# if the full fight mix is playing, hand over on the next bar
@@ -812,7 +904,7 @@ func _apply_wave(instant: bool) -> void:
 	if _fight_sync == null:
 		return
 	var layers := _wave_layers(_wave)
-	for i in _fight_sync.stream_count:
+	for i in mini(_fight_sync.stream_count, SfxGen.FIGHT_STEMS.size()):   # heat stem: _update_music_heat
 		var target := 0.0 if i < layers else STEM_OFF_DB
 		var cur := _fight_sync.get_sync_stream_volume(i)
 		if _stem_tweens.has(i) and _stem_tweens[i].is_valid():
@@ -898,7 +990,7 @@ func _fade_all_out() -> void:
 
 
 func _update_fades(delta: float) -> void:
-	var base := music_volume_db + _wave_boost_db + maxf(_duck_db + _dyn_duck_db, MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
+	var base := music_volume_db + _wave_boost_db + _mheat_comp_db + maxf(_duck_db + _dyn_duck_db, MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
 	for mp in _music_players:
 		var x: float = mp.get_meta("x")
 		var dir: float = mp.get_meta("dir")
