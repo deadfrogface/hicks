@@ -7,6 +7,10 @@ const DIR_MUSIC := "res://audio/music/"
 const MUSIC_LOOP_END := {
 	"title": 307200,
 	"fight": 256000,
+	"fight_base": 256000,
+	"fight_lead": 256000,
+	"fight_extra": 256000,
+	"fight_gag": 256000,
 	"boss_p1": 281600,
 	"boss_p2": 249600,
 	"boss_p3": 224000,
@@ -83,4 +87,8 @@ const SFX_KEYS := [
 	"life_lost_v0",
 	"life_lost_v1",
 	"life_lost_v2",
+	"boss_stinger_v0",
+	"boss_stinger_v1",
+	"boss_stinger_v2",
+	"boss_stinger_v3",
 ]
