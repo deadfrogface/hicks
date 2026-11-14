@@ -551,6 +551,12 @@ func build_frog() -> Node3D:
 	m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
 	return m
 func build_llama() -> Node3D: return FxModels.outline(FxModels.llama())
+func build_mole() -> Node3D:
+	var m := FxModels.outline(FxModels.mole())
+	m.set_script(load("res://scripts/fx/mole_anim.gd"))
+	return m
+func animate_mole(model: Node3D, dazed: bool) -> void:
+	FxModels.animate_mole(model, dazed, _time)
 func animate_llama(model: Node3D, back: float) -> void:
 	FxModels.animate_llama(model, back, _time)
 func animate_frog(model: Node3D, open: float) -> void:

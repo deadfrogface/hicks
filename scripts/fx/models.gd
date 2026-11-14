@@ -26,7 +26,7 @@ static func toon(c: Color) -> StandardMaterial3D:
 	return m
 
 ## Perf: statische Mesh-Kinder (ohne eigene Kinder) zu einem Mesh mit 1 Surface pro Material-Look verschmelzen
-const MERGE_SKIP := ["Ball", "Dome", "Glob", "Mouth", "Jaw", "Nose", "Gun", "Muzzle", "Flame", "Steam", "Spin", "Slime"]
+const MERGE_SKIP := ["Ball", "Dome", "Glob", "Mouth", "Jaw", "Nose", "Gun", "Muzzle", "Flame", "Steam", "Spin", "Slime", "Lamp", "Stars"]
 
 static func _mat_key(m: Material) -> String:
 	var b := m as BaseMaterial3D
@@ -1095,3 +1095,66 @@ static func animate_llama(model: Node3D, back: float, t: float) -> void:
 	var body := model.get_node_or_null("Body") as Node3D
 	if body:
 		body.position.y = 1.2 + abs(sin(t * 6.0)) * 0.05
+
+## Ruelps-Maulwurf (r 0.7) mit Bauhelm + Stirnlampe. Kind "Stars" (Benommen-Sterne), "Lamp"
+static func mole() -> Node3D:
+	var root := Node3D.new()
+	root.name = "MoleModel"
+	var fur := toon(Color(0.42, 0.3, 0.24))
+	var belly := toon(Color(0.62, 0.48, 0.38))
+	var pink := toon(Color(1.0, 0.58, 0.66))
+	var claw := toon(Color(0.95, 0.92, 0.85))
+	sphere(root, "Body", 0.68, Vector3(0, 0.62, 0), fur, Vector3(1.0, 0.92, 1.15))
+	sphere(root, "Belly", 0.5, Vector3(0, 0.5, -0.35), belly, Vector3(1.0, 0.95, 0.7))
+	# Sternnase
+	var nose_c := Vector3(0, 0.62, -0.82)
+	sphere(root, "Snout", 0.17, nose_c, pink, Vector3(1.0, 0.9, 1.0))
+	for k in 8:
+		var a := k * TAU / 8.0
+		sphere(root, "Tent%d" % k, 0.07, nose_c + Vector3(cos(a) * 0.16, sin(a) * 0.16, -0.06), pink, Vector3(1, 1, 1.6))
+	# Hasenzaehne
+	for x: float in [-0.05, 0.05]:
+		box(root, "Tooth", Vector3(0.07, 0.12, 0.03), Vector3(x, 0.4, -0.78), claw)
+	# Knopfaugen (fast blind)
+	for x: float in [-0.2, 0.2]:
+		sphere(root, "Eye", 0.045, Vector3(x, 0.86, -0.66), mat(OUTLINE, 0.2))
+	# Grabeschaufeln
+	for side: float in [-1.0, 1.0]:
+		var paw := sphere(root, "Paw", 0.22, Vector3(side * 0.62, 0.32, -0.5), pink, Vector3(1.3, 0.45, 1.1))
+		paw.rotation.z = side * 0.3
+		for c in 3:
+			var cl := box(root, "Claw", Vector3(0.05, 0.04, 0.2), Vector3(side * (0.52 + c * 0.1), 0.3, -0.75), claw)
+			cl.rotation.y = side * (0.1 - c * 0.12)
+	# Bauhelm + Stirnlampe
+	var hard := toon(Color(1.0, 0.82, 0.15))
+	sphere(root, "Helmet", 0.42, Vector3(0, 1.08, -0.05), hard, Vector3(1.0, 0.62, 1.05))
+	cyl(root, "Brim", 0.5, 0.5, 0.05, Vector3(0, 0.98, -0.08), hard)
+	var lamp := cyl(root, "Lamp", 0.1, 0.12, 0.12, Vector3(0, 1.08, -0.47), mat(Color(1, 0.95, 0.6), 0.2, 2.5))
+	lamp.rotation.x = PI / 2
+	sphere(root, "Tail", 0.1, Vector3(0, 0.45, 0.78), pink)
+	_shadow(root, 0.7)
+	# Benommen-Sterne
+	var stars := Node3D.new()
+	stars.name = "Stars"
+	stars.position = Vector3(0, 1.55, 0)
+	stars.visible = false
+	root.add_child(stars)
+	var star_m := mat(Color(1, 0.9, 0.2), 0.3, 1.5)
+	for k in 3:
+		var a := k * TAU / 3.0
+		var st := box(stars, "Star%d" % k, Vector3(0.16, 0.16, 0.05), Vector3(cos(a) * 0.45, 0, sin(a) * 0.45), star_m)
+		st.rotation.z = PI / 4
+		var x2 := box(st, "X", Vector3(0.16, 0.16, 0.05), Vector3.ZERO, star_m)
+		x2.rotation.z = PI / 4
+	return root
+
+static func animate_mole(model: Node3D, dazed: bool, t: float) -> void:
+	var stars := model.get_node_or_null("Stars") as Node3D
+	if stars:
+		stars.visible = dazed
+		if dazed:
+			stars.rotation.y = t * 5.0
+			stars.position.y = 1.55 + sin(t * 7.0) * 0.05
+	var lamp := model.get_node_or_null("Lamp") as Node3D
+	if lamp:
+		lamp.scale = Vector3.ONE * (1.0 + (sin(t * 23.0) * 0.15 if dazed else 0.0))
