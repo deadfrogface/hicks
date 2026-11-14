@@ -1160,12 +1160,15 @@ func _on_chain(_a = null, _b = null, _c = null) -> void:
 
 ## Einmaliger Hinweis-Banner unter dem Game-Node (Tutorial-Stil).
 ## Perks: Bots wählen nach kurzer "Bedenkzeit" den niedrigsten Stand (Solo ohne revive), Tiebreak hicks > chili > revive (Koop: pro Spieler rotiert).
-func _on_perk_offer(pid: int, ids: Array) -> void:
+func _on_perk_offer(pid_v = null, ids_v = null) -> void:
+	if typeof(pid_v) != TYPE_INT or not (ids_v is Array) or (ids_v as Array).is_empty(): return
+	var pid: int = pid_v
+	var ids: Array = ids_v
 	if not bots.has(pid) or not is_joined(pid): return
 	var g := _game_node()
 	if g == null: return
 	var p = _player_node(pid)
-	var perks: Dictionary = p.get("perks") if p and p.get("perks") is Dictionary else {}
+	var perks: Dictionary = p.get("perks") if is_instance_valid(p) and p.get("perks") is Dictionary else {}
 	var solo_run: bool = _group("players").size() <= 1
 	var pref := ["hicks", "chili", "revive"]
 	if not solo_run:   # Koop: Rollen verteilen (P1 hicks, P2 chili, P3 revive, ...)
@@ -1178,11 +1181,11 @@ func _on_perk_offer(pid: int, ids: Array) -> void:
 		if sc < best_s: best_s = sc; best = id
 	if best == "": return
 	await get_tree().create_timer(randf_range(0.6, 1.6), false).timeout
-	if is_instance_valid(g) and g.has_method("choose_perk"):
+	if is_instance_valid(g) and g.has_method("choose_perk") and is_joined(pid):
 		g.choose_perk(pid, best)
 
-func _on_perk_chosen(pid: int, _id: String, _lvl: int) -> void:
-	if is_joined(pid): rumble_event(pid, "pickup")
+func _on_perk_chosen(pid_v = null, _id = null, _lvl = null) -> void:
+	if typeof(pid_v) == TYPE_INT and is_joined(pid_v): rumble_event(pid_v, "pickup")
 
 ## Drop-in mitten im Lauf: neben einen lebenden Mitspieler setzen statt Arena-Mitte, Hinweis + Rumble.
 func _on_dropin(p: Node) -> void:
