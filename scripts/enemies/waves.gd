@@ -23,6 +23,7 @@ const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
 const GRILL := preload("res://scripts/enemies/grill_plate.gd")
 const STALL := preload("res://scripts/enemies/market_stall.gd")
 const SCOOP := preload("res://scenes/enemies/scoop_buddy.tscn")
+const LANTERN := preload("res://scenes/enemies/lantern_ghost.tscn")
 const EISKOENIG := preload("res://scenes/enemies/eiskoenig.tscn")
 const SUPPENKASPER := preload("res://scenes/enemies/suppenkasper.tscn")
 const ZAUSEL := preload("res://scenes/enemies/zausel.tscn")
@@ -238,6 +239,7 @@ func _pick_kind(n: int) -> String:
 	if n >= 4: w["llama"] = clampf(0.15 + (n - 4) * 0.06, 0.15, 0.5)
 	if n >= 5: w["mole"] = clampf(0.15 + (n - 5) * 0.05, 0.15, 0.4) * (0.6 if is_solo() else 1.0)
 	if n >= 8: w["mint"] = clampf(0.12 + (n - 8) * 0.04, 0.12, 0.35) * (0.6 if is_solo() else 1.0)
+	if _arena() == "nachtmarkt": w["lantern"] = clampf(0.3 + (n - 6) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if _arena() == "eisdiele": w["scoop"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if n >= 6: w["pretzel"] = clampf(0.1 + (n - 6) * 0.03, 0.1, 0.3) * (0.5 if is_solo() else 1.0)
 	var total := 0.0
@@ -280,7 +282,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85), "lantern": Color(1, 0.7, 0.25)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(_tel_ring.bind(pos, col))
@@ -332,6 +334,9 @@ func _spawn(kind: String, at = null) -> Node:
 			e = GRILLMASTER.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
 			e.dmg_mult = 0.8 if is_solo() else 1.0
+		"lantern":
+			e = LANTERN.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
 		"scoop":
 			e = SCOOP.instantiate()
 			e.spawner = self
