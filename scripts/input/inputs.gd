@@ -6,6 +6,7 @@ extends Node
 ##   pressed(pid, action) -> bool  (gerade gedrückt; funktioniert in _process UND _physics_process)
 ##   held(pid, action) -> bool
 ##   any_pressed(action) -> int    (pid oder -1; für Menüs, inkl. nicht beigetretener Geräte = -2)
+##   get_move3/get_aim3(pid, cam=null) -> Vector3 auf XZ (3D, Maus-Zielen per Raycast im eigenen Split-Viewport)
 ##   rumble(pid, weak, strong, dur)
 ##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
@@ -247,6 +248,43 @@ func get_aim(pid: int) -> Vector2:
 	if a != Vector2.ZERO:
 		_last_aim[pid] = a.normalized()
 	return _last_aim[pid]
+
+# ---------- 3D (Split-Screen) ----------
+## Stick-Vektor auf die XZ-Ebene (Bildschirm-oben = -Z). Mit cam: relativ zur Kamera-Blickrichtung.
+func to_3d(v: Vector2, cam: Camera3D = null) -> Vector3:
+	var r := Vector3(v.x, 0.0, v.y)
+	if cam:
+		r = r.rotated(Vector3.UP, cam.global_rotation.y)
+	return r
+
+func get_move3(pid: int, cam: Camera3D = null) -> Vector3:
+	return to_3d(get_move(pid), cam)
+
+func get_aim3(pid: int, cam: Camera3D = null) -> Vector3:
+	if is_keyboard(pid) and _mouse_active:
+		var n = _player_node(pid)
+		if n is Node3D:
+			var c: Camera3D = cam if cam else n.get_viewport().get_camera_3d()
+			if c:
+				var mp: Vector2 = n.get_viewport().get_mouse_position()
+				var o := c.project_ray_origin(mp)
+				var d := c.project_ray_normal(mp)
+				var y: float = n.global_position.y
+				if absf(d.y) > 0.001:
+					var hit := o + d * ((y - o.y) / d.y)
+					var a := hit - n.global_position
+					a.y = 0.0
+					if a.length() > 0.1:
+						a = a.normalized()
+						_last_aim[pid] = Vector2(a.x, a.z) if not cam else Vector2(a.x, a.z).rotated(-cam.global_rotation.y)
+						return a
+	return to_3d(get_aim(pid), cam).normalized()
+
+func _player_node(pid: int):
+	for n in get_tree().get_nodes_in_group("players"):
+		if n.get("pid") == pid:
+			return n
+	return null
 
 func _player_pos(pid: int):
 	for n in get_tree().get_nodes_in_group("players"):
