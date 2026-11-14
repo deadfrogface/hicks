@@ -11,7 +11,10 @@ var dead_t := 0.0
 var table: Array = []
 var rank := -1
 var stats: Array = []  # [pid, score, kills]
-var mode := ""  # "solo" | "coop" (Highscore.last_mode)
+var mode := ""  # Tab: "solo" | "coop" | "daily"
+var run_mode := ""  # Modus dieses Laufs
+var run_rank := -1
+const TABS := ["solo", "coop", "daily"]
 const HS_PATH := "res://scripts/highscore.gd"
 var HS: Script = load(HS_PATH) if ResourceLoader.exists(HS_PATH) else null
 
@@ -47,6 +50,16 @@ func _process(delta: float) -> void:
 		return
 	cooldown -= delta
 	queue_redraw()
+	if HS and run_mode != "":
+		var dx := 0
+		var inp := UiUtil.autoload("Inputs")
+		if inp and inp.has_method("nav"):
+			dx = (inp.nav(-1) as Vector2i).x
+		elif Input.is_action_just_pressed("ui_left"): dx = -1
+		elif Input.is_action_just_pressed("ui_right"): dx = 1
+		if dx != 0:
+			_set_tab(TABS[posmod(TABS.find(mode) + dx, TABS.size())])
+			UiUtil.sfx("ui_move")
 	if cooldown <= 0.0 and UiUtil.any_pressed("confirm"):
 		get_tree().paused = false
 		get_tree().reload_current_scene()
@@ -66,10 +79,12 @@ func _show() -> void:
 		if g and g.has_method("_record_highscore"):
 			g._record_highscore()
 		var ok: bool = not (g and "_hs_recorded" in g) or bool(g.get("_hs_recorded"))
-		mode = str(HS.last_mode) if ok and str(HS.last_mode) != "" else (str(g.mode_name()) if g and g.has_method("mode_name") else ("solo" if UiUtil.mode == "solo" else "coop"))
-		rank = int(HS.last_rank) if ok and str(HS.last_mode) == mode else -1
-		table = HS.table(mode)
-		record = rank == 0
+		var lm := _tab_of(str(HS.last_mode))
+		var gm := _tab_of(str(g.mode_name())) if g and g.has_method("mode_name") else ("solo" if UiUtil.mode == "solo" else "coop")
+		run_mode = lm if ok and str(HS.last_mode) != "" else gm
+		run_rank = int(HS.last_rank) if ok and lm == run_mode else -1
+		record = run_rank == 0
+		_set_tab(run_mode)
 	else:
 		record = UiUtil.save_best(score, wave)
 		rank = UiUtil.last_rank
@@ -84,6 +99,15 @@ func _show() -> void:
 	if fx and fx.has_method("shake"):
 		fx.shake(20.0)
 	get_tree().paused = true
+
+static func _tab_of(m: String) -> String:
+	if m.begins_with("daily"): return "daily"
+	return "solo" if m == "solo" else "coop"
+
+func _set_tab(m: String) -> void:
+	mode = m
+	table = HS.table(m)
+	rank = run_rank if m == run_mode else -1
 
 func _draw() -> void:
 	var sz := get_viewport_rect().size
@@ -112,7 +136,17 @@ func _draw() -> void:
 			draw_string(font, Vector2(x, sz.y * 0.79), "P%d %d  K%d" % [s[0] + 1, s[1], s[2]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiUtil.player_color(s[0]))
 	var hx := sz.x * 0.68
 	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.2), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
-	draw_string(font, Vector2(hx, sz.y * 0.27), "* HIGHSCORES" + ("" if mode == "" else (" SOLO" if mode == "solo" else " KOOP")), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	draw_string(font, Vector2(hx, sz.y * 0.285), _header(), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	if run_mode != "":
+		var tx := hx
+		for tb in TABS:
+			var lbl: String = {"solo": "SOLO", "coop": "KOOP", "daily": "DAILY"}[tb]
+			var on: bool = tb == mode
+			var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			if on: draw_rect(Rect2(Vector2(tx - 6, sz.y * 0.205), Vector2(lw + 12, 24)), Color(1, 0.85, 0.3, 0.3))
+			draw_string(font, Vector2(tx, sz.y * 0.205 + 19), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 1.0 if on else 0.45))
+			tx += lw + 24
+		draw_string(font, Vector2(tx, sz.y * 0.205 + 19), "< >", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.35))
 	if table.is_empty():
 		draw_string(font, Vector2(hx, sz.y * 0.36), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.5))
 	for i in table.size():
@@ -134,3 +168,10 @@ func _draw() -> void:
 		draw_circle(c, 30, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 		draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
 		draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 5)
+
+func _header() -> String:
+	match mode:
+		"solo": return "* SOLO"
+		"coop": return "* KOOP"
+		"daily": return "* DAILY " + Time.get_date_string_from_system()
+	return "* HIGHSCORES"

@@ -5,11 +5,14 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 var t := 0.0
 var hic := 0.0
 var next_hic := 1.0
-var sel := 0          # 0 = Solo, 1 = Koop
+var sel := 0          # 0 = Solo, 1 = Koop, 2 = Daily (Tages-Seed, solo)
+const N_MODES := 3
 var axis_latch := {}  # device -> bool
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	if OS.get_environment("HICKS_TITLE_SEL") != "":
+		sel = clampi(int(OS.get_environment("HICKS_TITLE_SEL")), 0, N_MODES - 1)
 	UiUtil.apply_opts()
 	var s := UiUtil.autoload("Sfx")
 	if s and s.has_method("music_track"):
@@ -28,10 +31,14 @@ func _process(delta: float) -> void:
 	_nav()
 	_qa_shot()
 	if UiUtil.any_pressed("confirm"):
-		UiUtil.mode = "solo" if sel == 0 else "coop"
+		UiUtil.mode = "coop" if sel == 1 else "solo"
 		var inp := UiUtil.autoload("Inputs")
 		if inp and "solo" in inp:
-			inp.solo = sel == 0
+			inp.solo = sel != 1
+		if sel == 2:
+			Engine.set_meta("hicks_daily", true)
+		elif Engine.has_meta("hicks_daily"):
+			Engine.remove_meta("hicks_daily")
 		UiUtil.sfx("ui_select")
 		if ResourceLoader.exists(MAIN_SCENE):
 			get_tree().change_scene_to_file(MAIN_SCENE)
@@ -67,17 +74,20 @@ func _draw() -> void:
 	_draw_chili(Vector2(sz.x * 0.12, sz.y * 0.6), 1.0 + hic * 0.3)
 	_draw_drop(Vector2(sz.x * 0.88, sz.y * 0.6), 1.0)
 	# Modus: 1 Figur = Solo, 4 Figuren = Koop
-	for m in 2:
-		var mc := Vector2(sz.x / 2 + (m * 2 - 1) * 150, sz.y * 0.63)
+	for m in N_MODES:
+		var mc := Vector2(sz.x / 2 + (m - 1) * 250, sz.y * 0.63)
 		var on := m == sel
 		draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color(1, 1, 1, 0.18 if on else 0.05))
 		if on:
 			draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color.WHITE, false, 4.0)
-		var n := 1 if m == 0 else 4
-		for k in n:
-			var fp := mc + Vector2((k - (n - 1) / 2.0) * 34, -6 - (8 * hic if on else 0.0))
-			draw_circle(fp, 13, UiUtil.player_color(k))
-		var lbl := "SOLO" if m == 0 else "KOOP"
+		if m == 2:
+			_draw_daily(mc + Vector2(0, -6 - (8 * hic if on else 0.0)), font)
+		else:
+			var n := 1 if m == 0 else 4
+			for k in n:
+				var fp := mc + Vector2((k - (n - 1) / 2.0) * 34, -6 - (8 * hic if on else 0.0))
+				draw_circle(fp, 13, UiUtil.player_color(k))
+		var lbl: String = ["SOLO", "KOOP", "DAILY"][m]
 		var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 		draw_string(font, mc + Vector2(-lw / 2, 32), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 1.0 if on else 0.5))
 	# Knopf-Hinweis: blaues X
@@ -94,7 +104,7 @@ func _nav() -> void:
 		var v: Vector2i = ip.nav(-1)
 		d = v.x if v.x != 0 else v.y
 		if d != 0:
-			sel = clampi(sel + d, 0, 1)
+			sel = clampi(sel + d, 0, N_MODES - 1)
 			UiUtil.sfx("ui_move")
 		return
 	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_up"): d = -1
@@ -108,8 +118,18 @@ func _nav() -> void:
 			d = 1 if v > 0 else -1
 		axis_latch[dev] = on
 	if d != 0:
-		sel = clampi(sel + d, 0, 1)
+		sel = clampi(sel + d, 0, N_MODES - 1)
 		UiUtil.sfx("ui_move")
+
+## Kalenderblatt mit heutigem Datum (Tages-Seed)
+func _draw_daily(c: Vector2, font: Font) -> void:
+	var r := Rect2(c - Vector2(24, 20), Vector2(48, 40))
+	draw_rect(r, Color.WHITE)
+	draw_rect(Rect2(r.position, Vector2(48, 11)), Color("e82020"))
+	var d := Time.get_date_dict_from_system()
+	var dt := "%02d.%02d" % [d.day, d.month]
+	var dw := font.get_string_size(dt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	draw_string(font, Vector2(c.x - dw / 2, c.y + 15), dt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("1a0f24"))
 
 func _draw_chili(p: Vector2, s: float) -> void:
 	var pts := PackedVector2Array()
