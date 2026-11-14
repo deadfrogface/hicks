@@ -271,8 +271,8 @@ func get_aim3(pid: int, cam: Camera3D = null) -> Vector3:
 				var d := c.project_ray_normal(mp)
 				var y: float = n.global_position.y
 				if absf(d.y) > 0.001:
-					var hit := o + d * ((y - o.y) / d.y)
-					var a := hit - n.global_position
+					var hit: Vector3 = o + d * ((y - o.y) / d.y)
+					var a: Vector3 = hit - n.global_position
 					a.y = 0.0
 					if a.length() > 0.1:
 						a = a.normalized()
