@@ -56,6 +56,9 @@
 ## Eiskoenig mini boss (eisdiele W14/W29, scripts/enemies/eiskoenig.gd, frost_circle.gd): eiskoenig_intro
 ##   (global jingle, intro duck), eiskoenig_frost_tell, eiskoenig_frost (frost wave), eiskoenig_throw,
 ##   eiskoenig_hit (throttled), eiskoenig_die (shatter + melt, short deep duck) – aliases ek_*.
+## Suppenkasper mini boss (kueche W4/W19, scripts/enemies/suppenkasper.gd, soup_blob.gd, steam_zone.gd):
+##   suppenkasper_intro (global jingle, v by wave, intro duck), _throw, _splash, _steam_tell, _steam,
+##   _hit (throttled, 3 voices), _die – aliases sk_*; loop "steam_hiss" via loop_start(node).
 ## Pretzel gang: pretzel_spawn, pretzel_whistle (= pretzel_tell), pretzel_dash, pretzel_rage,
 ##   pretzel_hit, pretzel_die (positional; aliases brezel_*).
 ##
@@ -241,6 +244,8 @@ const GAIN_DB := {
 	"grillmeister_die": 1.0, "grillmeister_hit": -4.0,
 	"eiskoenig_intro": 0.0, "eiskoenig_frost_tell": -1.0, "eiskoenig_frost": 0.0, "eiskoenig_throw": -2.0,
 	"eiskoenig_hit": -4.0, "eiskoenig_die": 1.0,
+	"suppenkasper_intro": 0.0, "suppenkasper_throw": -2.0, "suppenkasper_splash": -1.0, "suppenkasper_steam_tell": -1.0,
+	"suppenkasper_steam": -1.0, "suppenkasper_hit": -4.0, "suppenkasper_die": 1.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
@@ -257,6 +262,11 @@ const ALIASES := {
 	"grillmaster_sizzle": "grillmeister_sizzle", "grillmaster_die": "grillmeister_die", "grillmaster_hit": "grillmeister_hit",
 	"grillmaster_tell": "grillmeister_tell", "grill_boss_intro": "grillmeister_intro", "grill_boss_throw": "grillmeister_throw",
 	"grill_boss_sizzle": "grillmeister_sizzle", "grill_boss_die": "grillmeister_die", "grill_boss_hit": "grillmeister_hit",
+	"sk_spawn": "suppenkasper_intro", "sk_intro": "suppenkasper_intro", "sk_throw": "suppenkasper_throw",
+	"sk_splash": "suppenkasper_splash", "sk_steam_tell": "suppenkasper_steam_tell", "sk_tell": "suppenkasper_steam_tell",
+	"sk_steam": "suppenkasper_steam", "sk_hit": "suppenkasper_hit", "sk_die": "suppenkasper_die",
+	"suppenkasper_spawn": "suppenkasper_intro", "soup_splash": "suppenkasper_splash", "steam_zone": "steam_hiss",
+	"sk_steam_hiss": "steam_hiss", "sk_hiss": "steam_hiss",
 	"ek_spawn": "eiskoenig_intro", "ek_intro": "eiskoenig_intro", "ek_frost_tell": "eiskoenig_frost_tell",
 	"ek_tell": "eiskoenig_frost_tell", "ek_frost": "eiskoenig_frost", "ek_throw": "eiskoenig_throw",
 	"ek_hit": "eiskoenig_hit", "ek_die": "eiskoenig_die", "eiskoenig_spawn": "eiskoenig_intro",
@@ -326,6 +336,8 @@ const VOICE_LIMIT := {
 	"ice_slide": 2, "softserve_shot": 4, "softserve_hit": 4, "scoop_roll": 2, "scoop_split": 3, "scoop_die": 3, "softserve_tell": 2, "scoop_spawn": 2,
 	"grill_burn": 3, "stall_creak": 2, "stall_crash": 2, "grillmeister_throw": 3, "grillmeister_sizzle": 2,
 	"grillmeister_tell": 1, "grillmeister_intro": 1, "grillmeister_die": 1, "grillmeister_hit": 3,
+	"suppenkasper_intro": 1, "suppenkasper_throw": 2, "suppenkasper_splash": 3, "suppenkasper_steam_tell": 2,
+	"suppenkasper_steam": 2, "suppenkasper_hit": 3, "suppenkasper_die": 1,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
 	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
@@ -342,12 +354,12 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -375,7 +387,7 @@ const ARENA_STINGER_DUCK_DB := -6.0
 const ARENA_STINGER_QUIET := 4.0
 const ARENA_STINGER_WAIT := 8.0      # s: no matching track switch by then -> drop it
 ## Arena-bound loops: released ARENA_SWEEP_S after leaving their arena if the owner is still around.
-const ARENA_LOOPS := {"grill_sizzle": "night", "ice_slide": "ice", "scoop_roll": "ice"}
+const ARENA_LOOPS := {"grill_sizzle": "night", "ice_slide": "ice", "scoop_roll": "ice", "steam_hiss": "kueche"}
 const ARENA_SWEEP_S := 1.5
 var _stinger_pending := ""
 var _stinger_until := 0.0
@@ -434,7 +446,7 @@ const MHEAT_PHASER_DEPTH := 0.5   # boss: phaser depth at full heat (0 = off)
 const MHEAT_PHASER_COMP_DB := -4.5  # phaser sums dry+wet -> pull the music down by this at full depth
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
 const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
-	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost"]
+	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
@@ -443,6 +455,7 @@ const LOOPS := {
 	"sprint": {"limit": 4, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream_pid": "sprint_p%d"},
 	"grill_sizzle": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "grill_sizzle_loop"},
 	"ice_slide": {"limit": 2, "db": -4.0, "cat": "ambient", "duration": 0.0, "stream": "ice_slide_loop"},
+	"steam_hiss": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "steam_hiss_loop"},
 	"scoop_roll": {"limit": 3, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream": "scoop_roll_loop"},
 	"grillmeister_sizzle": {"limit": 1, "db": 2.0, "cat": "ambient", "duration": 2.0, "stream": "grill_sizzle_loop"},
 	"whale_suck": {"limit": 2, "db": 0.0, "cat": "ambient", "duration": 2.2, "stream": "whale_suck_loop", "rise": 1.5},
@@ -860,6 +873,11 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			pitch *= 1.0 + 0.11 * float(player_id / 4)
 		player_id = -1
 		_duck(stream, MEGA_DUCK_DB)
+	elif key == "suppenkasper_intro" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[(1 if _wave >= 11 else 0) % arr.size()]   # W4 A minor, W19 endless key
+		pos = null   # jingle: global
+		_duck(stream, INTRO_DUCK_DB)
 	elif (key == "eiskoenig_intro" or key == "eiskoenig_die") and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[(1 if _wave >= 20 else 0) % arr.size()] if key == "eiskoenig_intro" else arr[_rng.randi() % arr.size()]
@@ -1881,7 +1899,7 @@ func _sweep_arena_loops() -> void:
 		if L.out or not ARENA_LOOPS.has(L.key):
 			continue
 		var need: String = ARENA_LOOPS[L.key]
-		if (need == "night" and not _night) or (need == "ice" and not _ice):
+		if (need == "night" and not _night) or (need == "ice" and not _ice) or (need == "kueche" and (_night or _ice)):
 			_loop_release(L, false)
 
 

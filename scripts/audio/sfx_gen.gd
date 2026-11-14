@@ -26,7 +26,9 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"ice_slide", "softserve_shot", "softserve_hit", "scoop_roll", "scoop_split", "scoop_die",
 	"softserve_tell", "scoop_spawn",
 	"arena_kueche", "arena_nachtmarkt", "arena_eisdiele",
-	"eiskoenig_intro", "eiskoenig_frost_tell", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_hit", "eiskoenig_die"]
+	"eiskoenig_intro", "eiskoenig_frost_tell", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_hit", "eiskoenig_die",
+	"suppenkasper_intro", "suppenkasper_throw", "suppenkasper_splash", "suppenkasper_steam_tell", "suppenkasper_steam",
+	"suppenkasper_hit", "suppenkasper_die"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -76,6 +78,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"tutorial_prompt": 2, "tutorial_done": 1,
 	"ice_slide": 3, "softserve_shot": 3, "softserve_hit": 3, "scoop_roll": 3, "scoop_split": 3, "scoop_die": 3,
 	"softserve_tell": 3, "scoop_spawn": 3,
+	"suppenkasper_intro": 2,   # v0 W4 (A), v1 W19 (D, endless key)
 	"eiskoenig_intro": 2,   # v1 a whole tone higher (second appearance, W29)
 	"arena_kueche": 7, "arena_nachtmarkt": 7, "arena_eisdiele": 7,   # v = endless stage 0..6 (key + tempo of the target music)
 	"revive": 3,           # rising hiccup arp + warm pad swell (~1 s); player colour via pitch at runtime
@@ -97,7 +100,8 @@ const LOUDNESS_DB := {
 	"suck_loop": -20.0,
 	"sprint_loop": -27.0,
 	"slide_loop": -27.0,    # ice slide loop (eisdiele, per sliding player)
-	"roll_loop": -25.0,     # scoop buddy rolling loop
+	"roll_loop": -25.0,
+	"hiss_loop": -26.0,     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
 	"grill_loop": -24.0,    # grill plate sizzle loop (hazard)   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
@@ -121,6 +125,9 @@ const CATEGORY := {
 	"arena_kueche": "jingle", "arena_nachtmarkt": "jingle", "arena_eisdiele": "jingle",
 	"eiskoenig_intro": "jingle", "eiskoenig_frost_tell": "ambient", "eiskoenig_frost": "ambient",
 	"eiskoenig_throw": "ambient", "eiskoenig_hit": "impact", "eiskoenig_die": "impact",
+	"suppenkasper_intro": "jingle", "suppenkasper_throw": "ambient", "suppenkasper_splash": "impact",
+	"suppenkasper_steam_tell": "ambient", "suppenkasper_steam": "ambient", "suppenkasper_hit": "impact",
+	"suppenkasper_die": "impact",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
 	"scoop_split": "impact", "scoop_die": "impact", "softserve_tell": "ambient", "scoop_spawn": "voice",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
@@ -162,7 +169,8 @@ const MUSIC_TRACKS := {
 	"ice_s0": 2000, "ice_s1": 1930, "ice_s2": 1864, "ice_s3": 1803, "ice_s4": 1746, "ice_s5": 1693, "ice_s6": 1642,
 	"ambient_ice": 2100,        # eisdiele ambience (~12.2 s): fridge hum + waffle cracks
 	"ice_slide_loop": 600,      # ice slide loop (~3.5 s)
-	"scoop_roll_loop": 600,     # scoop buddy rolling loop (~3.5 s)
+	"scoop_roll_loop": 600,
+	"steam_hiss_loop": 600,     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
 	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
@@ -2479,6 +2487,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.slide_loop
 		elif key == "scoop_roll_loop":
 			target = LOUDNESS_DB.roll_loop
+		elif key == "steam_hiss_loop":
+			target = LOUDNESS_DB.hiss_loop
 		if key.begins_with("night_s") or (key.begins_with("ice_s") and key.length() == 6):
 			target += 0.25 * float(key.substr(key.find("_s") + 2).to_int())
 		if key == "whale_p4":
@@ -2524,6 +2534,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_slide_bed(out, rng)
 	elif track == "scoop_roll_loop":
 		_roll_bed(out, rng)
+	elif track == "steam_hiss_loop":
+		_hiss_bed(out, rng)
 	elif track == "grill_sizzle_loop":
 		_sizzle_bed(out, rng)
 	elif track == "ambient_night":
@@ -3388,3 +3400,184 @@ func _gen_eiskoenig_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Arra
 		var at := int((1.0 + 0.2 * k + 0.03 * k * k) * R)
 		Synth.mix_into(b, _water_pluck(Synth.midi_hz(76 - k * 2 + v), int(0.18 * R)), mini(at, b.size() - int(0.2 * R)), 0.35 - 0.04 * k)
 	return b
+
+
+## ---- Suppenkasper mini boss (kueche W4/W19) -------------------------------------------
+## Pot lid: inharmonic metal partials + wobble (lid rocking) + clatter noise.
+func _pot_lid(rng: RandomNumberGenerator, f0: float, dur: float = 0.7, wob: float = 9.0) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(dur)
+	for pt in [[1.0, 1.0], [2.31, 0.6], [3.87, 0.4], [5.62, 0.25], [7.1, 0.15]]:
+		var f: float = f0 * float(pt[0])
+		if f > R * 0.45:
+			continue
+		for i in b.size():
+			var t := float(i) / R
+			b[i] += sin(TAU * f * t) * float(pt[1]) * exp(-t / (dur * 0.35 / sqrt(float(pt[0])))) * (0.7 + 0.3 * sin(TAU * wob * t))
+	Synth.mix_into(b, Synth.noise(0.04, 0.0003, 0.012, 1.0, rng), 0, 0.8)
+	return b
+
+
+func _tuba(freq: float, samples: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var ph := 0.0
+	for i in samples:
+		var t := float(i) / R
+		ph = fmod(ph + freq * (1.0 - 0.03 * exp(-t / 0.02)) / R, 1.0)
+		var e := minf(t / 0.025, 1.0) * (0.8 + 0.2 * exp(-t / 0.08))
+		var rel := samples - i
+		if rel < 300:
+			e *= float(rel) / 300.0
+		b[i] = (Synth.osc(2, ph) * 0.65 + Synth.osc(1, ph, 0.4) * 0.2 + sin(TAU * ph) * 0.4) * e
+	return Synth.resonate(b, 300.0, 300.0, 400.0)
+
+
+func _bassoon(freq: float, samples: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var ph := 0.0
+	for i in samples:
+		var t := float(i) / R
+		ph = fmod(ph + freq * (1.0 + 0.008 * sin(TAU * 5.0 * t) * minf(t / 0.2, 1.0)) / R, 1.0)
+		var e := minf(t / 0.03, 1.0)
+		var rel := samples - i
+		if rel < 300:
+			e *= float(rel) / 300.0
+		b[i] = Synth.osc(1, ph, 0.18) * e
+	var a := Synth.resonate(b, 480.0, 480.0, 160.0)
+	var c := Synth.resonate(b, 1150.0, 1150.0, 300.0)
+	for i in samples:
+		b[i] = a[i] + c[i] * 0.4 + b[i] * 0.05
+	return b
+
+
+func _bubble(rng: RandomNumberGenerator, lo: float, hi: float) -> PackedFloat32Array:
+	var f := rng.randf_range(lo, hi)
+	return Synth.sweep(rng.randf_range(0.03, 0.06), f, f * rng.randf_range(1.6, 2.4), 0, 0.002, 0.018)
+
+
+## Intro jingle (~2.5 s): pot-lid crash, oompah tuba + bassoon tune (A minor, v1 D), lid "cymbal" finale.
+func _gen_suppenkasper_intro(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.6)
+	var root := 45 + (5 if v == 1 else 0)
+	var beat := 0.2
+	Synth.mix_into(b, _pot_lid(rng, 640.0, 0.5, 14.0), 0, 0.5)
+	Synth.mix_into(b, _pot_lid(rng, 590.0, 0.4, 11.0), int(0.1 * R), 0.35)
+	var tune := [[1, 12, 1], [2, 15, 1], [3, 19, 1], [4, 17, 1], [5, 15, 1], [6, 14, 1], [7, 12, 2]]
+	for m in tune:   # bassoon, slightly cheeky
+		Synth.mix_into(b, _bassoon(Synth.midi_hz(root + 12 + int(m[1])), int(int(m[2]) * beat * R) - 150), int(int(m[0]) * beat * R), 0.4)
+	for k in 9:   # tuba oom-pah
+		var at := int(k * beat * R)
+		if k % 2 == 0:
+			Synth.mix_into(b, _tuba(Synth.midi_hz(root - 12 + (7 if k % 4 == 2 else 0)), int(beat * R * 0.85)), at, 0.55)
+			Synth.mix_into(b, _kick(), at, 0.3)
+		else:
+			Synth.mix_into(b, _pot_lid(rng, 1300.0, 0.12, 0.0), at, 0.12)   # tin "pah"
+	var f_at := int(9 * beat * R)
+	Synth.mix_into(b, _tuba(Synth.midi_hz(root - 12), int(0.6 * R)), f_at, 0.6)
+	Synth.mix_into(b, _bassoon(Synth.midi_hz(root + 12), int(0.6 * R)), f_at, 0.35)
+	Synth.mix_into(b, _pot_lid(rng, 520.0, 0.75, 7.0), f_at, 0.6)
+	for k in 4:   # lid rattle tail
+		Synth.mix_into(b, _pot_lid(rng, 700.0 + 40.0 * k, 0.1, 0.0), f_at + int((0.35 + 0.09 * k) * R), 0.18 - 0.03 * k)
+	return b
+
+
+## Ladle throw: swing whoosh + soup slosh in the ladle.
+func _gen_suppenkasper_throw(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.resonate(Synth.noise(0.4, 0.07, 0.14, 1.0, rng), 380.0, 1500.0 + 150.0 * v, 600.0)
+	for k in 6:
+		Synth.mix_into(b, _bubble(rng, 250.0, 500.0), int(rng.randf_range(0.02, 0.25) * R), 0.25)
+	Synth.mix_into(b, _pot_lid(rng, 1100.0 + 80.0 * v, 0.12, 0.0), 0, 0.15)   # ladle tink on the rim
+	return b
+
+
+## Soup splash: wet splat + bubbly droplets.
+func _gen_suppenkasper_splash(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.22, 0.001, 0.06, 1.0, rng), 900.0 + 100.0 * v, 380.0, 700.0), 0, 1.2)
+	Synth.mix_into(b, Synth.sweep(0.1, 140.0, 70.0, 0, 0.002, 0.04), 0, 0.35)
+	for k in 12:
+		Synth.mix_into(b, _bubble(rng, 400.0, 1100.0), int(rng.randf_range(0.03, 0.45) * R), rng.randf_range(0.1, 0.3))
+	return b
+
+
+## Pot starts to boil (~1.0 s): bubbles get faster/higher, lid rattles, hiss rises.
+func _gen_suppenkasper_steam_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 1.0
+	var b := Synth.buf(dur)
+	var t := 0.0
+	while t < dur - 0.08:
+		var x := t / dur
+		Synth.mix_into(b, _bubble(rng, 180.0 + 500.0 * x, 300.0 + 800.0 * x), int(t * R), 0.2 + 0.2 * x)
+		t += lerpf(0.11, 0.025, x) * rng.randf_range(0.7, 1.3)
+	t = 0.35
+	while t < dur - 0.06:   # lid rattle accelerating
+		Synth.mix_into(b, _pot_lid(rng, 760.0 + 30.0 * v, 0.06, 0.0), int(t * R), 0.12 + 0.12 * (t / dur))
+		t += lerpf(0.12, 0.04, t / dur)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(dur, dur * 0.9, 0.05, 1.0, rng), 2500.0, 6000.0, 2500.0), 0, 0.5)
+	return b
+
+
+## Steam blast (~0.9 s): lid pop + high hissing jet (little bass).
+func _gen_suppenkasper_steam(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.95)
+	Synth.mix_into(b, _pot_lid(rng, 820.0 + 40.0 * v, 0.3, 18.0), 0, 0.35)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.9, 0.01, 0.35, 1.0, rng), 6500.0, 3800.0 + 300.0 * v, 3000.0), int(0.02 * R), 1.1)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.5, 0.005, 0.15, 1.0, rng), 1200.0, 700.0, 800.0), 0, 0.4)   # whoosh body
+	return b
+
+
+## Hit: tinny pot bonk.
+func _gen_suppenkasper_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := _pot_lid(rng, 420.0 + 70.0 * v, 0.22, 0.0)
+	Synth.mix_into(b, Synth.sweep(0.1, 190.0 + 15.0 * v, 100.0, 0, 0.001, 0.035), 0, 0.5)
+	return b
+
+
+## Defeat (~2.3 s): pot tips over (big clang), soup glugs out, lid rolls/spins out (Euler-disk rattle).
+func _gen_suppenkasper_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.4)
+	Synth.mix_into(b, _pot_lid(rng, 300.0 + 20.0 * v, 0.9, 5.0), 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.3, 110.0, 45.0, 0, 0.002, 0.12), 0, 0.6)
+	for k in 7:   # glug glug, getting lower
+		var at := int((0.2 + 0.13 * k) * R)
+		var f := 260.0 - 18.0 * k + 10.0 * v
+		Synth.mix_into(b, Synth.sweep(0.09, f, f * 1.8, 0, 0.004, 0.035), at, 0.45)
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.06, 0.003, 0.02, 0.8, rng), 500.0, 350.0, 300.0), at, 0.3)
+	var t := 1.05
+	var gap := 0.11
+	while t < 2.3:   # lid spinning out: rattles faster and softer, then a final clack
+		var x := (t - 1.05) / 1.25
+		Synth.mix_into(b, _pot_lid(rng, 900.0 + 300.0 * x, 0.05, 0.0), int(t * R), 0.3 * (1.0 - 0.7 * x))
+		gap *= 0.86
+		t += maxf(gap, 0.012)
+	Synth.mix_into(b, _pot_lid(rng, 1000.0, 0.15, 0.0), int(2.25 * R), 0.25)
+	return b
+
+
+## Steam zone loop: seamless hiss with whole-loop swell + simmer bubbles (wrap-mixed, highpassed bass).
+func _hiss_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var prev := 0.0
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		var w := rng.randf_range(-1.0, 1.0)
+		var hp := w - prev   # high-passed white: steam, no bass
+		prev = w
+		lp += (hp - lp) * 0.45
+		out[i] += lp * 0.5 * (0.75 + 0.25 * sin(TAU * 2.0 * k))
+	for c in 40:
+		Synth.mix_wrap(out, _bubble(rng, 220.0, 600.0), rng.randi_range(0, n - 1), rng.randf_range(0.08, 0.22))
+	for c in 6:
+		Synth.mix_wrap(out, _pot_lid(rng, 780.0, 0.05, 0.0), rng.randi_range(0, n - 1), 0.06)
