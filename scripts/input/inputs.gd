@@ -94,8 +94,23 @@ func _process(d: float) -> void:
 	_leave_tick(d)
 	_hotjoin_tick(d)
 	_lost_input_check()
-	if heat_heartbeat:
+	var pz := get_tree().paused
+	if pz and not _tree_paused:
+		stop_rumble_all()   # Pause/Game Over: laufende Muster sofort aus
+	_tree_paused = pz
+	if heat_heartbeat and not pz:
 		_heartbeat(d)
+
+var _tree_paused := false
+## Alle Vibrationen und laufenden Muster stoppen.
+func stop_rumble_all() -> void:
+	for pid in MAX_PLAYERS:
+		_pattern_gen[pid] += 1
+		_r_active_until[pid] = 0
+		_r_active_prio[pid] = 0
+		var dev = slots[pid]
+		if dev != null and dev != KEYBOARD:
+			Input.stop_joy_vibration(dev)
 
 func _heartbeat(d: float) -> void:
 	for n in get_tree().get_nodes_in_group("players"):
