@@ -14,6 +14,16 @@
 ##   changes (boss phases, endless stages). Counting restarts when the song changes (title/fight/boss);
 ##   phase/stage switches keep counting. Only emitted while music plays.
 ##
+## Sprint: automatic – Sfx polls group "players" (property `sprinting` == true and alive) and runs a
+##   per-player pant + tippy-steps loop (voice per pid, max 4, quiet) with a "sprint_start" whoosh.
+##   Manual override: Sfx.set_sprint(pid, on, node = null).
+## Pickups: automatic – connects game.pickup(pid, kind) / game.sour_changed(pid, on) (node in group
+##   "game"). kind "gurke" -> "pickle_pickup" (jar plop + sour "ääh" in player voice) and pickle hiccups
+##   for 5 s; other kinds -> generic "pickup" plop. Manual: Sfx.set_hicks_mode(pid, "pickle", 5.0)
+##   ("" = normal). Pickle hiccups: faster/higher/shorter + sour squeak (hicks_pickle_p*_v*).
+## Pretzel gang: pretzel_spawn, pretzel_whistle (= pretzel_tell), pretzel_dash, pretzel_rage,
+##   pretzel_hit, pretzel_die (positional; aliases brezel_*).
+##
 ## Wasabi whale boss
 ##   Sounds (positional): whale_spawn, whale_spout, whale_steam, whale_dive, whale_crash, whale_hit,
 ##       whale_die, whale_suck (one-shot via play) – aliases wasabi_*.
@@ -180,12 +190,21 @@ const GAIN_DB := {
 	"barrel_hit": -3.0, "barrel_break": -1.0, "crate_hit": -4.0, "crate_break": -1.0,
 	"combo_tick": -7.0, "highscore": 0.0,
 	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0, "emote": 0.0,
+	"sprint_start": -7.0, "pickup": -3.0, "pickle_pickup": 0.0,
+	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
+	"pretzel_rage": -2.0, "pretzel_die": 0.0,
 	"whale_spawn": 1.0, "whale_spout": 0.0, "whale_steam": 0.0, "whale_dive": 0.0, "whale_crash": 1.0,
 	"whale_hit": -4.0, "whale_die": 2.0, "whale_suck": 0.0, "whale_stinger": 0.0,
 	"mole_dig": -3.0, "mole_emerge": -1.0, "mole_warn": -1.0, "mole_burp": 0.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"pretzel_tell": "pretzel_whistle", "pretzel_signal": "pretzel_whistle", "pretzel_squad": "pretzel_whistle",
+	"brezel_whistle": "pretzel_whistle", "brezel_tell": "pretzel_whistle", "brezel_die": "pretzel_die",
+	"brezel_spawn": "pretzel_spawn", "brezel_hit": "pretzel_hit", "brezel_dash": "pretzel_dash",
+	"brezel_rage": "pretzel_rage", "pretzel_death": "pretzel_die", "pretzel_crunch": "pretzel_die",
+	"gurke_pickup": "pickle_pickup", "gurke": "pickle_pickup", "pickle": "pickle_pickup", "sour": "pickle_pickup",
+	"item_pickup": "pickup", "sprint_whoosh": "sprint_start", "sprint_loop": "sprint",
 	"wasabi_spawn": "whale_spawn", "wasabi_suck": "whale_suck", "wasabi_spout": "whale_spout",
 	"wasabi_steam": "whale_steam", "wasabi_dive": "whale_dive", "wasabi_crash": "whale_crash",
 	"wasabi_hit": "whale_hit", "wasabi_die": "whale_die", "wasabi_stinger": "whale_stinger",
@@ -226,6 +245,8 @@ const VOICE_LIMIT := {
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
 	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3, "emote": 4,
+	"sprint_start": 4, "pickup": 3, "pickle_pickup": 2,
+	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
 	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
 	"whale_die": 1, "whale_suck": 2, "whale_stinger": 1,
 	"barrel_hit": 4, "barrel_break": 3, "crate_hit": 4, "crate_break": 3, "combo_tick": 3,
@@ -238,6 +259,7 @@ const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
+	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
@@ -248,6 +270,10 @@ const PAUSE_CUTOFF_HZ := 700.0
 const PAUSE_DB := -4.0
 const PAUSE_SWEEP := 0.5
 const EMOTE_THROTTLE := 0.35
+const SPRINT_ON_DELAY := 0.08     # sprinting must hold this long before the loop starts
+const SPRINT_OFF_DELAY := 0.25    # ... and be off this long before it stops (hysteresis)
+const PICKLE_KINDS := ["gurke", "pickle", "gherkin", "gurkenglas", "sour"]
+const PICKLE_TIME := 5.0
 ## Frost status (set_frost)
 const FROST_ON := 0.25
 const FROST_OFF := 0.12
@@ -291,6 +317,7 @@ const SUB_DB_PER_DOUBLING := 3.0
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
 const LOOPS := {
 	"mole_dazed": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 1.8},
+	"sprint": {"limit": 4, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream_pid": "sprint_p%d"},
 	"whale_suck": {"limit": 2, "db": 0.0, "cat": "ambient", "duration": 2.2, "stream": "whale_suck_loop", "rise": 1.5},
 	"frost": {"limit": 4, "db": -3.0, "cat": "ambient", "duration": 3.0},
 }
@@ -377,6 +404,13 @@ var _beat_player: AudioStreamPlayer = null
 var _beat_key := ""
 var _beat_wait_player: AudioStreamPlayer = null
 var _beat_wait_pos := 0.0
+var _sprint := {}              # pid -> {on, t_on, t_off, h}
+var _sprint_manual := {}       # pid -> {on, node}
+var _hicks_mode := {}          # pid -> {mode, until}
+var _pickle_bank: Array = []   # [player][variant] pickle hiccups
+var _last_pickle := {}
+var _game_ref: WeakRef = null
+var _game_scan_t := 0.0
 var _last_emote := {}         # pid -> last emote style k
 var _emote_t := {}             # pid -> last emote time (signal throttle)
 var _frost := {}               # pid -> {lvl, t, on, h}
@@ -498,6 +532,8 @@ func _process(delta: float) -> void:
 	_update_ambient(delta)
 	_update_overheat(delta)
 	_update_frost(delta)
+	_update_sprint(delta)
+	_update_game_hooks(delta)
 	_update_loops(delta)
 	_update_music_heat(delta)
 	_update_announce()
@@ -567,18 +603,30 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			return
 		var bank_i := _rng.randi() % _hicks_bank.size() if player_id < 0 else player_id % _hicks_bank.size()
 		var variants: Array = _hicks_bank[bank_i]
-		var vi := _rng.randi() % variants.size()
-		if variants.size() > 1 and vi == _last_hick.get(bank_i, -1):
-			vi = (vi + 1 + _rng.randi() % (variants.size() - 1)) % variants.size()
-		_last_hick[bank_i] = vi
-		stream = variants[vi]
-		pitch = 1.0 + _rng.randf_range(-HICKS_RAND, HICKS_RAND)
-		if _rng.randf() < HICKS_OUTLIER_CHANCE:
-			pitch *= _rng.randf_range(1.45, 1.8) if _rng.randf() < 0.6 else _rng.randf_range(0.6, 0.72)
-		if player_id >= _hicks_bank.size():
-			pitch *= 1.0 + 0.11 * float(player_id / _hicks_bank.size())
-		if player_id >= 0:
-			pitch *= 1.0 + HICKS_HEAT_PITCH * float(_heat.get(player_id, 0.0))
+		var pickle := player_id >= 0 and hicks_mode(player_id) == "pickle" and _pickle_bank.size() > bank_i
+		if pickle:
+			variants = _pickle_bank[bank_i]
+			var pv := _rng.randi() % variants.size()
+			if variants.size() > 1 and pv == _last_pickle.get(bank_i, -1):
+				pv = (pv + 1 + _rng.randi() % (variants.size() - 1)) % variants.size()
+			_last_pickle[bank_i] = pv
+			stream = variants[pv]
+			pitch = _rng.randf_range(0.97, 1.06) * (1.0 + HICKS_HEAT_PITCH * float(_heat.get(player_id, 0.0)))
+			if player_id >= _hicks_bank.size():
+				pitch *= 1.0 + 0.11 * float(player_id / _hicks_bank.size())
+		else:
+			var vi := _rng.randi() % variants.size()
+			if variants.size() > 1 and vi == _last_hick.get(bank_i, -1):
+				vi = (vi + 1 + _rng.randi() % (variants.size() - 1)) % variants.size()
+			_last_hick[bank_i] = vi
+			stream = variants[vi]
+			pitch = 1.0 + _rng.randf_range(-HICKS_RAND, HICKS_RAND)
+			if _rng.randf() < HICKS_OUTLIER_CHANCE:
+				pitch *= _rng.randf_range(1.45, 1.8) if _rng.randf() < 0.6 else _rng.randf_range(0.6, 0.72)
+			if player_id >= _hicks_bank.size():
+				pitch *= 1.0 + 0.11 * float(player_id / _hicks_bank.size())
+			if player_id >= 0:
+				pitch *= 1.0 + HICKS_HEAT_PITCH * float(_heat.get(player_id, 0.0))
 	elif key == "mega_hicks" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var base_i := (player_id if player_id >= 0 else _rng.randi() % 4) % 4 * 2
@@ -588,6 +636,12 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			pitch *= 1.0 + 0.11 * float(player_id / 4)
 		player_id = -1
 		_duck(stream, MEGA_DUCK_DB)
+	elif key == "pickle_pickup" and _bank.has(key):
+		var arr: Array = _bank[key]   # v = 2*player + k
+		var pp := (player_id if player_id >= 0 else _rng.randi() % 4) % 4
+		stream = arr[mini(pp * 2 + _rng.randi() % 2, arr.size() - 1)]
+		pitch = _rng.randf_range(0.98, 1.03)
+		player_id = -1
 	elif key == "emote" and _bank.has(key):
 		var arr: Array = _bank[key]   # v = 3*player + k, never the same twice in a row per player
 		var pp := (player_id if player_id >= 0 else _rng.randi() % 4) % 4
@@ -1111,6 +1165,7 @@ func get_bus_volume(bus: String) -> float:
 func stop_all() -> void:
 	_ann_queue.clear()
 	_ann_busy_until = 0.0
+	_hicks_mode.clear()
 	for pid in _frost:
 		_frost[pid].lvl = 0.0
 	for p in _pool:
@@ -1156,6 +1211,12 @@ func _load_bank() -> void:
 		for key in p_keys:
 			arr.append(_load_one(Manifest.DIR_SFX + key + ".wav", key))
 		_hicks_bank.append(arr)
+	_pickle_bank.clear()
+	for p_keys in SfxGen.hicks_pickle_keys():
+		var arr := []
+		for key in p_keys:
+			arr.append(_load_one(Manifest.DIR_SFX + key + ".wav", key))
+		_pickle_bank.append(arr)
 	_bank.clear()
 	var groups := SfxGen.sfx_keys()
 	for n in groups:
@@ -1633,12 +1694,137 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 		node.tree_exiting.connect(_on_loop_node_exit.bind(L.h), CONNECT_ONE_SHOT)
 	_loops.append(L)
 	var sk: String = cfg.get("stream", key)
+	if cfg.has("stream_pid"):
+		var lp := 0
+		if node and "pid" in node and node.get("pid") is int:
+			lp = int(node.get("pid")) % 4
+		sk = String(cfg.stream_pid) % lp
+		L.pitch = _rng.randf_range(0.98, 1.02)
+	L.sk = sk
 	if cfg.has("rise"):
 		L.pitch = _rng.randf_range(0.97, 1.03)
 	if not _music.has(sk) and _render_queue.has(sk):   # fallback: render it next
 		_render_queue.erase(sk)
 		_render_queue.push_front(sk)
 	return L.h
+
+
+## ---- sprint -------------------------------------------------------------------
+## Manual sprint state (optional; the "players" group is polled automatically).
+func set_sprint(pid: int, on: bool, node = null) -> void:
+	_sprint_manual[pid] = {"on": on, "node": weakref(node) if node is Node3D else null}
+
+
+func _update_sprint(delta: float) -> void:
+	if not is_inside_tree():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var seen := {}
+	for n in get_tree().get_nodes_in_group("players"):
+		if not (n is Node3D) or not ("pid" in n):
+			continue
+		var pid := int(n.get("pid"))
+		var on: bool = n.get("sprinting") == true and n.get("alive") != false and not n.is_in_group("downed")
+		if _sprint_manual.has(pid):
+			on = on or bool(_sprint_manual[pid].on)
+		seen[pid] = true
+		_sprint_step(pid, on, n, now)
+	for pid in _sprint_manual:   # manual-only players (no node in the group)
+		if not seen.has(pid):
+			var wr = _sprint_manual[pid].node
+			var node = wr.get_ref() if wr is WeakRef else null
+			_sprint_step(pid, bool(_sprint_manual[pid].on) and node != null, node, now)
+	for pid in _sprint.keys():
+		if not seen.has(pid) and not _sprint_manual.has(pid) and _sprint[pid].h >= 0:
+			loop_stop(int(_sprint[pid].h))
+			_sprint.erase(pid)
+
+
+func _sprint_step(pid: int, on: bool, node, now: float) -> void:
+	var S: Dictionary = _sprint.get(pid, {"on": false, "t_on": -1.0, "t_off": -1.0, "h": -1})
+	if on:
+		S.t_off = -1.0
+		if S.t_on < 0.0:
+			S.t_on = now
+		if not S.on and now - float(S.t_on) >= SPRINT_ON_DELAY and node is Node3D:
+			S.on = true
+			play("sprint_start", node, pid)
+			S.h = loop_start("sprint", node)
+	else:
+		S.t_on = -1.0
+		if S.on:
+			if S.t_off < 0.0:
+				S.t_off = now
+			if now - float(S.t_off) >= SPRINT_OFF_DELAY:
+				S.on = false
+				if int(S.h) >= 0:
+					loop_stop(int(S.h))
+				S.h = -1
+	_sprint[pid] = S
+
+
+## ---- pickups / hiccup modes ---------------------------------------------------
+## Hiccup mode for a player: "pickle" (sour, fast, high) or "" (normal); dur <= 0 = until reset.
+func set_hicks_mode(pid: int, mode: String, dur: float = PICKLE_TIME) -> void:
+	if mode == "":
+		_hicks_mode.erase(pid)
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	_hicks_mode[pid] = {"mode": mode, "until": now + dur if dur > 0.0 else -1.0}
+
+
+func hicks_mode(pid: int) -> String:
+	if not _hicks_mode.has(pid):
+		return ""
+	var m: Dictionary = _hicks_mode[pid]
+	if m.until > 0.0 and Time.get_ticks_msec() / 1000.0 >= float(m.until):
+		_hicks_mode.erase(pid)
+		return ""
+	return m.mode
+
+
+## Connect game.pickup / game.sour_changed whenever a (new) game node appears (group "game").
+func _update_game_hooks(delta: float) -> void:
+	_game_scan_t -= delta
+	if _game_scan_t > 0.0 or not is_inside_tree():
+		return
+	_game_scan_t = 0.5
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or (_game_ref != null and _game_ref.get_ref() == g):
+		return
+	_game_ref = weakref(g)
+	if g.has_signal("pickup") and not g.is_connected("pickup", _on_pickup):
+		g.connect("pickup", _on_pickup)
+	if g.has_signal("sour_changed") and not g.is_connected("sour_changed", _on_sour):
+		g.connect("sour_changed", _on_sour)
+
+
+func _player_node(pid: int):
+	if is_inside_tree():
+		for n in get_tree().get_nodes_in_group("players"):
+			if n is Node3D and "pid" in n and int(n.get("pid")) == pid:
+				return n
+	return null
+
+
+func _on_pickup(pid: int, kind) -> void:
+	var k := String(kind).to_lower()
+	var node = _player_node(pid)
+	if k in PICKLE_KINDS:
+		play("pickle_pickup", node, pid)
+		set_hicks_mode(pid, "pickle", PICKLE_TIME)
+	elif _bank.has(k + "_pickup"):
+		play(k + "_pickup", node, pid)
+	else:
+		play("pickup", node, pid)
+
+
+func _on_sour(pid: int, on: bool) -> void:
+	if on:
+		if hicks_mode(pid) != "pickle":
+			set_hicks_mode(pid, "pickle", PICKLE_TIME)
+	else:
+		set_hicks_mode(pid, "")
 
 
 ## Inputs.emote(pid) -> player emote taunt (positional at the player node if found).
@@ -1809,7 +1995,7 @@ func _update_loops(delta: float) -> void:
 		else:
 			L.g = minf(L.g + delta / LOOP_FADE_IN, 1.0)
 		var pl: Node = L.p3 if L.p3 else L.p2
-		var sk: String = LOOPS[L.key].get("stream", L.key)
+		var sk: String = L.get("sk", LOOPS[L.key].get("stream", L.key))
 		if not _music.has(sk):
 			continue
 		if pl.stream != _music[sk]:
@@ -1888,7 +2074,7 @@ func _rate_ok(key: String) -> bool:
 		_frame = f
 		_frame_counts.clear()
 	var c: int = _frame_counts.get(key, 0)
-	if c >= (4 if key == "mega_hicks" or key == "emote" else MAX_SAME_PER_FRAME):   # 4 players may MEGA/emote at once
+	if c >= (4 if key == "mega_hicks" or key == "emote" or key == "sprint_start" else MAX_SAME_PER_FRAME):   # 4 players may MEGA/emote at once
 		return false
 	_frame_counts[key] = c + 1
 	return true
