@@ -132,7 +132,7 @@ func _emote_tick(d: float) -> void:
 		return
 	for pid in MAX_PLAYERS:
 		_emote_cd[pid] = maxf(0.0, _emote_cd[pid] - d)
-		if _emote_cd[pid] > 0.0 or not is_joined(pid) or bots.has(pid) or not pressed(pid, "emote"):
+		if _emote_cd[pid] > 0.0 or not is_joined(pid) or not pressed(pid, "emote"):
 			continue
 		var n = _player_node(pid)
 		if not (n is Node3D) or n.get("alive") == false or n.is_in_group("downed"):
@@ -944,7 +944,10 @@ func _bot_think(pid: int) -> void:
 	var act := {}
 	for a in ACTIONS:
 		act[a] = false
+	act["emote"] = false
 	b["act"] = act
+	var flee := false
+	var far := false
 	var n = _player_node(pid)
 	if not (n is Node3D):
 		b["move"] = Vector2.ZERO
@@ -961,6 +964,7 @@ func _bot_think(pid: int) -> void:
 		var dir := to.normalized()
 		if d > 10.0:
 			mv += dir                       # ranlaufen
+			far = d > 15.0
 		elif d < 5.0:
 			mv -= dir * 1.2                 # Abstand halten
 		mv += dir.orthogonal() * (0.7 if pid % 2 == 0 else -0.7)   # umkreisen
@@ -986,6 +990,7 @@ func _bot_think(pid: int) -> void:
 		if dd < r + 1.5:
 			var push := (away / maxf(dd, 0.01)) if dd > 0.05 else wander.normalized()
 			mv = push * 2.5 + mv * 0.2
+			flee = true
 			if dd < r and randf() < 0.25:
 				act["dash"] = true
 	# zur Mitte zurück, wenn am Rand
@@ -1006,6 +1011,14 @@ func _bot_think(pid: int) -> void:
 			act["chili"] = true   # Pfefferminz-Geist: Frost-Panzer unter 50 % Hitze -> Chili
 		if h01 >= 0.70:
 			act["water"] = true
+	# Sprint kostet Hitze: nur zum Fliehen oder für weite Wege, solange kühl genug
+	act["sprint"] = (flee and h01 < 0.6) or (far and h01 < 0.4)
+	# Emote: in Ruhephasen (kein Gegner < 14 m) ab und zu, nicht öfter als alle ~5 s
+	b["ecd"] = float(b.get("ecd", randf_range(2.0, 6.0))) - get_process_delta_time()
+	if not tog and b["ecd"] <= 0.0 and (e == null or pos.distance_to(e.global_position) > 14.0):
+		if randf() < 0.3:
+			act["emote"] = true
+		b["ecd"] = randf_range(4.0, 9.0)
 
 func _is_mint(e) -> bool:
 	var sc = e.get_script()
