@@ -183,6 +183,13 @@ const VS_HIT_DMG := 20.0
 const VS_ROUND_GAP := 3.0
 const VS_START_DELAY := 2.0
 var versus := false
+## Versus arena: smaller play_rect (VS_RECT) with fence + cover blocks (VS_COVER, block bullets + players).
+## art hooks (optional): fx("build_vs_fence",[VS_RECT.size]) at VS_RECT center, fx("build_vs_cover",[Vector3 size]) per block.
+## Versus power-ups (pickup kinds): "turbo" (+45 % speed 6 s), "schild" (blocks next hit, 8 s). art: build_turbo/build_schild.
+const VS_RECT := Rect2(-16, -10, 32, 20)
+const VS_COVER := [Rect2(-8, -5, 2, 2), Rect2(6, -5, 2, 2), Rect2(-8, 3, 2, 2), Rect2(6, 3, 2, 2), Rect2(-2, -0.6, 4, 1.2)]
+const VS_POWERUPS := ["turbo", "schild"]
+var play_rect := ARENA
 var vs_wins := {}
 var vs_round := 0
 var vs_active := false
@@ -239,6 +246,7 @@ func _build_world() -> void:
 	else:
 		_fallback_arena()
 	_colliders()
+	if versus: _vs_arena()
 
 func _fallback_arena() -> void:
 	var env := WorldEnvironment.new()
@@ -281,6 +289,57 @@ func _fallback_arena() -> void:
 				3: w.position = Vector3(ARENA.end.x + 0.25, 0.6, ARENA.get_center().y)
 			arena.add_child(w)
 	world.add_child(arena)
+
+func _vs_arena() -> void:
+	play_rect = VS_RECT
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.name = "VsCover"
+	var c := VS_RECT.get_center()
+	var fence = fx("build_vs_fence", [VS_RECT.size])
+	if fence is Node3D:
+		fence.position = Vector3(c.x, 0, c.y)
+		world.add_child(fence)
+	else:
+		for side in 4:
+			var horiz := side < 2
+			var m := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(VS_RECT.size.x + 0.6, 0.7, 0.3) if horiz else Vector3(0.3, 0.7, VS_RECT.size.y + 0.6)
+			m.mesh = bm
+			m.material_override = mat(Color("ffd23a"), 0.8)
+			var zz := [VS_RECT.position.y - 0.15, VS_RECT.end.y + 0.15]
+			var xx := [VS_RECT.position.x - 0.15, VS_RECT.end.x + 0.15]
+			m.position = Vector3(c.x, 0.35, zz[side]) if horiz else Vector3(xx[side - 2], 0.35, c.y)
+			world.add_child(m)
+	for r in VS_COVER:
+		var size := Vector3(r.size.x, 1.4, r.size.y)
+		var pos := Vector3(r.get_center().x, 0.7, r.get_center().y)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		cs.shape = bs
+		cs.position = pos
+		body.add_child(cs)
+		var v = fx("build_vs_cover", [size])
+		if not (v is Node3D):
+			v = MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = size
+			v.mesh = bm
+			v.material_override = mat(Color(0.55, 0.3, 0.6))
+			v.position = pos
+		else:
+			v.position = Vector3(pos.x, 0, pos.z)
+		world.add_child(v)
+	world.add_child(body)
+
+## True if a point (x/z) is inside a versus cover block.
+func cover_hit(pos: Vector3, r := 0.0) -> bool:
+	if not versus: return false
+	for c in VS_COVER:
+		if c.grow(r).has_point(Vector2(pos.x, pos.z)): return true
+	return false
 
 func _colliders() -> void:
 	# invisible colliders, independent of Art's visuals (layer 1 = world)
@@ -499,6 +558,8 @@ func _vs_start_round() -> void:
 		p.heat = 0.0
 		p.tempo = 1.0
 		p.invuln = 1.0
+		p.turbo_t = 0.0
+		p.shield_t = 0.0
 		p.global_position = _vs_spawn_pos(i, ids.size())
 	for b in get_tree().get_nodes_in_group("bullets"): b.queue_free()
 	vs_active = true
@@ -561,6 +622,9 @@ func _physics_process(dt: float) -> void:
 		pickup_timer = randf_range(3.5, 6.5)
 		if get_tree().get_nodes_in_group("pickups").size() < (3 if is_solo() else 5):
 			var r := randf()
+			if versus and r < 0.3:
+				spawn_pickup(VS_POWERUPS.pick_random(), random_point(2.0))
+				return
 			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), random_point(2.0))
 
 func _has_gurke() -> bool:
@@ -580,11 +644,14 @@ func spawn(node: Node) -> void:
 	world.add_child(node)
 
 func random_point(margin := 2.0) -> Vector3:
-	var r := ARENA.grow(-margin)
-	return Vector3(randf_range(r.position.x, r.end.x), 0, randf_range(r.position.y, r.end.y))
+	var r := play_rect.grow(-margin)
+	for _i in 8:
+		var p := Vector3(randf_range(r.position.x, r.end.x), 0, randf_range(r.position.y, r.end.y))
+		if not cover_hit(p, 0.8): return p
+	return Vector3(r.get_center().x, 0, r.end.y - 1.0)
 
 func clamp_to_arena(pos: Vector3, r := 0.0) -> Vector3:
-	var a := ARENA.grow(-r)
+	var a := play_rect.grow(-r)
 	return Vector3(clampf(pos.x, a.position.x, a.end.x), pos.y, clampf(pos.z, a.position.y, a.end.y))
 
 func view_rect(pid: int) -> Rect2:

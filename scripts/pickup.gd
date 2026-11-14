@@ -8,10 +8,21 @@ var visual: Node3D
 
 func _ready() -> void:
 	add_to_group("pickups")
-	visual = G.fx({"chili": "build_chili", "water": "build_water", "gurke": "build_gurke"}.get(kind, "build_chili"), [])
+	visual = G.fx({"chili": "build_chili", "water": "build_water", "gurke": "build_gurke", "turbo": "build_turbo", "schild": "build_schild"}.get(kind, "build_chili"), [])
 	if visual == null:
 		var m := MeshInstance3D.new()
-		if kind == "gurke":
+		if kind == "turbo" or kind == "schild":
+			if kind == "schild":
+				var o := SphereMesh.new()
+				o.radius = 0.35
+				o.height = 0.7
+				m.mesh = o
+			else:
+				var o := PrismMesh.new()
+				o.size = Vector3(0.5, 0.6, 0.2)
+				m.mesh = o
+			m.material_override = G.mat(Color("ffe14a") if kind == "turbo" else Color("7af0ff"), 1.5)
+		elif kind == "gurke":
 			var j := CylinderMesh.new()
 			j.top_radius = 0.3
 			j.bottom_radius = 0.3
@@ -47,11 +58,13 @@ func _physics_process(dt: float) -> void:
 		if G.dist_xz(p.global_position, global_position) < radius + p.radius:
 			if kind == "gurke":
 				if p.has_method("sour"): p.sour(5.0)
+			elif kind == "turbo" or kind == "schild":
+				if p.has_method("powerup"): p.powerup(kind)
 			else:
 				p.add_item(kind)
 			if p.has_method("_rum"): p._rum("pickup")
 			var g := get_tree().get_first_node_in_group("game")
 			if g and g.has_signal("pickup"): g.pickup.emit(p.pid, kind)
-			G.fx("burst", [global_position + Vector3.UP * 0.6, {"chili": Color("ff3020"), "gurke": Color("6ad13a")}.get(kind, Color("40a0ff")), 8])
+			G.fx("burst", [global_position + Vector3.UP * 0.6, {"chili": Color("ff3020"), "gurke": Color("6ad13a"), "turbo": Color("ffe14a"), "schild": Color("7af0ff")}.get(kind, Color("40a0ff")), 8])
 			queue_free()
 			return

@@ -32,7 +32,11 @@ func _physics_process(dt: float) -> void:
 	position += vel * dt
 	life -= dt
 	var game := get_tree().get_first_node_in_group("game")
-	if life <= 0.0 or (game and not game.ARENA.has_point(Vector2(position.x, position.z))):
+	if life <= 0.0 or (game and not game.play_rect.has_point(Vector2(position.x, position.z))):
+		queue_free()
+		return
+	if game and game.versus and game.cover_hit(position):
+		G.fx("burst", [global_position, color, 3])
 		queue_free()
 		return
 	if vel.length() > 0.01:

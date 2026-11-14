@@ -72,6 +72,11 @@ var sprinting := false
 var frost_t := 0.0
 ## Gurkenglas: sour_t > 0 -> double hiccup rate.
 var sour_t := 0.0
+## Versus power-ups: powerup("turbo"|"schild"). turbo_t > 0 -> +45 % speed; shield_t > 0 -> next hit is blocked.
+signal powerup_changed(kind: String, on: bool)
+const TURBO_MUL := 1.45
+var turbo_t := 0.0
+var shield_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
@@ -147,6 +152,13 @@ func _next_hiccup() -> void:
 func hick_progress() -> float:
 	return clampf(1.0 - hick_timer / maxf(hick_interval, 0.01), 0.0, 1.0)
 
+func powerup(kind: String) -> void:
+	if kind == "turbo": turbo_t = 6.0
+	elif kind == "schild": shield_t = 8.0
+	else: return
+	powerup_changed.emit(kind, true)
+	Sfx.play("powerup_" + kind, self, pid)
+
 func add_item(kind: String) -> void:
 	if kind == "chili": chilis = mini(chilis + 1, 9)
 	else: waters = mini(waters + 1, 9)
@@ -193,7 +205,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		sprinting = mv.length() > 0.2 and Inputs.has_method("held") and Inputs.held(pid, "sprint")
 		if sprinting: heat += SPRINT_HEAT * dt
-		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (STICKY_SLOW if sticky_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0), clampf(dt * 12.0 * traction, 0, 1))
+		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (STICKY_SLOW if sticky_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0) * (TURBO_MUL if turbo_t > 0.0 else 1.0), clampf(dt * 12.0 * traction, 0, 1))
 	velocity.x = vel.x
 	velocity.z = vel.z
 	velocity.y -= GRAVITY * dt
@@ -214,6 +226,12 @@ func _physics_process(dt: float) -> void:
 		explode()
 		return
 	_now += dt
+	if turbo_t > 0.0:
+		turbo_t -= dt
+		if turbo_t <= 0.0: powerup_changed.emit("turbo", false)
+	if shield_t > 0.0:
+		shield_t -= dt
+		if shield_t <= 0.0: powerup_changed.emit("schild", false)
 	if sour_t > 0.0:
 		sour_t -= dt
 		if sour_t <= 0.0: _sour_set(false)
@@ -334,6 +352,13 @@ const KNOCK := 9.0
 const IFRAMES := 0.7
 func take_damage(dmg: float, source = null) -> void:
 	if not alive or invuln > 0.0:
+		return
+	if shield_t > 0.0:
+		shield_t = 0.0
+		invuln = IFRAMES
+		powerup_changed.emit("schild", false)
+		G.fx("burst", [global_position + Vector3.UP, Color("7af0ff"), 10])
+		Sfx.play("shield_break", self, pid)
 		return
 	hp -= dmg
 	invuln = IFRAMES
