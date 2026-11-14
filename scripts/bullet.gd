@@ -34,7 +34,9 @@ func _physics_process(dt: float) -> void:
 		if not (e is Node3D): continue
 		var er: float = e.get("radius") if e.get("radius") != null else 0.6
 		if G.dist_xz(e.global_position, global_position) < er + radius:
-			if e.has_method("take_damage"):
+			if is_instance_valid(shooter) and shooter.has_method("deal"):
+				shooter.deal(e, dmg)
+			elif e.has_method("take_damage"):
 				e.take_damage(dmg, shooter)
 			G.fx("burst", [global_position, color, 4])
 			Sfx.play("hit", global_position)

@@ -24,6 +24,12 @@ var pickup_timer := 2.0
 ## Solo mode: with exactly 1 player there is no coop revive, so you get extra lives.
 const SOLO_LIVES := 3
 var solo_lives := SOLO_LIVES
+func total_score() -> int:
+	var s := 0
+	for p in players.values():
+		if is_instance_valid(p): s += p.score
+	return s
+
 func is_solo() -> bool:
 	return players.size() == 1
 

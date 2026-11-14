@@ -39,6 +39,8 @@ var dash_t := 0.0
 var dash_cd := 0.0
 var invuln := 0.0
 var visual: Node3D
+var score := 0
+var kills := 0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
@@ -179,8 +181,8 @@ func burp_dash(dir: Vector3) -> void:
 	Sfx.play("burp", self, pid)
 	G.fx("burst", [global_position - dir * 0.5 + Vector3.UP, Color(0.7, 1.0, 0.5), 8])
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e is Node3D and G.dist_xz(e.global_position, global_position) < BURP_RADIUS and e.has_method("take_damage"):
-			e.take_damage(4.0, self)
+		if e is Node3D and G.dist_xz(e.global_position, global_position) < BURP_RADIUS:
+			deal(e, 4.0)
 
 func do_hiccup() -> void:
 	_next_hiccup()
@@ -226,12 +228,30 @@ func explode() -> void:
 	G.fx("explosion", [global_position, BOOM_RADIUS])
 	Inputs.rumble(pid, 1.0, 1.0, 0.6)
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e is Node3D and G.dist_xz(e.global_position, global_position) < BOOM_RADIUS and e.has_method("take_damage"):
-			e.take_damage(80.0, self)
+		if e is Node3D and G.dist_xz(e.global_position, global_position) < BOOM_RADIUS:
+			deal(e, 80.0)
 	for p in get_tree().get_nodes_in_group("players"):
 		if p != self and G.dist_xz(p.global_position, global_position) < BOOM_RADIUS:
 			p.take_damage(25.0, self)
 	die()
+
+## Heat multiplier for hicks kills: <50% x1, 50-80% x2, >=80% x3
+func heat_mult() -> int:
+	return 3 if heat >= 80.0 else (2 if heat >= 50.0 else 1)
+
+## All player damage to enemies goes through here so kills get credited.
+func deal(e: Node, dmg: float) -> void:
+	if not is_instance_valid(e) or not e.has_method("take_damage"):
+		return
+	var was_alive: bool = e.is_in_group("enemies")
+	e.take_damage(dmg, self)
+	if was_alive and (not is_instance_valid(e) or e.is_queued_for_deletion() or not e.is_in_group("enemies") or e.get("dead") == true or (e.get("hp") != null and float(e.get("hp")) <= 0.0)):
+		var m := heat_mult()
+		var base: int = int(e.get("score")) if is_instance_valid(e) and e.get("score") != null else 10
+		score += base * m
+		kills += 1
+		if m > 1 and is_instance_valid(e):
+			G.fx("pop_text", [e.global_position + Vector3.UP * 2.0, "x%d!" % m, Color("ff6020")])
 
 func _downed(dt: float) -> void:
 	var helper := false
