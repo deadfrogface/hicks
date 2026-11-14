@@ -21,6 +21,15 @@
 ##   "game"). kind "gurke" -> "pickle_pickup" (jar plop + sour "ääh" in player voice) and pickle hiccups
 ##   for 5 s; other kinds -> generic "pickup" plop. Manual: Sfx.set_hicks_mode(pid, "pickle", 5.0)
 ##   ("" = normal). Pickle hiccups: faster/higher/shorter + sour squeak (hicks_pickle_p*_v*).
+## Hiccup chain (2+ players hiccup within 0.2 s): Sfx.play_chain(length, pids = [], pos = null)
+##   -> "chain_zap" at each involved player (or pos) + "chain_chord" (2 = fifth, 3 = major triad,
+##   4 = maj9 + glitter arp; sung by the hiccup voices, transposed to the running music's key,
+##   priority, short music duck). Also play("chain_zap", pos), play("chain_chord", null, length).
+##   Automatic if the game node (group "game") has signal hicks_chain / chain_triggered / chain
+##   with args (length, pids[, pos]) or (pids[, pos]).
+## Tutorial: "tutorial_prompt" (pling + tiny hic echo) when a new hint shows, "tutorial_done" (check
+##   jingle) when the step's action was done – automatic by watching the game's "Tutorial" node
+##   (scripts/input/tutorial.gd: step / _done_at). UI category, global, also plays while paused.
 ## Pretzel gang: pretzel_spawn, pretzel_whistle (= pretzel_tell), pretzel_dash, pretzel_rage,
 ##   pretzel_hit, pretzel_die (positional; aliases brezel_*).
 ##
@@ -191,6 +200,7 @@ const GAIN_DB := {
 	"combo_tick": -7.0, "highscore": 0.0,
 	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0, "emote": 0.0,
 	"sprint_start": -7.0, "pickup": -3.0, "pickle_pickup": 0.0,
+	"chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
 	"whale_spawn": 1.0, "whale_spout": 0.0, "whale_steam": 0.0, "whale_dive": 0.0, "whale_crash": 1.0,
@@ -246,6 +256,7 @@ const VOICE_LIMIT := {
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
 	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3, "emote": 4,
 	"sprint_start": 4, "pickup": 3, "pickle_pickup": 2,
+	"chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
 	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
 	"whale_die": 1, "whale_suck": 2, "whale_stinger": 1,
@@ -259,11 +270,12 @@ const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -274,6 +286,8 @@ const SPRINT_ON_DELAY := 0.08     # sprinting must hold this long before the loo
 const SPRINT_OFF_DELAY := 0.25    # ... and be off this long before it stops (hysteresis)
 const PICKLE_KINDS := ["gurke", "pickle", "gherkin", "gurkenglas", "sour"]
 const PICKLE_TIME := 5.0
+const CHAIN_DUCK_DB := -4.0
+const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
 ## Frost status (set_frost)
 const FROST_ON := 0.25
 const FROST_OFF := 0.12
@@ -411,6 +425,9 @@ var _pickle_bank: Array = []   # [player][variant] pickle hiccups
 var _last_pickle := {}
 var _game_ref: WeakRef = null
 var _game_scan_t := 0.0
+var _tut_ref: WeakRef = null
+var _tut_step := -1
+var _tut_done := false
 var _last_emote := {}         # pid -> last emote style k
 var _emote_t := {}             # pid -> last emote time (signal throttle)
 var _frost := {}               # pid -> {lvl, t, on, h}
@@ -534,6 +551,7 @@ func _process(delta: float) -> void:
 	_update_frost(delta)
 	_update_sprint(delta)
 	_update_game_hooks(delta)
+	_update_tutorial()
 	_update_loops(delta)
 	_update_music_heat(delta)
 	_update_announce()
@@ -590,6 +608,8 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	if key == "highscore":
 		music_highscore()
 		return
+	if key.begins_with("tutorial_") or key == "chain_chord":
+		pos = null   # global
 	if (key.begins_with("announce_") or key == "boss_stinger") and not _ann_bypass:
 		_ann_request(key, player_id)
 		return
@@ -636,6 +656,12 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			pitch *= 1.0 + 0.11 * float(player_id / 4)
 		player_id = -1
 		_duck(stream, MEGA_DUCK_DB)
+	elif key == "chain_chord" and _bank.has(key):
+		var arr: Array = _bank[key]   # v = length-2, built in C -> transpose to the music's key
+		stream = arr[clampi(maxi(player_id, 2) - 2, 0, arr.size() - 1)]
+		pitch = pow(2.0, float(_chain_semis()) / 12.0)
+		player_id = -1
+		_duck(stream, CHAIN_DUCK_DB)
 	elif key == "pickle_pickup" and _bank.has(key):
 		var arr: Array = _bank[key]   # v = 2*player + k
 		var pp := (player_id if player_id >= 0 else _rng.randi() % 4) % 4
@@ -1790,13 +1816,81 @@ func _update_game_hooks(delta: float) -> void:
 		return
 	_game_scan_t = 0.5
 	var g := get_tree().get_first_node_in_group("game")
+	if g and (_tut_ref == null or _tut_ref.get_ref() == null):
+		var tut := g.get_node_or_null("Tutorial")
+		if tut and "step" in tut:
+			_tut_ref = weakref(tut)
+			_tut_step = -1
+			_tut_done = false
 	if g == null or (_game_ref != null and _game_ref.get_ref() == g):
 		return
 	_game_ref = weakref(g)
+	for sn in CHAIN_SIGNALS:
+		if g.has_signal(sn) and not g.is_connected(sn, _on_chain):
+			g.connect(sn, _on_chain)
 	if g.has_signal("pickup") and not g.is_connected("pickup", _on_pickup):
 		g.connect("pickup", _on_pickup)
 	if g.has_signal("sour_changed") and not g.is_connected("sour_changed", _on_sour):
 		g.connect("sour_changed", _on_sour)
+
+
+## ---- hiccup chain ---------------------------------------------------------------
+func play_chain(length: int, pids: Array = [], pos = null) -> void:
+	length = clampi(length, 2, 4)
+	var zapped := 0
+	for pid in pids:
+		var n = _player_node(int(pid))
+		if n:
+			play("chain_zap", n)
+			zapped += 1
+	if zapped == 0:
+		play("chain_zap", pos)
+	play("chain_chord", null, length)
+
+
+## Semitones from C to the running music's key (folded to -6..+6).
+func _chain_semis() -> int:
+	var k := _cur_key if _music_on else ""
+	var st := 0
+	if k.begins_with("endless_s"):
+		st = k.substr(9, 1).to_int()
+	elif k.begins_with("boss_p"):
+		st = 4 + int(SfxGen.BOSS_TRANSPOSE[clampi(k.substr(6).to_int(), 1, 4) - 1])
+	elif k.begins_with("whale_p"):
+		st = 3 + int(SfxGen.WHALE_TRANSPOSE[clampi(k.substr(7).to_int(), 1, 4) - 1])
+	if st > 6:
+		st -= 12
+	return st
+
+
+## Flexible signal handler: (length, pids[, pos]) or (pids[, pos]) or (length).
+func _on_chain(a = 2, b = null, c = null) -> void:
+	if a is Array:
+		play_chain(a.size(), a, b)
+	else:
+		play_chain(int(a), b if b is Array else [], c if c != null else (b if b is Vector3 or b is Node3D else null))
+
+
+## ---- tutorial (watches scripts/input/tutorial.gd, no hook needed) -----------------
+func _update_tutorial() -> void:
+	if _tut_ref == null:
+		return
+	var tut = _tut_ref.get_ref()
+	if tut == null or not is_instance_valid(tut):
+		_tut_ref = null
+		return
+	var stp := int(tut.get("step"))
+	var n_steps: int = (tut.get("STEPS") as Array).size() if tut.get("STEPS") is Array else 99
+	if stp != _tut_step:
+		_tut_step = stp
+		_tut_done = false
+		var inp := get_node_or_null("/root/Inputs")
+		if stp < n_steps and (inp == null or inp.get("tutorial_enabled") != false):
+			play("tutorial_prompt")
+	var da = tut.get("_done_at")
+	if not _tut_done and da is float and da > 0.0:
+		_tut_done = true
+		play("tutorial_done")
 
 
 func _player_node(pid: int):
@@ -2074,7 +2168,7 @@ func _rate_ok(key: String) -> bool:
 		_frame = f
 		_frame_counts.clear()
 	var c: int = _frame_counts.get(key, 0)
-	if c >= (4 if key == "mega_hicks" or key == "emote" or key == "sprint_start" else MAX_SAME_PER_FRAME):   # 4 players may MEGA/emote at once
+	if c >= (4 if key in ["mega_hicks", "emote", "sprint_start", "chain_zap"] else MAX_SAME_PER_FRAME):   # 4 players may MEGA/emote at once
 		return false
 	_frame_counts[key] = c + 1
 	return true
