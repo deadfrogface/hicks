@@ -17,6 +17,9 @@ signal pickup(pid: int, kind: String)
 signal sour_changed(pid: int, on: bool)
 ## Koop "Hicks-Kette": 2 players hiccup < CHAIN_WINDOW apart -> lightning between them.
 signal hicks_chain(a: Node, b: Node, hits: int)
+## Every chain incl. 3er/4er: players in ring order, total hits. size() = 2..4.
+signal hicks_chain_multi(players: Array, hits: int)
+const CHAIN_BONUS := 50   # per player: 50*(n-2)*n -> x3 = 150, x4 = 400
 const CHAIN_WINDOW := 0.2
 const CHAIN_DMG := 5.0
 const CHAIN_WIDTH := 0.9
@@ -288,38 +291,68 @@ func _on_player_joined(pid: int) -> void:
 func _on_hiccup(p: Node) -> void:
 	if not is_instance_valid(p) or not p.alive: return
 	var now := Time.get_ticks_msec() / 1000.0
+	var grp: Array = []
 	for o in get_tree().get_nodes_in_group("players"):
 		if o == p or not o.alive: continue
 		if now - float(_last_hick.get(o.pid, -9.0)) <= CHAIN_WINDOW and dist_xz(o.global_position, p.global_position) <= CHAIN_RANGE:
-			_last_hick.erase(o.pid)
-			_chain(o, p)
-			return
+			grp.append(o)
 	_last_hick[p.pid] = now
+	if grp.is_empty(): return
+	grp.append(p)
+	_chain(grp)
 
-func _chain(a: Node, b: Node) -> void:
-	var pa: Vector3 = a.global_position + Vector3.UP
-	var pb: Vector3 = b.global_position + Vector3.UP
-	var seg := Vector2(pb.x - pa.x, pb.z - pa.z)
+## 2 players: one bolt. 3/4: ring (triangle/square) + everything inside, KETTE x3/x4, bonus score each.
+func _chain(grp: Array) -> void:
+	var n := grp.size()
+	var c := Vector3.ZERO
+	for q in grp: c += q.global_position
+	c /= n
+	if n >= 3:
+		grp.sort_custom(func(x, y): return atan2(x.global_position.z - c.z, x.global_position.x - c.x) < atan2(y.global_position.z - c.z, y.global_position.x - c.x))
+	var poly := PackedVector2Array()
+	for q in grp: poly.append(Vector2(q.global_position.x, q.global_position.z))
+	var edges := 1 if n == 2 else n
+	var dmg := chain_damage() * (1.0 + 0.25 * (n - 2))
 	var hits := 0
-	var dmg := chain_damage()
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(e): continue
-		var rel := Vector2(e.global_position.x - pa.x, e.global_position.z - pa.z)
-		var t := clampf(rel.dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
+		var ep := Vector2(e.global_position.x, e.global_position.z)
 		var er: float = float(e.get("radius")) if e.get("radius") != null else 0.6
-		if rel.distance_to(seg * t) <= CHAIN_WIDTH + er:
-			(a if t < 0.5 else b).deal(e, dmg)
+		var who: Node = null
+		for i in edges:
+			var pa: Vector2 = poly[i]
+			var seg: Vector2 = poly[(i + 1) % n] - pa
+			var t := clampf((ep - pa).dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
+			if (ep - pa).distance_to(seg * t) <= CHAIN_WIDTH + er:
+				who = grp[i] if t < 0.5 else grp[(i + 1) % n]
+				break
+		if who == null and n >= 3 and Geometry2D.is_point_in_polygon(ep, poly):
+			who = grp[0]
+		if who:
+			who.deal(e, dmg)
 			hits += 1
 	chain_count += 1
-	var col: Color = color_of(a.pid).lerp(color_of(b.pid), 0.5).lightened(0.4)
-	if fx3d() and Fx.has_method("chain_bolt"):
-		fx("chain_bolt", [pa, pb, col])
-	else:
-		_chain_fallback(pa, pb, col)
-	fx("pop_text", [(pa + pb) * 0.5 + Vector3.UP * 1.5, "KETTE!" if hits == 0 else "KETTE x%d!" % hits, Color("fff27a")])
+	var col: Color = color_of(grp[0].pid)
+	for q in grp: col = col.lerp(color_of(q.pid), 0.5)
+	col = col.lightened(0.4)
+	for i in edges:
+		var pa: Vector3 = grp[i].global_position + Vector3.UP
+		var pb: Vector3 = grp[(i + 1) % n].global_position + Vector3.UP
+		if fx3d() and Fx.has_method("chain_bolt"):
+			fx("chain_bolt", [pa, pb, col])
+		else:
+			_chain_fallback(pa, pb, col)
+	var txt := "KETTE!" if n == 2 else "KETTE x%d!" % n
+	if n >= 3:
+		var bonus := CHAIN_BONUS * (n - 2) * n
+		for q in grp: q.score += bonus
+		txt += " +%d" % bonus
+		fx("burst", [c + Vector3.UP, col, 24])
+	fx("pop_text", [c + Vector3.UP * 2.5, txt, Color("fff27a")])
 	var ok: bool = "_bank" in Sfx and Sfx.get("_bank") is Dictionary and Sfx.get("_bank").has("hicks_chain")
-	Sfx.play("hicks_chain" if ok else "mega_hicks", a)
-	hicks_chain.emit(a, b, hits)
+	Sfx.play("hicks_chain" if ok else "mega_hicks", grp[0])
+	hicks_chain.emit(grp[0], grp[n - 1], hits)
+	hicks_chain_multi.emit(grp, hits)
 
 ## Scales with endless HP (+10 %/wave from W11) so the chain stays worth it.
 func chain_damage() -> float:
