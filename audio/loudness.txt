@@ -113,15 +113,21 @@ puddle_splat_v2              -2.3    -12.0    -20.6
 puddle_step_v0               -3.7    -14.0    -19.8
 puddle_step_v1               -1.5    -14.0    -18.3
 puddle_step_v2               -2.5    -14.0    -19.4
-elite_spawn_v0               -4.0    -13.0    -22.2
-elite_spawn_v1               -5.2    -13.0    -22.2
-elite_spawn_v2               -3.9    -13.0    -22.2
-elite_hit_v0                 -1.2    -12.0    -20.3
-elite_hit_v1                 -1.8    -12.0    -20.2
-elite_hit_v2                 -1.2    -12.0    -20.3
+elite_spawn_v0               -4.8    -13.0    -22.5
+elite_spawn_v1               -5.3    -13.0    -22.5
+elite_spawn_v2               -4.1    -13.0    -22.6
+elite_hit_v0                 -0.9    -12.0    -19.4
+elite_hit_v1                 -0.7    -12.0    -19.4
+elite_hit_v2                 -0.9    -12.0    -19.3
 elite_die_v0                 -4.3    -12.0    -19.4
 elite_die_v1                 -4.2    -12.0    -19.4
 elite_die_v2                 -4.8    -12.0    -19.8
+elite_tell_v0                -1.2    -12.0    -16.7
+elite_tell_v1                -0.6    -12.0    -16.6
+elite_tell_v2                -0.8    -12.0    -16.7
+elite_stomp_v0               -4.8    -12.0    -20.9
+elite_stomp_v1               -4.2    -12.0    -20.8
+elite_stomp_v2               -4.4    -12.0    -20.8
 ui_move_v0                   -4.6    -15.0    -15.0
 ui_select_v0                -13.6    -15.0    -16.8
 ui_back_v0                  -13.6    -15.0    -16.8
@@ -532,7 +538,6 @@ music/sprint_p3             -10.3    -22.9    -27.0
   whale_spawn    voice     -12.0    1.0     -   -11.0    +1.0   -1.6     9     1 2.30s 
   announce_boss  jingle    -13.0    0.0   yes   -11.5    +0.5   -3.3    10     - 2.60s 
   announce_revive jingle    -13.0    0.0   yes   -11.5    +0.5   -7.6    13     - 1.70s 
-  elite_spawn    jingle    -13.0    0.0   yes   -11.5    +0.5   -3.9    25     2 1.30s S
   game_over      jingle    -13.0    0.0   yes   -11.5    +0.5   -6.2    46     1 3.60s 
   announce_wave  jingle    -13.0    0.0   yes   -11.5    +0.5   -4.1    26     - 1.50s 
   suppenkasper_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -6.1    61     1 2.60s 
@@ -549,11 +554,13 @@ music/sprint_p3             -10.3    -22.9    -27.0
   hicks          voice     -12.0    0.0     -   -12.0    +0.0   -1.2     5     8 0.56s 
   pickle_pickup  voice     -12.0    0.0     -   -12.0    -0.0   -1.0     6     2 1.25s 
   pretzel_die    impact    -12.0    0.0     -   -12.0    -0.0   -0.9     6     3 1.00s 
+  elite_spawn    jingle    -13.0   -1.0   yes   -12.5    -0.5   -4.1    36     2 0.95s S
   revive         jingle    -13.0   -1.0   yes   -12.5    -0.5   -2.4     4     2 1.10s 
   mole_emerge    impact    -12.0   -1.0     -   -13.0    -1.0   -5.6    51     3 0.60s S
   explode        impact    -12.0   -1.0     -   -13.0    -1.0   -5.7    47     4 1.00s S
   elite_die      impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    30     - 1.00s S
   whale_stinger  jingle    -13.0    0.0     -   -13.0    -1.0   -5.1    21     1 2.10s 
+  elite_stomp    impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    50     2 0.80s 
   boss           impact    -12.0   -1.0     -   -13.0    -1.0   -3.1    45     - 1.30s S
   zuckerwatte_split impact    -12.0   -1.0     -   -13.0    -1.0   -2.6     1     2 0.40s 
   barrel_break   impact    -12.0   -1.0     -   -13.0    -1.0   -1.0    12     3 1.20s S
@@ -577,7 +584,6 @@ music/sprint_p3             -10.3    -22.9    -27.0
   puddle_splat   impact    -12.0   -2.0     -   -14.0    -2.0   -1.8    21     - 0.50s 
   mint_frost_hit impact    -12.0   -2.0     -   -14.0    -2.0   -1.5     1     3 0.65s 
   frog_snap      impact    -12.0   -2.0     -   -14.0    -2.0   -1.3     1     - 0.18s 
-  elite_hit      impact    -12.0   -2.0     -   -14.0    -2.0   -1.2    13     - 0.40s 
   softserve_shot impact    -12.0   -2.0     -   -14.0    -2.0   -0.6     3     4 0.42s 
   softserve_hit  impact    -12.0   -2.0     -   -14.0    -2.0   -1.1    10     4 0.35s 
   pretzel_rage   voice     -12.0   -2.0     -   -14.0    -2.0   -1.1    12     2 0.75s 
@@ -591,7 +597,9 @@ music/sprint_p3             -10.3    -22.9    -27.0
   chain_zap      impact    -12.0   -3.0     -   -15.0    -3.0   -1.5    27     4 0.51s 
   hit            impact    -12.0   -3.0     -   -15.0    -3.0   -1.4    14     6 0.13s 
   scoop_spawn    voice     -12.0   -3.0     -   -15.0    -3.0   -1.2     4     2 0.55s 
+  elite_tell     voice     -12.0   -3.0     -   -15.0    -3.0   -0.6     0     2 0.58s 
   barrel_hit     impact    -12.0   -3.0     -   -15.0    -3.0   -0.9    11     4 0.50s 
+  elite_hit      impact    -12.0   -3.0     -   -15.0    -3.0   -0.7     6     3 0.32s 
   ui_unpause     ui        -15.0   -2.0   yes   -15.5    -3.5   -8.1     2     1 0.22s 
   perk_pick      ui        -15.0   -2.0   yes   -15.5    -3.5   -6.4     0     4 0.55s 
   ui_select      ui        -15.0   -2.0   yes   -15.5    -3.5  -13.6    25     2 0.16s 

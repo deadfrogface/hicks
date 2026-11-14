@@ -232,7 +232,7 @@ const GAIN_DB := {
 	"frog_snap": -2.0, "combo": -3.0, "life_lost": 0.0, "boss_stinger": 0.0,
 	"game_over": 0.0, "victory": 0.0,
 	"llama_spit": -1.0, "puddle_splat": -2.0, "puddle_step": -5.0,
-	"elite_spawn": 0.0, "elite_hit": -2.0, "elite_die": -1.0,
+	"elite_spawn": -1.0, "elite_hit": -3.0, "elite_die": -1.0, "elite_tell": -3.0, "elite_stomp": -1.0,
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
 	"mega_hicks": 1.0, "overheat": -4.0,
@@ -334,7 +334,8 @@ const ALIASES := {
 	"spit": "llama_spit", "lama_spit": "llama_spit", "llama": "llama_spit",
 	"puddle": "puddle_splat", "splat": "puddle_splat", "spit_land": "puddle_splat",
 	"puddle_sizzle": "puddle_step", "puddle_bubble": "puddle_step",
-	"elite": "elite_spawn", "elite_death": "elite_die",
+	"elite": "elite_spawn", "elite_death": "elite_die", "gold_elite_tell": "elite_tell", "gold_elite_stomp": "elite_stomp",
+	"elite_move": "elite_stomp", "elite_shockwave": "elite_stomp",
 	"ui_click": "ui_select", "ui_confirm": "ui_select", "ui_accept": "ui_select", "menu_select": "ui_select",
 	"ui_cancel": "ui_back", "menu_back": "ui_back",
 	"ui_focus": "ui_move", "ui_tick": "ui_move", "menu_move": "ui_move",
@@ -344,7 +345,7 @@ const ALIASES := {
 const VOICE_LIMIT := {
 	"hicks": 8, "shot": 8, "hit": 6, "explode": 4, "enemy_die": 5, "burp": 4,
 	"igel_roll": 3, "igel_fart": 3, "combo": 2, "boss_stinger": 1, "game_over": 1, "victory": 1,
-	"puddle_step": 2, "elite_spawn": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
+	"puddle_step": 2, "elite_spawn": 2, "elite_hit": 3, "elite_tell": 2, "elite_stomp": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
@@ -371,7 +372,7 @@ const VOICE_LIMIT_DEFAULT := 4
 const DENSITY_DB_PER_DOUBLING := 2.5
 ## Minimum seconds between two triggers of the same sound (extra calls are dropped).
 const MIN_INTERVAL := {
-	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
+	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.07, "elite_tell": 0.2, "elite_stomp": 0.12,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
@@ -445,6 +446,8 @@ var _stats_game: WeakRef
 var _stats_tick_t := -10.0
 var _stats_tick_n := 0
 var _go_record := false
+var _elite_burst := 0
+var _elite_burst_t := -10.0
 var _go_pending_t := -1.0            # run_stats_ready seen, game_over jingle not (yet) requested
 var _run_stats: Array = []
 const HS_SCRIPT := "res://scripts/highscore.gd"
@@ -923,6 +926,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pos = null   # announcer is always global
 	var stream: AudioStream
 	var pitch := 1.0
+	var extra_db := 0.0
 	if key == "hicks" or key == "hick" or key == "hiccup":
 		key = "hicks"
 		if _hicks_bank.is_empty():
@@ -1077,6 +1081,14 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pitch = 1.5 if player_id == 1 else 1.0
 		pos = null
 		player_id = -1
+	elif key == "elite_spawn" and _bank.has(key):
+		var arr: Array = _bank[key]   # a whole elite pack: each further spawn within 1.5 s 3 dB quieter (max -9)
+		var now := Time.get_ticks_msec() / 1000.0
+		_elite_burst = _elite_burst + 1 if now - _elite_burst_t < 1.5 else 0
+		_elite_burst_t = now
+		extra_db = -3.0 * minf(float(_elite_burst), 3.0)
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = _rng.randf_range(0.97, 1.03)
 	elif key == "stats_tick" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var now := Time.get_ticks_msec() / 1000.0
@@ -1135,7 +1147,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	if cat_lin <= 0.0:
 		return
 	var active := _count_active(key)
-	var vol: float = GAIN_DB.get(key, 0.0) + sfx_volume_db + linear_to_db(cat_lin)
+	var vol: float = GAIN_DB.get(key, 0.0) + sfx_volume_db + linear_to_db(cat_lin) + extra_db
 	if key in SUB_GROUP:
 		var sub := 0
 		for k in SUB_GROUP:

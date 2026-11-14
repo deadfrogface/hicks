@@ -8,7 +8,7 @@ const Synth = preload("res://scripts/audio/synth.gd")
 
 const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die", "boss",
 	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger", "game_over", "victory",
-	"llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit", "elite_die",
+	"llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit", "elite_die", "elite_tell", "elite_stomp",
 	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause",
 	"mega_hicks", "overheat",
 	"mole_dig", "mole_emerge", "mole_warn", "mole_burp",
@@ -120,7 +120,7 @@ const CATEGORY := {
 	"chili": "ambient", "water": "ambient", "igel_fart": "ambient", "frog_suck": "ambient",
 	"combo": "ui", "boss_stinger": "jingle", "game_over": "jingle", "victory": "jingle",
 	"llama_spit": "voice", "puddle_splat": "impact", "puddle_step": "ambient",
-	"elite_spawn": "jingle", "elite_hit": "impact", "elite_die": "impact",
+	"elite_spawn": "jingle", "elite_hit": "impact", "elite_die": "impact", "elite_tell": "voice", "elite_stomp": "impact",
 	"mega_hicks": "impact", "overheat": "ambient",
 	"highscore": "jingle", "barrel_hit": "impact", "barrel_break": "impact", "crate_hit": "impact",
 	"crate_break": "impact", "combo_tick": "ui",
@@ -846,12 +846,12 @@ func _gen_puddle_step(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array
 	return b
 
 
-## Elite spawn: menacing swell (detuned minor chord + noise riser), low boom + metallic ping.
+## Elite spawn (~0.95 s): short menacing accent – detuned minor-b5 riser (0.4 s) into a gong
+## (low boom + inharmonic metal) with a falling glitter spray. v = root/gong pitch.
 func _gen_elite_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var dur := 1.3
-	var b := Synth.buf(dur)
-	var swell_len := 0.9
+	var b := Synth.buf(0.95)
+	var swell_len := 0.4
 	var root: float = 45.0 + [0.0, 1.0, -2.0][v % 3]
 	for n in [0.0, 3.0, 6.0, 12.0]:
 		var f := Synth.midi_hz(root + n)
@@ -861,16 +861,20 @@ func _gen_elite_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var p2 := 0.0
 		for i in tone.size():
 			var k := float(i) / tone.size()
-			p1 = fmod(p1 + f * (1.0 + 0.04 * k) / R, 1.0)
-			p2 = fmod(p2 + f * 1.008 * (1.0 + 0.04 * k) / R, 1.0)
-			tone[i] = (Synth.osc(3, p1) + Synth.osc(3, p2)) * pow(k, 1.8)
-		Synth.mix_into(b, tone, 0, 0.12)
-	var riser := Synth.noise(swell_len, swell_len, 0.02, 0.5, rng)
-	Synth.mix_into(b, Synth.resonate(riser, 400.0, 3000.0, 300.0), 0, 2.0)
+			p1 = fmod(p1 + f * (1.0 + 0.06 * k) / R, 1.0)
+			p2 = fmod(p2 + f * 1.01 * (1.0 + 0.06 * k) / R, 1.0)
+			tone[i] = (Synth.osc(3, p1) + Synth.osc(3, p2)) * pow(k, 1.6)
+		Synth.mix_into(b, tone, 0, 0.11)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(swell_len, swell_len, 0.01, 0.6, rng), 500.0, 3800.0, 400.0), 0, 1.6)
 	var hit_at := int(swell_len * R)
-	Synth.mix_into(b, Synth.sweep(0.35, 110.0, 35.0, 0, 0.002, 0.12), hit_at, 0.9)
-	Synth.mix_into(b, _metal(rng, rng.randf_range(600.0, 900.0), 0.35), hit_at, 0.4)
-	return b
+	Synth.mix_into(b, Synth.sweep(0.3, 100.0, 38.0, 0, 0.002, 0.1), hit_at, 0.8)
+	var g0: float = [210.0, 236.0, 187.0][v % 3]
+	Synth.mix_into(b, _metal(rng, g0, 0.18), hit_at, 0.32)                 # gong body
+	Synth.mix_into(b, _metal(rng, g0 * 3.1, 0.07), hit_at, 0.18)           # gong edge
+	for i in 7:   # glitter: falling high pings
+		var f := 4200.0 - 360.0 * i + rng.randf_range(-120.0, 120.0)
+		Synth.mix_into(b, Synth.sweep(0.06, f, f * 0.98, 0, 0.001, 0.035), hit_at + int((0.03 + 0.045 * i) * R), 0.11 - 0.01 * i)
+	return Synth.fade_tail(b, 0.04)
 
 
 ## Inharmonic metallic ring (bell/plate partials).
@@ -888,13 +892,40 @@ func _metal(_rng: RandomNumberGenerator, f0: float, decay: float) -> PackedFloat
 	return b
 
 
-## Elite hit: heavy thump + metallic clang + crunch.
-func _gen_elite_hit(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
-	var b := Synth.buf(0.4)
-	Synth.mix_into(b, Synth.sweep(0.12, rng.randf_range(180.0, 230.0), 55.0, 0, 0.001, 0.04), 0, 1.0)
-	Synth.mix_into(b, _metal(rng, rng.randf_range(450.0, 750.0), 0.09), 0, 0.5)
-	Synth.mix_into(b, Synth.noise(0.06, 0.001, 0.015, 0.8, rng), 0, 0.5)
-	return b
+## Elite hit: armour "klong" – anvil-like inharmonic ring (clearly metallic, longer than a normal
+## hit), bright tick on top, small thump underneath. v = plate pitch (3 variants).
+func _gen_elite_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.32)
+	var f0: float = [620.0, 760.0, 540.0][v % 3] * rng.randf_range(0.98, 1.02)
+	Synth.mix_into(b, _metal(rng, f0, 0.07), 0, 0.55)
+	Synth.mix_into(b, _metal(rng, f0 * 2.13, 0.035), 0, 0.3)
+	Synth.mix_into(b, Synth.sweep(0.015, 6000.0, 5200.0, 0, 0.0005, 0.005), 0, 0.3)   # tick
+	Synth.mix_into(b, Synth.sweep(0.08, 170.0, 70.0, 0, 0.001, 0.03), 0, 0.5)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Gold elite tell (0.6 s, ends on the stomp): rising golden shimmer + ratcheting metal ticks.
+func _gen_elite_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.58)
+	var f0: float = [880.0, 932.0, 830.0][v % 3]
+	var sh := Synth.sweep(0.56, f0, f0 * 2.0, 2, 0.3, 0.03)
+	for q in sh.size():   # tremolo shimmer
+		sh[q] *= 0.6 + 0.4 * sin(TAU * (8.0 + 14.0 * float(q) / sh.size()) * float(q) / R)
+	Synth.mix_into(b, sh, 0, 0.3)
+	for i in 5:
+		Synth.mix_into(b, _metal(rng, f0 * (1.5 + 0.25 * i), 0.02), int(0.12 * i * R), 0.12 + 0.03 * i)
+	return Synth.fade_tail(b, 0.01)
+
+
+## Gold elite stomp: heavy thud + shockwave whoosh + gold ring.
+func _gen_elite_stomp(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.8)
+	Synth.mix_into(b, Synth.sweep(0.35, 95.0 + 8.0 * v, 34.0, 0, 0.002, 0.14), 0, 0.9)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.02, 0.3, 1.0, rng), 1800.0, 300.0, 700.0), 0, 0.5)
+	Synth.mix_into(b, _metal(rng, [330.0, 370.0, 294.0][v % 3], 0.16), 0, 0.22)
+	Synth.mix_into(b, Synth.noise(0.05, 0.001, 0.02, 0.6, rng), 0, 0.35)
+	return Synth.fade_tail(b, 0.04)
 
 
 ## Elite death: explosion + descending metallic ring + low comic "wah".
