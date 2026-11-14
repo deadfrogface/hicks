@@ -251,6 +251,7 @@ const GAIN_DB := {
 	"suppenkasper_steam": -1.0, "suppenkasper_hit": -4.0, "suppenkasper_die": 1.0,
 	"zuckerwatte_intro": 0.0, "zuckerwatte_tell": -1.0, "zuckerwatte_puff": -2.0, "zuckerwatte_hit": -5.0,
 	"zuckerwatte_split": -1.0, "zuckerwatte_die": 0.0, "zuckerwatte_flock_die": -6.0,
+	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
@@ -267,6 +268,8 @@ const ALIASES := {
 	"grillmaster_sizzle": "grillmeister_sizzle", "grillmaster_die": "grillmeister_die", "grillmaster_hit": "grillmeister_hit",
 	"grillmaster_tell": "grillmeister_tell", "grill_boss_intro": "grillmeister_intro", "grill_boss_throw": "grillmeister_throw",
 	"grill_boss_sizzle": "grillmeister_sizzle", "grill_boss_die": "grillmeister_die", "grill_boss_hit": "grillmeister_hit",
+	"perk_tick": "perk_timeout", "perk_countdown": "perk_timeout", "perk_choose": "perk_pick", "perk_chosen": "perk_pick",
+	"perk_select": "perk_pick", "perk_offered": "perk_offer",
 	"zw_spawn": "zuckerwatte_intro", "zw_intro": "zuckerwatte_intro", "zw_tell": "zuckerwatte_tell",
 	"zw_puff": "zuckerwatte_puff", "zw_hit": "zuckerwatte_hit", "zw_split": "zuckerwatte_split",
 	"zw_die": "zuckerwatte_die", "flock_die": "zuckerwatte_flock_die", "zw_flock_die": "zuckerwatte_flock_die",
@@ -350,6 +353,7 @@ const VOICE_LIMIT := {
 	"suppenkasper_steam": 2, "suppenkasper_hit": 3, "suppenkasper_die": 1,
 	"zuckerwatte_intro": 1, "zuckerwatte_tell": 2, "zuckerwatte_puff": 2, "zuckerwatte_hit": 3, "zuckerwatte_split": 2,
 	"zuckerwatte_die": 1, "zuckerwatte_flock_die": 3,
+	"perk_offer": 1, "perk_pick": 4, "perk_timeout": 1,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
 	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
@@ -366,12 +370,12 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -395,6 +399,19 @@ var _amb_duck_db := 0.0
 const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 ## Arena change stinger (arena_<target>, v = stage): starts with the new track on its bar line,
 ## ducks music + ambience. Not on the first arena of a game (ARENA_STINGER_QUIET s after the game appears).
+## Perks (game.perk_offer(pid, ids) / perk_chosen(pid, id, level), auto-connected): offer jingle once
+## per offer round on the next beat (music key, light duck), pick pling per player (level -> pitch,
+## player colour, positional), countdown ticks for the last PERK_TICKS s of the earliest open offer.
+const PERK_SIGNALS := {"perk_offer": "_on_perk_offer", "perk_chosen": "_on_perk_chosen"}
+const PERK_DUCK_DB := -3.0
+const PERK_BEAT_WAIT := 0.6         # s: no beat by then -> play anyway
+const PERK_TICKS := 3               # ticks at 3, 2, 1 s left (last one higher)
+const PERK_LEVEL_SEMIS := [0, 2, 4, 7, 9, 12]
+var _perk_deadline := {}            # pid -> time the offer auto-picks
+var _perk_offer_pending := -1.0     # time the offer jingle was requested (-1 = none)
+var _perk_offer_last := -100.0
+var _perk_tick_sec := -1
+var _perk_pick_pid := -1
 const ARENA_STINGER_DUCK_DB := -6.0
 const ARENA_STINGER_QUIET := 4.0
 const ARENA_STINGER_WAIT := 8.0      # s: no matching track switch by then -> drop it
@@ -741,6 +758,7 @@ func _process(delta: float) -> void:
 	if prof: _pt("music_heat")
 	_update_announce()
 	_sweep_arena_loops()
+	_update_perks()
 	_update_highscore()
 	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
@@ -980,6 +998,27 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		stream = arr[clampi(player_id, 1, arr.size()) - 1]
 		player_id = -1
 		_duck(stream)
+	elif key == "perk_offer" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = pow(2.0, float(_chain_semis()) / 12.0)   # built in A minor/C -> music key
+		pos = null
+		player_id = -1
+		_duck(stream, PERK_DUCK_DB)
+	elif key == "perk_pick" and _bank.has(key):
+		var arr: Array = _bank[key]   # player_id = level 1..; _perk_pick_pid = player colour
+		stream = arr[_rng.randi() % arr.size()]
+		var lv := clampi(player_id, 1, PERK_LEVEL_SEMIS.size()) - 1
+		pitch = pow(2.0, float(PERK_LEVEL_SEMIS[lv] + _chain_semis()) / 12.0)
+		if _perk_pick_pid >= 0:
+			pitch *= lerpf(1.0, HICKS_PITCH[_perk_pick_pid % HICKS_PITCH.size()], 0.3)
+		player_id = -1
+	elif key == "perk_timeout" and _bank.has(key):
+		var arr: Array = _bank[key]   # player_id = seconds left; 1 = last tick (higher, accented)
+		stream = arr[0 if player_id == 1 else 1 + _rng.randi() % maxi(arr.size() - 1, 1)] if arr.size() > 1 else arr[0]
+		pitch = 1.5 if player_id == 1 else 1.0
+		pos = null
+		player_id = -1
 	elif key.begins_with("arena_") and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[clampi(player_id, 0, arr.size() - 1)]   # v = stage (key + tempo of the target music)
@@ -1687,6 +1726,8 @@ func _emit_beat(idx_in_loop: int) -> void:
 		_bar_n += 1
 		bar.emit(_bar_n)
 	beat.emit(_beat_n)
+	if _perk_offer_pending >= 0.0:
+		_on_beat_perk()
 
 
 func _is_boss_key(k: String) -> bool:
@@ -1887,6 +1928,72 @@ func _update_music() -> void:
 		elif _stinger_pending == _arena_stinger_for(_cur_key):
 			play(_stinger_pending, null, _key_stage(_cur_key))
 			_stinger_pending = ""
+
+
+## ---- perks ---------------------------------------------------------------------------------
+func _perk_timeout_s() -> float:
+	var g = _game_ref.get_ref() if _game_ref else null
+	if g and is_instance_valid(g) and g.get_script():
+		return float(g.get_script().get_script_constant_map().get("PERK_TIMEOUT", 8.0))
+	return 8.0
+
+
+func _on_perk_offer(a = null, _ids = null) -> void:
+	var pid := _as_pid(a)
+	if pid < 0:
+		return   # freed node / garbage
+	var now := Time.get_ticks_msec() / 1000.0
+	_perk_deadline[pid] = now + _perk_timeout_s()
+	# several players offered in the same frame/round -> one jingle
+	if _perk_offer_pending < 0.0 and now - _perk_offer_last > 2.0:
+		_perk_offer_pending = now
+
+
+func _on_perk_chosen(a = null, _id = null, level = 1) -> void:
+	var pid := _as_pid(a)
+	if pid < 0:
+		return   # freed node / garbage
+	_perk_deadline.erase(pid)
+	var lv := int(level) if (level is int or level is float) else 1
+	var nd = _player_node(pid) if pid >= 0 else null
+	_perk_pick_pid = pid
+	play("perk_pick", nd if nd is Node3D and nd.is_inside_tree() else null, maxi(lv, 1))
+	_perk_pick_pid = -1
+
+
+func _on_beat_perk() -> void:
+	if _perk_offer_pending >= 0.0:
+		_perk_offer_pending = -1.0
+		_perk_offer_last = Time.get_ticks_msec() / 1000.0
+		play("perk_offer")
+
+
+func _update_perks() -> void:
+	if _perk_offer_pending < 0.0 and _perk_deadline.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if _perk_offer_pending >= 0.0 and (not (_music_on and _beat_ok()) or now - _perk_offer_pending > PERK_BEAT_WAIT):
+		_on_beat_perk()   # no music / no beat in time -> now
+	if _perk_deadline.is_empty():
+		return
+	var g = _game_ref.get_ref() if _game_ref else null
+	var pend = g.get("perk_pending") if g and is_instance_valid(g) else null
+	var first := INF
+	for pid in _perk_deadline.keys():
+		if pend is Dictionary and not pend.has(pid):
+			_perk_deadline.erase(pid)   # chosen/cleared without a signal we saw
+			continue
+		first = minf(first, float(_perk_deadline[pid]))
+	if first == INF:
+		_perk_tick_sec = -1
+		return
+	var left := first - now
+	var sec := int(ceil(left))
+	if left > 0.0 and sec <= PERK_TICKS and sec != _perk_tick_sec:
+		_perk_tick_sec = sec
+		play("perk_timeout", null, sec)
+	elif left <= 0.0:
+		_perk_tick_sec = -1
 
 
 ## Arena stinger key that belongs to a music key ("" for boss/title/...).
@@ -2271,6 +2378,10 @@ func _update_game_hooks(delta: float) -> void:
 	for sn in REVIVE_SIGNALS:
 		if g.has_signal(sn) and not g.is_connected(sn, _on_revived):
 			g.connect(sn, _on_revived)
+	for sn in PERK_SIGNALS:
+		var cb := Callable(self, PERK_SIGNALS[sn])
+		if g.has_signal(sn) and not g.is_connected(sn, cb):
+			g.connect(sn, cb)
 	if g.has_signal("arena_changed") and not g.is_connected("arena_changed", _on_arena):
 		g.connect("arena_changed", _on_arena)
 	var an = g.get("arena_name")

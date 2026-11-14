@@ -30,7 +30,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"suppenkasper_intro", "suppenkasper_throw", "suppenkasper_splash", "suppenkasper_steam_tell", "suppenkasper_steam",
 	"suppenkasper_hit", "suppenkasper_die",
 	"zuckerwatte_intro", "zuckerwatte_tell", "zuckerwatte_puff", "zuckerwatte_hit", "zuckerwatte_split",
-	"zuckerwatte_die", "zuckerwatte_flock_die"]
+	"zuckerwatte_die", "zuckerwatte_flock_die",
+	"perk_offer", "perk_pick", "perk_timeout"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -135,6 +136,7 @@ const CATEGORY := {
 	"zuckerwatte_intro": "jingle", "zuckerwatte_tell": "ambient", "zuckerwatte_puff": "ambient",
 	"zuckerwatte_hit": "impact", "zuckerwatte_split": "impact", "zuckerwatte_die": "impact",
 	"zuckerwatte_flock_die": "ui",
+	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
 	"scoop_split": "impact", "scoop_die": "impact", "softserve_tell": "ambient", "scoop_spawn": "voice",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
@@ -3728,3 +3730,42 @@ func _cloud_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 		out[i] += (lp - lp2) * 0.9 * (0.7 + 0.3 * sin(TAU * 2.0 * k))
 	for c in 10:
 		Synth.mix_wrap(out, _musicbox(Synth.midi_hz(88 + [0, 3, 7, 12][rng.randi() % 4]), 0.25), rng.randi_range(0, n - 1), 0.05)
+
+
+## ---- Perks (every 3 waves) ---------------------------------------------------------------
+## Offer (~1.0 s): magic harp/celesta sweep up an A-minor add9 (same pitch class set as C -> runtime
+## transpose like chain_chord), bell bloom + sparkle shimmer.
+func _gen_perk_offer(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.05)
+	var notes := [57, 60, 64, 67, 71, 72, 76, 79, 83, 84]
+	var step := 0.032 + 0.004 * v
+	for i in notes.size():
+		Synth.mix_into(b, _celesta(Synth.midi_hz(notes[i] + 12), 0.45), int(i * step * R), 0.22)
+		Synth.mix_into(b, _water_pluck(Synth.midi_hz(notes[i]), int(0.3 * R)), int(i * step * R), 0.12)
+	var land := int(notes.size() * step * R)
+	for n in [69 + 12, 72 + 12, 76 + 12, 83 + 12]:
+		Synth.mix_into(b, _bell(Synth.midi_hz(n), 0.7, 0.35), land, 0.12)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.7, 0.25, 0.2, 1.0, rng), 6000.0, 9000.0, 3000.0), int(0.05 * R), 0.18)
+	for k in 6:
+		Synth.mix_into(b, _musicbox(Synth.midi_hz(96 + [0, 4, 7, 11][rng.randi() % 4]), 0.25), land + int(rng.randf_range(0.0, 0.45) * R), 0.07)
+	return b
+
+
+## Pick: affirmative two-note pling (fifth up), pitch rises with level at runtime.
+func _gen_perk_pick(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.55)
+	Synth.mix_into(b, _bell(Synth.midi_hz(76 + v), 0.3, 0.12), 0, 0.4)
+	Synth.mix_into(b, _celesta(Synth.midi_hz(83 + v), 0.45), int(0.07 * R), 0.5)
+	Synth.mix_into(b, _bell(Synth.midi_hz(95 + v), 0.4, 0.15), int(0.07 * R), 0.15)
+	Synth.mix_into(b, Synth.sweep(0.03, 900.0, 1800.0, 0, 0.001, 0.01), 0, 0.15)   # click
+	return b
+
+
+## Countdown tick: dry wood tick + tiny clock bell.
+func _gen_perk_timeout(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.14)
+	Synth.mix_into(b, _woodblock(v == 0), 0, 0.8)
+	Synth.mix_into(b, _bell(2600.0 + 150.0 * v, 0.12, 0.03), 0, 0.25)
+	return b

@@ -463,4 +463,13 @@ const SFX_KEYS := [
 	"zuckerwatte_flock_die_v0",
 	"zuckerwatte_flock_die_v1",
 	"zuckerwatte_flock_die_v2",
+	"perk_offer_v0",
+	"perk_offer_v1",
+	"perk_offer_v2",
+	"perk_pick_v0",
+	"perk_pick_v1",
+	"perk_pick_v2",
+	"perk_timeout_v0",
+	"perk_timeout_v1",
+	"perk_timeout_v2",
 ]
