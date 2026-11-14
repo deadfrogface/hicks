@@ -29,6 +29,9 @@ func _process(delta: float) -> void:
 			print("QA enemy ", e.name, " ", e.get_script().resource_path.get_file() if e.get_script() else "", " pos=", e.get("global_position"), " hp=", e.get("hp"))
 		for p in get_tree().get_nodes_in_group("players"):
 			print("QA player pos=", p.global_position, " hp=", p.get("hp"), " heat=", p.get("heat"))
+	if OS.get_environment("HICKS_VICTORY") == "1" and frame == 100:
+		var vi := get_parent().get_node_or_null("Victory")
+		if vi and vi.has_method("_show"): vi._show()
 	if OS.get_environment("HICKS_GAMEOVER") == "1" and frame == 100:
 		var go := get_parent().get_node_or_null("GameOver")
 		if go and go.has_method("_show"): go._show()
