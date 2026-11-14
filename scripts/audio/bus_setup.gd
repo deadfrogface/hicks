@@ -2,17 +2,20 @@
 ##   Master  <- HardLimiter (ceiling -0.5 dBFS)  – 4 players at full chaos never clip
 ##   SFX     -> Master, Compressor (thr -6 dB, 3:1, 2 ms attack) – tames stacked hiccups/shots
 ##   Music   -> Master
+##   Ambient -> Master   (arena ambience loop)
 ## Idempotent: safe to call repeatedly (sfx.gd _enter_tree, bake_audio.gd for the .tres).
 extends RefCounted
 
 const SFX_BUS := &"SFX"
 const MUSIC_BUS := &"Music"
+const AMBIENT_BUS := &"Ambient"
 const LIMITER_CEILING_DB := -0.5
 
 
 static func ensure() -> void:
 	_ensure_bus(MUSIC_BUS)
 	_ensure_bus(SFX_BUS)
+	_ensure_bus(AMBIENT_BUS)
 	var master := AudioServer.get_bus_index(&"Master")
 	if master != -1 and not _has_effect(master, "Limiter"):
 		var lim: AudioEffect

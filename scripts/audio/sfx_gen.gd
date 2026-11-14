@@ -26,6 +26,7 @@ const LOUDNESS_DB := {
 	"ui": -15.0,       # combo
 	"jingle": -13.0,   # boss_stinger, game_over, victory
 	"music": -17.0,    # loops (whole-loop RMS); fight stems share the full-mix gain
+	"ambient_loop": -28.0,  # arena ambience bed (whole-loop RMS), well below the music
 }
 const CATEGORY := {
 	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
@@ -46,6 +47,7 @@ const MUSIC_TRACKS := {
 	"title": 2400, "fight": 2000,
 	"fight_base": 2000, "fight_lead": 2000, "fight_extra": 2000, "fight_gag": 2000,
 	"boss_p1": 2200, "boss_p2": 1950, "boss_p3": 1750, "boss_p4": 1575,
+	"ambient": 2100,   # arena ambience loop (~12.2 s), not a music track
 }
 const BOSS_PHASES := 4
 ## Fight stems (baked as fight_<stem>.wav), in the order they fade in with the waves.
@@ -719,7 +721,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 	var key := "fight" if track.begins_with("fight") else track
 	if not _gain_cache.has(key):
 		var ref := raw if key == track else _render_raw(key)
-		_gain_cache[key] = db_to_linear(LOUDNESS_DB.music) / maxf(Synth.rms(ref), 0.0001)
+		var target: float = LOUDNESS_DB.ambient_loop if key == "ambient" else LOUDNESS_DB.music
+		_gain_cache[key] = db_to_linear(target) / maxf(Synth.rms(ref), 0.0001)
 	return _gain_cache[key]
 
 
@@ -735,6 +738,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_title(out, STEP, rng)
 	elif track.begins_with("fight"):
 		_song_fight(out, STEP, rng, track.substr(6) if track.length() > 5 else "all")
+	elif track == "ambient":
+		_ambient_bed(out, rng)
 	else:
 		_song_boss(out, STEP, rng, int(track.substr(6)))
 	return out
@@ -882,6 +887,48 @@ func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, 
 		Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r + 18), STEP * 3, 3, 0.5, false), bar_off, 0.1 + 0.03 * phase)
 		if bar == 7 or (phase >= 3 and bar == 3):
 			_hic_gag(out, bar_off + 14 * STEP, 0.25)
+
+
+## Arena ambience: breathing wind, a slowly beating cafeteria-fridge hum, distant echoed
+## hiccups and bubbles. Everything wraps around, so the loop is seamless.
+func _ambient_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var loop_s := float(n) / R
+	# wind: noise through a one-pole lowpass whose cutoff breathes with whole-loop LFOs
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var ph := float(i) / n
+		var c := 0.02 + 0.03 * (0.5 + 0.5 * sin(TAU * 2.0 * ph)) + 0.015 * (0.5 + 0.5 * sin(TAU * 5.0 * ph + 1.3))
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * c
+		lp2 += (lp - lp2) * c
+		out[i] += lp2 * 2.2 * (0.6 + 0.4 * sin(TAU * 3.0 * ph + 0.7))
+	# hum: 55 Hz + harmonics, slow beating (integer cycles per loop -> seamless)
+	var cycles := roundf(55.0 * loop_s)
+	var f := cycles / loop_s
+	for i in n:
+		var ph := float(i) / n
+		var t := float(i) / R
+		var beat := 0.75 + 0.25 * sin(TAU * 4.0 * ph)
+		out[i] += (sin(TAU * f * t) * 0.5 + sin(TAU * 2.0 * f * t) * 0.25 + sin(TAU * 3.0 * f * t + 0.5) * 0.08) * 0.05 * beat
+	# distant hiccups: muffled, with two quiet echoes
+	for k in 5:
+		var at := int(rng.randf_range(0.0, loop_s) * R)
+		var fh := rng.randf_range(350.0, 650.0)
+		var hic := Synth.sweep(0.09, fh, fh * rng.randf_range(1.8, 2.6), 1, 0.003, 0.035, 0.3)
+		hic = Synth.resonate(hic, 900.0, 900.0, 600.0)
+		Synth.normalize(hic, 1.0)
+		var g := rng.randf_range(0.12, 0.2)
+		Synth.mix_wrap(out, hic, at, g)
+		Synth.mix_wrap(out, hic, at + int(0.23 * R), g * 0.35)
+		Synth.mix_wrap(out, hic, at + int(0.47 * R), g * 0.12)
+	# bubbles (blubb)
+	for k in 7:
+		var at := int(rng.randf_range(0.0, loop_s) * R)
+		for q in rng.randi_range(2, 4):
+			var fb := rng.randf_range(250.0, 500.0)
+			Synth.mix_wrap(out, Synth.sweep(0.06, fb, fb * 2.2, 0, 0.003, 0.02), at + int(q * rng.randf_range(0.05, 0.1) * R), 0.12)
 
 
 func _chip_note(freq: float, samples: int, wave: int, duty: float, hic: bool) -> PackedFloat32Array:
