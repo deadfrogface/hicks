@@ -21,6 +21,11 @@ var waves: Node = null
 var started := false
 var over := false
 var pickup_timer := 2.0
+## Solo mode: with exactly 1 player there is no coop revive, so you get extra lives.
+const SOLO_LIVES := 3
+var solo_lives := SOLO_LIVES
+func is_solo() -> bool:
+	return players.size() == 1
 
 # ---------- Fx bridge: only calls Art's 3D API once it exists ----------
 static func fx3d() -> bool:
@@ -170,7 +175,14 @@ func _on_player_joined(pid: int) -> void:
 		if waves and waves.has_method("start"):
 			waves.start()
 
-func _on_player_died(_p: Node) -> void:
+func _on_player_died(p: Node) -> void:
+	if is_solo() and solo_lives > 0:
+		solo_lives -= 1
+		await get_tree().create_timer(2.0).timeout
+		if is_instance_valid(p) and not p.alive and not over:
+			p.revive()
+			p.hp = p.max_hp
+		return
 	await get_tree().process_frame
 	if get_tree().get_nodes_in_group("players").is_empty() and not over:
 		over = true
