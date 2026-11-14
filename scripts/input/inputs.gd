@@ -597,7 +597,13 @@ func _leave_tick(d: float) -> void:
 		if dev == KEYBOARD:
 			h = Input.is_physical_key_pressed(KEY_BACKSPACE)
 		elif dev < 100:
-			h = Input.is_joy_button_pressed(dev, JOY_BUTTON_BACK)
+			h = Input.is_joy_button_pressed(dev, JOY_BUTTON_BACK) or Input.is_joy_button_pressed(dev, JOY_BUTTON_GUIDE)
+		if h and joined_pids().size() <= 1:
+			# letzter Spieler kann nicht mitten im Lauf gehen (game.gd ignoriert das sonst -> Slot-Desync)
+			if not _leave_t.has(pid):
+				_leave_t[pid] = -999.0
+				rumble_event(pid, "hit", 0.4)
+			continue
 		if not h:
 			if _leave_t.has(pid):
 				_leave_t.erase(pid)
@@ -620,14 +626,18 @@ func _hotjoin_tick(d: float) -> void:
 	_hot_t -= d
 	if _hot_t > 0.0:
 		return
-	_hot_t = 4.0
-	if _hot_pid >= 0 and is_joined(_hot_pid):
-		print("HOTJOIN leave P%d" % (_hot_pid + 1))
-		leave(_hot_pid)
-		_hot_pid = -1
+	_hot_t = float(OS.get_environment("HICKS_HOTJOIN_T")) if OS.get_environment("HICKS_HOTJOIN_T") != "" else 4.0
+	# Zyklus 1P -> 4P -> 1P: aufbauen bis voll, dann abbauen bis einer übrig
+	var n := joined_pids().size()
+	if n >= MAX_PLAYERS: _hot_pid = 1
+	elif n <= 1: _hot_pid = 0
+	if _hot_pid == 1:
+		var last: int = joined_pids().back()
+		print("HOTJOIN leave P%d" % (last + 1))
+		leave(last)
 	else:
-		_hot_pid = join_virtual()
-		print("HOTJOIN join P%d" % (_hot_pid + 1))
+		var np := join_virtual()
+		print("HOTJOIN join P%d" % (np + 1))
 
 func reset_players() -> void:
 	for pid in MAX_PLAYERS:
@@ -1028,6 +1038,8 @@ func _frost_hook() -> void:
 	_ice_hint_shown = false
 	if g.has_signal("player_revived") and not g.is_connected("player_revived", _on_revived):
 		g.connect("player_revived", _on_revived)
+	if g.has_signal("player_spawned") and not g.is_connected("player_spawned", _on_dropin):
+		g.connect("player_spawned", _on_dropin)
 	for sig in ["hicks_chain", "hicks_chain_multi"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain_rumble):
 			g.connect(sig, _on_chain_rumble)
@@ -1142,6 +1154,25 @@ func _on_chain(_a = null, _b = null, _c = null) -> void:
 	_show_hint("ZUSAMMEN HICKSEN! Gleichzeitig hicksen -> Kettenblitz", Color(0.6, 0.9, 1.0), 2.5)
 
 ## Einmaliger Hinweis-Banner unter dem Game-Node (Tutorial-Stil).
+## Drop-in mitten im Lauf: neben einen lebenden Mitspieler setzen statt Arena-Mitte, Hinweis + Rumble.
+func _on_dropin(p: Node) -> void:
+	var g := _game_node()
+	if g == null or not g.get("started") or g.get("over") or not is_instance_valid(p):
+		return
+	var mate: Node3D = null
+	for o in _group("players"):
+		if o != p and is_instance_valid(o) and o.get("alive") != false and not o.is_in_group("downed"):
+			mate = o
+			break
+	if mate:
+		var off := Vector3(1.6, 0, 0).rotated(Vector3.UP, randf() * TAU)
+		var pos := mate.global_position + off
+		pos.x = clampf(pos.x, -28.0, 28.0); pos.z = clampf(pos.z, -15.0, 15.0); pos.y = 0.0
+		p.position = pos
+	var pid: int = p.get("pid") if p.get("pid") != null else 0
+	_show_hint("P%d IST DABEI!" % (pid + 1), _pcol(pid), 1.6)
+	rumble_event(pid, "join")
+
 func _show_hint(text: String, col: Color, secs: float) -> void:
 	var g := _game_node()
 	if g == null: return
