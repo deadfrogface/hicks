@@ -7,6 +7,9 @@ var wave := 0
 var cooldown := 0.0
 var score := 0
 var record := false
+var table: Array = []
+var rank := -1
+var stats: Array = []  # [pid, score, kills]
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -43,6 +46,13 @@ func _show() -> void:
 	var g := UiUtil.game()
 	score = int(g.total_score()) if g and g.has_method("total_score") else 0
 	record = UiUtil.save_best(score, wave)
+	rank = UiUtil.last_rank
+	table = UiUtil.load_table()
+	stats.clear()
+	for grp in ["players", "downed"]:
+		for p in get_tree().get_nodes_in_group(grp):
+			stats.append([int(UiUtil.prop(p, ["pid"], 0)), int(UiUtil.prop(p, ["score"], 0)), int(UiUtil.prop(p, ["kills"], 0))])
+	stats.sort_custom(func(a, b): return a[0] < b[0])
 	UiUtil.sfx("explode")
 	var fx := UiUtil.autoload("Fx")
 	if fx and fx.has_method("shake"):
@@ -57,16 +67,38 @@ func _draw() -> void:
 	var fs := 96
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var wob := Vector2(sin(t * 7) * 6, 0)
-	draw_string(font, Vector2(sz.x / 2 - w / 2, sz.y * 0.42) + wob, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ff4d4d"))
+	draw_string(font, Vector2(sz.x * 0.36 - w / 2, sz.y * 0.42) + wob, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ff4d4d"))
 	if wave > 0:
-		var wt := "%d" % wave
+		var wt := "WELLE %d" % wave
 		var ww := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
-		draw_string(font, Vector2(sz.x / 2 - ww / 2, sz.y * 0.58), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color.WHITE)
+		draw_string(font, Vector2(sz.x * 0.36 - ww / 2, sz.y * 0.58), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color.WHITE)
 	var st := ("* " if record else "") + str(score)
 	var sw := font.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
-	draw_string(font, Vector2(sz.x / 2 - sw / 2, sz.y * 0.66), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color("ffd94d") if record else Color.WHITE)
+	draw_string(font, Vector2(sz.x * 0.36 - sw / 2, sz.y * 0.66), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color("ffd94d") if record else Color.WHITE)
+	if record:
+		var rt := "NEUER REKORD!"
+		var rw := font.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+		draw_string(font, Vector2(sz.x * 0.36 - rw / 2, sz.y * 0.73), rt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color("ffd94d").lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 8)))
+	if stats.size() > 1:
+		for i in stats.size():
+			var s: Array = stats[i]
+			var x := sz.x * 0.36 + (i - (stats.size() - 1) / 2.0) * 150 - 60
+			draw_string(font, Vector2(x, sz.y * 0.79), "P%d %d  K%d" % [s[0] + 1, s[1], s[2]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiUtil.player_color(s[0]))
+	var hx := sz.x * 0.68
+	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.2), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
+	draw_string(font, Vector2(hx, sz.y * 0.27), "* HIGHSCORES", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	for i in table.size():
+		var e: Dictionary = table[i]
+		var y := sz.y * 0.36 + i * 44
+		var me := i == rank
+		if me:
+			draw_rect(Rect2(Vector2(hx - 10, y - 30), Vector2(sz.x * 0.28, 40)), Color(1, 0.85, 0.3, 0.2 + 0.15 * sin(t * 6)))
+		var col := Color("ffd94d") if me else Color.WHITE
+		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(col, 0.7))
+		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
+		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(col, 0.7))
 	if cooldown <= 0.0:
-		var c := Vector2(sz.x / 2, sz.y * 0.8)
+		var c := Vector2(sz.x * 0.36, sz.y * 0.86)
 		draw_circle(c, 30, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 		draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
 		draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 5)

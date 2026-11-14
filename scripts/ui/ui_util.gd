@@ -52,6 +52,9 @@ static func load_best() -> Dictionary:
 	return {"score": int(c.get_value("best", "score", 0)), "wave": int(c.get_value("best", "wave", 0))}
 
 ## Speichert neuen Rekord, gibt true zurück wenn Score-Rekord.
+## Platz (0-4) des letzten save_best-Eintrags in der Top-5, sonst -1.
+static var last_rank := -1
+
 static func save_best(score: int, wave: int) -> bool:
 	var b := load_best()
 	var c := ConfigFile.new()
@@ -60,10 +63,14 @@ static func save_best(score: int, wave: int) -> bool:
 	c.set_value("best", "score", max(score, b.score))
 	c.set_value("best", "wave", max(wave, b.wave))
 	var table: Array = c.get_value("best", "table", [])
+	last_rank = -1
 	if score > 0:
-		table.append({"score": score, "wave": wave, "mode": mode})
+		var id := Time.get_ticks_usec()
+		table.append({"score": score, "wave": wave, "mode": mode, "id": id})
 		table.sort_custom(func(x, y): return int(x.score) > int(y.score))
 		table = table.slice(0, 5)
+		for i in table.size():
+			if int(table[i].get("id", 0)) == id: last_rank = i
 	c.set_value("best", "table", table)
 	c.save(SAVE)
 	return rec
