@@ -49,7 +49,10 @@ func _show() -> void:
 	visible = true
 	UiUtil.sfx("burp")
 	var inp := UiUtil.autoload("Inputs")
-	if inp and inp.has_method("rumble_all"): inp.rumble_all(0.5, 0.8, 0.5)
+	if inp and inp.has_method("rumble_event_all"): inp.rumble_event_all("victory")
+	elif inp and inp.has_method("rumble_all"): inp.rumble_all(0.5, 0.8, 0.5)
+	var fx := UiUtil.autoload("Fx")
+	if fx and fx.has_method("victory"): fx.victory(6.0)
 
 func _draw() -> void:
 	var sz := get_viewport_rect().size

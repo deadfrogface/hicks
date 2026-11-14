@@ -24,7 +24,7 @@ func _process(delta: float) -> void:
 	if next_hic <= 0.0:
 		next_hic = randf_range(0.6, 2.0)
 		hic = 1.0
-		UiUtil.sfx("hicks")
+		UiUtil.sfx("ui_select")
 	_nav()
 	_qa_shot()
 	if UiUtil.any_pressed("confirm"):
@@ -32,7 +32,7 @@ func _process(delta: float) -> void:
 		var inp := UiUtil.autoload("Inputs")
 		if inp and "solo" in inp:
 			inp.solo = sel == 0
-		UiUtil.sfx("burp")
+		UiUtil.sfx("ui_select")
 		if ResourceLoader.exists(MAIN_SCENE):
 			get_tree().change_scene_to_file(MAIN_SCENE)
 	queue_redraw()
@@ -95,7 +95,7 @@ func _nav() -> void:
 		d = v.x if v.x != 0 else v.y
 		if d != 0:
 			sel = clampi(sel + d, 0, 1)
-			UiUtil.sfx("hicks")
+			UiUtil.sfx("ui_move")
 		return
 	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_up"): d = -1
 	if Input.is_action_just_pressed("ui_right") or Input.is_action_just_pressed("ui_down"): d = 1
@@ -109,7 +109,7 @@ func _nav() -> void:
 		axis_latch[dev] = on
 	if d != 0:
 		sel = clampi(sel + d, 0, 1)
-		UiUtil.sfx("hicks")
+		UiUtil.sfx("ui_move")
 
 func _draw_chili(p: Vector2, s: float) -> void:
 	var pts := PackedVector2Array()

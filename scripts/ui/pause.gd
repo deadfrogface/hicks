@@ -42,7 +42,7 @@ func _process(delta: float) -> void:
 	var d := _nav()
 	if d.y != 0:
 		sel = posmod(sel + d.y, N_ITEMS)
-		UiUtil.sfx("hicks")
+		UiUtil.sfx("ui_move")
 	if d.x != 0:
 		_change(d.x)
 	if UiUtil.any_pressed("confirm"):
@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 			B_RESET:
 				if inp and inp.has_method("reset_bindings"):
 					inp.reset_bindings()
-					UiUtil.sfx("burp")
+					UiUtil.sfx("ui_select")
 			_: _change(0 if sel == RUMBLE else 1)
 	queue_redraw()
 
@@ -82,11 +82,11 @@ func _change(d: int) -> void:
 			if ip and "swap_sticks" in ip:
 				if sel == STICKS: ip.swap_sticks = not ip.swap_sticks
 				else: ip.deadzone_scale = snappedf(clampf(ip.deadzone_scale + d * 0.1, 0.3, 2.0), 0.1)
-			UiUtil.sfx("hicks")
+			UiUtil.sfx("ui_move")
 			return
 		_: return
 	UiUtil.set_opts(opts)
-	UiUtil.sfx("hicks")
+	UiUtil.sfx("ui_move")
 
 func _toggle(on: bool) -> void:
 	visible = on
@@ -95,7 +95,7 @@ func _toggle(on: bool) -> void:
 		opts = UiUtil.get_opts()
 		table = UiUtil.load_table()
 	get_tree().paused = on
-	UiUtil.sfx("burp" if on else "hicks")
+	UiUtil.sfx("ui_pause" if on else "ui_unpause")
 
 func _nav() -> Vector2i:
 	var ip := UiUtil.autoload("Inputs")
