@@ -46,6 +46,9 @@ func _process(delta: float) -> void:
 		if hud and hud.has_method("_chain_show"):
 			hud._chain_show(get_tree().get_nodes_in_group("players").size(), 7)
 			hud._on_arena("nachtmarkt")
+	if OS.get_environment("HICKS_PERK") == "1" and frame == 140:
+		var g := get_tree().get_first_node_in_group("game")
+		if g and g.has_method("offer_perks"): g.offer_perks()
 	if OS.get_environment("HICKS_PAUSE") == "1" and frame == 100:
 		get_parent().get_node("Pause")._toggle(true)
 	var shot := OS.get_environment("HICKS_SHOT")

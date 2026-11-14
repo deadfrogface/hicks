@@ -18,6 +18,8 @@ var combo_sig := false
 var chain_n := 0          # KETTE xN (game.hicks_chain / hicks_chain_multi)
 var chain_hits := 0
 var chain_t := 0.0        # Restzeit Anzeige
+var perk_off := {}       # pid -> {ids, sel, t, lx} (game.perk_offer)
+var perk_done := {}      # pid -> [name, lvl, t] kurz nach Wahl
 var arena_txt := ""       # Arena-Wechsel-Banner (game.arena_changed)
 var arena_t := 0.0
 
@@ -44,6 +46,7 @@ func _process(delta: float) -> void:
 	arena_t = maxf(0.0, arena_t - delta)
 	for k in hic_flash.keys():
 		hic_flash[k] = max(0.0, hic_flash[k] - delta * 3.0)
+	_perk_input(delta)
 	_hook_signals()
 	queue_redraw()
 
@@ -70,6 +73,9 @@ func _hook_signals() -> void:
 		g.hicks_chain.connect(_on_chain)
 	if g and g.has_signal("hicks_chain_multi") and not g.hicks_chain_multi.is_connected(_on_chain_multi):
 		g.hicks_chain_multi.connect(_on_chain_multi)
+	if g and g.has_signal("perk_offer") and not g.perk_offer.is_connected(_on_perk_offer):
+		g.perk_offer.connect(_on_perk_offer)
+		g.perk_chosen.connect(_on_perk_chosen)
 	if g and g.has_signal("arena_changed") and not g.arena_changed.is_connected(_on_arena):
 		g.arena_changed.connect(_on_arena)
 
@@ -190,6 +196,7 @@ func _draw() -> void:
 	_draw_combo(sz, font)
 	_draw_chain(sz, font)
 	_draw_arena(sz, font)
+	_draw_perks(sz, font)
 	if wave > 0:
 		var txt := "%d" % wave
 		var fs := 40 + int(wave_flash * 30)
@@ -310,3 +317,107 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 	var name := "DAS ZWERCHFELL"
 	var nw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	draw_string(font, Vector2(sz.x / 2 - nw / 2, pos.y + 40), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.9))
+
+
+## Perk-Wahl (game.perk_offer): pro Spieler 3 Karten in seiner View, links/rechts + X, Auto-Pick nach 8 s (Core).
+func _on_perk_offer(pid: int, ids: Array) -> void:
+	perk_off[pid] = {"ids": ids, "sel": 1 if ids.size() > 1 else 0, "t": 0.0, "lx": 0.0}
+	UiUtil.sfx("ui_pause")
+
+func _on_perk_chosen(pid: int, id: String, lvl: int) -> void:
+	perk_off.erase(pid)
+	var g := _game()
+	var nm := id.to_upper()
+	if g and "PERKS" in g and g.PERKS.has(id): nm = g.PERKS[id].name
+	perk_done[pid] = [nm, lvl, 1.2]
+	UiUtil.sfx("ui_select")
+
+func _perk_input(delta: float) -> void:
+	for k in perk_done.keys():
+		perk_done[k][2] -= delta
+		if perk_done[k][2] <= 0.0: perk_done.erase(k)
+	if perk_off.is_empty(): return
+	var inp := UiUtil.autoload("Inputs")
+	var g := _game()
+	for pid in perk_off.keys():
+		var o: Dictionary = perk_off[pid]
+		o.t += delta
+		if g and "perk_pending" in g and not g.perk_pending.has(pid):
+			perk_off.erase(pid)
+			continue
+		if inp == null: continue
+		var x := 0.0
+		if inp.has_method("get_move"): x = inp.get_move(pid).x
+		if absf(x) > 0.6 and absf(o.lx) <= 0.6:
+			o.sel = clampi(o.sel + (1 if x > 0 else -1), 0, o.ids.size() - 1)
+			UiUtil.sfx("ui_move")
+		o.lx = x
+		if o.t > 0.35 and inp.has_method("pressed") and inp.pressed(pid, "confirm") and g and g.has_method("choose_perk"):
+			g.choose_perk(pid, o.ids[o.sel])
+
+func _game() -> Node:
+	var gs := get_tree().get_nodes_in_group("game")
+	if not gs.is_empty(): return gs[0]
+	return get_tree().current_scene
+
+func _view_rect(pid: int, sz: Vector2) -> Rect2:
+	var ss := _split()
+	if ss and ss.has_method("rect_for"): return ss.rect_for(pid)
+	return Rect2(Vector2.ZERO, sz)
+
+func _draw_perks(sz: Vector2, font: Font) -> void:
+	var g := _game()
+	for pid in perk_done.keys():
+		var r := _view_rect(pid, sz)
+		var d: Array = perk_done[pid]
+		var txt: String = d[0] + (" %d" % d[1] if d[1] > 1 else "") + "!"
+		var fs := int(clampf(r.size.y * 0.07, 22, 44))
+		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(font, r.position + Vector2((r.size.x - w) * 0.5, r.size.y * 0.32 - (1.2 - d[2]) * 30.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiUtil.player_color(pid), clampf(d[2] * 2.0, 0, 1)))
+	for pid in perk_off.keys():
+		var o: Dictionary = perk_off[pid]
+		var r := _view_rect(pid, sz)
+		var col := UiUtil.player_color(pid)
+		var n: int = o.ids.size()
+		var pop := minf(1.0, o.t * 5.0)
+		var cw := minf(200.0, (r.size.x - 40.0) / n - 10.0)
+		var ch := minf(150.0, r.size.y * 0.42)
+		var tot := n * cw + (n - 1) * 10.0
+		var base := r.position + Vector2((r.size.x - tot) * 0.5, r.size.y * 0.5 - ch * 0.5)
+		var fs_t := int(clampf(r.size.y * 0.055, 16, 30))
+		var head := "P%d: PERK WAEHLEN" % (pid + 1)
+		var hw := font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t).x
+		draw_string(font, r.position + Vector2((r.size.x - hw) * 0.5, base.y - 14), head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t, Color(col, pop))
+		var p := _player_node(pid)
+		for i in n:
+			var id: String = o.ids[i]
+			var nm := id.to_upper()
+			var desc := ""
+			if g and "PERKS" in g and g.PERKS.has(id):
+				nm = g.PERKS[id].name
+				desc = g.PERKS[id].desc
+			var lvl := 0
+			if p and "perks" in p: lvl = int(p.perks.get(id, 0))
+			var sel: bool = i == o.sel
+			var s := (1.0 + 0.06 * sin(t * 8.0)) if sel else 0.92
+			var c := base + Vector2(i * (cw + 10.0), 0)
+			var rc := Rect2(c + Vector2(cw, ch) * (1.0 - s * pop) * 0.5, Vector2(cw, ch) * s * pop)
+			draw_rect(rc, Color(0.1, 0.05, 0.15, 0.85))
+			draw_rect(rc, Color(col, 1.0) if sel else Color(1, 1, 1, 0.35), false, 4.0 if sel else 2.0)
+			if pop < 1.0: continue
+			var fs := int(clampf(cw * 0.1, 12, 20))
+			var nw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(font, rc.position + Vector2((rc.size.x - nw) * 0.5, rc.size.y * 0.3), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col if sel else Color.WHITE)
+			draw_multiline_string(font, rc.position + Vector2(8, rc.size.y * 0.5), desc, HORIZONTAL_ALIGNMENT_CENTER, rc.size.x - 16, maxi(10, fs - 5), 3, Color(1, 1, 1, 0.85))
+			var lv := "Stufe %d > %d" % [lvl, lvl + 1]
+			var lw := font.get_string_size(lv, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, fs - 6)).x
+			draw_string(font, rc.position + Vector2((rc.size.x - lw) * 0.5, rc.size.y - 10), lv, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, fs - 6), Color(1, 0.85, 0.3, 0.9))
+		var left: float = 8.0 - o.t
+		if g and "PERK_TIMEOUT" in g: left = float(g.PERK_TIMEOUT) - o.t
+		var bw := tot * clampf(left / 8.0, 0, 1)
+		draw_rect(Rect2(base + Vector2(0, ch + 10), Vector2(bw, 6)), Color(col, 0.8))
+
+func _player_node(pid: int) -> Node:
+	for p in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed"):
+		if _pid(p) == pid: return p
+	return null
