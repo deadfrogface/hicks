@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# HICKS! Build: Import, Headless-Smoke-Test, Export, ZIP.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+GODOT="${GODOT:-/home/box/tools/godot/godot}"
+"$GODOT" --headless --import --quit >/tmp/hicks_import.log 2>&1 || true
+echo "== Smoke-Test (5 s) =="
+timeout 20 "$GODOT" --headless --quit-after 300 2>&1 | tee /tmp/hicks_smoke.log | grep -E "ERROR|SCRIPT ERROR|Parse Error" && { echo "SMOKE FAIL"; exit 1; } || echo "SMOKE OK"
+rm -rf dist/build && mkdir -p dist/build/windows dist/build/linux
+"$GODOT" --headless --export-release "Windows" dist/build/windows/HICKS.exe >/tmp/hicks_export_win.log 2>&1
+"$GODOT" --headless --export-release "Linux" dist/build/linux/HICKS.x86_64 >/tmp/hicks_export_lin.log 2>&1
+chmod +x dist/build/linux/HICKS.x86_64
+rm -f dist/HICKS_windows.zip dist/HICKS_linux.zip
+(cd dist/build/windows && zip -qr ../../HICKS_windows.zip .)
+(cd dist/build/linux && zip -qr ../../HICKS_linux.zip .)
+ls -la dist/*.zip
