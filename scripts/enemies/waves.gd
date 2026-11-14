@@ -16,6 +16,8 @@ const HEDGEHOG := preload("res://scenes/enemies/fart_hedgehog.tscn")
 const FROG := preload("res://scenes/enemies/yawn_frog.tscn")
 const LLAMA := preload("res://scenes/enemies/spit_llama.tscn")
 const MOLE := preload("res://scenes/enemies/burp_mole.tscn")
+const MINT := preload("res://scenes/enemies/mint_ghost.tscn")
+const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
 @export var autostart := false
@@ -80,7 +82,7 @@ func _process(delta: float) -> void:
 	if not running: return
 	if to_spawn.size() > 0:
 		spawn_timer -= delta
-		if spawn_timer <= 0 and alive_enemies() + pending < max_alive():
+		if spawn_timer <= 0 and alive_enemies() + pending < max_alive() and (alive_enemies() < 4 or get_tree().get_node_count() < NODE_CAP):
 			_announce(to_spawn.pop_front())
 			spawn_timer = maxf(0.2, 0.9 - wave * 0.04 - maxi(0, wave - 3) * 0.06) * (1.0 if is_solo() else 1.0)
 		return
@@ -117,6 +119,7 @@ func _pick_kind(n: int) -> String:
 	if n >= 4: w["frog"] = clampf(0.2 + (n - 4) * 0.06, 0.2, 0.5)
 	if n >= 4: w["llama"] = clampf(0.15 + (n - 4) * 0.06, 0.15, 0.5)
 	if n >= 5: w["mole"] = clampf(0.15 + (n - 5) * 0.05, 0.15, 0.4) * (0.6 if is_solo() else 1.0)
+	if n >= 8: w["mint"] = clampf(0.12 + (n - 8) * 0.04, 0.12, 0.35) * (0.6 if is_solo() else 1.0)
 	var total := 0.0
 	for k in w: total += w[k]
 	var r := randf() * total
@@ -157,7 +160,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -190,6 +193,9 @@ func _spawn(kind: String, at = null) -> Node:
 			e.position = at if at is Vector3 else _edge_point()
 		"llama":
 			e = LLAMA.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
+		"mint":
+			e = MINT.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
 		"mole":
 			e = MOLE.instantiate()
