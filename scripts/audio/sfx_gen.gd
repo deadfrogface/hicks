@@ -9,14 +9,17 @@ const Synth = preload("res://scripts/audio/synth.gd")
 const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die", "boss",
 	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger", "game_over", "victory",
 	"llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit", "elite_die",
-	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause"]
+	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause",
+	"mega_hicks", "overheat"]
 const HICKS_PITCH := [1.0, 1.3, 0.78, 1.6]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
 const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
-	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1}
+	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
+	"mega_hicks": 8,   # player p uses variants 2p, 2p+1 (voice pitch per player)
+	"overheat": 4}     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -27,6 +30,8 @@ const LOUDNESS_DB := {
 	"jingle": -13.0,   # boss_stinger, game_over, victory
 	"music": -17.0,    # loops (whole-loop RMS); fight stems share the full-mix gain
 	"ambient_loop": -28.0,  # arena ambience bed (whole-loop RMS), well below the music
+	"steam_loop": -21.0,    # per-player overheat hiss loop (whole-loop RMS)
+	"kettle_loop": -20.0,   # per-player >=90 % kettle whistle + alarm loop
 }
 const CATEGORY := {
 	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
@@ -36,6 +41,7 @@ const CATEGORY := {
 	"combo": "ui", "boss_stinger": "jingle", "game_over": "jingle", "victory": "jingle",
 	"llama_spit": "voice", "puddle_splat": "impact", "puddle_step": "ambient",
 	"elite_spawn": "jingle", "elite_hit": "impact", "elite_die": "impact",
+	"mega_hicks": "impact", "overheat": "ambient",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
 }
 const PEAK_CEILING := 0.95
@@ -48,6 +54,8 @@ const MUSIC_TRACKS := {
 	"fight_base": 2000, "fight_lead": 2000, "fight_extra": 2000, "fight_gag": 2000,
 	"boss_p1": 2200, "boss_p2": 1950, "boss_p3": 1750, "boss_p4": 1575,
 	"ambient": 2100,   # arena ambience loop (~12.2 s), not a music track
+	"steam": 1000,     # overheat hiss loop (~5.8 s), not a music track
+	"kettle": 1000,    # overheat kettle/alarm loop (~5.8 s), not a music track
 }
 const BOSS_PHASES := 4
 ## Boss key per phase in semitones over E (P3 F, P4 F#); stingers use the same root.
@@ -700,6 +708,57 @@ func _gen_ui_unpause(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array
 	return b
 
 
+## MEGA-HICKS: hic – hic – HIIICK (rising), the last one low and fat with sub-bass,
+## distortion and a short explosion/shockwave. v = 2*player + k (player voice pitch).
+func _gen_mega_hicks(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var p := (v / 2) % HICKS_PITCH.size()
+	var mul: float = HICKS_PITCH[p] * (1.0 + 0.05 * (v % 2))
+	var b := Synth.buf(1.5)
+	var h1 := Synth.normalize(_hicks_once(rng, mul, p, 0.14), 0.5)
+	var h2 := Synth.normalize(_hicks_once(rng, mul * 1.22, p, 0.14), 0.62)
+	Synth.mix_into(b, h1, 0)
+	Synth.mix_into(b, h2, int(0.2 * R))
+	var big_at := int(0.42 * R)
+	var h3 := _hicks_once(rng, mul * 0.72, p, 0.34)
+	Synth.normalize(h3, 1.0)
+	for i in h3.size():   # distortion
+		h3[i] = tanh(h3[i] * 3.0) * 0.8
+	Synth.mix_into(b, h3, big_at)
+	Synth.mix_into(b, Synth.sweep(0.6, 95.0, 32.0, 0, 0.004, 0.25), big_at, 1.0)            # sub-bass
+	Synth.mix_into(b, Synth.noise(0.6, 0.002, 0.16, 0.2, rng), big_at + int(0.05 * R), 0.8)  # boom
+	var wave := Synth.noise(0.5, 0.06, 0.12, 0.6, rng)                                      # shockwave whoosh
+	Synth.mix_into(b, Synth.resonate(wave, 2500.0, 300.0, 400.0), big_at + int(0.04 * R), 1.6)
+	return b
+
+
+## Overheat one-shot. v0/v1: steam burst + short whistle (>=70 %),
+## v2/v3: kettle shriek + three alarm beeps (>=90 %).
+func _gen_overheat(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.75)
+	var hiss := Synth.noise(0.55, 0.01, 0.2, 1.0, rng)
+	var prev := 0.0
+	for i in hiss.size():   # highpass
+		var x := hiss[i]
+		hiss[i] = x - prev
+		prev = x
+	Synth.mix_into(b, hiss, 0, 0.6)
+	if v < 2:
+		Synth.mix_into(b, Synth.sweep(0.3, rng.randf_range(1600.0, 1900.0), rng.randf_range(2400.0, 2800.0), 0, 0.03, 0.15), int(0.08 * R), 0.35)
+	else:
+		var f := rng.randf_range(2300.0, 2600.0)
+		var wh := PackedFloat32Array()
+		wh.resize(int(0.55 * R))
+		for i in wh.size():
+			var t := float(i) / R
+			wh[i] = (sin(TAU * f * t * (1.0 + 0.01 * sin(TAU * 7.0 * t))) + 0.5 * sin(TAU * f * 1.012 * t)) * minf(t / 0.05, 1.0) * minf((0.55 - t) / 0.05, 1.0)
+		Synth.mix_into(b, wh, 0, 0.25)
+		for k in 3:
+			Synth.mix_into(b, _chip_note(1050.0, int(0.07 * R), 1, 0.5, false), int((0.05 + k * 0.15) * R), 0.35)
+	return b
+
+
 # ---------------------------------------------------------------- music
 
 ## Renders a music track to PCM16 bytes (thread-safe; no Resources here).
@@ -723,7 +782,9 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 	var key := "fight" if track.begins_with("fight") else track
 	if not _gain_cache.has(key):
 		var ref := raw if key == track else _render_raw(key)
-		var target: float = LOUDNESS_DB.ambient_loop if key == "ambient" else LOUDNESS_DB.music
+		var target: float = LOUDNESS_DB.music
+		if key == "ambient" or key == "steam" or key == "kettle":
+			target = LOUDNESS_DB[key + "_loop"] if key != "ambient" else LOUDNESS_DB.ambient_loop
 		if key == "boss_p4":
 			target += 1.0   # final phase may be a touch hotter
 		_gain_cache[key] = db_to_linear(target) / maxf(Synth.rms(ref), 0.0001)
@@ -744,6 +805,10 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_fight(out, STEP, rng, track.substr(6) if track.length() > 5 else "all")
 	elif track == "ambient":
 		_ambient_bed(out, rng)
+	elif track == "steam":
+		_steam_bed(out, rng)
+	elif track == "kettle":
+		_kettle_bed(out, rng)
 	else:
 		_song_boss(out, STEP, rng, int(track.substr(6)))
 	return out
@@ -969,6 +1034,42 @@ func _ambient_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 		for q in rng.randi_range(2, 4):
 			var fb := rng.randf_range(250.0, 500.0)
 			Synth.mix_wrap(out, Synth.sweep(0.06, fb, fb * 2.2, 0, 0.003, 0.02), at + int(q * rng.randf_range(0.05, 0.1) * R), 0.12)
+
+
+## Overheat steam loop: hissing (high-passed noise) with puffs pulsing ~4 Hz.
+## Pulse/flutter rates are whole cycles per loop -> seamless; pitch_scale speeds it up.
+func _steam_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var n := out.size()
+	var loop_s := float(n) / Synth.RATE
+	var pulse := roundf(4.0 * loop_s) / loop_s
+	var prev := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / Synth.RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		var hp := w - prev
+		prev = w
+		lp += (hp - lp) * 0.5
+		var puff := 0.55 + 0.45 * pow(0.5 + 0.5 * sin(TAU * pulse * t), 2.0)
+		out[i] = lp * puff
+
+
+## Overheat kettle loop: whistle with vibrato + alarm beeps twice per second.
+func _kettle_bed(out: PackedFloat32Array, _rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var loop_s := float(n) / R
+	var f := roundf(2400.0 * loop_s) / loop_s
+	var vib := roundf(6.0 * loop_s) / loop_s
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / R
+		ph = fmod(ph + f * (1.0 + 0.012 * sin(TAU * vib * t)) / R, 1.0)
+		out[i] = (sin(TAU * ph) + 0.35 * sin(TAU * 2.0 * ph)) * 0.25
+	var beeps := int(roundf(2.0 * loop_s))
+	for k in beeps:
+		var at := int(float(k) / beeps * n)
+		Synth.mix_wrap(out, _chip_note(1050.0, int(0.08 * R), 1, 0.5, false), at, 0.6)
 
 
 func _chip_note(freq: float, samples: int, wave: int, duty: float, hic: bool) -> PackedFloat32Array:
