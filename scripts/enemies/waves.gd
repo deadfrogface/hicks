@@ -55,6 +55,11 @@ func stop() -> void:
 func _target() -> Node:
 	return spawn_parent if spawn_parent else get_parent()
 
+func is_solo() -> bool:
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.has_method("is_solo"): return g.is_solo()
+	return player_count() == 1
+
 func player_count() -> int:
 	return maxi(1, get_tree().get_nodes_in_group("players").size() + get_tree().get_nodes_in_group("downed").size())
 
@@ -70,13 +75,13 @@ func _process(delta: float) -> void:
 		spawn_timer -= delta
 		if spawn_timer <= 0 and alive_enemies() < max_alive():
 			_spawn(to_spawn.pop_front())
-			spawn_timer = maxf(0.25, 0.9 - wave * 0.04)
+			spawn_timer = maxf(0.25, 0.9 - wave * 0.04) * (0.7 if is_solo() else 1.0)
 		return
 	if alive_enemies() == 0:
 		if gap <= 0 and wave > 0:
 			wave_cleared.emit(wave)
 		gap -= delta
-		if gap <= -pause_between or wave == 0 and gap <= 0:
+		if gap <= -(pause_between * (0.5 if is_solo() else 1.0)) or wave == 0 and gap <= 0:
 			_begin_wave(wave + 1)
 
 func _begin_wave(n: int) -> void:
@@ -87,8 +92,8 @@ func _begin_wave(n: int) -> void:
 	if n % 5 == 0:
 		to_spawn.append("boss")
 	else:
-		# Solo: weniger, Koop: mehr Gegner
-		var count := 2 + int(n * (1.5 if players == 1 else 2.0)) + (players - 1) * 2
+		var count := 3 + n * 2 + (players - 1) * 2
+		if is_solo(): count = maxi(2, int(round(count * 0.6)))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
@@ -137,7 +142,7 @@ func _spawn(kind: String) -> Node:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
-			e.player_scale = 0.75 + 0.35 * (player_count() - 1)
+			e.player_scale = 0.6 if is_solo() else 1.0 + 0.35 * (player_count() - 2)
 			e.spawner = self
 			var c := arena.get_center()
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
@@ -154,7 +159,7 @@ func _spawn(kind: String) -> Node:
 			e = BEAR.instantiate()
 			e.position = _edge_point()
 	var pc := player_count()
-	var hp_scale := (1.0 + wave * 0.08) * (0.85 if pc == 1 else 1.0 + (pc - 2) * 0.1)
+	var hp_scale := (1.0 + wave * 0.08) * (0.6 if is_solo() else 1.0 + (pc - 2) * 0.1)
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
