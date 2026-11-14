@@ -56,6 +56,7 @@ const MUSIC_STEPS := 128
 const MUSIC_TRACKS := {
 	"title": 2400, "fight": 2000,
 	"fight_base": 2000, "fight_lead": 2000, "fight_extra": 2000, "fight_gag": 2000,
+	"fight_heat": 2000,  # heat layer: latin/chili percussion + mariachi chip trumpets
 	"boss_p1": 2200, "boss_p2": 1950, "boss_p3": 1750, "boss_p4": 1575,
 	"ambient": 2100,   # arena ambience loop (~12.2 s), not a music track
 	"steam": 1000,     # overheat hiss loop (~5.8 s), not a music track
@@ -67,6 +68,8 @@ const BOSS_PHASES := 4
 const BOSS_TRANSPOSE := [0, 0, 1, 2]
 ## Fight stems (baked as fight_<stem>.wav), in the order they fade in with the waves.
 const FIGHT_STEMS := ["base", "lead", "extra", "gag"]
+## Extra fight stem, not part of the wave layers / full mix: faded in by player heat (>= 70 %).
+const HEAT_STEM := "heat"
 
 
 ## All variant keys of non-hiccup sounds, grouped: {"shot": ["shot_v0", ...], ...}
@@ -968,6 +971,9 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 	var do_lead := all or stem == "lead"
 	var do_extra := all or stem == "extra"
 	var do_gag := all or stem == "gag"
+	var do_heat := stem == HEAT_STEM   # never in the full mix
+	var rh := RandomNumberGenerator.new()
+	rh.seed = 303
 	# separate deterministic RNGs per stem so the full mix == sum of stems
 	var rb := RandomNumberGenerator.new()
 	rb.seed = 101
@@ -1007,6 +1013,8 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 			var mel := [r + 36 + 7, r + 36 + third]
 			for h in 2:
 				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
+		if do_heat:
+			_heat_bar(out, STEP, bar, bar_off, r, third, rh)
 		if do_gag:
 			# hiccup blips answering the beat + a burpy low "bwomp" every 2 bars
 			_hic_gag(out, bar_off + 15 * STEP, 0.22)
@@ -1197,6 +1205,76 @@ func _dazed_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	for i in n:
 		var t := float(i) / R
 		out[i] += sin(TAU * f * t + 3.0 * sin(TAU * wob * t)) * 0.025
+
+
+## Heat layer, one bar: shaker 16ths, cowbell on son clave, conga slaps, mariachi chip trumpets
+## (thirds-doubled stabs in bars 1/5, fast runs + vibrato hold as fills in bars 3/7).
+func _heat_bar(out: PackedFloat32Array, STEP: int, bar: int, bar_off: int, r: int, third: int, rng: RandomNumberGenerator) -> void:
+	var clave := [0, 3, 6, 10, 12]
+	for st in 16:
+		var at := bar_off + st * STEP
+		Synth.mix_wrap(out, _shaker(rng), at, 0.07 if st % 4 == 2 else 0.04)
+		if st in clave:
+			Synth.mix_wrap(out, _cowbell(st == 0), at, 0.14)
+		if st == 7 or st == 15:
+			Synth.mix_wrap(out, Synth.sweep(0.09, 340.0, 270.0, 0, 0.002, 0.05), at, 0.22)
+		if st == 14:
+			Synth.mix_wrap(out, Synth.sweep(0.12, 210.0, 175.0, 0, 0.002, 0.07), at, 0.22)
+	var tones := [r + 24, r + 24 + third, r + 31, r + 36, r + 36 + third, r + 43]
+	if bar == 1 or bar == 5:
+		for st in [10, 11, 14]:
+			var len: int = STEP - 200 if st != 14 else STEP * 2 - 200
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[3]), len), bar_off + st * STEP, 0.13)
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[2]), len), bar_off + st * STEP, 0.09)
+	elif bar == 3 or bar == 7:
+		for k in 6:
+			var st: int = 8 + k
+			var hn: int = tones[maxi(k - 1, 0)] - (12 if k == 0 else 0)
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[k]), STEP - 150), bar_off + st * STEP, 0.12)
+			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(hn), STEP - 150), bar_off + st * STEP, 0.07)
+		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[5]), STEP * 2 - 100, true), bar_off + 14 * STEP, 0.14)
+		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[4]), STEP * 2 - 100, true), bar_off + 14 * STEP, 0.09)
+
+
+func _shaker(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := Synth.noise(0.05, 0.006, 0.025, 1.0, rng)
+	var prev := 0.0
+	for i in b.size():
+		var x := b[i]
+		b[i] = x - prev
+		prev = x
+	return b
+
+
+func _cowbell(accent: bool) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var n := int(0.12 * R)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	for i in n:
+		var t := float(i) / R
+		var e := exp(-t / (0.05 if accent else 0.035))
+		b[i] = (Synth.osc(1, fmod(t * 587.0, 1.0)) + Synth.osc(1, fmod(t * 845.0, 1.0))) * 0.5 * e
+	return b
+
+
+## Chiptune mariachi trumpet: bright pulse/saw blend, quick swell, vibrato (stronger when `hold`).
+func _trumpet(freq: float, samples: int, hold: bool = false) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var ph := 0.0
+	for i in samples:
+		var t := float(i) / R
+		var vib := (0.012 + (0.02 * minf(t / 0.15, 1.0) if hold else 0.0)) * sin(TAU * 6.5 * t)
+		var f := freq * (1.0 + vib) * (1.0 - 0.04 * exp(-t / 0.015))   # little lip "scoop"
+		ph = fmod(ph + f / R, 1.0)
+		var e := minf(t / 0.008, 1.0) * (0.85 + 0.15 * exp(-t / 0.04))
+		var rel := samples - i
+		if rel < 250:
+			e *= float(rel) / 250.0
+		b[i] = (Synth.osc(1, ph, 0.33) * 0.6 + Synth.osc(3, ph) * 0.4) * e
+	return b
 
 
 func _chip_note(freq: float, samples: int, wave: int, duty: float, hic: bool) -> PackedFloat32Array:
