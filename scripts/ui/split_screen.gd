@@ -21,6 +21,20 @@ func _ready() -> void:
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.draw.connect(_draw_dividers)
 	add_child(_overlay)
+	var inp := UiUtil.autoload("Inputs")
+	if inp and inp.has_signal("recenter"):
+		inp.recenter.connect(_recenter)
+
+func _recenter(pid: int) -> void:
+	if not views.has(pid):
+		return
+	for p in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed"):
+		if p is Node3D and int(UiUtil.prop(p, ["pid"], 0)) == pid:
+			var cam: Camera3D = views[pid].camera
+			cam.global_position = (p as Node3D).global_position + cam_offset
+			cam.look_at(cam.global_position - cam_offset, Vector3.UP)
+			UiUtil.sfx("ui_move")
+			return
 
 func _process(delta: float) -> void:
 	var players := get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed")
