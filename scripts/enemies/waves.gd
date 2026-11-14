@@ -106,6 +106,7 @@ func _begin_wave(n: int) -> void:
 	spawn_timer = 0.3
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("music_wave"): sx.music_wave(n)
+	if n % 5 != 0 and sx and sx.has_method("announce"): sx.announce("wave", n)
 	wave_started.emit(n)
 
 func _pick_kind(n: int) -> String:
@@ -171,7 +172,8 @@ func _spawn(kind: String, at = null) -> Node:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
-			e.player_scale = 0.85 if is_solo() else 1.0 + 0.2 * (player_count() - 1)
+			e.dmg_mult = 0.7 if is_solo() else 1.0
+			e.player_scale = 0.7 if is_solo() else 1.0 + 0.2 * (player_count() - 1)
 			e.spawner = self
 			var c := arena.get_center()
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)

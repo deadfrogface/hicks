@@ -15,6 +15,7 @@ var rings: Array = []  # [radius, hit_set, MeshInstance3D]
 var pulse := 0.0
 var level := 1
 var player_scale := 1.0
+var dmg_mult := 1.0   # Solo 0.7 (setzt waves.gd)
 var spawner: Node = null
 var membrane: MeshInstance3D
 var mouth: MeshInstance3D
@@ -145,7 +146,7 @@ func think(delta: float) -> Vector3:
 				sfx("explode")
 				for pl in alive_players():
 					if to_player(pl).length() < radius + 1.5:
-						hurt_player(pl, 1.5, self)
+						hurt_player(pl, (1.5) * dmg_mult, self)
 				_spawn_ring()
 				if boss_phase >= 3: _spawn_ring_delayed(0.25)
 				_next_phase()
@@ -153,7 +154,7 @@ func think(delta: float) -> Vector3:
 	return move
 
 func _physics_process(delta: float) -> void:
-	contact_damage = 0.0 if phase == P.SLAM else 2.0
+	contact_damage = 0.0 if phase == P.SLAM else 1.5 * dmg_mult
 	super(delta)
 
 func _check_boss_phase() -> void:
@@ -185,7 +186,7 @@ func _quake(delta: float) -> void:
 	call_al("Inputs", "rumble_event_all", ["boss_stomp", 0.6])
 	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "BEBEN!", Color(1, 0.8, 0.3)])
 	var targets := alive_players()
-	var n := (2 if targets.size() <= 1 else 1) + targets.size()
+	var n := (1 if targets.size() <= 1 else 1) + targets.size()
 	for i in n:
 		var tr := Tray.new()
 		var c: Vector3
@@ -198,6 +199,7 @@ func _quake(delta: float) -> void:
 		c.z = clampf(c.z, arena.position.y + 1, arena.end.y - 1)
 		c.y = 0.0
 		tr.fall_time = randf_range(0.9, 1.4)
+		tr.damage *= dmg_mult
 		get_parent().add_child(tr)
 		tr.global_position = c
 
@@ -304,7 +306,7 @@ func _update_rings(delta: float) -> void:
 			var d := flat(pl.global_position - mi.global_position).length()
 			if absf(d - r[0]) < 0.5 and pl.global_position.y < 1.0:
 				r[1][pl] = true
-				hurt_player(pl, 0.7, self)
+				hurt_player(pl, (0.7) * dmg_mult, self)
 	for r in rings:
 		if r[0] >= 30.0: r[2].queue_free()
 	rings = rings.filter(func(r): return r[0] < 30.0)
