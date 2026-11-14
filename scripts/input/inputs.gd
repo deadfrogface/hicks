@@ -108,6 +108,7 @@ func _process(d: float) -> void:
 	_lost_input_check()
 	_emote_tick(d)
 	_frost_hook()
+	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
 			if not bots.has(pid) and _edge(0, slots[pid], "recenter"):
@@ -905,11 +906,39 @@ func _mouse_in_view(pid: int, c: Camera3D) -> Vector2:
 		return (root_mp - r.position) / r.size * vsz
 	return c.get_viewport().get_mouse_position()
 
+## Gurkenglas: game.pickup(pid, kind) -> Muster "gurke".
+func _on_pickup(pid: int, kind) -> void:
+	if str(kind).to_lower().begins_with("gurk"):
+		rumble_event(pid, "gurke")
+
+## Wasabi-Wal SOG (phase 2): ziehendes Dauer-Rumble, stärker je näher am Maul und je länger der Sog läuft.
+func _whale_suck_tick() -> void:
+	if get_tree().paused or not rumble_enabled:
+		return
+	for b in get_tree().get_nodes_in_group("bosses"):
+		if not (b.get("dive_to") is Vector3) or b.get("phase") != 2:
+			continue
+		var r := float(b.get("radius") if b.get("radius") != null else 3.0)
+		var vis = b.get("visual")
+		var mouth: Vector3 = b.global_position + (Vector3.FORWARD.rotated(Vector3.UP, vis.rotation.y) * r if vis is Node3D else Vector3.ZERO)
+		var ramp := clampf(1.0 - float(b.get("ptimer") if b.get("ptimer") != null else 0.0) / 2.2, 0.0, 1.0)
+		for pid in joined_pids():
+			if bots.has(pid):
+				continue
+			var n = _player_node(pid)
+			if not (n is Node3D):
+				continue
+			var d := Vector2(n.global_position.x - mouth.x, n.global_position.z - mouth.z).length()
+			var k := clampf(1.0 - d / 24.0, 0.15, 1.0)
+			rumble_event(pid, "whale_suck", k * (0.5 + 0.5 * ramp))
+
 ## Frost-Rumble direkt über game.frost_changed – kein Hook in Gegner-Code nötig.
 func _frost_hook() -> void:
 	var g := get_tree().get_first_node_in_group("game")
 	if g and g.has_signal("frost_changed") and not g.is_connected("frost_changed", _on_frost):
 		g.connect("frost_changed", _on_frost)
+	if g and g.has_signal("pickup") and not g.is_connected("pickup", _on_pickup):
+		g.connect("pickup", _on_pickup)
 
 func _on_frost(pid: int, on: bool) -> void:
 	if on: rumble_event(pid, "frost")
@@ -1180,15 +1209,17 @@ const RUMBLE_PATTERNS := {
 	"overheat_tick": [[0.3, 0.0, 0.04, 0.0]],
 	"frost":     [[0.35, 0.0, 0.03, 0.03], [0.0, 0.3, 0.03, 0.03], [0.35, 0.0, 0.03, 0.03], [0.0, 0.3, 0.03, 0.03], [0.25, 0.0, 0.03, 0.0]],
 	"join":      [[0.4, 0.6, 0.25, 0.0]],
+	"gurke":     [[0.5, 0.0, 0.04, 0.02], [0.3, 0.0, 0.03, 0.02], [0.45, 0.0, 0.03, 0.02], [0.2, 0.0, 0.03, 0.02], [0.4, 0.15, 0.03, 0.02], [0.15, 0.0, 0.03, 0.02], [0.6, 0.35, 0.08, 0.0]],   # saures Kribbeln, dann Plopp
+	"whale_suck": [[0.25, 0.55, 0.14, 0.0]],   # Dauersog, Takt 0,12 s, scale = Nähe zum Maul
 }
 var _pattern_gen := [0, 0, 0, 0]
 
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
