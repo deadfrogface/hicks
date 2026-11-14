@@ -25,6 +25,7 @@ const STALL := preload("res://scripts/enemies/market_stall.gd")
 const SCOOP := preload("res://scenes/enemies/scoop_buddy.tscn")
 const EISKOENIG := preload("res://scenes/enemies/eiskoenig.tscn")
 const SUPPENKASPER := preload("res://scenes/enemies/suppenkasper.tscn")
+const ZAUSEL := preload("res://scenes/enemies/zausel.tscn")
 var _scoop_tier := 3
 const ICE := preload("res://scripts/enemies/ice_patch.gd")
 const CANNON := preload("res://scripts/enemies/softeis_cannon.gd")
@@ -213,6 +214,9 @@ func _begin_wave(n: int) -> void:
 			if ar == "nachtmarkt" and n >= 9: to_spawn.insert(mini(3, to_spawn.size()), "grillmaster")
 			elif ar == "eisdiele": to_spawn.insert(mini(3, to_spawn.size()), "eiskoenig")
 			elif ar == "kueche": to_spawn.insert(mini(3, to_spawn.size()), "suppenkasper")
+		# Nachtmarkt 3. Welle: Zuckerwatte-Zausel (W8, W23, ...)
+		elif (n - 1) % 5 == 2 and _arena_for(n) == "nachtmarkt":
+			to_spawn.insert(mini(3, to_spawn.size()), "zausel")
 	spawn_timer = 0.3
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("music_wave"): sx.music_wave(n)
@@ -268,7 +272,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
@@ -316,6 +320,11 @@ func _spawn(kind: String, at = null) -> Node:
 			if _scoop_tier == 2: e.set_tier(2, 6.0, 3.4, 0.8)
 			elif _scoop_tier == 1: e.set_tier(1, 2.7, 4.25, 0.6)
 			e.position = at if at is Vector3 else _edge_point()
+		"zausel":
+			e = ZAUSEL.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
+			e.dmg_mult = 0.7 if is_solo() else 1.0
+			e.spawner = self
 		"suppenkasper":
 			e = SUPPENKASPER.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
@@ -344,9 +353,9 @@ func _spawn(kind: String, at = null) -> Node:
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		var dw := mini(wave, 20) + int(maxi(0, wave - 20) * 0.3)   # Endlos: Schaden waechst ab W20 langsamer
 		e.contact_damage *= (1.0 + maxi(0, dw - 3) * 0.1 + maxi(0, dw - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
-		if kind in ["grillmaster", "eiskoenig", "suppenkasper"]: e.max_hp *= 0.6 if is_solo() else 1.0
+		if kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"]: e.max_hp *= 0.6 if is_solo() else 1.0
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if not kind in ["grillmaster", "eiskoenig", "suppenkasper"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
+		if not kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
