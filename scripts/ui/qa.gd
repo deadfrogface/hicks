@@ -24,6 +24,11 @@ func _process(delta: float) -> void:
 		var views: int = g.split.views.size() if g and g.get("split") else -1
 		var hud := get_parent().get_node_or_null("HUD")
 		print("QA f=%d players=%d views=%d enemies=%d wave=%s over=%s" % [frame, get_tree().get_nodes_in_group("players").size(), views, get_tree().get_nodes_in_group("enemies").size(), str(hud.get("wave") if hud else "?"), str(get_parent().get_node("GameOver").visible)])
+	if OS.get_environment("HICKS_QA") == "2" and frame % 600 == 0:
+		for e in get_tree().get_nodes_in_group("enemies"):
+			print("QA enemy ", e.name, " ", e.get_script().resource_path.get_file() if e.get_script() else "", " pos=", e.get("global_position"), " hp=", e.get("hp"))
+		for p in get_tree().get_nodes_in_group("players"):
+			print("QA player pos=", p.global_position, " hp=", p.get("hp"), " heat=", p.get("heat"))
 	var shot := OS.get_environment("HICKS_SHOT")
 	if shot != "" and frame == int(OS.get_environment("HICKS_SHOT_FRAME") if OS.get_environment("HICKS_SHOT_FRAME") != "" else "180"):
 		get_viewport().get_texture().get_image().save_png(shot)

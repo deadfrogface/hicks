@@ -6,6 +6,8 @@ var wave_flash := 0.0
 var hic_flash := {}   # pid -> 0..1
 var connected := {}   # instance_id -> true
 var t := 0.0
+var join_time := {}  # pid -> t beim Beitritt
+var boss_seen_max := 0.0
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -83,6 +85,15 @@ func _draw() -> void:
 		if hr > 0.75 and fmod(t * 8.0, 1.0) > 0.5:
 			hc = Color.WHITE
 		_bar(o + Vector2(66, 40), Vector2(140, 16), hr, hc, a)
+		# Steuerungs-Hinweis die ersten 8 s
+		if not join_time.has(pid):
+			join_time[pid] = t
+		if t - join_time[pid] < 8.0 and not dead:
+			var inp := UiUtil.autoload("Inputs")
+			if inp and inp.has_method("glyph"):
+				var hint := "%s Chili  %s Wasser  %s Dash" % [inp.glyph(pid, "chili"), inp.glyph(pid, "water"), inp.glyph(pid, "dash")]
+				var ha := clampf(8.0 - (t - join_time[pid]), 0.0, 1.0)
+				draw_string(font, o + Vector2(0, 92), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.85 * ha * a))
 		# Score + Hitze-Multi
 		var sc := int(UiUtil.prop(p, ["score"], 0))
 		var mult := int(p.heat_mult()) if p.has_method("heat_mult") else 1
@@ -99,6 +110,7 @@ func _draw() -> void:
 			draw_arc(o + Vector2(36, 35), 26, -PI / 2, -PI / 2 + TAU * rp, 32, Color("7dff6b"), 5)
 		elif dead:
 			draw_line(o + Vector2(10, 10), o + Vector2(slot_w - 10, 60), Color(1, 0, 0, 0.8), 5)
+	_draw_boss(sz, font)
 	if wave > 0:
 		var txt := "%d" % wave
 		var fs := 40 + int(wave_flash * 30)
@@ -123,3 +135,23 @@ func _split() -> Node:
 		if n is SplitScreen:
 			return n
 	return null
+
+func _draw_boss(sz: Vector2, font: Font) -> void:
+	var boss: Node = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.is_in_group("boss") or (e.get_script() and "boss" in String(e.get_script().resource_path)):
+			boss = e
+			break
+	if boss == null or boss.is_queued_for_deletion():
+		return
+	var hp := float(UiUtil.prop(boss, ["hp"], 0.0))
+	var mx := float(UiUtil.prop(boss, ["max_hp"], 1.0))
+	var w := sz.x * 0.5
+	var pos := Vector2(sz.x / 2 - w / 2, 76)
+	var pulse := 0.5 + 0.5 * sin(t * 6.0)
+	draw_rect(Rect2(pos - Vector2(4, 4), Vector2(w + 8, 26)), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(pos, Vector2(w * clampf(hp / max(1.0, mx), 0.0, 1.0), 18)), Color("ff4d8a").lerp(Color("ffffff"), 0.25 * pulse))
+	draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, 0.6), false, 2.0)
+	var name := "DAS ZWERCHFELL"
+	var nw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	draw_string(font, Vector2(sz.x / 2 - nw / 2, pos.y + 40), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.9))
