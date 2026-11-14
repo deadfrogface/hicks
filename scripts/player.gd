@@ -263,9 +263,10 @@ func deal(e: Node, dmg: float) -> void:
 		_rum("kill")
 		_streak += 1
 		_streak_t = 0.6
-		if _streak >= 3 or base >= 100:
+		var boss_kill := G.is_boss(e)
+		if _streak >= 3 or boss_kill:
 			var gm = get_tree().get_first_node_in_group("game")
-			if gm and gm.has_method("hitstop"): gm.hitstop(0.05 if base < 100 else 0.18)
+			if gm and gm.has_method("hitstop"): gm.hitstop(0.18 if boss_kill else 0.05)
 		if m > 1 and is_instance_valid(e):
 			G.fx("pop_text", [e.global_position + Vector3.UP * 2.0, "x%d!" % m, Color("ff6020")])
 		var gc = get_tree().get_first_node_in_group("game")

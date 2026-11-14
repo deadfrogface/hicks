@@ -252,8 +252,8 @@ func _physics_process(dt: float) -> void:
 		return
 	pickup_timer -= dt
 	if pickup_timer <= 0.0:
-		pickup_timer = randf_range(2.5, 5.0)
-		if get_tree().get_nodes_in_group("pickups").size() < 6:
+		pickup_timer = randf_range(3.5, 6.5)
+		if get_tree().get_nodes_in_group("pickups").size() < (3 if is_solo() else 5):
 			spawn_pickup("chili" if randf() < 0.55 else "water", random_point(2.0))
 
 func spawn_pickup(kind: String, pos: Vector3) -> Node:
@@ -286,28 +286,26 @@ func _notification(what: int) -> void:
 		Sfx.music(false)
 
 
-## Music: fight / boss track with boss phase from boss hp (1 >60%, 2 >30%, 3).
+static func is_boss(e) -> bool:
+	return is_instance_valid(e) and (e.is_in_group("bosses") or "boss_phase" in e)
+
+## Music: fight <-> boss track. Boss phases are pushed by the boss itself.
 var _boss: Node = null
-var _boss_phase := 0
+var _scan_t := 0.0
 func _music_tick() -> void:
 	if not started or over: return
-	if not is_instance_valid(_boss):
-		_boss = null
-		for e in get_tree().get_nodes_in_group("enemies"):
-			if e.get("max_hp") != null and float(e.get("max_hp")) >= 40.0 and e.get("dead") != true:
-				_boss = e
-				break
-		if _boss:
-			_boss_phase = 1
-			Sfx.music_track("boss")
-			Sfx.music_boss_phase(1)
-		elif _boss_phase != 0:
-			_boss_phase = 0
-			Sfx.music_track("fight")
+	if is_instance_valid(_boss) and _boss.get("dead") != true:
 		return
-	var r: float = float(_boss.hp) / maxf(float(_boss.max_hp), 1.0)
-	var ph := 1 if r > 0.6 else (2 if r > 0.3 else 3)
-	if _boss.get("dead") == true: ph = _boss_phase
-	if ph != _boss_phase:
-		_boss_phase = ph
-		Sfx.music_boss_phase(ph)
+	_scan_t -= get_process_delta_time()
+	if _scan_t > 0.0: return
+	_scan_t = 0.5
+	var had := _boss != null
+	_boss = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_boss(e) and e.get("dead") != true:
+			_boss = e
+			break
+	if _boss and not had:
+		Sfx.music_track("boss")
+	elif not _boss and had:
+		Sfx.music_track("fight")

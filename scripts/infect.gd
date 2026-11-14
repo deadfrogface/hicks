@@ -9,7 +9,7 @@ var t := DURATION
 var next := 0.3
 
 static func apply(e: Node, src: Node) -> void:
-	if not is_instance_valid(e) or e.get("max_hp") == null or float(e.get("max_hp")) >= 40.0:
+	if not is_instance_valid(e) or G.is_boss(e):
 		return   # bosses are immune
 	var n := e.get_node_or_null("Hicksed")
 	if n:
