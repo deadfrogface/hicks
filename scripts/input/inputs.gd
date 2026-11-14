@@ -8,6 +8,7 @@ extends Node
 ##   any_pressed(action) -> int    (pid oder -1; für Menüs, inkl. nicht beigetretener Geräte = -2)
 ##   get_move3/get_aim3(pid, cam=null) -> Vector3 auf XZ (3D, Maus-Zielen per Raycast im eigenen Split-Viewport)
 ##   solo = true: alle Geräte steuern P1, kein weiterer Beitritt
+##   Pro Spieler: PLAYER_OPT_DEFS, get_popt/set_popt/step_popt/popt_label/reset_popts (deadzone, aim_assist, rumble, invert_y)
 ##   rumble(pid, weak, strong, dur), rumble_event(pid, "hicks"|"hit"|"chili"|...), rumble_enabled, rumble_strength (0-1, gespeichert)
 ##   nav(pid=-1) -> Vector2i Menü-Richtung mit Halte-Wiederholung (Sticks, D-Pad, Pfeile, WASD)
 ##   Umbelegen: start_capture(pid, action) -> Signal rebound(action, label); reset_bindings(); glyph() folgt
@@ -432,6 +433,7 @@ func save_bindings() -> void:
 	c.set_value("opts", "rumble_strength", rumble_strength)
 	c.set_value("opts", "aim_assist_strength", aim_assist_strength)
 	c.set_value("opts", "deadzone_pid", deadzone_pid)
+	c.set_value("opts", "popts", popts)
 	c.set_value("opts", "tutorial_enabled", tutorial_enabled)
 	c.set_value("opts", "bot_level", bot_level)
 	if c.has_section("pad_profiles"):
@@ -468,6 +470,14 @@ func load_bindings() -> void:
 		for i in MAX_PLAYERS:
 			deadzone_pid[i] = clampf(float(dzp[i]), 0.3, 2.0)
 	aim_assist_strength = c.get_value("opts", "aim_assist_strength", 0.6)
+	var po = c.get_value("opts", "popts") if c.has_section_key("opts", "popts") else null
+	if po is Array and po.size() == MAX_PLAYERS:
+		for i in MAX_PLAYERS:
+			popts[i] = {}
+			if po[i] is Dictionary:
+				for d in PLAYER_OPT_DEFS:
+					if d.key != "deadzone" and po[i].has(d.key):
+						popts[i][d.key] = bool(po[i][d.key]) if d.type == "bool" else clampf(float(po[i][d.key]), d.min, d.max)
 	rumble_enabled = c.get_value("opts", "rumble_enabled", true)
 	tutorial_enabled = c.get_value("opts", "tutorial_enabled", true)
 	bot_level = int(c.get_value("opts", "bot_level", 1))
@@ -780,6 +790,52 @@ var deadzone_scale := 1.0:
 			deadzone_pid[i] = deadzone_scale
 		save_bindings()
 var deadzone_pid := [1.0, 1.0, 1.0, 1.0]
+## Pro-Spieler-Optionen fürs Menü (Build): PLAYER_OPT_DEFS beschreibt die Zeilen, get_popt/set_popt lesen/schreiben,
+## gespeichert in user://settings.cfg [opts] popts. "deadzone" spiegelt deadzone_pid (0.3-2.0 = Faktor).
+const PLAYER_OPT_DEFS := [
+	{"key": "deadzone", "label": "STICK-TOTZONE", "type": "float", "min": 0.3, "max": 2.0, "step": 0.1, "def": 1.0},
+	{"key": "aim_assist", "label": "ZIELHILFE", "type": "bool", "def": true},
+	{"key": "rumble", "label": "VIBRATION", "type": "float", "min": 0.0, "max": 1.0, "step": 0.1, "def": 1.0},
+	{"key": "invert_y", "label": "Y INVERTIEREN", "type": "bool", "def": false},
+]
+signal player_opt_changed(pid: int, key: String, value)
+var popts := [{}, {}, {}, {}]
+func _popt_def(key: String):
+	for d in PLAYER_OPT_DEFS:
+		if d.key == key: return d
+	return null
+func get_popt(pid: int, key: String):
+	var d = _popt_def(key)
+	if d == null or pid < 0 or pid >= MAX_PLAYERS: return null
+	if key == "deadzone": return deadzone_pid[pid]
+	return popts[pid].get(key, d.def)
+func set_popt(pid: int, key: String, v) -> void:
+	var d = _popt_def(key)
+	if d == null or pid < 0 or pid >= MAX_PLAYERS: return
+	if d.type == "bool": v = bool(v)
+	else: v = snappedf(clampf(float(v), d.min, d.max), 0.01)
+	if key == "deadzone": deadzone_pid[pid] = v
+	else: popts[pid][key] = v
+	player_opt_changed.emit(pid, key, v)
+	if key == "rumble" and v > 0.0 and is_joined(pid): rumble(pid, 0.3, 0.5, 0.15)   # Vorschau
+	save_bindings()
+## Menü-Komfort: Wert um step (float) bzw. umschalten (bool).
+func step_popt(pid: int, key: String, dir: int) -> void:
+	var d = _popt_def(key)
+	if d == null: return
+	if d.type == "bool": set_popt(pid, key, not bool(get_popt(pid, key)))
+	else: set_popt(pid, key, float(get_popt(pid, key)) + d.step * signf(dir))
+func popt_label(pid: int, key: String) -> String:
+	var d = _popt_def(key)
+	if d == null: return ""
+	var v = get_popt(pid, key)
+	if d.type == "bool": return "AN" if v else "AUS"
+	return "%d %%" % roundi(float(v) * 100.0)
+func reset_popts(pid: int) -> void:
+	if pid < 0 or pid >= MAX_PLAYERS: return
+	popts[pid] = {}
+	deadzone_pid[pid] = 1.0
+	save_bindings()
 func get_deadzone(pid: int) -> float:
 	return deadzone_pid[clampi(pid, 0, MAX_PLAYERS - 1)]
 func set_deadzone(pid: int, v: float) -> void:
@@ -808,6 +864,7 @@ func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
 	var p := pid_of(dev)
 	dz = clampf(dz * (deadzone_pid[p] if p >= 0 else deadzone_scale), 0.02, 0.9)
 	var v := Vector2(_axis(dev, ax), _axis(dev, ay))
+	if p >= 0 and popts[p].get("invert_y", false): v.y = -v.y
 	var l := v.length()
 	if l < dz:
 		return Vector2.ZERO
@@ -889,7 +946,7 @@ func get_aim3(pid: int, cam: Camera3D = null) -> Vector3:
 					_last_aim[pid] = Vector2(a.x, a.z).rotated(-c.global_rotation.y)
 					return a
 	var r := to_3d(get_aim(pid), c).normalized()
-	if aim_assist_strength > 0.0 and not is_keyboard(pid):
+	if aim_assist_strength > 0.0 and not is_keyboard(pid) and popts[clampi(pid, 0, MAX_PLAYERS - 1)].get("aim_assist", true):
 		r = _assist(pid, r)
 	return r
 
@@ -1755,8 +1812,11 @@ func rumble_event_all(event: String, scale := 1.0) -> void:
 func rumble(pid: int, weak: float, strong: float, dur: float) -> void:
 	if not rumble_enabled or not is_joined(pid):
 		return
-	weak *= rumble_strength
-	strong *= rumble_strength
+	var ps: float = float(popts[pid].get("rumble", 1.0))
+	weak *= rumble_strength * ps
+	strong *= rumble_strength * ps
+	if weak <= 0.0 and strong <= 0.0:
+		return
 	var dev: int = slots[pid]
 	if dev == KEYBOARD:
 		return
