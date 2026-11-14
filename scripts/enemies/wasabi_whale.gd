@@ -41,7 +41,7 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group("bosses")
 	knock_mult = 0.03
-	max_hp = (340.0 + 90.0 * maxi(0, level - 3)) * player_scale
+	max_hp = (500.0 + 100.0 * maxi(0, level - 3)) * player_scale
 	super()
 	collision_mask = 1
 	_make_bar()
@@ -104,7 +104,7 @@ func _check_boss_phase() -> void:
 	if hp < max_hp * 0.33: want = 3
 	if want <= boss_phase or dead: return
 	boss_phase = want
-	phase_pause = 1.2
+	phase_pause = 0.8
 	call_al("Sfx", "loop_stop", [self])
 	phase = P.SWIM
 	ptimer = 1.0
@@ -234,7 +234,7 @@ func _start(ph: int) -> void:
 
 func _end_attack() -> void:
 	phase = P.SWIM
-	ptimer = randf_range(1.2, 2.0) - 0.25 * (boss_phase - 1)
+	ptimer = randf_range(0.9, 1.5) - 0.2 * (boss_phase - 1)
 
 func _spout() -> void:
 	sfx("whale_spout")
