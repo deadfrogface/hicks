@@ -161,7 +161,6 @@ static func animate_player(model: Node3D, base: Color, heat: float, squash: floa
 		model.add_child(flame)
 	if flame:
 		flame.emitting = alive and h > 0.6
-		flame.amount_ratio = clampf((h - 0.6) / 0.4, 0.2, 1.0)
 	# Dampf aus den Ohren ab 30 % Hitze
 	var steam := model.get_node_or_null("Steam") as CPUParticles3D
 	if steam == null and h > 0.3 and DisplayServer.get_name() != "headless":
@@ -169,7 +168,6 @@ static func animate_player(model: Node3D, base: Color, heat: float, squash: floa
 		model.add_child(steam)
 	if steam:
 		steam.emitting = alive and h > 0.3
-		steam.amount_ratio = clampf((h - 0.3) / 0.7, 0.15, 1.0)
 	model.rotation.z = 0.0 if alive else PI / 2
 
 static func _heat_steam() -> CPUParticles3D:

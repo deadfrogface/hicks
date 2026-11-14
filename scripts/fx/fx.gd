@@ -481,6 +481,9 @@ func _physics_process(delta: float) -> void:
 			p.connect("hiccup", _on_hiccup)
 			if p.has_signal("died"):
 				p.connect("died", _on_player_died)
+	for b in get_tree().get_nodes_in_group("bosses"):
+		if b is Node3D and b.has_signal("phase_changed") and not b.is_connected("phase_changed", _on_boss_phase):
+			b.connect("phase_changed", _on_boss_phase.bind(b))
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e is Node3D and e.has_signal("died") and not e.is_connected("died", _on_enemy_died):
 			e.connect("died", _on_enemy_died)
@@ -608,3 +611,87 @@ func _on_player_died(p: Node) -> void:
 	if p is Node3D and is_instance_valid(p):
 		pop_text((p as Node3D).global_position, "UAAH!", Color(1, 0.4, 0.3))
 		shake(0.5)
+
+## Boss-Phasen: Ringwelle + Licht, P2 Saug-Wirbel, P3 Staub von der Decke
+func _on_boss_phase(n: int, b: Node) -> void:
+	if not (b is Node3D) or not is_instance_valid(b):
+		return
+	var b3 := b as Node3D
+	var par := _fx_parent()
+	var col := Color(0.6, 0.9, 1.0) if n == 2 else Color(1, 0.35, 0.25)
+	par.add_child(FxBurst3D.ring(b3.global_position, col, 14.0, 0.6))
+	par.add_child(FxBurst3D.flash_light(b3.global_position + Vector3.UP * 3.0, col, 12.0))
+	shake(0.6)
+	if DisplayServer.get_name() == "headless":
+		return
+	if n == 2 and b3.get_node_or_null("FxVortex") == null:
+		b3.add_child(_vortex())
+	if n >= 3 and b3.get_node_or_null("FxDust") == null:
+		var d := _dust()
+		b3.add_child(d)
+		d.top_level = true
+		d.global_position = Vector3(0, 7.0, 0)
+
+func _vortex() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "FxVortex"
+	p.amount = 90
+	p.lifetime = 1.2
+	p.position = Vector3(0, 0.6, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 9.0
+	p.emission_ring_inner_radius = 6.0
+	p.emission_ring_height = 0.5
+	p.direction = Vector3.UP
+	p.spread = 10.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 0.0
+	p.initial_velocity_max = 0.3
+	p.radial_accel_min = -14.0
+	p.radial_accel_max = -9.0
+	p.tangential_accel_min = 6.0
+	p.tangential_accel_max = 9.0
+	var m := BoxMesh.new()
+	m.size = Vector3(0.06, 0.06, 0.5)
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	p.mesh = m
+	p.particle_flag_align_y = true
+	var g := Gradient.new()
+	g.set_color(0, Color(0.8, 0.95, 1, 0))
+	g.add_point(0.3, Color(0.85, 0.95, 1, 0.7))
+	g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+	p.color_ramp = g
+	return p
+
+func _dust() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "FxDust"
+	p.amount = 140
+	p.lifetime = 2.2
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(28, 0.2, 16)
+	p.direction = Vector3.DOWN
+	p.spread = 15.0
+	p.gravity = Vector3(0, -4.0, 0)
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 2.0
+	p.angular_velocity_min = -200.0
+	p.angular_velocity_max = 200.0
+	var m := BoxMesh.new()
+	m.size = Vector3(0.12, 0.12, 0.12)
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(0.75, 0.65, 0.5, 0.9))
+	g.set_color(g.get_point_count() - 1, Color(0.5, 0.42, 0.35, 0))
+	p.color_ramp = g
+	return p
