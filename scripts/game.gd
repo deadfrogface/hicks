@@ -194,6 +194,23 @@ var vs_wins := {}
 var vs_round := 0
 var vs_active := false
 var _vs_pending := false
+## Daily modifier: one per day (from daily_seed), only in daily mode. game.daily_mod = id ("" if none),
+## DAILY_MODS[id] = {name, desc} for HUD/title. Override: env HICKS_DAILY_MOD=<id>. signal daily_mod_set(id) at setup.
+signal daily_mod_set(id: String)
+const DAILY_MODS := {
+	"eiszeit": {"name": "EISZEIT", "desc": "Immer Eisdiele: alles rutscht"},
+	"nachtschicht": {"name": "NACHTSCHICHT", "desc": "Immer Nachtmarkt"},
+	"glaskanone": {"name": "GLASKANONE", "desc": "Halbe HP, doppelter Schaden"},
+	"dauerhicks": {"name": "DAUERHICKS", "desc": "Hicks 40 % öfter, Chili heizt mehr"},
+	"turbo": {"name": "TURBO", "desc": "Alle 25 % schneller"},
+	"gurkenregen": {"name": "GURKENREGEN", "desc": "Viele Gurkengläser, kein Wasser"},
+}
+var daily_mod := ""
+static func daily_mod_for(day_seed: int) -> String:
+	var ids := DAILY_MODS.keys()
+	ids.sort()
+	return ids[(day_seed * 7 + 3) % ids.size()]
+
 static func daily_seed() -> int:
 	return int(Time.get_date_string_from_system().replace("-", ""))
 
@@ -201,7 +218,11 @@ func _ready() -> void:
 	add_to_group("game")
 	daily = OS.get_environment("HICKS_DAILY") == "1" or bool(Engine.get_meta("hicks_daily", false))
 	versus = OS.get_environment("HICKS_VERSUS") == "1" or bool(Engine.get_meta("hicks_versus", false))
-	if daily: seed(daily_seed())
+	if daily:
+		seed(daily_seed())
+		var env_mod := OS.get_environment("HICKS_DAILY_MOD")
+		daily_mod = env_mod if DAILY_MODS.has(env_mod) else daily_mod_for(daily_seed())
+		_announce_mod.call_deferred()
 	_build_world()
 	split = SplitScreen.new()
 	split.world_root = world
@@ -385,6 +406,7 @@ func _on_player_joined(pid: int) -> void:
 	p.name = "Player%d" % pid
 	players[pid] = p
 	world.add_child(p)
+	_apply_mod(p)
 	_tune_shadows.call_deferred()
 	p.died.connect(_on_player_died)
 	p.hiccup.connect(_on_hiccup)
@@ -625,6 +647,9 @@ func _physics_process(dt: float) -> void:
 			if versus and r < 0.3:
 				spawn_pickup(VS_POWERUPS.pick_random(), random_point(2.0))
 				return
+			if daily_mod == "gurkenregen":
+				spawn_pickup("gurke" if r < 0.3 and not _has_gurke() else "chili", random_point(2.0))
+				return
 			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), random_point(2.0))
 
 func _has_gurke() -> bool:
@@ -715,7 +740,27 @@ func _on_wave_started(n: int) -> void:
 	set_arena(arena_for_wave(n))
 
 ## Swap arena visuals (same size/colliders). Emits arena_changed even without Art's builder, so hazards can react.
+func _apply_mod(p: Node) -> void:
+	match daily_mod:
+		"glaskanone":
+			p.max_hp *= 0.5
+			p.hp = p.max_hp
+			p.dmg_mul = 2.0
+		"dauerhicks":
+			p.hick_mul = 1.4
+			p.heat_mul = 1.25
+		"turbo":
+			p.speed_mul = 1.25
+
+func _announce_mod() -> void:
+	daily_mod_set.emit(daily_mod)
+	if daily_mod in ["eiszeit", "nachtschicht"]: set_arena("kueche")
+	var c := ARENA.get_center()
+	fx("pop_text", [Vector3(c.x, 3.0, c.y), "TAGES-CHALLENGE: " + str(DAILY_MODS[daily_mod].name), Color("7af0ff")])
+
 func set_arena(arena: String) -> void:
+	if daily_mod == "eiszeit": arena = "eisdiele"
+	elif daily_mod == "nachtschicht": arena = "nachtmarkt"
 	if arena == arena_name: return
 	var node = fx("build_arena_" + arena, [ARENA.size])
 	if node is Node3D:

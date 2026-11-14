@@ -76,6 +76,11 @@ var sour_t := 0.0
 signal powerup_changed(kind: String, on: bool)
 const TURBO_MUL := 1.45
 var turbo_t := 0.0
+## Daily modifiers (game._apply_mod): bullet dmg, hiccup rate, chili heat gain, move speed multipliers.
+var dmg_mul := 1.0
+var hick_mul := 1.0
+var heat_mul := 1.0
+var speed_mul := 1.0
 var shield_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
 const REVIVE_TIME := 2.0
@@ -146,7 +151,7 @@ func _fallback_visual() -> Node3D:
 	return v
 
 func _next_hiccup() -> void:
-	hick_interval = randf_range(HICK_MIN, HICK_MAX) / tempo / (2.0 if sour_t > 0.0 else 1.0) / (1.0 + 0.12 * perk("hicks"))
+	hick_interval = randf_range(HICK_MIN, HICK_MAX) / tempo / (2.0 if sour_t > 0.0 else 1.0) / (1.0 + 0.12 * perk("hicks")) / hick_mul
 	hick_timer = hick_interval
 
 func hick_progress() -> float:
@@ -205,7 +210,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		sprinting = mv.length() > 0.2 and Inputs.has_method("held") and Inputs.held(pid, "sprint")
 		if sprinting: heat += SPRINT_HEAT * dt
-		vel = vel.lerp(mv * SPEED * (FROST_SLOW if frost_t > 0.0 else 1.0) * (STICKY_SLOW if sticky_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0) * (TURBO_MUL if turbo_t > 0.0 else 1.0), clampf(dt * 12.0 * traction, 0, 1))
+		vel = vel.lerp(mv * SPEED * speed_mul * (FROST_SLOW if frost_t > 0.0 else 1.0) * (STICKY_SLOW if sticky_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0) * (TURBO_MUL if turbo_t > 0.0 else 1.0), clampf(dt * 12.0 * traction, 0, 1))
 	velocity.x = vel.x
 	velocity.z = vel.z
 	velocity.y -= GRAVITY * dt
@@ -221,7 +226,7 @@ func _physics_process(dt: float) -> void:
 		do_hiccup()
 	tempo = move_toward(tempo, 1.0, dt * 0.08 / (1.0 + 0.35 * perk("chili")))
 	heat = maxf(0.0, heat - dt * (1.5 if tempo <= 1.0 else 0.0))
-	heat += dt * maxf(0.0, tempo - 1.0) * 4.0
+	heat += dt * maxf(0.0, tempo - 1.0) * 4.0 * heat_mul
 	if heat >= 100.0:
 		explode()
 		return
@@ -259,7 +264,7 @@ func _update_visual() -> void:
 func eat_chili() -> void:
 	chilis -= 1
 	tempo = minf(tempo + 0.6, 3.5)
-	heat += 22.0
+	heat += 22.0 * heat_mul
 	hick_timer = minf(hick_timer, 0.25)
 	Sfx.play("chili", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("ff4020"), 10])
@@ -336,7 +341,7 @@ func do_hiccup() -> void:
 		b.position = global_position + aim * (radius + 0.3) + Vector3(0, 0.9, 0)
 		b.color = color.lightened(0.3)
 		b.shooter = self
-		b.dmg = BULLET_DMG
+		b.dmg = BULLET_DMG * dmg_mul
 		b.pid = pid
 		get_parent().add_child(b)
 	if mega: _mega_shot()
