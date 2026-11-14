@@ -379,6 +379,10 @@ func _spawn(kind: String, at = null) -> Node:
 			e.score = int(e.score * 3)
 			e.set_meta("elite", true)
 			e.add_to_group("elites")
+			# Gold-Elite ab W12: +50 % HP, Extra-Move (enemy_base._elite_tick)
+			if wave >= 12:
+				e.max_hp *= 1.5
+				e.set_meta("gold_elite", true)
 			var sx := get_node_or_null("/root/Sfx")
 			if sx: sx.play("elite_spawn", e.position)
 	e.died.connect(_on_died)

@@ -130,3 +130,6 @@ func animate(delta: float) -> void:
 func die() -> void:
 	call_al("Sfx", "loop_stop", [self])
 	super.die()
+
+func can_elite_move() -> bool:
+	return state == S.DAZED

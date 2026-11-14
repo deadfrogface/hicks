@@ -182,6 +182,43 @@ func check_rage() -> void:
 func rage_k() -> float:
 	return 0.7 if is_raging else 1.0
 
+## Gold-Elite (ab W12, setzt waves.gd meta "gold_elite"): Extra-Move alle 6-8 s, wenn ein Spieler < 4 m.
+## Default GOLD-STAMPFER: 0,6 s Ansage (Goldring r2.8), dann Schockwelle (Schaden + Wegstoss).
+## Ueberschreiben: can_elite_move() / elite_move(). Hooks: Fx.elite_tell(enemy, r), Fx.elite_stomp(pos, r)
+## Sfx: elite_tell, elite_stomp
+const ELITE_R := 2.8
+var _em_t := 3.0
+var _em_tell := 0.0
+func _elite_tick(delta: float) -> bool:
+	if dead: return false
+	if _em_tell > 0.0:
+		_em_tell -= delta
+		if fmod(_em_tell, 0.12) < delta: flash = 0.06
+		if _em_tell <= 0.0: elite_move()
+		return true
+	_em_t -= delta
+	if _em_t > 0.0 or not can_elite_move(): return false
+	var p := nearest_player()
+	if p == null or to_player(p).length() > 4.0: return false
+	_em_t = randf_range(6.0, 8.0)
+	_em_tell = 0.6
+	sfx("elite_tell")
+	call_al("Fx", "elite_tell", [self, ELITE_R])
+	call_al("Fx", "ring", [global_position + Vector3.UP * 0.08, Color(1.0, 0.8, 0.15), ELITE_R])
+	return true
+
+func can_elite_move() -> bool:
+	return true
+
+func elite_move() -> void:
+	sfx("elite_stomp")
+	fx_shake(5.0)
+	fx_burst(Color(1.0, 0.8, 0.15), 16)
+	call_al("Fx", "elite_stomp", [global_position, ELITE_R])
+	for p in alive_players():
+		if to_player(p).length() < ELITE_R:
+			hurt_player(p, maxf(0.4, contact_damage * 0.6), self)
+
 func die() -> void:
 	if dead: return
 	dead = true
@@ -196,6 +233,7 @@ func _physics_process(delta: float) -> void:
 	flash = maxf(flash - delta, 0.0)
 	_contact_cd = maxf(_contact_cd - delta, 0.0)
 	var v := think(delta)
+	if has_meta("gold_elite") and _elite_tick(delta): v = Vector3.ZERO
 	var vy := velocity.y
 	velocity = Vector3(v.x, 0, v.z) + knockback
 	if hover > 0.0:
