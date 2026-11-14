@@ -64,6 +64,13 @@
 ##   Sfx.ambient(on: bool) -> void                 # 1.5 s fade in/out, seamless loop
 ##   Sfx.ambient_intensity(x: float) -> void       # 0..1 (default 0.5): -9 dB .. +3 dB
 ##
+## Mix priorities / dynamic ducking:
+##   PRIORITY sounds (life_lost, combo, boss_stinger, elite_spawn, game_over, victory, ui_*)
+##   get +PRIORITY_BOOST_DB, skip density ducking and are never stolen by other voices.
+##   Music is ducked dynamically by SFX density (SFX-bus peak follower + active voice count):
+##   up to DYN_DUCK_MAX_DB, attack ~80 ms, release ~600 ms; total music ducking (incl.
+##   stingers) is capped at MUSIC_DUCK_FLOOR_DB below its resting level.
+##
 ## Throttling: besides voice limits, MIN_INTERVAL spaces out repeated triggers of the same
 ## sound (e.g. puddle_step from several puddles/players, elite_spawn for a whole wave).
 ##
@@ -120,6 +127,16 @@ const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03,
 }
+const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory"]
+const PRIORITY_BOOST_DB := 1.5
+## Per-sound density ducking override (dB per doubling of same-name voices).
+const DENSITY_OVERRIDE := {"shot": 3.5}
+const DYN_DUCK_MAX_DB := 5.0
+const DYN_DUCK_START_DB := -24.0   # SFX-bus peak where ducking starts
+const DYN_DUCK_FULL_DB := -9.0     # ... and reaches DYN_DUCK_MAX_DB
+const DYN_DUCK_ATTACK := 0.08
+const DYN_DUCK_RELEASE := 0.6
+const MUSIC_DUCK_FLOOR_DB := -10.0
 const CATEGORIES := ["voice", "impact", "ambient", "ui", "jingle", "music", "ambience"]
 const SETTINGS_PATH := "user://audio.cfg"
 const SETTINGS_BUSES := ["Master", "SFX", "Music", "Ambient"]
@@ -159,6 +176,8 @@ var _ambient_player: AudioStreamPlayer
 var _amb_x := 0.0               # fade position 0..1
 var _amb_dir := 0.0
 var _amb_intensity := 0.5
+var _dyn_duck_db := 0.0
+var _sfx_env := 0.0
 var _duck_db := 0.0            # tweened by stingers
 var _wave_boost_db := 0.0
 var _wave := 1
@@ -266,6 +285,7 @@ func _process(delta: float) -> void:
 			if t.start(gen.render_music_pcm.bind(_thread_key)) == OK:
 				_music_thread = t
 	_update_music()
+	_update_dyn_duck(delta)
 	_update_fades(delta)
 	_update_ambient(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
@@ -354,7 +374,10 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	var active := _count_active(key)
 	var vol: float = GAIN_DB.get(key, 0.0) + sfx_volume_db + linear_to_db(cat_lin)
-	vol -= DENSITY_DB_PER_DOUBLING * log(1.0 + active) / log(2.0)
+	if _is_priority(key):
+		vol += PRIORITY_BOOST_DB
+	else:
+		vol -= float(DENSITY_OVERRIDE.get(key, DENSITY_DB_PER_DOUBLING)) * log(1.0 + active) / log(2.0)
 	var p3: Variant = null
 	if pos is Vector3:
 		p3 = pos
@@ -771,7 +794,7 @@ func _fade_all_out() -> void:
 
 
 func _update_fades(delta: float) -> void:
-	var base := music_volume_db + _wave_boost_db + _duck_db + linear_to_db(maxf(get_category_volume("music"), 0.0001))
+	var base := music_volume_db + _wave_boost_db + maxf(_duck_db + _dyn_duck_db, MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
 	for mp in _music_players:
 		var x: float = mp.get_meta("x")
 		var dir: float = mp.get_meta("dir")
@@ -791,6 +814,34 @@ func _update_fades(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- internals
+
+func _is_priority(key: String) -> bool:
+	return key in PRIORITY or key.begins_with("ui_")
+
+
+## Music ducking from SFX density: peak follower on the SFX bus + active voice count.
+func _update_dyn_duck(delta: float) -> void:
+	var target := 0.0
+	var sb := AudioServer.get_bus_index(_sfx_bus)
+	if sb != -1 and _sfx_bus != &"Master":
+		var pk := maxf(AudioServer.get_bus_peak_volume_left_db(sb, 0), AudioServer.get_bus_peak_volume_right_db(sb, 0))
+		var lin := db_to_linear(pk) if pk > -150.0 else 0.0
+		# envelope follower (attack/release)
+		var tc := DYN_DUCK_ATTACK if lin > _sfx_env else DYN_DUCK_RELEASE
+		_sfx_env += (lin - _sfx_env) * clampf(delta / tc, 0.0, 1.0)
+		var env_db := linear_to_db(maxf(_sfx_env, 0.000001))
+		target = -DYN_DUCK_MAX_DB * clampf((env_db - DYN_DUCK_START_DB) / (DYN_DUCK_FULL_DB - DYN_DUCK_START_DB), 0.0, 1.0)
+	var voices := 0
+	for p in _pool3d:
+		if p.playing:
+			voices += 1
+	for p in _pool:
+		if p.playing and not String(p.get_meta("key", "")).begins_with("ui_"):
+			voices += 1
+	target = minf(target, -DYN_DUCK_MAX_DB * clampf((voices - 3) / 9.0, 0.0, 1.0))
+	var tc2 := DYN_DUCK_ATTACK if target < _dyn_duck_db else DYN_DUCK_RELEASE
+	_dyn_duck_db += (target - _dyn_duck_db) * clampf(delta / tc2, 0.0, 1.0)
+
 
 func _interval_ok(key: String) -> bool:
 	if not MIN_INTERVAL.has(key):
@@ -838,10 +889,15 @@ func _acquire(pool: Array, key: String, active: int) -> Node:
 				free = p
 			continue
 		var t: int = p.get_meta("t", 0)
-		if oldest == null or t < int(oldest.get_meta("t", 0)):
+		var pk: String = p.get_meta("key", "")
+		if (oldest == null or t < int(oldest.get_meta("t", 0))) and (not _is_priority(pk) or _is_priority(key)):
 			oldest = p
 		if p.get_meta("key", "") == key and (oldest_same == null or t < int(oldest_same.get_meta("t", 0))):
 			oldest_same = p
+	if oldest == null:   # everything busy with priority voices: steal the oldest anyway
+		for p in pool:
+			if oldest == null or int(p.get_meta("t", 0)) < int(oldest.get_meta("t", 0)):
+				oldest = p
 	var pick: Node = free if free != null else oldest
 	if active >= limit and oldest_same != null:
 		pick = oldest_same
