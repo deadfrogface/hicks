@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 		spawn_timer -= delta
 		if spawn_timer <= 0 and alive_enemies() + pending < max_alive():
 			_announce(to_spawn.pop_front())
-			spawn_timer = maxf(0.2, 0.9 - wave * 0.04 - maxi(0, wave - 3) * 0.06) * (0.7 if is_solo() else 1.0)
+			spawn_timer = maxf(0.2, 0.9 - wave * 0.04 - maxi(0, wave - 3) * 0.06) * (1.0 if is_solo() else 1.0)
 		return
 	if alive_enemies() == 0 and pending == 0:
 		if gap <= 0 and wave > 0:
@@ -189,12 +189,12 @@ func _spawn(kind: String, at = null) -> Node:
 			e = BEAR.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
 	var pc := player_count()
-	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.1) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.07)
+	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.07) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.08)
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
-		e.contact_damage *= 1.0 + maxi(0, wave - 3) * 0.15
+		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1) * (0.75 if is_solo() else 1.0)
 		# Elite ab Welle 6: groesser, zaeher, haerter
 		if wave >= 6 and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, 0.3) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2

@@ -4,7 +4,7 @@ const EB := preload("res://scripts/enemies/enemy_base.gd")
 var fall_time := 1.1
 var t := 0.0
 var landed := false
-var damage := 1.0
+var damage := 0.7
 var tray: Node3D
 var shadow: MeshInstance3D
 var _start_h := 14.0

@@ -31,7 +31,7 @@ func _init() -> void:
 	max_hp = 60.0
 	speed = 1.4
 	radius = 3.0
-	contact_damage = 2.0
+	contact_damage = 1.5
 	color = Color(0.85, 0.3, 0.4)
 	score = 500
 
@@ -145,7 +145,7 @@ func think(delta: float) -> Vector3:
 				sfx("explode")
 				for pl in alive_players():
 					if to_player(pl).length() < radius + 1.5:
-						hurt_player(pl, 2.0, self)
+						hurt_player(pl, 1.5, self)
 				_spawn_ring()
 				if boss_phase >= 3: _spawn_ring_delayed(0.25)
 				_next_phase()
@@ -304,7 +304,7 @@ func _update_rings(delta: float) -> void:
 			var d := flat(pl.global_position - mi.global_position).length()
 			if absf(d - r[0]) < 0.5 and pl.global_position.y < 1.0:
 				r[1][pl] = true
-				hurt_player(pl, 1.0, self)
+				hurt_player(pl, 0.7, self)
 	for r in rings:
 		if r[0] >= 30.0: r[2].queue_free()
 	rings = rings.filter(func(r): return r[0] < 30.0)
