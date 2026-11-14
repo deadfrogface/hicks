@@ -386,6 +386,14 @@ func _player_pos(pid: int):
 			return n.global_position
 	return null
 
+# ---------- Tastennamen fürs HUD ----------
+const GLYPH_PAD := {"chili": "R2", "water": "L2", "dash": "○", "confirm": "✕", "pause": "OPTIONS", "move": "L-Stick", "aim": "R-Stick"}
+const GLYPH_KEY := {"chili": "E", "water": "Q", "dash": "Shift", "confirm": "Enter", "pause": "Esc", "move": "WASD", "aim": "Maus/Pfeile"}
+## Tastenname für Hinweise. pid < 0 oder nicht beigetreten: Pad, wenn einer steckt.
+func glyph(pid: int, action: String) -> String:
+	var kb := is_keyboard(pid) if is_joined(pid) else Input.get_connected_joypads().is_empty()
+	return (GLYPH_KEY if kb else GLYPH_PAD).get(action, action)
+
 # ---------- Rumble ----------
 func rumble(pid: int, weak: float, strong: float, dur: float) -> void:
 	if not is_joined(pid):
