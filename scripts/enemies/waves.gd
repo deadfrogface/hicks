@@ -93,6 +93,11 @@ func alive_enemies() -> int:
 
 func _process(delta: float) -> void:
 	if not running: return
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.get("over") == true:
+		running = false
+		to_spawn.clear()
+		return
 	_market(delta)
 	_eisdiele()
 	if to_spawn.size() > 0:
@@ -182,7 +187,7 @@ func _eisdiele() -> void:
 
 ## Fremd erzeugte Gegner (z.B. Kugel-Kumpel-Teilung) ins Wellensystem haengen.
 func adopt(e: Node3D) -> void:
-	e.died.connect(func(en): enemy_killed.emit(en, en.score))
+	e.died.connect(_on_died)
 	_target().add_child(e)
 
 func _has_grill() -> bool:
@@ -275,13 +280,23 @@ func _announce(kind: String) -> void:
 	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
-	get_tree().create_timer(telegraph * 0.5).timeout.connect(func():
-		if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2))
-	get_tree().create_timer(telegraph).timeout.connect(func():
-		pending -= 1
-		if running and is_inside_tree():
-			_spawn(kind, pos)
-			if fx and fx.has_method("burst"): fx.burst(pos + Vector3.UP * 0.5, col, 10))
+	get_tree().create_timer(telegraph * 0.5).timeout.connect(_tel_ring.bind(pos, col))
+	get_tree().create_timer(telegraph).timeout.connect(_tel_spawn.bind(kind, pos, col))
+
+## Bound methods statt Lambdas: Verbindung faellt beim Freigeben automatisch weg.
+func _on_died(en) -> void:
+	enemy_killed.emit(en, en.score if is_instance_valid(en) else 0)
+
+func _tel_ring(pos: Vector3, col: Color) -> void:
+	var fx := get_node_or_null("/root/Fx")
+	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
+
+func _tel_spawn(kind: String, pos: Vector3, col: Color) -> void:
+	pending = maxi(0, pending - 1)
+	if not running or not is_inside_tree(): return
+	_spawn(kind, pos)
+	var fx := get_node_or_null("/root/Fx")
+	if fx and fx.has_method("burst"): fx.burst(pos + Vector3.UP * 0.5, col, 10)
 
 func _spawn(kind: String, at = null) -> Node:
 	var e: Node3D
@@ -363,7 +378,7 @@ func _spawn(kind: String, at = null) -> Node:
 			e.add_to_group("elites")
 			var sx := get_node_or_null("/root/Sfx")
 			if sx: sx.play("elite_spawn", e.position)
-	e.died.connect(func(en): enemy_killed.emit(en, en.score))
+	e.died.connect(_on_died)
 	_target().add_child(e)
 	if e.has_meta("elite") and e.get("visual") is Node3D:
 		e.visual.scale *= 1.35
@@ -376,7 +391,7 @@ func spawn_minions(at: Vector3, n: int) -> void:
 		var e: Node3D = (GHOST if i % 2 == 0 else BEAR).instantiate()
 		e.arena = arena
 		e.position = Vector3(at.x, 0.0, at.z) + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / n) * 4.0
-		e.died.connect(func(en): enemy_killed.emit(en, en.score))
+		e.died.connect(_on_died)
 		_target().add_child(e)
 
 ## Brezel-Bande: 2 Kumpel mit gleichen Werten neben den ersten setzen.
@@ -396,7 +411,7 @@ func _pretzel_squad(lead: Node3D) -> void:
 		if lead.has_meta("elite"):
 			m.set_meta("elite", true)
 			m.add_to_group("elites")
-		m.died.connect(func(en): enemy_killed.emit(en, en.score))
+		m.died.connect(_on_died)
 		_target().add_child(m)
 		if m.has_meta("elite") and m.get("visual") is Node3D:
 			m.visual.scale *= 1.35

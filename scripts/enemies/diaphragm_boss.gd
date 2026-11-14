@@ -210,7 +210,10 @@ func ring_interval() -> float:
 	return 0.6 if boss_phase < 3 else 0.35
 
 func _spawn_ring_delayed(d: float) -> void:
-	get_tree().create_timer(d).timeout.connect(func(): if is_instance_valid(self) and not dead: _spawn_ring())
+	get_tree().create_timer(d).timeout.connect(_ring_if_alive)
+
+func _ring_if_alive() -> void:
+	if not dead: _spawn_ring()
 
 func _next_phase() -> void:
 	var opts := [P.SPASM, P.SPASM, P.SPAWN]

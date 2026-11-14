@@ -87,8 +87,11 @@ func start_yawn() -> void:
 	# ansteckend
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e != self and e.has_method("start_yawn") and flat(e.global_position - global_position).length() < 8.0:
-			e.get_tree().create_timer(randf_range(0.4, 0.9)).timeout.connect(func():
-				if is_instance_valid(e) and e.state == S.HOP: e.start_yawn())
+			e.get_tree().create_timer(randf_range(0.4, 0.9)).timeout.connect(e._yawn_contagious)
+
+## Bound method statt Lambda (Capture auf freigegebenen Frosch crasht).
+func _yawn_contagious() -> void:
+	if not dead and state == S.HOP: start_yawn()
 
 func animate(_delta: float) -> void:
 	var open := 0.0
