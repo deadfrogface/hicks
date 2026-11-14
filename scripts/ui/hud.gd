@@ -150,6 +150,10 @@ func _draw() -> void:
 		var f: float = hic_flash.get(pid, 0.0)
 		draw_circle(o + Vector2(36, 35), 18 + f * 10, Color(col, 0.3 + 0.7 * f) if not dead else Color(0.3, 0.3, 0.3))
 		draw_string(font, o + Vector2(24, 43), "P%d" % (pid + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
+		var inp_n := UiUtil.autoload("Inputs")
+		var pn: String = inp_n.player_name(pid) if inp_n and inp_n.has_method("player_name") else ""
+		if pn != "":
+			draw_string(font, o + Vector2(10, 66), pn, HORIZONTAL_ALIGNMENT_LEFT, 54, 11, Color(col, 0.9 * a))
 		# HP
 		_bar(o + Vector2(66, 12), Vector2(140, 16), hp / max(1.0, max_hp), Color("ff3355"), a)
 		# Hitze, blinkt ab 75 %
@@ -389,7 +393,8 @@ func _draw_perks(sz: Vector2, font: Font) -> void:
 		var tot := n * cw + (n - 1) * 10.0
 		var base := r.position + Vector2((r.size.x - tot) * 0.5, r.size.y * 0.5 - ch * 0.5)
 		var fs_t := int(clampf(r.size.y * 0.055, 16, 30))
-		var head := "P%d: PERK WAEHLEN" % (pid + 1)
+		var ip := UiUtil.autoload("Inputs")
+		var head := "%s: PERK WAEHLEN" % (ip.display_name(pid) if ip and ip.has_method("display_name") else "P%d" % (pid + 1))
 		var hw := font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t).x
 		draw_string(font, r.position + Vector2((r.size.x - hw) * 0.5, base.y - 14), head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t, Color(col, pop))
 		var p := _player_node(pid)

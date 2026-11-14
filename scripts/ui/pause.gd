@@ -210,6 +210,8 @@ func _draw() -> void:
 		var y := sz.y * 0.4 + i * 44
 		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.6))
 		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		if str(e.get("name", "")) != "":
+			draw_string(font, Vector2(hx + 40, y + 14), str(e.get("name")).substr(0, 23), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.5))
 		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), {"solo": "1P", "daily": "DAILY"}.get(e.get("mode", ""), "KOOP")], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.6))
 
 func _popt(inp: Node, key: String, arrows := false) -> String:

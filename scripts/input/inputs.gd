@@ -1706,6 +1706,21 @@ const NAME_LEN := 5
 var player_names := ["", "", "", ""]
 func player_name(pid: int) -> String:
 	return player_names[clampi(pid, 0, MAX_PLAYERS - 1)]
+## Anzeigename: gespeicherter Name oder "P1".."P4".
+func display_name(pid: int) -> String:
+	var n := player_name(pid) if pid >= 0 and pid < MAX_PLAYERS else ""
+	return n if n != "" else "P%d" % (pid + 1)
+## Name für Highscore-Zeilen: Namen der beigetretenen Menschen mit "+" (leer, wenn keiner einen hat).
+func team_name() -> String:
+	var a: Array = []
+	for pid in joined_pids():
+		if not bots.has(pid) and player_name(pid) != "": a.append(player_name(pid))
+	return "+".join(a)
+## Wer tippt den Highscore-Namen: niedrigster menschlicher Spieler (-1 = keiner, z.B. nur Bots).
+func name_entry_pid() -> int:
+	for pid in joined_pids():
+		if not bots.has(pid): return pid
+	return -1
 func set_player_name(pid: int, n: String) -> void:
 	player_names[clampi(pid, 0, MAX_PLAYERS - 1)] = n.strip_edges().to_upper().substr(0, NAME_LEN)
 	if not _cfg_loading: save_bindings()

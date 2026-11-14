@@ -23,6 +23,8 @@ const CNT_DUR := 1.4
 const TABS := ["solo", "coop", "daily"]
 const HS_PATH := "res://scripts/highscore.gd"
 var HS: Script = load(HS_PATH) if ResourceLoader.exists(HS_PATH) else null
+const NAME_ENTRY := "res://scripts/input/name_entry.gd"
+var name_entry: Control = null   # aktiv bei Platz in der Tabelle (Input-Widget), blockiert X-Neustart
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -67,6 +69,8 @@ func _process(delta: float) -> void:
 		if dx != 0:
 			_set_tab(TABS[posmod(TABS.find(mode) + dx, TABS.size())])
 			UiUtil.sfx("ui_move")
+	if is_instance_valid(name_entry):
+		return
 	if cooldown <= 0.0 and UiUtil.any_pressed("confirm"):
 		var g := UiUtil.game()
 		if g and g.has_method("restart"):
@@ -101,6 +105,7 @@ func _show() -> void:
 		run_rank = int(HS.last_rank) if ok and lm == run_mode else -1
 		record = run_rank == 0
 		_set_tab(run_mode)
+		_start_name_entry()
 	else:
 		record = UiUtil.save_best(score, wave)
 		rank = UiUtil.last_rank
@@ -119,6 +124,29 @@ func _show() -> void:
 	if fx and fx.has_method("shake"):
 		fx.shake(20.0)
 	get_tree().paused = true
+
+## Highscore-Platz: Namenseingabe per Pad/Tastatur (niedrigster menschlicher Spieler). Nicht bei Bots/QA.
+func _start_name_entry() -> void:
+	if run_rank < 0 or not ResourceLoader.exists(NAME_ENTRY): return
+	for e in ["HICKS_BOT", "HICKS_QA", "HICKS_SHOT", "HICKS_GO"]:
+		if OS.get_environment(e) != "": return
+	var inp := UiUtil.autoload("Inputs")
+	if inp == null or not inp.has_method("name_entry_pid"): return
+	var pid: int = inp.name_entry_pid()
+	if pid < 0: return
+	name_entry = load(NAME_ENTRY).new()
+	name_entry.pid = pid
+	name_entry.color = UiUtil.player_color(pid)
+	add_child(name_entry)
+	name_entry.submitted.connect(_on_name, CONNECT_ONE_SHOT)
+
+func _on_name(n: String) -> void:
+	if HS and HS.has_method("set_last_name"): HS.set_last_name(n)
+	_set_tab(mode)
+	UiUtil.sfx("ui_confirm")
+	cooldown = 0.6
+	if is_instance_valid(name_entry): name_entry.queue_free()
+	name_entry = null
 
 ## Stats hochzaehlen: stats_tick pro sichtbarem Schritt, am Ende stats_done (1 = Rekord).
 func _count(delta: float) -> void:
@@ -196,12 +224,18 @@ func _draw() -> void:
 		var col := Color("ffd94d") if me else Color.WHITE
 		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(col, 0.7))
 		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
+		if str(e.get("name", "")) != "":
+			draw_string(font, Vector2(hx + 40, y + 14), str(e.get("name")).substr(0, 23), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col, 0.6))
 		var info := "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"]
 		if mode != "":
 			info = "W%d  %dP" % [int(e.get("wave", 0)), int(e.get("players", 1))]
 			if int(e.get("combo", 0)) >= 2: info += "  x%d" % int(e.get("combo", 0))
 		draw_string(font, Vector2(hx + 160, y), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(col, 0.7))
-	if cooldown <= 0.0:
+	if is_instance_valid(name_entry):
+		name_entry.size = name_entry.custom_minimum_size
+		name_entry.position = Vector2(hx - 20 + (sz.x * 0.3 - name_entry.size.x) * 0.5, sz.y * 0.36 + table.size() * 44 + 6)
+		_center(font, "NAME EINGEBEN", Vector2(sz.x * 0.36, sz.y * 0.94), 24, Color(1, 0.85, 0.3, 0.6 + 0.4 * sin(t * 5)))
+	elif cooldown <= 0.0:
 		var c := Vector2(sz.x * 0.36, sz.y * 0.94)
 		draw_circle(c, 24, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 		draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
@@ -231,7 +265,9 @@ func _draw_stats(sz: Vector2, font: Font) -> void:
 		if a <= 0.0: continue
 		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(cw * 0.92, 92)), Color(0, 0, 0, 0.35 * a))
 		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(4, 92)), Color(col, a))
-		var head := "P%d  %d" % [pid + 1, _cv(e, "score")]
+		var inp := UiUtil.autoload("Inputs")
+		var nm: String = inp.display_name(pid) if inp and inp.has_method("display_name") else "P%d" % (pid + 1)
+		var head := "%s  %d" % [nm, _cv(e, "score")]
 		_center(font, head, Vector2(x, y0), 20, Color(col, a))
 		var line := "%d KILLS  %d HICKS" % [_cv(e, "kills"), _cv(e, "hicks")]
 		if coop: line += "  %d REV" % _cv(e, "revives")
