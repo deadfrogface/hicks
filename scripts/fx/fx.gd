@@ -1001,6 +1001,8 @@ func _physics_process(delta: float) -> void:
 			if em is Node3D:
 				e.set_meta("fx_elite", true)
 				FxModels.outline(em, 0.06, Color(1.0, 0.8, 0.15), true)
+				if e.has_meta("gold_elite"):
+					_gold_up(em as Node3D)
 
 ## Koop "Hicks-Kette": zackiger Blitz zwischen zwei Spielern (Positionen oder Nodes), Farben der beiden pids.
 ## 3x neu gezackt in 0.27 s, Funken an beiden Enden, kleiner Shake. Core ruft: Fx.chain_lightning(a, b, pid_a, pid_b)
@@ -1154,6 +1156,86 @@ func rage(e: Node) -> void:
 		m3.create_tween().tween_property(m3, "scale", s0, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	_fx_parent().add_child(FxBurst3D.ring(e3.global_position + Vector3.UP * 0.1, Color(1, 0.25, 0.1, 0.9), 5.0, 0.4))
 	screen_flash(Color(1, 0.1, 0.05), 0.25, 0.25)
+
+## Gold-Elite (meta gold_elite, ab W12): Shader-Goldrand statt flachem Rand + Bodenaura + Funkeln
+var _gold_mat: ShaderMaterial
+var _gold_aura_mat: StandardMaterial3D
+func _gold_up(em: Node3D) -> void:
+	if _gold_mat == null:
+		_gold_mat = ShaderMaterial.new()
+		_gold_mat.shader = load("res://shaders/gold_rim.gdshader")
+		_gold_aura_mat = StandardMaterial3D.new()
+		_gold_aura_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_gold_aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_gold_aura_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_gold_aura_mat.albedo_color = Color(1, 0.75, 0.15, 0.5)
+	for n in em.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var mats: Array = []
+		if mi.material_override is BaseMaterial3D:
+			mats.append(mi.material_override)
+		elif mi.mesh is ArrayMesh:
+			for si in mi.mesh.get_surface_count():
+				mats.append(mi.mesh.surface_get_material(si))
+		for m in mats:
+			if m is BaseMaterial3D and (m as BaseMaterial3D).next_pass is StandardMaterial3D:
+				var np := (m as BaseMaterial3D).next_pass as StandardMaterial3D
+				if np.albedo_color.is_equal_approx(Color(1.0, 0.8, 0.15)):
+					(m as BaseMaterial3D).next_pass = _gold_mat
+	if FxModels._HL:
+		return
+	var aura := FxModels.torus(em, "GoldAura", 0.75, 0.95, Vector3(0, 0.05, 0), _gold_aura_mat)
+	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	aura.create_tween().set_loops().tween_property(aura, "rotation:y", TAU, 2.5).from(0.0)
+	var p := CPUParticles3D.new()
+	p.amount = 8
+	p.lifetime = 0.9
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.8
+	p.emission_ring_inner_radius = 0.5
+	p.emission_ring_height = 0.0
+	p.direction = Vector3.UP
+	p.spread = 10.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 1.6
+	var sm := SphereMesh.new(); sm.radius = 0.05; sm.height = 0.1; sm.radial_segments = 4; sm.rings = 2
+	sm.material = _gold_aura_mat
+	p.mesh = sm
+	var cv := Curve.new(); cv.add_point(Vector2(0, 1)); cv.add_point(Vector2(1, 0))
+	p.scale_amount_curve = cv
+	p.position = Vector3(0, 0.1, 0)
+	em.add_child(p)
+
+## Gold-Stampfer-Ansage (0.6 s): Goldscheibe waechst bis r, pulsiert
+func elite_tell(e: Node, r: float = 2.8) -> void:
+	if FxModels._HL or not (e is Node3D) or not is_instance_valid(e):
+		return
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new(); cm.top_radius = 1.0; cm.bottom_radius = 1.0; cm.height = 0.01; cm.radial_segments = 24; cm.rings = 1
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1, 0.8, 0.15, 0.15)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(e as Node3D).add_child(mi)
+	mi.position = Vector3(0, 0.04, 0)
+	mi.scale = Vector3(0.1, 1, 0.1)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(r, 1, r), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(m, "albedo_color:a", 0.45, 0.6)
+	tw.chain().tween_callback(mi.queue_free)
+
+## Gold-Stampfer: Doppelring, Goldfunken, Staub
+func elite_stomp(pos: Vector3, r: float = 2.8) -> void:
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1, 0.85, 0.2, 1), r, 0.35))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1, 1, 0.8, 0.8), r * 0.6, 0.25))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.3, Color(1, 0.8, 0.2), 14, 0.9, true))
+	par.add_child(FxBurst3D.flash_light(pos + Vector3.UP, Color(1, 0.8, 0.3), 5.0))
 
 ## Rueckstoss: Modell kickt entgegen der Zielrichtung, federt zurueck (nur x/z, y gehoert Core)
 func _recoil(v: Node3D, aim: Vector3) -> void:
