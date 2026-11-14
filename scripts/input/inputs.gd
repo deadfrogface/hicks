@@ -1518,6 +1518,22 @@ func _nearest(group: String, from: Vector3, max_d := 1e9):
 			best = e
 	return best
 
+## Versus (Core 1af6f71): game.versus -> Bots zielen auf den nächsten lebenden Gegenspieler.
+func _is_versus() -> bool:
+	var g = get_tree().get_first_node_in_group("game")
+	return g != null and g.get("versus") == true
+func _nearest_rival(me: Node, from: Vector3):
+	var best = null
+	var bd := 1e9
+	for p in _group("players"):
+		if p == me or not is_instance_valid(p) or not (p is Node3D) or p.is_queued_for_deletion(): continue
+		if p.get("dead") == true or p.is_in_group("downed"): continue
+		var d: float = Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length()
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
 func _bot_think(pid: int) -> void:
 	var b: Dictionary = _bot[pid]
 	var act := {}
@@ -1535,7 +1551,8 @@ func _bot_think(pid: int) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	var wander := Vector2(sin(t * 0.7 + pid * 2.1), cos(t * 0.53 + pid * 1.3))
 	var mv := wander * 0.4
-	var e = _nearest("enemies", pos)
+	var vs := _is_versus()
+	var e = _nearest_rival(n, pos) if vs else _nearest("enemies", pos)
 	if e:
 		var to := Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z)
 		var d := to.length()
@@ -1554,7 +1571,7 @@ func _bot_think(pid: int) -> void:
 		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * 0.8
 	# Koop-Revive: umgefallenen Mitspieler (Gruppe downed) bis ~5 m anlaufen und anhicksen (zielen)
 	var rv_lvl := int((n.get("perks") as Dictionary).get("revive", 0)) if n.get("perks") is Dictionary else 0
-	var dn = _nearest("downed", pos, 22.0 + 8.0 * rv_lvl)   # Revive-Rolle läuft weiter zum Helfen
+	var dn = null if vs else _nearest("downed", pos, 22.0 + 8.0 * rv_lvl)   # Revive-Rolle läuft weiter zum Helfen
 	if dn and dn != n:
 		var tv := Vector2(dn.global_position.x - pos.x, dn.global_position.z - pos.z)
 		var td := tv.length()
@@ -1703,6 +1720,7 @@ func set_bot(pid: int, on: bool) -> void:
 ## Tastenname für Hinweise (folgt der Belegung). pid < 0 oder nicht beigetreten: Pad, wenn einer steckt.
 ## Spielernamen (Highscore), gespeichert in opts/names. Eingabe-Widget: scripts/input/name_entry.gd
 const NAME_LEN := 5
+const GlyphsLib := preload("res://scripts/input/glyphs.gd")
 var player_names := ["", "", "", ""]
 func player_name(pid: int) -> String:
 	return player_names[clampi(pid, 0, MAX_PLAYERS - 1)]
@@ -1738,7 +1756,7 @@ func dev_family(dev: int) -> String:
 	if dev >= 100: return "ps"
 	if not _fam_cache.has(dev):
 		if not dev in Input.get_connected_joypads(): return "generic"
-		_fam_cache[dev] = Glyphs.family_of(pad_guid(dev), Input.get_joy_name(dev))
+		_fam_cache[dev] = GlyphsLib.family_of(pad_guid(dev), Input.get_joy_name(dev))
 	return _fam_cache[dev]
 func pad_family(pid: int = -1) -> String:
 	if pid >= 0 and is_joined(pid) and not bots.has(pid):
@@ -1768,7 +1786,7 @@ func glyph(pid: int, action: String) -> String:
 	if action == "aim":
 		return "Maus/Pfeile" if kb else "R-Stick"
 	var code := glyph_code(pid, action)
-	return Glyphs.label(code, fam) if code != "" else action
+	return GlyphsLib.label(code, fam) if code != "" else action
 
 # ---------- Menü-Navigation ----------
 ## nav(pid=-1) -> Vector2i: Richtung für Menüs, nur im Frame des Drückens bzw. als Wiederholung

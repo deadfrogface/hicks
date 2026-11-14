@@ -5,6 +5,7 @@ extends Control
 ## Pad: hoch/runter = Zeichen, links/rechts = Stelle, X = weiter (auf letzter Stelle/OK = fertig),
 ##      O = löschen/zurück, OPTIONS = fertig. Tastatur: tippen, Backspace, Enter.
 ## Startwert: zuletzt gespeicherter Name des Spielers. Rumble/Glyphen über Inputs.
+const GlyphsLib := preload("res://scripts/input/glyphs.gd")
 signal submitted(name: String)
 signal changed(name: String)
 
@@ -134,6 +135,6 @@ func _draw() -> void:
 	for part in ([["confirm", "OK"], ["back", "Löschen"]] if fam == "kb" else [["confirm", "Weiter"], ["back", "Löschen"], ["pause", "Fertig"]]):
 		var code: String = inp.glyph_code(pid, part[0])
 		if code == "": continue
-		hx += Glyphs.draw(self, Vector2(hx, hy), code, fam, gs, f) + 4
+		hx += GlyphsLib.draw(self, Vector2(hx, hy), code, fam, gs, f) + 4
 		draw_string(f, Vector2(hx, hy + gs * 0.3), part[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(gs * 0.75), Color(1, 1, 1, 0.8))
 		hx += f.get_string_size(part[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(gs * 0.75)).x + 14
