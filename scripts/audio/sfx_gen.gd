@@ -19,7 +19,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"whale_dive", "whale_crash",
 	"sprint_start", "pickup", "pickle_pickup",
 	"pretzel_whistle", "pretzel_die", "pretzel_spawn", "pretzel_hit", "pretzel_dash", "pretzel_rage",
-	"chain_zap", "chain_chord", "tutorial_prompt", "tutorial_done",
+	"chain_zap", "chain_chord", "tutorial_prompt", "tutorial_done", "tutorial_hint",
 	"grill_burn", "stall_creak", "stall_crash",
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_intro", "grillmeister_die", "grillmeister_hit",
 	"grillmeister_tell", "revive",
@@ -144,7 +144,7 @@ const CATEGORY := {
 	"whale_hit": "impact", "whale_die": "impact", "whale_stinger": "jingle",
 	"whale_dive": "ambient", "whale_crash": "impact",
 	"sprint_start": "ambient", "pickup": "ambient", "pickle_pickup": "voice",
-	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui",
+	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui", "tutorial_hint": "ui",
 	"revive": "jingle",
 	"arena_kueche": "jingle", "arena_nachtmarkt": "jingle", "arena_eisdiele": "jingle",
 	"eiskoenig_intro": "jingle", "eiskoenig_frost_tell": "ambient", "eiskoenig_frost": "ambient",
@@ -4731,3 +4731,20 @@ func _song_versus(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator
 				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n), STEP * 2 - 150, 1, 0.25, hic), off + s * STEP, 0.075)
 				if lvl >= 2:
 					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n + 12), STEP * 2 - 150, 1, 0.125, false), off + s * STEP, 0.035)
+
+
+## ---- tutorial hint blip ----------------------------------------------------------------------------
+## Short friendly two-note "bloop" (soft sine + triangle, slight scoop into pitch) + tiny sparkle, in C
+## pentatonic (runtime transposes to the music key). v0 C5-G5, v1 D5-A5, v2 E5-C6; ~0.3 s, soft attack.
+func _gen_tutorial_hint(_rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var pairs := [[72, 79], [74, 81], [76, 84]]
+	var pr: Array = pairs[v % pairs.size()]
+	var b := Synth.buf(0.34)
+	for i in 2:
+		var f := Synth.midi_hz(float(pr[i]))
+		var at := int(i * 0.075 * R)
+		Synth.mix_into(b, Synth.sweep(0.16, f * 0.97, f, 0, 0.004, 0.06), at, 0.5 if i == 0 else 0.6)
+		Synth.mix_into(b, Synth.sweep(0.12, f * 0.97, f, 2, 0.004, 0.035), at, 0.12)
+	Synth.mix_into(b, _bell(Synth.midi_hz(float(pr[1]) + 12.0), 0.18, 0.05), int(0.08 * R), 0.07)
+	return Synth.fade_tail(b, 0.03)

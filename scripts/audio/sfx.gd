@@ -266,7 +266,7 @@ const GAIN_DB := {
 	"eiszapfen_tell": -3.0, "eiszapfen_impact": -2.0,
 	"powerup_turbo": -2.0, "powerup_schild": -2.0, "shield_break": 0.0,
 	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -3.0, "laternengeist_ember_hit": -6.0,
-	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
+	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0, "tutorial_hint": -4.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
 	"whale_spawn": 1.0, "whale_spout": 0.0, "whale_steam": 0.0, "whale_dive": 0.0, "whale_crash": 1.0,
@@ -371,6 +371,7 @@ const ALIASES := {
 	"ui_cancel": "ui_back", "menu_back": "ui_back",
 	"ui_focus": "ui_move", "ui_tick": "ui_move", "menu_move": "ui_move",
 	"ui_deny": "ui_error",
+	"hint": "tutorial_hint", "ui_hint": "tutorial_hint", "tutorial_tip": "tutorial_hint", "tip": "tutorial_hint", "hint_blip": "tutorial_hint",
 }
 ## Max simultaneous voices per sound name (oldest same-name voice is stolen beyond that).
 const VOICE_LIMIT := {
@@ -399,7 +400,7 @@ const VOICE_LIMIT := {
 	"powerup_turbo": 2, "powerup_schild": 2, "shield_break": 3,
 	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
-	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
+	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1, "tutorial_hint": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
 	"whale_spawn": 1, "whale_spout": 2, "whale_steam": 2, "whale_dive": 2, "whale_crash": 2, "whale_hit": 3,
 	"whale_die": 1, "whale_suck": 2, "whale_stinger": 1,
@@ -414,7 +415,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
@@ -801,6 +802,8 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
 	_rng.randomize()
 	if AudioServer.get_bus_index(_sfx_bus) == -1:
 		_enter_tree()
@@ -1252,6 +1255,19 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		player_id = -1
 		pos = null
 		_duck(stream, ARENA_STINGER_DUCK_DB)
+	elif key == "tutorial_hint" and _bank.has(key):
+		var arr: Array = _bank[key]   # rotate variants (never the same twice), music key, softer when repeated
+		var now := Time.get_ticks_msec() / 1000.0
+		_hint_rep = _hint_rep + 1 if now - _hint_last < HINT_REPEAT_WINDOW else 0
+		if not _interval_peek(key):
+			return
+		_hint_last = now
+		_hint_vi = (_hint_vi + 1 + _rng.randi() % maxi(arr.size() - 1, 1)) % arr.size()
+		stream = arr[_hint_vi]
+		pitch = pow(2.0, float(_chain_semis()) / 12.0) * _rng.randf_range(0.995, 1.005)
+		extra_db = -minf(float(_hint_rep) * HINT_REPEAT_DB, HINT_REPEAT_MAX_DB)
+		pos = null
+		player_id = -1
 	elif key == "combo_tick" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var lvl := maxi(player_id, 1) - 1
@@ -3287,6 +3303,61 @@ func _live_node(x) -> Node:
 	if typeof(x) != TYPE_OBJECT or not is_instance_valid(x):
 		return null
 	return x as Node
+
+
+## ---- tutorial hint blip: automatic for hint banners/overlays ----------------------------------------
+## tutorial_hint plays when a hint overlay enters the tree: CanvasLayer/Control named InputHint* (inputs.gd
+## _show_hint banners), *TutorialOverlay* / *TutorialHint* / *HintOverlay*, or any node in group
+## "tutorial_hint"; overlays with a signal hint_shown / tutorial_hint / hint get it connected. The
+## Tutorial step node (tutorial.gd) keeps its own tutorial_prompt. Manual: Sfx.play("tutorial_hint").
+const HINT_NAMES := ["InputHint", "TutorialOverlay", "TutorialHint", "HintOverlay"]
+const HINT_SIGNALS := ["hint_shown", "tutorial_hint", "hint"]
+const HINT_REPEAT_WINDOW := 20.0      # s: hints closer than this count as repeats
+const HINT_REPEAT_DB := 1.5           # each repeat this much softer ...
+const HINT_REPEAT_MAX_DB := 4.5       # ... down to this
+var _hint_last := -100.0
+var _hint_rep := 0
+var _hint_vi := 0
+
+
+func _on_node_added(n: Node) -> void:
+	if not (n is CanvasLayer or n is Control):
+		return
+	if n.get_script() == null and not n.is_in_group("tutorial_hint") and not _hint_named(n) and not _is_hint_banner(n):
+		return
+	_hint_check.call_deferred(n)
+
+
+func _hint_named(n: Node) -> bool:
+	var nm := String(n.name)
+	for h in HINT_NAMES:
+		if nm.begins_with(h) or nm.contains(h):
+			return true
+	return false
+
+
+## inputs.gd _show_hint banner: plain CanvasLayer (layer 50) with a Label child; its name falls back to
+## "@CanvasLayer@N" when an older "InputHint" is still fading out.
+func _is_hint_banner(n: Node) -> bool:
+	return n is CanvasLayer and n.get_script() == null and (n as CanvasLayer).layer == 50 \
+		and n.get_child_count() > 0 and n.get_child(0) is Label
+
+
+func _hint_check(n: Node) -> void:
+	if not is_instance_valid(n) or not n.is_inside_tree():
+		return
+	for sig in HINT_SIGNALS:
+		if n.has_signal(sig):
+			var cb := Callable(self, "_on_hint_signal")
+			if not n.is_connected(sig, cb):
+				n.connect(sig, cb)
+			return   # signal-driven overlay: blip on the signal, not on creation
+	if n.is_in_group("tutorial_hint") or _hint_named(n) or _is_hint_banner(n):
+		play("tutorial_hint")
+
+
+func _on_hint_signal(_a = null, _b = null, _c = null) -> void:
+	play("tutorial_hint")
 
 
 ## ---- tutorial (watches scripts/input/tutorial.gd, no hook needed) -----------------

@@ -290,6 +290,9 @@ chain_chord_v2               -3.8    -13.0    -17.9
 tutorial_prompt_v0           -6.7    -15.0    -20.2
 tutorial_prompt_v1           -6.1    -15.0    -20.2
 tutorial_done_v0             -9.8    -15.0    -19.8
+tutorial_hint_v0             -7.9    -15.0    -20.4
+tutorial_hint_v1             -7.4    -15.0    -20.4
+tutorial_hint_v2             -6.8    -15.0    -20.4
 grill_burn_v0                -1.7    -14.0    -19.9
 grill_burn_v1                -2.5    -14.0    -20.9
 grill_burn_v2                -1.9    -14.0    -20.1
@@ -791,6 +794,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   popcorn_tell   ambient   -14.0   -4.0     -   -18.0    -6.0   -0.8     0     2 0.88s 
   laternengeist_ember_hit impact    -12.2   -6.0     -   -18.2    -6.2   -0.5     0     2 0.22s 
   perk_timeout   ui        -15.0   -5.0   yes   -18.5    -6.5   -0.9     0     1 0.14s 
+  tutorial_hint  ui        -15.0   -4.0     -   -19.0    -7.0   -6.8     0     1 0.34s 
   puddle_step    ambient   -14.0   -5.0     -   -19.0    -7.0   -1.5     2     2 0.28s 
   popcorn_hit    impact    -12.0   -7.0     -   -19.0    -7.0   -1.4    11     2 0.14s 
   ui_move        ui        -15.0   -6.0   yes   -19.5    -7.5   -4.6    19     2 0.03s 
