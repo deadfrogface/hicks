@@ -18,6 +18,7 @@ const MUSIC_LOOP_END := {
 	"ambient": 268800,
 	"steam": 128000,
 	"kettle": 128000,
+	"mole_dazed": 44800,
 }
 const SFX_KEYS := [
 	"hicks_p0_v0",
@@ -132,4 +133,15 @@ const SFX_KEYS := [
 	"overheat_v1",
 	"overheat_v2",
 	"overheat_v3",
+	"mole_dig_v0",
+	"mole_dig_v1",
+	"mole_dig_v2",
+	"mole_emerge_v0",
+	"mole_emerge_v1",
+	"mole_emerge_v2",
+	"mole_warn_v0",
+	"mole_warn_v1",
+	"mole_burp_v0",
+	"mole_burp_v1",
+	"mole_burp_v2",
 ]
