@@ -7,6 +7,9 @@ var t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var sd := OS.get_environment("HICKS_SEED")
+	if sd != "":
+		seed(int(sd))
 	var n := int(OS.get_environment("HICKS_PLAYERS"))
 	if n <= 0:
 		return
