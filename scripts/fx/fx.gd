@@ -635,10 +635,12 @@ func animate_frog(model: Node3D, open: float) -> void:
 var _rev := {}   # instance id -> {"alive": bool, "arc": MeshInstance3D}
 
 func _revive_tick() -> void:
+	var seen := {}
 	for p in _players:
-		if not (p is Node3D) or not is_instance_valid(p) or not ("alive" in p):
+		if not is_instance_valid(p) or not (p is Node3D) or not ("alive" in p):
 			continue
 		var id := (p as Node).get_instance_id()
+		seen[id] = true
 		var alive: bool = p.get("alive")
 		var st: Dictionary = _rev.get(id, {"alive": alive, "arc": null})
 		var prog := 0.0
@@ -668,6 +670,12 @@ func _revive_tick() -> void:
 			revive_fx(p)
 		st["alive"] = alive
 		_rev[id] = st
+	for id in _rev.keys():
+		if not seen.has(id):
+			var a = _rev[id]["arc"]
+			if is_instance_valid(a):
+				(a as Node).queue_free()
+			_rev.erase(id)
 
 func _arc_mesh(im: ImmediateMesh, prog: float, r: float) -> void:
 	im.clear_surfaces()
