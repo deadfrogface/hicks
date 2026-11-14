@@ -1,4 +1,4 @@
-extends Node2D
+extends Node3D
 ## Wellensystem. In game.gd einfach instanzieren (scenes/enemies/waves.tscn) und
 ## optional `arena` setzen. Gegner landen als Geschwister in get_parent() bzw. `spawn_parent`.
 ## Signale: wave_started(n), wave_cleared(n), boss_spawned(boss)
@@ -13,7 +13,7 @@ const BEAR := preload("res://scenes/enemies/cough_bear.tscn")
 const GHOST := preload("res://scenes/enemies/sneeze_ghost.tscn")
 const BOSS := preload("res://scenes/enemies/diaphragm_boss.tscn")
 
-@export var arena := Rect2(40, 40, 1200, 640)
+@export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
 @export var autostart := false
 @export var pause_between := 2.5
 var spawn_parent: Node = null
@@ -36,7 +36,12 @@ func start() -> void:
 	var g := get_tree().get_first_node_in_group("game")
 	if g:
 		var consts: Dictionary = g.get_script().get_script_constant_map() if g.get_script() else {}
-		if consts.has("ARENA"): arena = consts["ARENA"]
+		for k in ["ARENA3", "ARENA"]:
+			if consts.has(k) and consts[k] is Rect2:
+				arena = consts[k]
+				break
+	if arena.size.x > 200.0:  # alter 2D-Pixelwert -> Default in Metern
+		arena = Rect2(-18, -12, 36, 24)
 		if spawn_parent == null and g.get("world"): spawn_parent = g.world
 	running = true
 	gap = 1.0
@@ -81,22 +86,27 @@ func _begin_wave(n: int) -> void:
 	spawn_timer = 0.3
 	wave_started.emit(n)
 
-func _edge_point() -> Vector2:
+func _edge_point() -> Vector3:
+	var v := _edge2()
+	return Vector3(v.x, 0.0, v.y)
+
+func _edge2() -> Vector2:
 	var side := randi() % 4
 	match side:
-		0: return Vector2(randf_range(arena.position.x, arena.end.x), arena.position.y + 10)
-		1: return Vector2(randf_range(arena.position.x, arena.end.x), arena.end.y - 10)
-		2: return Vector2(arena.position.x + 10, randf_range(arena.position.y, arena.end.y))
-		_: return Vector2(arena.end.x - 10, randf_range(arena.position.y, arena.end.y))
+		0: return Vector2(randf_range(arena.position.x, arena.end.x), arena.position.y + 1.0)
+		1: return Vector2(randf_range(arena.position.x, arena.end.x), arena.end.y - 1.0)
+		2: return Vector2(arena.position.x + 1.0, randf_range(arena.position.y, arena.end.y))
+		_: return Vector2(arena.end.x - 1.0, randf_range(arena.position.y, arena.end.y))
 
 func _spawn(kind: String) -> Node:
-	var e: Node2D
+	var e: Node3D
 	match kind:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
 			e.spawner = self
-			e.position = arena.get_center() + Vector2(0, -arena.size.y * 0.3)
+			var c := arena.get_center()
+			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
 		"ghost":
 			e = GHOST.instantiate()
 			e.position = _edge_point()
@@ -104,6 +114,7 @@ func _spawn(kind: String) -> Node:
 			e = BEAR.instantiate()
 			e.position = _edge_point()
 	var hp_scale := 1.0 + wave * 0.08
+	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= 1.0 + wave * 0.02
@@ -112,9 +123,10 @@ func _spawn(kind: String) -> Node:
 	if kind == "boss": boss_spawned.emit(e)
 	return e
 
-func spawn_minions(at: Vector2, n: int) -> void:
+func spawn_minions(at: Vector3, n: int) -> void:
 	for i in n:
-		var e: Node2D = (GHOST if i % 2 == 0 else BEAR).instantiate()
-		e.position = at + Vector2.RIGHT.rotated(i * TAU / n) * 90.0
+		var e: Node3D = (GHOST if i % 2 == 0 else BEAR).instantiate()
+		e.arena = arena
+		e.position = Vector3(at.x, 0.0, at.z) + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / n) * 4.0
 		e.died.connect(func(en): enemy_killed.emit(en, en.score))
 		_target().add_child(e)

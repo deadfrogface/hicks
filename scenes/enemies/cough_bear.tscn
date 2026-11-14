@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://scripts/enemies/cough_bear.gd" id="1"]
 
-[node name="cough_bear" type="CharacterBody2D"]
+[node name="cough_bear" type="CharacterBody3D"]
 script = ExtResource("1")

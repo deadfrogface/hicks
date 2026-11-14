@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://scripts/enemies/sneeze_ghost.gd" id="1"]
 
-[node name="sneeze_ghost" type="CharacterBody2D"]
+[node name="sneeze_ghost" type="CharacterBody3D"]
 script = ExtResource("1")

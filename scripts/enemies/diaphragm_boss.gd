@@ -1,38 +1,59 @@
 extends "res://scripts/enemies/enemy_base.gd"
 ## Boss "Das Zwerchfell": riesige pulsierende Membran.
-## Phasen: KRAMPF (Schockwellen-Ringe), EINATMEN (saugt Spieler an), AUSATMEN (Wolkenfaecher), Minions.
+## Phasen: KRAMPF (Schockwellen-Ringe am Boden), EINATMEN (saugt Spieler an), AUSATMEN (Wolkenfaecher), Minions.
 const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
 enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN }
 var phase := P.IDLE
 var ptimer := 2.0
-var rings: Array = []  # [radius, hit_set]
+var rings: Array = []  # [radius, hit_set, MeshInstance3D]
 var pulse := 0.0
 var level := 1
 var spawner: Node = null
+var membrane: MeshInstance3D
+var mouth: MeshInstance3D
+var bar: Label3D
 
 func _init() -> void:
 	max_hp = 60.0
-	speed = 40.0
-	radius = 70.0
+	speed = 1.4
+	radius = 3.0
 	contact_damage = 2.0
 	color = Color(0.85, 0.3, 0.4)
 	score = 500
 
 func _ready() -> void:
-	knock_mult = 0.1
+	knock_mult = 0.05
 	max_hp = 60.0 + 40.0 * (level - 1)
 	super()
-	collision_mask = 0
+	collision_mask = 1
 	sfx("boss")
 	fx_shake(12.0)
 
-func think(delta: float) -> Vector2:
+func build_visual() -> void:
+	membrane = part(sphere(radius), Vector3(0, radius * 0.7, 0), color, Vector3(1.4, 0.7, 1.0))
+	for i in 7:
+		var rib := part(BoxMesh.new(), Vector3(-2.7 + i * 0.9, radius * 0.7, 0), color.lightened(0.25), Vector3(0.15, radius * 1.3, radius * 1.9))
+		rib.rotation.z = (i - 3) * 0.08
+	part(sphere(0.5), Vector3(-1.0, radius * 1.1, radius * 0.85), Color.WHITE)
+	part(sphere(0.5), Vector3(1.0, radius * 1.1, radius * 0.85), Color.WHITE)
+	part(sphere(0.25), Vector3(-1.0, radius * 1.1, radius * 0.85 + 0.4), Color.BLACK)
+	part(sphere(0.25), Vector3(1.0, radius * 1.1, radius * 0.85 + 0.4), Color.BLACK)
+	mouth = part(sphere(0.5), Vector3(0, radius * 0.5, radius * 0.95), Color(0.25, 0.02, 0.05))
+	bar = Label3D.new()
+	bar.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	bar.position = Vector3(0, radius * 2.2, 0)
+	bar.font_size = 64
+	bar.pixel_size = 0.01
+	bar.modulate = Color(1, 0.4, 0.5)
+	bar.outline_size = 12
+	add_child(bar)
+
+func think(delta: float) -> Vector3:
 	ptimer -= delta
 	pulse = maxf(pulse - delta * 3.0, 0.0)
 	_update_rings(delta)
 	var p := nearest_player()
-	var move := Vector2.ZERO
-	if p: move = global_position.direction_to(p.global_position) * speed
+	var move := to_player(p).normalized() * speed if p else Vector3.ZERO
 	match phase:
 		P.IDLE:
 			if ptimer <= 0: _next_phase()
@@ -41,18 +62,15 @@ func think(delta: float) -> Vector2:
 			if ptimer <= 0:
 				_next_phase()
 			elif fmod(ptimer, 0.6) < delta:
-				rings.append([radius, {}])
-				pulse = 1.0
-				sfx("hicks")
-				fx_shake(6.0)
-			return Vector2.ZERO
+				_spawn_ring()
+			return Vector3.ZERO
 		P.INHALE:
 			for pl in alive_players():
-				var to: Vector2 = global_position - pl.global_position
-				if pl is CharacterBody2D:
-					pl.velocity += to.normalized() * 260.0 * delta * 10.0
+				var pull := flat(global_position - pl.global_position).normalized()
+				if pl is CharacterBody3D:
+					pl.velocity += pull * 40.0 * delta
 				else:
-					pl.global_position += to.normalized() * 120.0 * delta
+					pl.global_position += pull * 4.0 * delta
 			if ptimer <= 0:
 				phase = P.EXHALE
 				ptimer = 0.6
@@ -60,15 +78,15 @@ func think(delta: float) -> Vector2:
 				fx_shake(10.0)
 				for i in 16:
 					var c := Cloud.new()
-					var d := Vector2.RIGHT.rotated(i * TAU / 16.0 + t)
-					c.global_position = global_position + d * radius
-					c.vel = d * 260.0
+					var d := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 16.0 + t)
+					c.vel = d * 9.0
 					c.life = 2.5
 					get_parent().add_child(c)
-			return Vector2.ZERO
+					c.global_position = global_position + d * radius + Vector3.UP
+			return Vector3.ZERO
 		P.EXHALE:
 			if ptimer <= 0: _next_phase()
-			return Vector2.ZERO
+			return Vector3.ZERO
 		P.SPAWN:
 			if ptimer <= 0: _next_phase()
 			return move * 0.5
@@ -86,55 +104,53 @@ func _next_phase() -> void:
 			if spawner and spawner.has_method("spawn_minions"):
 				spawner.spawn_minions(global_position, 2 + level)
 
+func _spawn_ring() -> void:
+	pulse = 1.0
+	sfx("hicks")
+	fx_shake(6.0)
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	tm.rings = 48
+	var mi := MeshInstance3D.new()
+	mi.mesh = tm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1, 0.5, 0.6, 0.8)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = m
+	mi.top_level = true
+	add_child(mi)
+	mi.global_position = Vector3(global_position.x, 0.2, global_position.z)
+	rings.append([radius, {}, mi])
+
 func _update_rings(delta: float) -> void:
 	for r in rings:
-		r[0] += 300.0 * delta
+		r[0] += 10.0 * delta
+		var mi: MeshInstance3D = r[2]
+		mi.scale = Vector3(r[0], 1.0, r[0])
+		mi.material_override.albedo_color.a = clampf(1.0 - r[0] / 30.0, 0.0, 0.8)
 		for pl in alive_players():
 			if r[1].has(pl): continue
-			var d := global_position.distance_to(pl.global_position)
-			if absf(d - r[0]) < 12.0:
+			var d := flat(pl.global_position - mi.global_position).length()
+			if absf(d - r[0]) < 0.5 and pl.global_position.y < 1.0:
 				r[1][pl] = true
 				hurt_player(pl, 1.0, self)
-	rings = rings.filter(func(r): return r[0] < 900.0)
-
+	for r in rings:
+		if r[0] >= 30.0: r[2].queue_free()
+	rings = rings.filter(func(r): return r[0] < 30.0)
 
 func die() -> void:
 	fx_shake(25.0)
 	for i in 4: fx_burst(Color(1, 0.4, 0.5), 30)
+	call_al("Fx", "explosion", [global_position, 6.0])
 	sfx("explode")
 	super()
 
-func _draw() -> void:
-	var f := al("Fx")
-	if f and f.has_method("draw_diaphragm"):
-		f.draw_diaphragm(self, hp / max_hp, pulse + (0.5 if hp < max_hp * 0.5 else 0.0), radius)
-		for r in rings:
-			draw_arc(Vector2.ZERO, r[0], 0, TAU, 64, Color(1, 0.5, 0.6, clampf(1.0 - r[0] / 900.0, 0, 1)), 6)
-		return
-	_draw_fallback()
-
-func _draw_fallback() -> void:
-	var c := body_color()
+func animate(_delta: float) -> void:
 	var s := 1.0 + pulse * 0.25 + sin(t * 3.0) * 0.05
 	if phase == P.INHALE: s += 0.3 * (1.0 - ptimer / 1.8)
-	draw_set_transform(Vector2.ZERO, 0, Vector2(s * 1.4, s * 0.7))
-	draw_circle(Vector2.ZERO, radius, c.darkened(0.3))
-	draw_circle(Vector2.ZERO, radius * 0.85, c)
-	draw_set_transform(Vector2.ZERO)
-	for i in 7:
-		var x := -radius * 1.1 + i * radius * 2.2 / 6.0
-		draw_line(Vector2(x, -radius * 0.5 * s), Vector2(x * 0.8, radius * 0.5 * s), c.lightened(0.25), 3)
-	draw_circle(Vector2(-25, -10), 10, Color.WHITE)
-	draw_circle(Vector2(25, -10), 10, Color.WHITE)
-	var p := nearest_player()
-	var look := global_position.direction_to(p.global_position) * 4.0 if p else Vector2.ZERO
-	draw_circle(Vector2(-25, -10) + look, 5, Color.BLACK)
-	draw_circle(Vector2(25, -10) + look, 5, Color.BLACK)
-	var mouth := 6.0 + (16.0 if phase in [P.INHALE, P.EXHALE] else 0.0)
-	draw_circle(Vector2(0, 20), mouth, Color(0.25, 0.02, 0.05))
-	for r in rings:
-		draw_arc(Vector2.ZERO, r[0], 0, TAU, 64, Color(1, 0.5, 0.6, clampf(1.0 - r[0] / 900.0, 0, 1)), 6)
-	# HP-Balken
-	var w := radius * 2.4
-	draw_rect(Rect2(-w / 2, -radius - 24, w, 8), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(-w / 2, -radius - 24, w * hp / max_hp, 8), Color(1, 0.3, 0.4))
+	visual.scale = Vector3(s, 1.0 / sqrt(s), s)
+	mouth.scale = Vector3.ONE * (2.5 if phase in [P.INHALE, P.EXHALE] else 1.0)
+	var n := int(20.0 * hp / max_hp)
+	bar.text = "ZWERCHFELL\n" + "|".repeat(n) + ".".repeat(20 - n)

@@ -3,60 +3,49 @@ extends "res://scripts/enemies/enemy_base.gd"
 const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
 var cd := 2.0
 var cough_anim := 0.0
+var body: MeshInstance3D
 
 func _init() -> void:
 	max_hp = 5.0
-	speed = 60.0
-	radius = 20.0
+	speed = 2.4
+	radius = 0.9
 	color = Color(0.55, 0.38, 0.22)
 	score = 15
 
-func think(delta: float) -> Vector2:
+func build_visual() -> void:
+	body = part(sphere(radius), Vector3(0, radius, 0), color)
+	var head := part(sphere(0.55), Vector3(0, radius * 2.0 + 0.2, 0.15), color.lightened(0.05))
+	part(sphere(0.2), Vector3(-0.4, 0.45, 0), color.darkened(0.2), Vector3.ONE, head)
+	part(sphere(0.2), Vector3(0.4, 0.45, 0), color.darkened(0.2), Vector3.ONE, head)
+	part(sphere(0.25), Vector3(0, -0.1, 0.45), color.lightened(0.35), Vector3(1, 0.8, 1), head)
+	part(sphere(0.08), Vector3(-0.2, 0.15, 0.5), Color.BLACK, Vector3.ONE, head)
+	part(sphere(0.08), Vector3(0.2, 0.15, 0.5), Color.BLACK, Vector3.ONE, head)
+
+func think(delta: float) -> Vector3:
 	var p := nearest_player()
-	if p == null: return Vector2.ZERO
+	if p == null: return Vector3.ZERO
 	cd -= delta
 	cough_anim = maxf(cough_anim - delta, 0.0)
-	var to := p.global_position - global_position
+	var to := to_player(p)
 	var d := to.length()
-	if cd <= 0 and d < 420:
-		cough(to.normalized())
-		cd = randf_range(1.8, 3.2)
 	var dir := to.normalized()
-	if d < 160: dir = -dir
-	elif d < 240: dir = dir.orthogonal() * (1 if int(t) % 4 < 2 else -1)
+	if cd <= 0 and d < 14.0:
+		cough(dir)
+		cd = randf_range(1.8, 3.2)
+	if d < 5.0: dir = -dir
+	elif d < 8.0: dir = dir.cross(Vector3.UP) * (1.0 if int(t) % 4 < 2 else -1.0)
 	return dir * speed * (0.3 if cough_anim > 0 else 1.0)
 
-func cough(dir: Vector2) -> void:
+func cough(dir: Vector3) -> void:
 	cough_anim = 0.4
-	knockback -= dir * 120.0
+	knockback -= dir * 4.0
 	sfx("hit")
 	for i in 3:
 		var c := Cloud.new()
-		c.global_position = global_position + dir * radius
-		c.vel = dir.rotated(randf_range(-0.35, 0.35)) * randf_range(140, 210)
+		c.vel = dir.rotated(Vector3.UP, randf_range(-0.35, 0.35)) * randf_range(4.5, 7.0)
 		get_parent().add_child(c)
+		c.global_position = global_position + dir * radius + Vector3.UP * 1.4
 
-func _draw() -> void:
-	var f := al("Fx")
-	if f and f.has_method("draw_bear"):
-		f.draw_bear(self, cough_anim / 0.4, _facing())
-		return
-	_draw_fallback()
-
-func _draw_fallback() -> void:
-	var c := body_color()
-	var sq := 1.0 + (0.25 if cough_anim > 0 else 0.0)
-	draw_circle(Vector2(-12, -16), 7, c.darkened(0.2))
-	draw_circle(Vector2(12, -16), 7, c.darkened(0.2))
-	draw_set_transform(Vector2.ZERO, 0, Vector2(sq, 1.0 / sq))
-	draw_circle(Vector2.ZERO, radius, c)
-	draw_set_transform(Vector2.ZERO)
-	draw_circle(Vector2(0, 6), 8, c.lightened(0.3))
-	draw_circle(Vector2(-7, -4), 3, Color.BLACK)
-	draw_circle(Vector2(7, -4), 3, Color.BLACK)
-	if cough_anim > 0:
-		draw_circle(Vector2(0, 8), 5, Color(0.3, 0.05, 0.05))
-
-func _facing() -> Vector2:
-	var p := nearest_player()
-	return global_position.direction_to(p.global_position) if p else Vector2.RIGHT
+func animate(_delta: float) -> void:
+	var s := 1.0 + (0.25 if cough_anim > 0 else 0.0) + sin(t * 6.0) * 0.03
+	body.scale = Vector3(s, 1.0 / s, s)

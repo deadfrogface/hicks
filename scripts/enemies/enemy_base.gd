@@ -1,92 +1,140 @@
-extends CharacterBody2D
-## Basis fuer alle HICKS-Gegner. Schnittstelle fuer Kugeln/Explosionen:
-##   take_damage(dmg: float, source = null)  (source = Schuetze/Node2D oder Vector2-Knockback)
-##   Gruppe "enemies", Signal died(enemy)
-class_name EnemyBase
+extends CharacterBody3D
+## Basis fuer alle HICKS-Gegner (3D, Boden = XZ-Ebene, Y = oben).
+## Vertrag: Gruppe "enemies", take_damage(dmg, source), var radius, Signal died(enemy).
+## Spieler werden ueber player.take_damage(dmg, self) getroffen.
 
 signal died(enemy)
 
 @export var max_hp := 3.0
-@export var speed := 80.0
-@export var radius := 16.0
+@export var speed := 3.0
+@export var radius := 0.7
 @export var contact_damage := 1.0
 @export var score := 10
 @export var color := Color(0.8, 0.5, 0.3)
+@export var gravity := 20.0
+@export var hover := 0.0          # >0: schwebt in dieser Hoehe, keine Schwerkraft
 
 var hp := 3.0
-var knockback := Vector2.ZERO
+var knockback := Vector3.ZERO
 var flash := 0.0
 var dead := false
 var t := 0.0
-var _contact_cd := 0.0
 var knock_mult := 1.0
-var clamp_arena := true
+var arena := Rect2(-18, -12, 36, 24)   # XZ-Rechteck in Metern, setzt waves.gd
+var visual: Node3D
+var _contact_cd := 0.0
+var _mats: Array[StandardMaterial3D] = []
 
 func _ready() -> void:
 	hp = max_hp
 	add_to_group("enemies")
 	collision_layer = 4
 	collision_mask = 1
-	if get_node_or_null("Shape") == null:
-		var cs := CollisionShape2D.new()
-		cs.name = "Shape"
-		var c := CircleShape2D.new()
-		c.radius = radius
-		cs.shape = c
-		add_child(cs)
+	var cs := CollisionShape3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = radius
+	cs.shape = sh
+	cs.position.y = radius
+	add_child(cs)
+	visual = Node3D.new()
+	visual.name = "Visual"
+	add_child(visual)
+	build_visual()
+
+## Ueberschreiben: Mesh unter `visual` bauen (mit mat()/part()).
+func build_visual() -> void:
+	part(SphereMesh.new(), Vector3(0, radius, 0), color)
+
+func mat(c: Color, alpha := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.8
+	if alpha:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.emission_enabled = true
+	m.emission = Color.BLACK
+	_mats.append(m)
+	return m
+
+func part(mesh: Mesh, pos: Vector3, c: Color, scl := Vector3.ONE, parent: Node3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.scale = scl
+	mi.material_override = mat(c, c.a < 1.0)
+	(parent if parent else visual).add_child(mi)
+	return mi
+
+static func sphere(r: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = r
+	m.height = r * 2.0
+	m.radial_segments = 12
+	m.rings = 6
+	return m
 
 static func al(n: String) -> Node:
 	var ml := Engine.get_main_loop() as SceneTree
 	return ml.root.get_node_or_null(n) if ml else null
 
-func sfx(n: String) -> void:
-	var s := al("Sfx")
-	if s and s.has_method("play"): s.play(n, global_position)
+## Fx/Sfx tolerant aufrufen: wandelt Vector3 in Vector2(x, z), solange die API noch 2D ist.
+static func call_al(node_name: String, method: String, args: Array) -> void:
+	var n := al(node_name)
+	if n == null or not n.has_method(method): return
+	for m in n.get_method_list():
+		if m.name == method:
+			for i in mini(args.size(), m.args.size()):
+				if args[i] is Vector3 and m.args[i].type == TYPE_VECTOR2:
+					args[i] = Vector2(args[i].x, args[i].z)
+			break
+	n.callv(method, args)
 
-func fx_burst(c: Color, n: int) -> void:
-	var f := al("Fx")
-	if f and f.has_method("burst"): f.burst(global_position, c, n)
+func sfx(n: String) -> void: call_al("Sfx", "play", [n, global_position])
+func fx_burst(c: Color, n: int) -> void: call_al("Fx", "burst", [global_position + Vector3.UP * radius, c, n])
+func fx_shake(a: float) -> void: call_al("Fx", "shake", [a])
 
-func fx_shake(a: float) -> void:
-	var f := al("Fx")
-	if f and f.has_method("shake"): f.shake(a)
+static func flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0, v.z)
 
 func alive_players() -> Array:
 	var out := []
 	for p in get_tree().get_nodes_in_group("players"):
-		if not is_instance_valid(p): continue
-		if "hp" in p and p.hp <= 0: continue
-		if p.has_method("is_dead") and p.is_dead(): continue
+		if not (p is Node3D) or not is_instance_valid(p): continue
+		if p.get("dead") == true: continue
+		if p.get("hp") != null and p.hp <= 0: continue
 		out.append(p)
 	return out
 
-func nearest_player() -> Node2D:
-	var best: Node2D = null
+func nearest_player() -> Node3D:
+	var best: Node3D = null
 	var bd := INF
 	for p in alive_players():
-		var d := global_position.distance_squared_to(p.global_position)
+		var d := flat(p.global_position - global_position).length_squared()
 		if d < bd:
 			bd = d
 			best = p
 	return best
 
+func to_player(p: Node3D) -> Vector3:
+	return flat(p.global_position - global_position)
+
 static func hurt_player(p: Node, amount: float, source = null) -> void:
 	if not is_instance_valid(p): return
 	if p.has_method("take_damage"):
 		p.take_damage(amount, source)
-	elif "hp" in p:
+	elif p.get("hp") != null:
 		p.hp -= amount
 
 func take_damage(amount: float, source = null) -> void:
 	if dead: return
 	hp -= amount
-	if source is Vector2:
-		knockback += source
-	elif source is Node2D and is_instance_valid(source):
-		knockback += source.global_position.direction_to(global_position) * 160.0 * knock_mult
+	if source is Vector3:
+		knockback += source * knock_mult
+	elif source is Node3D and is_instance_valid(source):
+		knockback += flat(global_position - source.global_position).normalized() * 6.0 * knock_mult
 	flash = 0.12
-	var f := al("Fx")
-	if f and f.has_method("hit_flash"): f.hit_flash(self)
+	call_al("Fx", "hit_flash", [self])
 	sfx("hit")
 	if hp <= 0: die()
 
@@ -104,26 +152,39 @@ func _physics_process(delta: float) -> void:
 	flash = maxf(flash - delta, 0.0)
 	_contact_cd = maxf(_contact_cd - delta, 0.0)
 	var v := think(delta)
-	velocity = v + knockback
-	knockback = knockback.move_toward(Vector2.ZERO, 900.0 * delta)
+	var vy := velocity.y
+	velocity = Vector3(v.x, 0, v.z) + knockback
+	if hover > 0.0:
+		velocity.y = (hover + sin(t * 3.0) * 0.15 - global_position.y) * 6.0
+	else:
+		velocity.y = 0.0 if is_on_floor() else vy - gravity * delta
+		if global_position.y < -0.01 and not is_on_floor():
+			global_position.y = 0.0
+			velocity.y = 0.0
+	knockback = knockback.move_toward(Vector3.ZERO, 30.0 * delta)
 	move_and_slide()
-	if clamp_arena:
-		var g := get_tree().get_first_node_in_group("game")
-		if g and g.has_method("clamp_to_arena"):
-			global_position = g.clamp_to_arena(global_position, radius)
+	var a := arena.grow(-radius)
+	global_position.x = clampf(global_position.x, a.position.x, a.end.x)
+	global_position.z = clampf(global_position.z, a.position.y, a.end.y)
+	if hover <= 0.0 and global_position.y < 0.0: global_position.y = 0.0
+	var f := flat(v)
+	if f.length() > 0.1 and visual:
+		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(f.x, f.z), 10.0 * delta)
+	for m in _mats:
+		m.emission = Color(1, 1, 1) * (2.0 if flash > 0 else 0.0)
 	if contact_damage > 0 and _contact_cd <= 0:
 		for p in alive_players():
-			if global_position.distance_to(p.global_position) < radius + 14.0:
+			if to_player(p).length() < radius + 0.5:
 				hurt_player(p, contact_damage, self)
 				_contact_cd = 0.6
 				break
-	queue_redraw()
+	animate(delta)
 
-## Ueberschreiben: gibt Wunschgeschwindigkeit zurueck.
-func think(_delta: float) -> Vector2:
+## Ueberschreiben: Wunschgeschwindigkeit (XZ) zurueckgeben.
+func think(_delta: float) -> Vector3:
 	var p := nearest_player()
-	if p == null: return Vector2.ZERO
-	return global_position.direction_to(p.global_position) * speed
+	return to_player(p).normalized() * speed if p else Vector3.ZERO
 
-func body_color() -> Color:
-	return Color.WHITE if flash > 0 else color
+## Ueberschreiben fuer Mesh-Animation.
+func animate(_delta: float) -> void:
+	pass
