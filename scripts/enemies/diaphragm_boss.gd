@@ -322,7 +322,19 @@ func die() -> void:
 func animate(_delta: float) -> void:
 	var s := 1.0 + pulse * 0.25 + sin(t * 3.0) * 0.05
 	if phase == P.INHALE: s += 0.3 * (1.0 - ptimer / 1.8)
-	visual.scale = Vector3(s, 1.0 / sqrt(s), s)
+	var sy := 1.0 / sqrt(s)
+	if phase == P.TELL:
+		# Wind-up: Boss duckt sich, bevor der Angriff kommt (Slam lehnt Richtung Ziel)
+		var w := 1.0 - clampf(ptimer / TELL_TIME, 0.0, 1.0)
+		s *= 1.0 + 0.18 * w
+		sy *= 1.0 - 0.3 * w
+		if tell_next == P.SLAM:
+			var d := flat(slam_to - global_position)
+			if d.length() > 0.1: visual.rotation.y = lerp_angle(visual.rotation.y, face_angle(d), 0.3)
+			visual.rotation.x = -0.25 * w
+	else:
+		visual.rotation.x = lerpf(visual.rotation.x, 0.0, 0.3)
+	visual.scale = Vector3(s, sy, s)
 	if model:
 		fx_anim("animate_diaphragm", [clampf(pulse + (0.5 if hp < max_hp * 0.5 else 0.0), 0.0, 1.0)])
 	else:

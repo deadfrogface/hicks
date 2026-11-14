@@ -99,7 +99,9 @@ func _begin_wave(n: int) -> void:
 	if n % 5 == 0:
 		to_spawn.append("boss")
 	else:
-		var count := 4 + int(n * 2.5) + int((players - 1) * (2.0 + n * 0.12))
+		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
+		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
+		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else 0.65))))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
@@ -197,13 +199,14 @@ func _spawn(kind: String, at = null) -> Node:
 			e.position = at if at is Vector3 else _edge_point()
 	var pc := player_count()
 	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.07) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.08)
+	hp_scale *= 1.0 + maxi(0, wave - 10) * 0.1
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
-		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1) * (0.75 if is_solo() else 1.0)
+		e.contact_damage *= (1.0 + maxi(0, wave - 3) * 0.1 + maxi(0, wave - 10) * 0.05) * (0.75 if is_solo() else 1.0)
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, 0.3) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
+		if wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
