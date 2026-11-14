@@ -9,6 +9,7 @@ extends Node
 ##   get_move3/get_aim3(pid, cam=null) -> Vector3 auf XZ (3D, Maus-Zielen per Raycast im eigenen Split-Viewport)
 ##   solo = true: alle Geräte steuern P1, kein weiterer Beitritt
 ##   rumble(pid, weak, strong, dur), rumble_event(pid, "hicks"|"hit"|"chili"|...), rumble_enabled, rumble_strength
+##   Umbelegen: start_capture(pid, action) -> Signal rebound(action, label); reset_bindings(); glyph() folgt
 ##   HICKS_BOT=1: alle Spieler werden Test-Bots (set_bot(pid, on))
 ##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
@@ -68,12 +69,16 @@ func _ready() -> void:
 	process_priority = -1000
 	process_physics_priority = -1000
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	load_bindings()
 	_autojoin_env.call_deferred()
 	var dbg = load("res://scripts/input/input_debug.gd")
 	if dbg:
 		add_child.call_deferred(dbg.new())
 
 func _input(e: InputEvent) -> void:
+	if not _capture.is_empty():
+		_capture_input(e)
+		return
 	if e is InputEventMouseMotion and e.relative.length() > 2.0:
 		_mouse_active = true
 		if solo and slots[0] != null:
@@ -168,22 +173,116 @@ func _trigger(dev: int, axis: int) -> bool:
 	_trig_state[k] = on
 	return on
 
-func _raw(dev: int, a: String) -> bool:
-	if dev == KEYBOARD:
-		match a:
-			"chili": return Input.is_physical_key_pressed(KEY_E) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-			"water": return Input.is_physical_key_pressed(KEY_Q)
-			"dash": return Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SPACE)
-			"confirm": return Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_KP_ENTER)
-			"pause": return Input.is_physical_key_pressed(KEY_ESCAPE) or Input.is_physical_key_pressed(KEY_P)
-		return false
-	match a:
-		"chili": return _trigger(dev, JOY_AXIS_TRIGGER_RIGHT) or Input.is_joy_button_pressed(dev, JOY_BUTTON_RIGHT_SHOULDER)
-		"water": return _trigger(dev, JOY_AXIS_TRIGGER_LEFT) or Input.is_joy_button_pressed(dev, JOY_BUTTON_LEFT_SHOULDER)
-		"dash": return Input.is_joy_button_pressed(dev, JOY_BUTTON_B)      # Kreis
-		"confirm": return Input.is_joy_button_pressed(dev, JOY_BUTTON_A)   # Kreuz
-		"pause": return Input.is_joy_button_pressed(dev, JOY_BUTTON_START) # Options
+# ---------- Belegung (umbelegbar: chili, water, dash) ----------
+signal rebound(action: String, label: String)
+signal capture_cancelled
+const REBINDABLE := ["chili", "water", "dash"]
+const DEFAULT_PAD := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"], "confirm": ["b:0"], "pause": ["b:6"]}
+const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P]}
+const CFG_PATH := "user://input.cfg"
+var bind_pad := DEFAULT_PAD.duplicate(true)
+var bind_key := DEFAULT_KEY.duplicate(true)
+var _capture := {}   # {pid, action, kb}
+
+func _code_on(dev: int, code: String) -> bool:
+	var t := code.substr(0, 1)
+	var id := int(code.substr(2))
+	match t:
+		"b": return Input.is_joy_button_pressed(dev, id)
+		"t": return _trigger(dev, id)
+		"k": return Input.is_physical_key_pressed(id)
+		"m": return Input.is_mouse_button_pressed(id)
 	return false
+
+func _raw(dev: int, a: String) -> bool:
+	var codes: Array = (bind_key if dev == KEYBOARD else bind_pad).get(a, [])
+	for c in codes:
+		if _code_on(dev, c):
+			return true
+	return false
+
+const PAD_NAMES := {"b:0": "✕", "b:1": "○", "b:2": "□", "b:3": "△", "b:4": "SHARE", "b:6": "OPTIONS", "b:7": "L3", "b:8": "R3", "b:9": "L1", "b:10": "R1", "b:11": "↑", "b:12": "↓", "b:13": "←", "b:14": "→", "b:15": "TOUCH", "t:4": "L2", "t:5": "R2"}
+func code_label(code: String) -> String:
+	if PAD_NAMES.has(code):
+		return PAD_NAMES[code]
+	match code.substr(0, 1):
+		"k": return OS.get_keycode_string(int(code.substr(2)))
+		"m": return ["", "Linksklick", "Rechtsklick", "Mittelklick"][clampi(int(code.substr(2)), 0, 3)]
+		"b": return "Taste %s" % code.substr(2)
+	return code
+
+## Nächste Taste des Spielers (Pad oder Tastatur) wird neue Hauptbelegung von action. Options/Esc bricht ab.
+func start_capture(pid: int, action: String) -> void:
+	if not action in REBINDABLE:
+		return
+	_capture = {"pid": pid, "action": action, "dev": device_of(pid) if is_joined(pid) else -999}
+
+func cancel_capture() -> void:
+	if not _capture.is_empty():
+		_capture = {}
+		capture_cancelled.emit()
+
+func is_capturing() -> bool:
+	return not _capture.is_empty()
+
+func _capture_input(e: InputEvent) -> void:
+	var dev: int = _capture.dev
+	var code := ""
+	var kb := false
+	if e is InputEventJoypadButton and e.pressed and (dev == -999 or e.device == dev):
+		if e.button_index == JOY_BUTTON_START:
+			cancel_capture(); return
+		if e.button_index == JOY_BUTTON_A:
+			return   # ✕ bleibt Bestätigen
+		code = "b:%d" % e.button_index
+	elif e is InputEventJoypadMotion and (dev == -999 or e.device == dev) and e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and e.axis_value > 0.6:
+		code = "t:%d" % e.axis
+	elif e is InputEventKey and e.pressed and not e.echo and (dev == -999 or dev == KEYBOARD):
+		if e.physical_keycode == KEY_ESCAPE:
+			cancel_capture(); return
+		if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_W, KEY_A, KEY_S, KEY_D]:
+			return
+		code = "k:%d" % e.physical_keycode
+		kb = true
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE] and (dev == -999 or dev == KEYBOARD):
+		code = "m:%d" % e.button_index
+		kb = true
+	if code == "":
+		return
+	var act: String = _capture.action
+	var tbl: Dictionary = bind_key if kb else bind_pad
+	# Konflikt: andere Aktion mit derselben Taste bekommt die alte Belegung
+	var old: Array = tbl[act].duplicate()
+	for other in REBINDABLE:
+		if other != act and code in tbl[other]:
+			tbl[other].erase(code)
+			if tbl[other].is_empty() and not old.is_empty():
+				tbl[other].append(old[0])
+	tbl[act] = [code]
+	_capture = {}
+	save_bindings()
+	get_viewport().set_input_as_handled()
+	rebound.emit(act, code_label(code))
+
+func reset_bindings() -> void:
+	bind_pad = DEFAULT_PAD.duplicate(true)
+	bind_key = DEFAULT_KEY.duplicate(true)
+	save_bindings()
+
+func save_bindings() -> void:
+	var c := ConfigFile.new()
+	for a in REBINDABLE:
+		c.set_value("pad", a, bind_pad[a])
+		c.set_value("key", a, bind_key[a])
+	c.save(CFG_PATH)
+
+func load_bindings() -> void:
+	var c := ConfigFile.new()
+	if c.load(CFG_PATH) != OK:
+		return
+	for a in REBINDABLE:
+		bind_pad[a] = c.get_value("pad", a, bind_pad[a])
+		bind_key[a] = c.get_value("key", a, bind_key[a])
 
 # ---------- Spieler/Slots ----------
 func _join(dev: int) -> int:
@@ -570,12 +669,15 @@ func set_bot(pid: int, on: bool) -> void:
 		bots.erase(pid)
 
 # ---------- Tastennamen fürs HUD ----------
-const GLYPH_PAD := {"chili": "R2", "water": "L2", "dash": "○", "confirm": "✕", "pause": "OPTIONS", "move": "L-Stick", "aim": "R-Stick"}
-const GLYPH_KEY := {"chili": "E", "water": "Q", "dash": "Shift", "confirm": "Enter", "pause": "Esc", "move": "WASD", "aim": "Maus/Pfeile"}
-## Tastenname für Hinweise. pid < 0 oder nicht beigetreten: Pad, wenn einer steckt.
+## Tastenname für Hinweise (folgt der Belegung). pid < 0 oder nicht beigetreten: Pad, wenn einer steckt.
 func glyph(pid: int, action: String) -> String:
 	var kb := is_keyboard(pid) if is_joined(pid) else Input.get_connected_joypads().is_empty()
-	return (GLYPH_KEY if kb else GLYPH_PAD).get(action, action)
+	if action == "move":
+		return "WASD" if kb else "L-Stick"
+	if action == "aim":
+		return "Maus/Pfeile" if kb else "R-Stick"
+	var codes: Array = (bind_key if kb else bind_pad).get(action, [])
+	return code_label(codes[0]) if not codes.is_empty() else action
 
 # ---------- Rumble ----------
 var rumble_enabled := true
