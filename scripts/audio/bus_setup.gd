@@ -1,0 +1,49 @@
+## BusSetup – creates the HICKS! audio buses + protective effects if missing.
+##   Master  <- HardLimiter (ceiling -0.5 dBFS)  – 4 players at full chaos never clip
+##   SFX     -> Master, Compressor (thr -10 dB, 4:1, fast) – tames stacked hiccups/shots
+##   Music   -> Master
+## Idempotent: safe to call repeatedly (sfx.gd _enter_tree, bake_audio.gd for the .tres).
+extends RefCounted
+
+const SFX_BUS := &"SFX"
+const MUSIC_BUS := &"Music"
+const LIMITER_CEILING_DB := -0.5
+
+
+static func ensure() -> void:
+	_ensure_bus(MUSIC_BUS)
+	_ensure_bus(SFX_BUS)
+	var master := AudioServer.get_bus_index(&"Master")
+	if master != -1 and not _has_effect(master, "Limiter"):
+		var lim: AudioEffect
+		if ClassDB.class_exists("AudioEffectHardLimiter"):
+			lim = ClassDB.instantiate("AudioEffectHardLimiter")
+			lim.set("ceiling_db", LIMITER_CEILING_DB)
+		else:
+			lim = AudioEffectLimiter.new()
+			lim.ceiling_db = LIMITER_CEILING_DB
+		AudioServer.add_bus_effect(master, lim)
+	var sfx := AudioServer.get_bus_index(SFX_BUS)
+	if sfx != -1 and not _has_effect(sfx, "Compressor"):
+		var c := AudioEffectCompressor.new()
+		c.threshold = -10.0
+		c.ratio = 4.0
+		c.attack_us = 500.0
+		c.release_ms = 150.0
+		c.gain = 0.0
+		AudioServer.add_bus_effect(sfx, c)
+
+
+static func _ensure_bus(bus: StringName) -> void:
+	if AudioServer.get_bus_index(bus) == -1:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, bus)
+		AudioServer.set_bus_send(i, &"Master")
+
+
+static func _has_effect(bus: int, needle: String) -> bool:
+	for i in AudioServer.get_bus_effect_count(bus):
+		if AudioServer.get_bus_effect(bus, i).get_class().contains(needle):
+			return true
+	return false

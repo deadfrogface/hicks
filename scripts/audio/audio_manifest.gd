@@ -91,4 +91,6 @@ const SFX_KEYS := [
 	"boss_stinger_v1",
 	"boss_stinger_v2",
 	"boss_stinger_v3",
+	"game_over_v0",
+	"victory_v0",
 ]
