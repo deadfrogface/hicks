@@ -46,6 +46,11 @@ func _process(delta: float) -> void:
 		if hud and hud.has_method("_chain_show"):
 			hud._chain_show(get_tree().get_nodes_in_group("players").size(), 7)
 			hud._on_arena("nachtmarkt")
+	if OS.get_environment("HICKS_POWERUP") == "1" and frame == 140:
+		for p in get_tree().get_nodes_in_group("players"):
+			if p.has_method("powerup"):
+				p.powerup("turbo" if int(p.get("pid")) % 2 == 0 else "schild")
+				if int(p.get("pid")) == 0: p.powerup("schild")
 	if OS.get_environment("HICKS_PERK") == "1" and frame == 140:
 		var g := get_tree().get_first_node_in_group("game")
 		if g and g.has_method("offer_perks"): g.offer_perks()

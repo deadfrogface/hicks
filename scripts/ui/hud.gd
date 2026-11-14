@@ -191,6 +191,18 @@ func _draw() -> void:
 		var frost := float(UiUtil.prop(p, ["frost_t"], 0.0))
 		if frost > 0.0 and not dead:
 			_badge(bo, font, "FROST %.1f" % frost, Color("9fe8ff"), 1.0)
+			bo.y += 34
+		# Versus-Power-ups (Core: turbo_t / shield_t), blinken in der letzten 1,5 s
+		var turbo := float(UiUtil.prop(p, ["turbo_t"], 0.0))
+		if turbo > 0.0 and not dead and (turbo > 1.5 or fmod(t * 6.0, 1.0) > 0.35):
+			_badge(bo, font, "TURBO %.1f" % turbo, Color("ffe14d"), 1.0 + 0.06 * sin(t * 20.0))
+			bo.y += 34
+		var shield := float(UiUtil.prop(p, ["shield_t"], 0.0))
+		if shield > 0.0 and not dead:
+			if shield > 1.5 or fmod(t * 6.0, 1.0) > 0.35:
+				_badge(bo, font, "SCHILD %.1f" % shield, Color("6be0ff"), 1.0)
+			draw_arc(o + Vector2(36, 35), 24, 0, TAU, 32, Color("6be0ff", 0.6 + 0.4 * sin(t * 6.0)), 3)
+			bo.y += 34
 		if p.is_in_group("downed") and p.has_method("revive_progress"):
 			var rp: float = clamp(float(p.revive_progress()), 0.0, 1.0)
 			draw_arc(o + Vector2(36, 35), 26, -PI / 2, -PI / 2 + TAU * rp, 32, Color("7dff6b"), 5)
