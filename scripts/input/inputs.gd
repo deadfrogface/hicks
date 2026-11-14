@@ -1071,6 +1071,17 @@ func _tutorial_hook() -> void:
 func _on_pickup(pid: int, kind) -> void:
 	if str(kind).to_lower().begins_with("gurk"):
 		rumble_event(pid, "gurke")
+	elif kind == "turbo" or kind == "schild":
+		rumble_event(pid, "powerup")
+
+## Schild-Bruch (shield_t springt von >0.15 auf 0): harter Stoß.
+var _shield_prev := [0.0, 0.0, 0.0, 0.0]
+func _shield_tick() -> void:
+	for pid in MAX_PLAYERS:
+		var n = _player_node(pid) if is_joined(pid) else null
+		var st := float(n.get("shield_t")) if n is Node and n.get("shield_t") != null else 0.0
+		if st <= 0.0 and _shield_prev[pid] > 0.15: rumble_event(pid, "shield_break")
+		_shield_prev[pid] = st
 
 ## Wasabi-Wal SOG (phase 2): ziehendes Dauer-Rumble, stärker je näher am Maul und je länger der Sog läuft.
 func _whale_suck_tick() -> void:
@@ -1328,6 +1339,7 @@ func _grillmeister_tick() -> void:
 	if get_tree().paused: return
 	_elite_tick_rumble()
 	_snack_tick_rumble()
+	_shield_tick()
 	var hz := _group("hazards")
 	var now_ids := {}
 	for h in hz:
@@ -1545,6 +1557,14 @@ func _nearest(group: String, from: Vector3, max_d := 1e9):
 			best = e
 	return best
 
+## Versus-Deckung (game.cover_hit) zwischen a und b?
+func _cover_blocks(a: Vector3, b: Vector3) -> bool:
+	var g = _game_node()
+	if g == null or not g.has_method("cover_hit"): return false
+	for i in range(1, 8):
+		if g.cover_hit(a.lerp(b, i / 8.0)): return true
+	return false
+
 ## Versus (Core 1af6f71): game.versus -> Bots zielen auf den nächsten lebenden Gegenspieler.
 func _is_versus() -> bool:
 	var g = get_tree().get_first_node_in_group("game")
@@ -1591,11 +1611,13 @@ func _bot_think(pid: int) -> void:
 		elif d < 5.0:
 			mv -= dir * 1.2                 # Abstand halten
 		mv += dir.orthogonal() * (0.7 if pid % 2 == 0 else -0.7)   # umkreisen
+		if vs and _cover_blocks(pos, e.global_position):   # Deckung im Weg: kräftig flankieren statt in den Block ballern
+			mv += dir.orthogonal() * (1.4 if pid % 2 == 0 else -1.4) + dir * 0.4
 		if d < 3.0 and randf() < 0.05:
 			act["dash"] = true
-	var pk = _nearest("pickups", pos, 12.0)
+	var pk = _nearest("pickups", pos, 20.0 if vs else 12.0)   # Versus: Turbo/Schild aktiv holen
 	if pk:
-		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * 0.8
+		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * (1.2 if vs else 0.8)
 	# Koop-Revive: umgefallenen Mitspieler (Gruppe downed) bis ~5 m anlaufen und anhicksen (zielen)
 	var rv_lvl := int((n.get("perks") as Dictionary).get("revive", 0)) if n.get("perks") is Dictionary else 0
 	var dn = null if vs else _nearest("downed", pos, 22.0 + 8.0 * rv_lvl)   # Revive-Rolle läuft weiter zum Helfen
@@ -1634,10 +1656,15 @@ func _bot_think(pid: int) -> void:
 				act["dash"] = true
 	# zur Mitte zurück, wenn am Rand
 	# Arena 60x34 (x -30..30, z -17..17): nur nahe der Wand zurückdrücken
-	if absf(pos.x) > 26.0 - ice_m * 1.5:
-		mv.x -= signf(pos.x) * 0.8
-	if absf(pos.z) > 13.0 - ice_m * 1.5:
-		mv.y -= signf(pos.z) * 0.8
+	var pr = _game_node().get("play_rect") if _game_node() else null
+	var hx := 26.0; var hz := 13.0; var cx := 0.0; var cz := 0.0
+	if pr is Rect2:   # Versus-Arena 32x20 (Core 3a2698b)
+		hx = pr.size.x * 0.5 - 4.0; hz = pr.size.y * 0.5 - 4.0
+		cx = pr.get_center().x; cz = pr.get_center().y
+	if absf(pos.x - cx) > hx - ice_m * 1.5:
+		mv.x -= signf(pos.x - cx) * 0.8
+	if absf(pos.z - cz) > hz - ice_m * 1.5:
+		mv.y -= signf(pos.z - cz) * 0.8
 	mv = mv.limit_length(1.0)
 	if ice_m > 0.3:   # auf Eis weich gegenlenken statt zappeln
 		mv = (b.get("move", Vector2.ZERO) as Vector2).lerp(mv, clampf(tr + 0.25, 0.3, 1.0))
@@ -1925,6 +1952,8 @@ const RUMBLE_PATTERNS := {
 	"sticky": [[0.18, 0.0, 0.14, 0.0]],   # zäh, tief
 	"elite_tell": [[0.3, 0.0, 0.08, 0.06], [0.3, 0.0, 0.08, 0.06], [0.1, 0.6, 0.18, 0.0]],   # Gold-Stampfer: tick-tick-WUMM
 	"ek_tell": [[0.0, 0.15, 0.12, 0.08], [0.1, 0.3, 0.12, 0.08], [0.25, 0.5, 0.15, 0.0]],   # Frostkreis knistert unter dir   # Kufen-Surren beim Rutschen
+	"powerup": [[0.2, 0.3, 0.06, 0.03], [0.0, 0.6, 0.12, 0.0]],
+	"shield_break": [[0.9, 0.5, 0.12, 0.0], [0.3, 0.2, 0.1, 0.0]],
 	"snack_tell": [[0.15, 0.3, 0.07, 0.05], [0.15, 0.3, 0.07, 0.05], [0.0, 0.5, 0.1, 0.0]],
 	"softeis_tell": [[0.0, 0.2, 0.06, 0.1], [0.0, 0.35, 0.06, 0.1], [0.2, 0.5, 0.08, 0.0]],   # Kanone lädt auf dich   # Kettenblitz-Zap
 	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
@@ -1934,9 +1963,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "sticky": 0.35, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
