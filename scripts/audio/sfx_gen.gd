@@ -10,7 +10,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger", "game_over", "victory",
 	"llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit", "elite_die",
 	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause",
-	"mega_hicks", "overheat"]
+	"mega_hicks", "overheat",
+	"mole_dig", "mole_emerge", "mole_warn", "mole_burp"]
 const HICKS_PITCH := [1.0, 1.3, 0.78, 1.6]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
@@ -19,7 +20,8 @@ const SFX_VARIANTS := 3
 const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
 	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 8,   # player p uses variants 2p, 2p+1 (voice pitch per player)
-	"overheat": 4}     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"overheat": 4,
+	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 2, "mole_burp": 3}     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -32,6 +34,7 @@ const LOUDNESS_DB := {
 	"ambient_loop": -28.0,  # arena ambience bed (whole-loop RMS), well below the music
 	"steam_loop": -21.0,    # per-player overheat hiss loop (whole-loop RMS)
 	"kettle_loop": -20.0,   # per-player >=90 % kettle whistle + alarm loop
+	"dazed_loop": -22.0,    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
 	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
@@ -42,6 +45,7 @@ const CATEGORY := {
 	"llama_spit": "voice", "puddle_splat": "impact", "puddle_step": "ambient",
 	"elite_spawn": "jingle", "elite_hit": "impact", "elite_die": "impact",
 	"mega_hicks": "impact", "overheat": "ambient",
+	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
 }
 const PEAK_CEILING := 0.95
@@ -56,6 +60,7 @@ const MUSIC_TRACKS := {
 	"ambient": 2100,   # arena ambience loop (~12.2 s), not a music track
 	"steam": 1000,     # overheat hiss loop (~5.8 s), not a music track
 	"kettle": 1000,    # overheat kettle/alarm loop (~5.8 s), not a music track
+	"mole_dazed": 350, # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
 ## Boss key per phase in semitones over E (P3 F, P4 F#); stingers use the same root.
@@ -759,6 +764,94 @@ func _gen_overheat(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	return b
 
 
+## Burp mole: earthy digging – scratchy claw scrapes over a dull rumble.
+func _gen_mole_dig(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := rng.randf_range(0.55, 0.75)
+	var b := Synth.buf(dur)
+	var rum := Synth.noise(dur, 0.04, dur * 0.6, 0.03, rng)
+	Synth.mix_into(b, rum, 0, 3.0)
+	Synth.mix_into(b, Synth.sweep(dur * 0.8, rng.randf_range(60.0, 75.0), 40.0, 0, 0.03, dur * 0.4), 0, 0.6)
+	var t := 0.0
+	while t < dur - 0.08:
+		var sc := Synth.noise(rng.randf_range(0.03, 0.06), 0.002, 0.03, rng.randf_range(0.3, 0.6), rng)
+		var sc2 := Synth.resonate(sc, rng.randf_range(1800.0, 2600.0), rng.randf_range(900.0, 1400.0), 600.0)
+		Synth.mix_into(b, sc2, int(t * R), rng.randf_range(0.25, 0.5))
+		t += rng.randf_range(0.05, 0.11)
+	for k in 4:   # pebbles
+		Synth.mix_into(b, Synth.sweep(0.02, rng.randf_range(900.0, 1600.0), 600.0, 2, 0.001, 0.012), int(rng.randf_range(0.0, dur - 0.05) * R), 0.25)
+	return b
+
+
+## Burp mole surfacing: dirt eruption – thump, crumbling soil, pebbles.
+func _gen_mole_emerge(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.6)
+	Synth.mix_into(b, Synth.sweep(0.3, rng.randf_range(95.0, 120.0), 38.0, 0, 0.002, 0.14), 0, 1.0)
+	Synth.mix_into(b, Synth.noise(0.45, 0.004, 0.2, 0.1, rng), 0, 1.2)
+	Synth.mix_into(b, Synth.noise(0.2, 0.001, 0.07, 0.5, rng), 0, 0.3)
+	for k in 9:
+		Synth.mix_into(b, Synth.sweep(0.025, rng.randf_range(800.0, 2000.0), 500.0, 2, 0.001, 0.015), int(rng.randf_range(0.05, 0.5) * R), rng.randf_range(0.1, 0.3))
+	return b
+
+
+## Burp mole warning: exactly WARN_S of rising belly rumble + gurgling bubbles, swelling to
+## the burst and cut right before it (the burst itself is mole_burp).
+const MOLE_WARN_S := 0.8
+func _gen_mole_warn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var n := int((MOLE_WARN_S - 0.015) * R)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var ph := 0.0
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / R
+		var f := lerpf(42.0, 95.0, k * k) * (1.0 + 0.06 * v)
+		ph = fmod(ph + f / R, 1.0)
+		var trem := 0.65 + 0.35 * sin(TAU * lerpf(6.0, 22.0, k) * t)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.02, 0.08, k)
+		b[i] = (Synth.osc(2, ph) * 0.8 + lp * 2.5) * trem * lerpf(0.25, 1.0, k * k)
+	var t2 := 0.04
+	while t2 < MOLE_WARN_S - 0.06:
+		var k2 := t2 / MOLE_WARN_S
+		var fb := rng.randf_range(180.0, 300.0) * lerpf(1.0, 1.8, k2)
+		Synth.mix_into(b, Synth.sweep(0.05, fb, fb * 1.7, 0, 0.004, 0.035), int(t2 * R), lerpf(0.2, 0.55, k2))
+		t2 += lerpf(0.11, 0.035, k2) * rng.randf_range(0.8, 1.2)
+	return b
+
+
+## Burp mole burst: huge low formant burp + sub boom + shockwave whoosh + dirt.
+func _gen_mole_burp(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := rng.randf_range(0.9, 1.1)
+	var n := int(dur * R)
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var f0 := rng.randf_range(48.0, 62.0)
+	var ph := 0.0
+	var jit := 0.0
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		jit += (rng.randf_range(-1.0, 1.0) - jit) * 0.03
+		var f := f0 * (1.0 + 0.35 * sin(PI * minf(k * 1.6, 1.0)) - 0.35 * k) * (1.0 + jit * 0.3)
+		ph = fmod(ph + f / R, 1.0)
+		var e := minf(t / 0.015, 1.0) * pow(1.0 - k, 0.7) * (0.7 + 0.3 * sin(TAU * 17.0 * t))
+		src[i] = (Synth.osc(3, ph) * 0.75 + Synth.osc(1, ph, 0.25) * 0.25) * e
+	var a := Synth.resonate(src, 420.0, 300.0, 110.0)
+	var c := Synth.resonate(src, 850.0, 650.0, 160.0)
+	var b := Synth.buf(dur + 0.2)
+	for i in n:
+		b[i] = tanh((a[i] + c[i] * 0.55 + src[i] * 0.12) * 1.8)
+	Synth.mix_into(b, Synth.sweep(0.7, 85.0, 28.0, 0, 0.002, 0.3), 0, 1.3)     # sub boom
+	var wh := Synth.noise(0.6, 0.03, 0.25, 0.6, rng)                            # shockwave whoosh
+	Synth.mix_into(b, Synth.resonate(wh, 1800.0, 350.0, 450.0), int(0.02 * R), 1.0)
+	Synth.mix_into(b, Synth.noise(0.4, 0.002, 0.15, 0.12, rng), 0, 0.9)        # dirt burst
+	return b
+
+
 # ---------------------------------------------------------------- music
 
 ## Renders a music track to PCM16 bytes (thread-safe; no Resources here).
@@ -785,6 +878,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 		var target: float = LOUDNESS_DB.music
 		if key == "ambient" or key == "steam" or key == "kettle":
 			target = LOUDNESS_DB[key + "_loop"] if key != "ambient" else LOUDNESS_DB.ambient_loop
+		elif key == "mole_dazed":
+			target = LOUDNESS_DB.dazed_loop
 		if key == "boss_p4":
 			target += 1.0   # final phase may be a touch hotter
 		_gain_cache[key] = db_to_linear(target) / maxf(Synth.rms(ref), 0.0001)
@@ -809,6 +904,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_steam_bed(out, rng)
 	elif track == "kettle":
 		_kettle_bed(out, rng)
+	elif track == "mole_dazed":
+		_dazed_bed(out, rng)
 	else:
 		_song_boss(out, STEP, rng, int(track.substr(6)))
 	return out
@@ -1070,6 +1167,36 @@ func _kettle_bed(out: PackedFloat32Array, _rng: RandomNumberGenerator) -> void:
 	for k in beeps:
 		var at := int(float(k) / beeps * n)
 		Synth.mix_wrap(out, _chip_note(1050.0, int(0.08 * R), 1, 0.5, false), at, 0.6)
+
+
+## Burp mole dazed loop: cartoon birdies circling (tweets panning in/out via level) + soft whimper.
+## All periodic parts have whole cycles per loop; events are wrap-mixed -> seamless.
+func _dazed_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var loop_s := float(n) / R
+	var circ := roundf(1.5 * loop_s) / loop_s   # "circling" level LFO
+	var tweets := 10
+	for k in tweets:
+		var at := int(float(k) / tweets * n + rng.randf_range(-0.03, 0.03) * R)
+		var fb := rng.randf_range(2600.0, 3600.0)
+		var tw := Synth.sweep(0.07, fb, fb * rng.randf_range(1.25, 1.5), 0, 0.004, 0.05)
+		var tw2 := Synth.sweep(0.05, fb * 1.3, fb * 0.95, 0, 0.003, 0.035)
+		var lvl := 0.5 + 0.5 * sin(TAU * circ * float(at) / R)
+		Synth.mix_wrap(out, tw, at, 0.25 + 0.35 * lvl)
+		Synth.mix_wrap(out, tw2, at + int(0.075 * R), 0.2 + 0.3 * lvl)
+	# whimper: two soft falling "mmh" moans per loop
+	for k in 2:
+		var at := int((0.2 + 0.5 * k) * n)
+		var w := Synth.sweep(0.45, rng.randf_range(520.0, 600.0), 380.0, 2, 0.08, 0.3)
+		var wv := Synth.resonate(w, 700.0, 500.0, 200.0)
+		Synth.mix_wrap(out, wv, at, 0.35)
+	# faint "spinning" whistle, whole cycles
+	var f := roundf(1500.0 * loop_s) / loop_s
+	var wob := roundf(3.0 * loop_s) / loop_s
+	for i in n:
+		var t := float(i) / R
+		out[i] += sin(TAU * f * t + 3.0 * sin(TAU * wob * t)) * 0.025
 
 
 func _chip_note(freq: float, samples: int, wave: int, duty: float, hic: bool) -> PackedFloat32Array:
