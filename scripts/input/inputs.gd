@@ -1354,6 +1354,8 @@ func _grillmeister_tick() -> void:
 		if not fc_now.has(id): _fc_seen.erase(id)
 	for m in _group("minibosses"):
 		if not is_instance_valid(m): continue
+		if m.has_signal("raged") and not m.is_connected("raged", _on_raged):
+			m.connect("raged", _on_raged)
 		if _script_is(m, "suppenkasper.gd"):   # DAMPF!: Ring r3.2 um den Kasper (TELL=1, STEAM=2)
 			var sid: int = m.get_instance_id()
 			var sst: int = int(m.state)
@@ -1382,6 +1384,14 @@ func _grillmeister_tick() -> void:
 						near = minf(near, _xz(n.global_position).distance_to(_xz(g.global_position)))
 				if st == 2 and near < 6.0: rumble_event(pid, "flambe_tell")
 				elif st == 3 and near < 8.0: rumble_event(pid, "flambe", 1.0 if near < 3.5 else 0.4)
+
+## Miniboss wird wütend (<40 % HP): kurzer Doppelstoß für alle in 20 m.
+func _on_raged(e = null) -> void:
+	if not (e is Node3D) or not is_instance_valid(e): return
+	for pid in joined_pids():
+		var n = _player_node(pid)
+		if n is Node3D and _xz(n.global_position).distance_to(_xz(e.global_position)) < 20.0:
+			rumble_event(pid, "boss_stomp", 0.7)
 
 func _xz(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z)
