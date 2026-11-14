@@ -8,6 +8,7 @@ var connected := {}   # instance_id -> true
 var t := 0.0
 var join_time := {}  # pid -> t beim Beitritt
 var boss_seen_max := 0.0
+var solo_started := false
 var leave_prog := {}  # pid -> [progress, t]
 
 func _ready() -> void:
@@ -24,7 +25,8 @@ func _process(delta: float) -> void:
 		var inp := UiUtil.autoload("Inputs")
 		if inp and "join_enabled" in inp:
 			var n := get_tree().get_nodes_in_group("players").size() + get_tree().get_nodes_in_group("downed").size()
-			inp.join_enabled = n == 0
+			if n > 0: solo_started = true
+			inp.join_enabled = n == 0 and not solo_started
 	wave_flash = max(0.0, wave_flash - delta)
 	for k in hic_flash.keys():
 		hic_flash[k] = max(0.0, hic_flash[k] - delta * 3.0)
