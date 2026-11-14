@@ -1,5 +1,5 @@
-extends Node3D
-## HICKS player (3D). Owned by Core.
+extends CharacterBody3D
+## HICKS player (3D, CharacterBody3D with gravity). Owned by Core.
 ## The gun ONLY fires on a hiccup. R2 chili = faster hiccups + heat, L2 water = cools + slower.
 ## Heat 100 => boom (area damage, death). O = burp dash.
 signal hiccup(player: Node)
@@ -15,6 +15,8 @@ const HICK_MIN := 0.6
 const HICK_MAX := 2.0
 const BOOM_RADIUS := 6.0
 const BURP_RADIUS := 2.2
+const GRAVITY := 24.0
+const HOP_VEL := 5.0
 
 var pid := 0
 var color := Color.WHITE
@@ -32,7 +34,6 @@ var aim := Vector3(1, 0, 0)   # x/z
 var vel := Vector3.ZERO
 var hick_timer := 1.0
 var hick_interval := 1.0
-var hop := 0.0
 var squash := 0.0
 var dash_t := 0.0
 var dash_cd := 0.0
@@ -41,6 +42,15 @@ var visual: Node3D
 
 func _ready() -> void:
 	add_to_group("players")
+	var col := CollisionShape3D.new()
+	var cs := CapsuleShape3D.new()
+	cs.radius = radius
+	cs.height = 1.6
+	col.shape = cs
+	col.position.y = 0.8
+	add_child(col)
+	collision_layer = 2      # players
+	collision_mask = 1 | 4   # world + enemies
 	visual = G.fx("make_player", [pid])
 	if visual == null:
 		visual = _fallback_visual()
@@ -109,8 +119,15 @@ func _physics_process(dt: float) -> void:
 		dash_t -= dt
 	else:
 		vel = vel.lerp(mv * SPEED, clampf(dt * 12.0, 0, 1))
-	position += vel * dt
-	position.y = 0.0
+	velocity.x = vel.x
+	velocity.z = vel.z
+	velocity.y -= GRAVITY * dt
+	move_and_slide()
+	if position.y < 0.0:
+		position.y = 0.0
+		velocity.y = maxf(velocity.y, 0.0)
+	vel.x = velocity.x
+	vel.z = velocity.z
 	if game: position = game.clamp_to_arena(position, radius)
 	hick_timer -= dt
 	if hick_timer <= 0.0:
@@ -122,14 +139,12 @@ func _physics_process(dt: float) -> void:
 		explode()
 		return
 	invuln -= dt
-	hop = move_toward(hop, 0.0, dt * 3.0)
 	squash = move_toward(squash, 0.0, dt * 4.0)
 	_update_visual()
 
 func _update_visual() -> void:
 	if not visual: return
 	visual.rotation.y = atan2(aim.x, aim.z)
-	visual.position.y = hop
 	if G.fx3d():
 		G.fx("update_player", [visual, heat, squash, alive])
 	else:
@@ -165,8 +180,9 @@ func burp_dash(dir: Vector3) -> void:
 
 func do_hiccup() -> void:
 	_next_hiccup()
-	hop = 0.5
 	squash = 1.0
+	if position.y < 0.05:
+		velocity.y = HOP_VEL
 	var n := 3 + int(heat / 34.0)
 	var spread := 0.22
 	var base := atan2(aim.x, aim.z)

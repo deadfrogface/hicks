@@ -2,6 +2,7 @@ extends Node
 ## HICKS! core (3D + splitscreen). Owned by Core.
 ## World: Y up, ground y=0, arena x -30..30, z -17..17 (ARENA is a Rect2 in x/z).
 ## Groups: "players", "enemies", "pickups", "cameras" (SplitScreen cams).
+## Physics layers: 1 world, 2 players, 4 enemies.
 ## Enemies: Node3D, func take_damage(dmg, source), var radius. Distances in x/z.
 
 signal game_over
@@ -122,11 +123,27 @@ func _build_world() -> void:
 				3: w.position = Vector3(ARENA.end.x + 0.25, 0.6, ARENA.get_center().y)
 			arena.add_child(w)
 	world.add_child(arena)
+	# invisible colliders, independent of Art's visuals (layer 1 = world)
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	var c := ARENA.get_center()
+	for spec in [[Vector3(c.x, -0.5, c.y), Vector3(ARENA.size.x + 4, 1, ARENA.size.y + 4)],
+			[Vector3(c.x, 1.5, ARENA.position.y - 0.5), Vector3(ARENA.size.x + 2, 3, 1)],
+			[Vector3(c.x, 1.5, ARENA.end.y + 0.5), Vector3(ARENA.size.x + 2, 3, 1)],
+			[Vector3(ARENA.position.x - 0.5, 1.5, c.y), Vector3(1, 3, ARENA.size.y + 2)],
+			[Vector3(ARENA.end.x + 0.5, 1.5, c.y), Vector3(1, 3, ARENA.size.y + 2)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = spec[1]
+		cs.shape = bs
+		cs.position = spec[0]
+		body.add_child(cs)
+	world.add_child(body)
 
 func _on_player_joined(pid: int) -> void:
 	if players.has(pid) or over:
 		return
-	var p := Node3D.new()
+	var p := CharacterBody3D.new()
 	p.set_script(PlayerScript)
 	p.pid = pid
 	p.color = color_of(pid)
