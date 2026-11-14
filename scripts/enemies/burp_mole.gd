@@ -48,6 +48,10 @@ func build_visual() -> void:
 	marker.top_level = true
 	add_child(marker)
 
+func _ready() -> void:
+	super._ready()
+	sfx("mole_emerge")
+
 func take_damage(amount: float, source = null) -> void:
 	if depth > 0.5: return   # unter der Erde: Treffer prallen ab
 	if state == S.DAZED: amount *= 1.5
@@ -69,7 +73,7 @@ func think(delta: float) -> Vector3:
 				blast_r = 2.4 if has_meta("elite") else 1.7
 				marker.scale = Vector3(blast_r / 1.7, 1, blast_r / 1.7)
 				marker.visible = true
-				sfx("frog_suck")
+				sfx("mole_warn")
 				return Vector3.ZERO
 			return to.normalized() * speed
 		S.WARN:
@@ -80,13 +84,15 @@ func think(delta: float) -> Vector3:
 			if timer <= 0.0:
 				state = S.DAZED
 				timer = 1.8
+				call_al("Sfx", "loop_start", ["mole_dazed", self, 1.8])
 			return Vector3.ZERO
 		S.DAZED:
 			contact_damage = 0.0
 			if timer <= 0.0:
 				state = S.DIG
 				timer = randf_range(2.2, 3.4)
-				sfx("igel_roll")
+				sfx("mole_dig")
+				call_al("Sfx", "loop_stop", [self])
 			return Vector3.ZERO
 	return Vector3.ZERO
 
@@ -105,7 +111,7 @@ func _pop() -> void:
 	call_al("Fx", "pop_text", [global_position + Vector3.UP * 2.0, "RUELPS!", Color(0.9, 0.7, 0.4)])
 	fx_burst(Color(0.4, 0.3, 0.2), 10)
 	fx_shake(0.15)
-	sfx("igel_fart")
+	sfx("mole_burp")
 
 func animate(delta: float) -> void:
 	var want := 1.0 if state in [S.DIG, S.WARN] else 0.0
@@ -119,3 +125,7 @@ func animate(delta: float) -> void:
 		body.rotation.z = sin(t * 9.0) * 0.25
 	else:
 		body.rotation.z = 0.0
+
+func die() -> void:
+	call_al("Sfx", "loop_stop", [self])
+	super.die()
