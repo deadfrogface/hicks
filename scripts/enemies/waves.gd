@@ -100,6 +100,8 @@ func _begin_wave(n: int) -> void:
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
+	var sx := get_node_or_null("/root/Sfx")
+	if sx and sx.has_method("music_wave"): sx.music_wave(n)
 	wave_started.emit(n)
 
 func _pick_kind(n: int) -> String:
