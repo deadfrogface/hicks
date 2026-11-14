@@ -498,7 +498,11 @@ func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxM
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
 func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.025)
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
-func build_bullet(pid: int) -> Node3D: return FxModels.bullet(player_color(pid))
+func build_bullet(pid: int) -> Node3D:
+	var m := FxModels.bullet(player_color(pid))
+	m.set_script(_bullet_mega_script)
+	return m
+var _bullet_mega_script: Script = load("res://scripts/fx/bullet_mega.gd")
 ## Arena inkl. Licht + WorldEnvironment, size in Metern (x, z), zentriert um den Ursprung
 func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D: return FxModels.arena(size)
 
