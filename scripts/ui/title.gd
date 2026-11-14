@@ -89,6 +89,14 @@ func _draw() -> void:
 
 func _nav() -> void:
 	var d := 0
+	var ip := UiUtil.autoload("Inputs")
+	if ip and ip.has_method("nav"):
+		var v: Vector2i = ip.nav(-1)
+		d = v.x if v.x != 0 else v.y
+		if d != 0:
+			sel = clampi(sel + d, 0, 1)
+			UiUtil.sfx("hicks")
+		return
 	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_up"): d = -1
 	if Input.is_action_just_pressed("ui_right") or Input.is_action_just_pressed("ui_down"): d = 1
 	for dev in Input.get_connected_joypads():

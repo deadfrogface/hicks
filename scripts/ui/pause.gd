@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 				if inp and inp.has_method("reset_bindings"):
 					inp.reset_bindings()
 					UiUtil.sfx("burp")
-			_: _change(1)
+			_: _change(0 if sel == RUMBLE else 1)
 	queue_redraw()
 
 func _change(d: int) -> void:
@@ -70,9 +70,13 @@ func _change(d: int) -> void:
 		MUSICV: opts.music = clampi(int(opts.music) + d, 0, 10)
 		AIM: opts.aim_assist = not opts.aim_assist
 		RUMBLE:
-			opts.rumble = not opts.rumble
 			var inp := UiUtil.autoload("Inputs")
-			if opts.rumble and inp and inp.has_method("rumble_all"): inp.rumble_all(0.4, 0.4, 0.2)
+			var lv := _rumble_level()
+			lv = clampi(lv + d, 0, 4) if d != 0 else (lv + 1) % 5
+			opts.rumble = lv > 0
+			if inp and "rumble_strength" in inp:
+				if lv > 0: inp.rumble_strength = lv * 0.25
+			elif opts.rumble and inp and inp.has_method("rumble_all"): inp.rumble_all(0.4, 0.4, 0.2)
 		STICKS, DEADZ:
 			var ip := UiUtil.autoload("Inputs")
 			if ip and "swap_sticks" in ip:
@@ -94,6 +98,9 @@ func _toggle(on: bool) -> void:
 	UiUtil.sfx("burp" if on else "hicks")
 
 func _nav() -> Vector2i:
+	var ip := UiUtil.autoload("Inputs")
+	if ip and ip.has_method("nav"):
+		return ip.nav(-1)
 	var d := Vector2i.ZERO
 	if Input.is_action_just_pressed("ui_up"): d.y = -1
 	if Input.is_action_just_pressed("ui_down"): d.y = 1
@@ -121,7 +128,7 @@ func _draw() -> void:
 	var gl := func(a: String) -> String:
 		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
 		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE", ("x%.1f" % inp.deadzone_scale) if inp and "deadzone_scale" in inp else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE", ("x%.1f" % inp.deadzone_scale) if inp and "deadzone_scale" in inp else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["STANDARD", ""], ["TITEL", ""]]
 	for i in items.size():
 		var p := Vector2(sz.x * 0.12, sz.y * 0.27 + i * minf(46.0, sz.y * 0.68 / items.size()))
 		var on := i == sel
@@ -147,3 +154,11 @@ func _draw() -> void:
 
 func _bar(v: int) -> String:
 	return "< " + "#".repeat(v) + "-".repeat(10 - v) + " >"
+
+func _rumble_level() -> int:
+	if not opts.get("rumble", true):
+		return 0
+	var ip := UiUtil.autoload("Inputs")
+	if ip and "rumble_strength" in ip:
+		return clampi(roundi(ip.rumble_strength * 4.0), 1, 4)
+	return 4
