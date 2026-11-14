@@ -55,6 +55,12 @@ func stop() -> void:
 func _target() -> Node:
 	return spawn_parent if spawn_parent else get_parent()
 
+func player_count() -> int:
+	return maxi(1, get_tree().get_nodes_in_group("players").size() + get_tree().get_nodes_in_group("downed").size())
+
+func max_alive() -> int:
+	return 8 + 4 * player_count()
+
 func alive_enemies() -> int:
 	return get_tree().get_nodes_in_group("enemies").size()
 
@@ -62,7 +68,7 @@ func _process(delta: float) -> void:
 	if not running: return
 	if to_spawn.size() > 0:
 		spawn_timer -= delta
-		if spawn_timer <= 0:
+		if spawn_timer <= 0 and alive_enemies() < max_alive():
 			_spawn(to_spawn.pop_front())
 			spawn_timer = maxf(0.25, 0.9 - wave * 0.04)
 		return
@@ -81,7 +87,8 @@ func _begin_wave(n: int) -> void:
 	if n % 5 == 0:
 		to_spawn.append("boss")
 	else:
-		var count := 3 + n * 2 + (players - 1) * 2
+		# Solo: weniger, Koop: mehr Gegner
+		var count := 2 + int(n * (1.5 if players == 1 else 2.0)) + (players - 1) * 2
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 	spawn_timer = 0.3
@@ -100,8 +107,21 @@ func _pick_kind(n: int) -> String:
 	return "bear"
 
 func _edge_point() -> Vector3:
-	var v := _edge2()
-	return Vector3(v.x, 0.0, v.y)
+	# nicht direkt neben einem Spieler spawnen
+	var best := Vector3.ZERO
+	var best_d := -1.0
+	for i in 6:
+		var v := _edge2()
+		var c := Vector3(v.x, 0.0, v.y)
+		var md := INF
+		for p in get_tree().get_nodes_in_group("players"):
+			if p is Node3D:
+				md = minf(md, Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length())
+		if md >= 7.0: return c
+		if md > best_d:
+			best_d = md
+			best = c
+	return best
 
 func _edge2() -> Vector2:
 	var side := randi() % 4
@@ -117,6 +137,7 @@ func _spawn(kind: String) -> Node:
 		"boss":
 			e = BOSS.instantiate()
 			e.level = int(wave / 5)
+			e.player_scale = 0.75 + 0.35 * (player_count() - 1)
 			e.spawner = self
 			var c := arena.get_center()
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
@@ -132,7 +153,8 @@ func _spawn(kind: String) -> Node:
 		_:
 			e = BEAR.instantiate()
 			e.position = _edge_point()
-	var hp_scale := 1.0 + wave * 0.08
+	var pc := player_count()
+	var hp_scale := (1.0 + wave * 0.08) * (0.85 if pc == 1 else 1.0 + (pc - 2) * 0.1)
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale

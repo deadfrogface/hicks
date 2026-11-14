@@ -8,6 +8,7 @@ var ptimer := 2.0
 var rings: Array = []  # [radius, hit_set, MeshInstance3D]
 var pulse := 0.0
 var level := 1
+var player_scale := 1.0
 var spawner: Node = null
 var membrane: MeshInstance3D
 var mouth: MeshInstance3D
@@ -23,7 +24,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	knock_mult = 0.05
-	max_hp = 60.0 + 40.0 * (level - 1)
+	max_hp = (60.0 + 40.0 * (level - 1)) * player_scale
 	super()
 	collision_mask = 1
 	sfx("boss")
