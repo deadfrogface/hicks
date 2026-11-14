@@ -880,7 +880,8 @@ func build_spit_puddle(r: float = 1.3) -> Node3D:
 	mi.name = "Slime"
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(r * 2.2, r * 2.2)
-	mi.mesh = pm
+	if DisplayServer.get_name() != "headless":
+		mi.mesh = pm
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/slime_puddle.gdshader")
 	sm.set_shader_parameter("seed", randf() * 100.0)

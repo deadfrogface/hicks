@@ -36,6 +36,8 @@ static func _mat_key(m: Material) -> String:
 
 ## Farbe wandert in Vertex-Colors -> 1 Surface pro Material-Klasse statt pro Farbe
 static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
+	if DisplayServer.get_name() == "headless":
+		return null  # Dummy-Renderer hat keine Mesh-Daten
 	var groups := {}
 	var order: Array[String] = []
 	var victims: Array[MeshInstance3D] = []
@@ -120,6 +122,8 @@ static func _collect_static(n: Node, parent_xf: Transform3D, skip: Array, items:
 
 ## Ganzer Baum: jede Ebene einzeln (Animations-Pivots bleiben erhalten)
 static func merge_tree(root: Node3D) -> Node3D:
+	if DisplayServer.get_name() == "headless":
+		return root
 	var nodes: Array[Node] = [root]
 	nodes.append_array(root.find_children("*", "Node3D", true, false))
 	for n in nodes:
@@ -164,6 +168,8 @@ static func outline(root: Node3D, w: float = 0.035, c: Color = Color(0.08, 0.04,
 			m.next_pass = om
 	return root
 
+static var _HL := DisplayServer.get_name() == "headless"
+
 static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Material, scale := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = name
@@ -172,7 +178,8 @@ static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Mate
 	s.height = r * 2.0
 	s.radial_segments = 24
 	s.rings = 12
-	mi.mesh = s
+	if not _HL:
+		mi.mesh = s  # Dummy-Renderer spammt sonst mesh_get_surface_count
 	mi.material_override = m
 	mi.position = pos
 	mi.scale = scale
@@ -184,7 +191,8 @@ static func box(parent: Node3D, name: String, size: Vector3, pos: Vector3, m: Ma
 	mi.name = name
 	var b := BoxMesh.new()
 	b.size = size
-	mi.mesh = b
+	if not _HL:
+		mi.mesh = b  # Dummy-Renderer spammt sonst mesh_get_surface_count
 	mi.material_override = m
 	mi.position = pos
 	parent.add_child(mi)
@@ -197,7 +205,8 @@ static func cyl(parent: Node3D, name: String, r_top: float, r_bot: float, h: flo
 	c.top_radius = r_top
 	c.bottom_radius = r_bot
 	c.height = h
-	mi.mesh = c
+	if not _HL:
+		mi.mesh = c  # Dummy-Renderer spammt sonst mesh_get_surface_count
 	mi.material_override = m
 	mi.position = pos
 	parent.add_child(mi)
@@ -216,7 +225,8 @@ static func _shadow(parent: Node3D, r: float) -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(r * 2.2, r * 2.2)
 	q.orientation = PlaneMesh.FACE_Y
-	mi.mesh = q
+	if not _HL:
+		mi.mesh = q
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -901,7 +911,8 @@ static func hedgehog() -> Node3D:
 		if d.z < -0.55 and d.y < 0.5:
 			continue
 		var mi := MeshInstance3D.new()
-		mi.mesh = cone
+		if not _HL:
+			mi.mesh = cone
 		mi.material_override = spike_m
 		roll.add_child(mi)
 		var b := Basis(Quaternion(Vector3.UP, d))
