@@ -409,6 +409,11 @@ const DUCK_DB := -10.0
 ## Extra dB headroom for 3D sounds.
 @export var max_db := 3.0
 
+## Opt-in profiler (tests): usec per _process section + play() calls; see profile_snapshot().
+var profile_enabled := false
+var _prof := {}
+var _prof_last := 0
+
 var sfx_volume_db := 0.0
 var music_volume_db := -6.0
 var ambient_volume_db := -3.0
@@ -567,6 +572,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var prof := profile_enabled
+	if prof:
+		_prof_last = Time.get_ticks_usec()
+		_prof["frames"] = int(_prof.get("frames", 0)) + 1
 	# fallback renders (only when baked files are missing)
 	if _music_thread and not _music_thread.is_alive():
 		var pcm: PackedByteArray = _music_thread.wait_to_finish()
@@ -582,23 +591,57 @@ func _process(delta: float) -> void:
 			var t := Thread.new()
 			if t.start(gen.render_music_pcm.bind(_thread_key)) == OK:
 				_music_thread = t
+	if prof: _pt("render")
 	_update_music()
+	if prof: _pt("music")
 	_update_beat()
+	if prof: _pt("beat")
 	_update_dyn_duck(delta)
+	if prof: _pt("dyn_duck")
 	_update_fades(delta)
+	if prof: _pt("fades")
 	_update_ambient(delta)
+	if prof: _pt("ambient")
 	_update_overheat(delta)
+	if prof: _pt("overheat")
 	_update_frost(delta)
+	if prof: _pt("frost")
 	_update_sprint(delta)
+	if prof: _pt("sprint")
 	_update_game_hooks(delta)
 	_update_tutorial()
+	if prof: _pt("hooks")
 	_update_loops(delta)
+	if prof: _pt("loops")
 	_update_music_heat(delta)
+	if prof: _pt("music_heat")
 	_update_announce()
 	_update_highscore()
 	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
 		save_settings()
+	if prof: _pt("misc")
+
+
+func _pt(sec: String) -> void:
+	var now := Time.get_ticks_usec()
+	_prof[sec] = int(_prof.get(sec, 0)) + now - _prof_last
+	_prof_last = now
+
+
+## Profiler: {section: usec total, "frames", "play_us", "play_n", "voices_max", ...}; reset=true clears.
+func profile_snapshot(reset: bool = false) -> Dictionary:
+	var d := _prof.duplicate()
+	var v := 0
+	for p in _pool:
+		if p.playing: v += 1
+	for p in _pool3d:
+		if p.playing: v += 1
+	d["voices_now"] = v
+	d["loops_now"] = _loops.size()
+	if reset:
+		_prof.clear()
+	return d
 
 
 func _exit_tree() -> void:
@@ -636,6 +679,16 @@ func _exit_tree() -> void:
 # ---------------------------------------------------------------- public API
 
 func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
+	if not profile_enabled:
+		_play(sfx_name, pos, player_id)
+		return
+	var t0 := Time.get_ticks_usec()
+	_play(sfx_name, pos, player_id)
+	_prof["play_us"] = int(_prof.get("play_us", 0)) + Time.get_ticks_usec() - t0
+	_prof["play_n"] = int(_prof.get("play_n", 0)) + 1
+
+
+func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	var key: String = sfx_name.to_lower()
 	key = ALIASES.get(key, key)
 	if key.begins_with("ui_"):
