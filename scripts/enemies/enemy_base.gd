@@ -150,6 +150,7 @@ static func hurt_player(p: Node, amount: float, source = null) -> void:
 		p.hp -= amount
 
 func take_damage(amount: float, source = null) -> void:
+	if source is Object and not is_instance_valid(source): source = null
 	if dead: return
 	hp -= amount
 	if source is Vector3:

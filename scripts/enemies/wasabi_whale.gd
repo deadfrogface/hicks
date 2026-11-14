@@ -93,6 +93,7 @@ func _make_bar() -> void:
 	add_child(bar)
 
 func take_damage(amount: float, source = null) -> void:
+	if source is Object and not is_instance_valid(source): source = null
 	if phase == P.DIVE: return   # untergetaucht
 	super.take_damage(amount, source)
 	_check_boss_phase()
