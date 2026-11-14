@@ -72,9 +72,9 @@ life_lost_v0                 -6.5    -12.0    -14.7
 life_lost_v1                 -6.0    -12.0    -14.8
 life_lost_v2                 -6.8    -12.0    -14.0
 boss_stinger_v0              -6.2    -13.0    -20.3
-boss_stinger_v1              -5.9    -13.0    -20.2
-boss_stinger_v2              -6.7    -13.0    -19.8
-boss_stinger_v3              -5.8    -13.0    -19.2
+boss_stinger_v1              -6.6    -13.0    -20.1
+boss_stinger_v2              -5.8    -13.0    -19.7
+boss_stinger_v3              -6.0    -13.0    -19.6
 game_over_v0                 -6.2    -13.0    -17.9
 victory_v0                   -4.4    -13.0    -21.0
 llama_spit_v0                -0.9    -12.0    -16.9
@@ -107,8 +107,8 @@ music/fight_base             -5.0    -13.5    -18.5
 music/fight_lead            -19.4    -20.8    -24.7
 music/fight_extra           -16.9    -25.4    -27.5
 music/fight_gag             -18.3    -23.6    -35.7
-music/boss_p1                -1.8    -11.3    -17.0
-music/boss_p2                -2.1    -11.8    -17.0
-music/boss_p3                -2.5    -12.3    -17.0
-music/boss_p4                -2.9    -12.4    -17.0
+music/boss_p1                -2.4    -10.6    -17.0
+music/boss_p2                -2.6    -12.2    -17.0
+music/boss_p3                -3.4    -12.7    -17.0
+music/boss_p4                -2.6    -11.7    -16.0
 music/ambient               -13.1    -21.6    -28.0
