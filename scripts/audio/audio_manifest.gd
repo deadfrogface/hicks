@@ -15,6 +15,7 @@ const MUSIC_LOOP_END := {
 	"boss_p2": 249600,
 	"boss_p3": 224000,
 	"boss_p4": 201600,
+	"ambient": 268800,
 }
 const SFX_KEYS := [
 	"hicks_p0_v0",
