@@ -1,0 +1,351 @@
+class_name FxModels
+extends RefCounted
+## 3D-Modelle, nur aus Primitiv-Meshes per Code. Ueber Fx.build_*() aufrufen.
+## Einheit: 1 = 1 m. Figuren stehen auf y=0, schauen nach -Z.
+
+const OUTLINE := Color(0.06, 0.03, 0.08)
+
+static func mat(c: Color, rough := 0.6, emit := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	if c.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = emit
+	return m
+
+static func toon(c: Color) -> StandardMaterial3D:
+	var m := mat(c, 0.9)
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	m.rim_enabled = true
+	m.rim = 0.4
+	return m
+
+static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Material, scale := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 24
+	s.rings = 12
+	mi.mesh = s
+	mi.material_override = m
+	mi.position = pos
+	mi.scale = scale
+	parent.add_child(mi)
+	return mi
+
+static func box(parent: Node3D, name: String, size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+static func cyl(parent: Node3D, name: String, r_top: float, r_bot: float, h: float, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = h
+	mi.mesh = c
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+static func _eyes(parent: Node3D, y: float, z: float, spread: float, r: float) -> void:
+	var white := mat(Color.WHITE, 0.3)
+	var black := mat(OUTLINE, 0.2)
+	for side: float in [-1.0, 1.0]:
+		var e := sphere(parent, "Eye%d" % int(side), r, Vector3(side * spread, y, z), white)
+		sphere(e, "Pupil", r * 0.5, Vector3(0, 0, -r * 0.7), black)
+
+static func _shadow(parent: Node3D, r: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = "Shadow"
+	var q := QuadMesh.new()
+	q.size = Vector2(r * 2.2, r * 2.2)
+	q.orientation = PlaneMesh.FACE_Y
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var g := GradientTexture2D.new()
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0, 0, 0, 0.45))
+	grad.set_color(1, Color(0, 0, 0, 0))
+	g.gradient = grad
+	m.albedo_texture = g
+	mi.material_override = m
+	mi.position.y = 0.02
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+## Spieler: runder Kerl mit Knarre. Kinder: Body (squash), Gun
+static func player(color: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "PlayerModel"
+	_shadow(root, 0.5)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.5
+	root.add_child(body)
+	var bm := toon(color)
+	sphere(body, "Ball", 0.5, Vector3.ZERO, bm)
+	sphere(body, "Cheek", 0.12, Vector3(0.3, -0.1, -0.38), mat(color.lerp(Color(1, 0.4, 0.4), 0.5), 0.8))
+	_eyes(body, 0.12, -0.4, 0.17, 0.12)
+	var mouth := sphere(body, "Mouth", 0.08, Vector3(0, -0.15, -0.46), mat(OUTLINE), Vector3(1.4, 0.5, 0.5))
+	mouth.name = "Mouth"
+	var gun := Node3D.new()
+	gun.name = "Gun"
+	gun.position = Vector3(0.45, 0.42, -0.1)
+	root.add_child(gun)
+	var metal := mat(Color(0.55, 0.55, 0.65), 0.3)
+	metal.metallic = 0.6
+	var barrel := cyl(gun, "Barrel", 0.08, 0.1, 0.7, Vector3(0, 0, -0.3), metal)
+	barrel.rotation.x = PI / 2
+	box(gun, "Grip", Vector3(0.12, 0.25, 0.15), Vector3(0, -0.15, 0.0), mat(OUTLINE))
+	var muzzle := Marker3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = Vector3(0, 0, -0.7)
+	gun.add_child(muzzle)
+	return root
+
+## Pro Frame aufrufen. heat 0..100 oder 0..1, squash 0..1 (1 direkt nach Hicks)
+static func animate_player(model: Node3D, base: Color, heat: float, squash: float, alive: bool, t: float) -> void:
+	if model == null:
+		return
+	var h := heat / 100.0 if heat > 1.0 else heat
+	var body := model.get_node_or_null("Body") as Node3D
+	if body:
+		var sq := 1.0 + squash * 0.35
+		var wob := sin(t * 8.0) * 0.03
+		body.scale = Vector3(sq + wob, 1.0 / sq - wob, sq + wob)
+		body.position.y = 0.5 + squash * 0.25
+		var ball := body.get_node_or_null("Ball") as MeshInstance3D
+		if ball and ball.material_override is StandardMaterial3D:
+			var m := ball.material_override as StandardMaterial3D
+			var c := base.lerp(Color(1, 0.15, 0.05), clampf(h, 0.0, 1.0) * 0.8)
+			if h > 0.8:
+				c = c.lerp(Color.WHITE, (sin(t * 30.0) * 0.5 + 0.5) * (h - 0.8) * 2.5)
+			if not alive:
+				c = Color(0.3, 0.3, 0.3)
+			m.albedo_color = c
+			m.emission_enabled = h > 0.5
+			m.emission = Color(1, 0.3, 0.05)
+			m.emission_energy_multiplier = maxf(h - 0.5, 0.0) * 3.0
+		var mouth := body.get_node_or_null("Mouth") as Node3D
+		if mouth:
+			mouth.scale = Vector3(1.4, 0.5 + squash * 1.5, 0.5)
+	var gun := model.get_node_or_null("Gun") as Node3D
+	if gun:
+		gun.position.z = -0.1 + squash * 0.2
+	model.rotation.z = 0.0 if alive else PI / 2
+
+## Hustenbaer. Kind "Body" zum Aufblasen (scale) beim Husten
+static func bear() -> Node3D:
+	var root := Node3D.new()
+	root.name = "BearModel"
+	_shadow(root, 0.7)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.7
+	root.add_child(body)
+	var fur := toon(Color(0.55, 0.35, 0.2))
+	sphere(body, "Ball", 0.7, Vector3.ZERO, fur)
+	sphere(body, "EarL", 0.22, Vector3(-0.45, 0.55, 0), fur)
+	sphere(body, "EarR", 0.22, Vector3(0.45, 0.55, 0), fur)
+	sphere(body, "Snout", 0.28, Vector3(0, -0.15, -0.55), toon(Color(0.85, 0.7, 0.5)))
+	sphere(body, "Nose", 0.09, Vector3(0, -0.05, -0.82), mat(OUTLINE, 0.2))
+	var sick := mat(Color(0.6, 0.8, 0.3), 0.9)
+	sphere(body, "CheekL", 0.13, Vector3(-0.38, -0.1, -0.5), sick)
+	sphere(body, "CheekR", 0.13, Vector3(0.38, -0.1, -0.5), sick)
+	_eyes(body, 0.18, -0.58, 0.22, 0.1)
+	for side: float in [-1.0, 1.0]:
+		var lid := box(body, "Lid%d" % int(side), Vector3(0.24, 0.06, 0.1), Vector3(side * 0.22, 0.27, -0.62), mat(OUTLINE))
+		lid.rotation.z = -side * 0.25
+	sphere(body, "Mouth", 0.1, Vector3(0, -0.35, -0.6), mat(OUTLINE))
+	return root
+
+## Hustenwolke (Projektil/Flaeche)
+static func cough_cloud(radius := 0.6) -> Node3D:
+	var root := Node3D.new()
+	root.name = "CoughCloud"
+	var m := mat(Color(0.6, 0.75, 0.35, 0.55), 1.0)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 6:
+		var a := i * TAU / 6.0
+		sphere(root, "Puff%d" % i, radius * 0.55, Vector3(cos(a), 0.3 + (i % 2) * 0.2, sin(a)) * Vector3(radius * 0.5, 1, radius * 0.5), m)
+	sphere(root, "Core", radius * 0.6, Vector3(0, 0.45, 0), m)
+	return root
+
+## Niesgespenst. Kinder: Body, Nose (waechst beim Laden)
+static func ghost() -> Node3D:
+	var root := Node3D.new()
+	root.name = "GhostModel"
+	_shadow(root, 0.5)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.9
+	root.add_child(body)
+	var m := toon(Color(0.92, 0.95, 1.0, 0.85))
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sphere(body, "Head", 0.5, Vector3.ZERO, m)
+	cyl(body, "Sheet", 0.5, 0.6, 0.6, Vector3(0, -0.3, 0), m)
+	for i in 8:
+		var a := i * TAU / 8.0
+		sphere(body, "Tail%d" % i, 0.14, Vector3(cos(a) * 0.5, -0.62, sin(a) * 0.5), m)
+	_eyes(body, 0.1, -0.42, 0.17, 0.09)
+	sphere(body, "Nose", 0.1, Vector3(0, -0.08, -0.5), mat(Color(1.0, 0.35, 0.4), 0.5))
+	return root
+
+## charge 0..1 (blinzelt, Nase schwillt), dashing = gestreckt
+static func animate_ghost(model: Node3D, charge: float, dashing: bool, t: float) -> void:
+	var body := model.get_node_or_null("Body") as Node3D
+	if body == null:
+		return
+	body.position.y = 0.9 + sin(t * 4.0) * 0.1
+	body.scale = Vector3(0.8, 0.8, 1.6) if dashing else Vector3(1.0 - charge * 0.15, 1.0 + charge * 0.25, 1.0 - charge * 0.15)
+	var nose := body.get_node_or_null("Nose") as Node3D
+	if nose:
+		nose.scale = Vector3.ONE * (1.0 + charge * 1.5)
+	var blink := charge > 0.3 and sin(t * (8.0 + charge * 30.0)) > 0.3
+	for n in ["Eye-1", "Eye1"]:
+		var e := body.get_node_or_null(n) as Node3D
+		if e:
+			e.scale.y = 0.15 if (blink or charge > 0.95) else 1.0
+
+## Boss "Das Zwerchfell": Fleischkuppel mit Auge. Kinder: Dome, Eye
+static func diaphragm(radius := 3.0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "DiaphragmModel"
+	_shadow(root, radius)
+	var flesh := toon(Color(0.85, 0.35, 0.4))
+	var dome := sphere(root, "Dome", radius, Vector3(0, 0, 0), flesh, Vector3(1, 0.6, 1))
+	for i in 10:
+		var a := i * TAU / 10.0
+		var rib := box(dome, "Rib%d" % i, Vector3(0.15, radius * 1.1, 0.15), Vector3(cos(a), 0.0, sin(a)) * radius * 0.92, toon(Color(0.65, 0.2, 0.28)))
+		rib.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)
+	var eye := Node3D.new()
+	eye.name = "Eye"
+	eye.position = Vector3(0, radius * 0.45, -radius * 0.75)
+	root.add_child(eye)
+	sphere(eye, "White", radius * 0.25, Vector3.ZERO, mat(Color.WHITE, 0.2))
+	sphere(eye, "Pupil", radius * 0.12, Vector3(0, 0, -radius * 0.18), mat(OUTLINE, 0.1))
+	for side: float in [-1.0, 1.0]:
+		var brow := box(eye, "Brow%d" % int(side), Vector3(radius * 0.35, 0.15, 0.15), Vector3(side * radius * 0.18, radius * 0.3, -radius * 0.15), mat(OUTLINE))
+		brow.rotation.z = side * 0.35
+	return root
+
+static func animate_diaphragm(model: Node3D, rage: float, t: float) -> void:
+	var pulse := 1.0 + sin(t * (3.0 + rage * 8.0)) * (0.05 + rage * 0.07)
+	var dome := model.get_node_or_null("Dome") as MeshInstance3D
+	if dome:
+		dome.scale = Vector3(pulse, 0.6 / pulse, pulse)
+		if dome.material_override is StandardMaterial3D:
+			(dome.material_override as StandardMaterial3D).albedo_color = Color(0.85, 0.35, 0.4).lerp(Color(1, 0.1, 0.15), rage)
+
+static func chili() -> Node3D:
+	var root := Node3D.new()
+	root.name = "ChiliModel"
+	_shadow(root, 0.3)
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position.y = 0.5
+	root.add_child(spin)
+	var red := mat(Color(0.95, 0.15, 0.1), 0.25, 0.4)
+	var c := cyl(spin, "Pod", 0.15, 0.03, 0.55, Vector3.ZERO, red)
+	c.rotation.z = 0.4
+	cyl(spin, "Stem", 0.03, 0.04, 0.18, Vector3(0.12, 0.3, 0), mat(Color(0.3, 0.8, 0.2)))
+	return root
+
+static func water() -> Node3D:
+	var root := Node3D.new()
+	root.name = "WaterModel"
+	_shadow(root, 0.3)
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position.y = 0.5
+	root.add_child(spin)
+	cyl(spin, "Glass", 0.2, 0.16, 0.5, Vector3.ZERO, mat(Color(0.8, 0.9, 1.0, 0.3), 0.05))
+	cyl(spin, "Water", 0.18, 0.15, 0.32, Vector3(0, -0.08, 0), mat(Color(0.3, 0.7, 1.0, 0.85), 0.05, 0.3))
+	return root
+
+## Pickups drehen/huepfen lassen
+static func animate_pickup(model: Node3D, t: float) -> void:
+	var s := model.get_node_or_null("Spin") as Node3D
+	if s:
+		s.rotation.y = t * 2.0
+		s.position.y = 0.5 + sin(t * 4.0) * 0.1
+
+static func bullet(color: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "BulletModel"
+	var mi := sphere(root, "Ball", 0.15, Vector3(0, 0.5, 0), mat(color.lightened(0.3), 0.2, 2.0))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+## Arena: Schachbrett-Boden, Wand-Bande, Licht, Environment. size in Metern (x, z), zentriert um 0
+static func arena(size: Vector2) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Arena"
+	var floor_mi := MeshInstance3D.new()
+	floor_mi.name = "Floor"
+	var pm := PlaneMesh.new()
+	pm.size = size
+	floor_mi.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/arena_floor.gdshader")
+	sm.set_shader_parameter("tiles", size / 2.0)
+	floor_mi.material_override = sm
+	root.add_child(floor_mi)
+	var wall := toon(Color(0.95, 0.55, 0.3))
+	var trim := mat(Color(0.06, 0.03, 0.08))
+	var h := 0.8
+	var t := 0.5
+	var specs := [
+		[Vector3(size.x + t * 2, h, t), Vector3(0, h / 2, -size.y / 2 - t / 2)],
+		[Vector3(size.x + t * 2, h, t), Vector3(0, h / 2, size.y / 2 + t / 2)],
+		[Vector3(t, h, size.y), Vector3(-size.x / 2 - t / 2, h / 2, 0)],
+		[Vector3(t, h, size.y), Vector3(size.x / 2 + t / 2, h / 2, 0)],
+	]
+	for i in specs.size():
+		var w := box(root, "Wall%d" % i, specs[i][0], specs[i][1], wall)
+		box(w, "Trim", specs[i][0] * Vector3(1.0, 0.0, 1.0) + Vector3(0.02, 0.1, 0.02), Vector3(0, h / 2, 0), trim)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-60, 30, 0)
+	sun.light_energy = 0.9
+	sun.light_color = Color(1.0, 0.92, 0.8)
+	sun.shadow_enabled = true
+	root.add_child(sun)
+	var we := WorldEnvironment.new()
+	we.name = "Env"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.03, 0.02, 0.05)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.55, 0.45, 0.7)
+	env.ambient_light_energy = 0.35
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.4
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.2
+	we.environment = env
+	root.add_child(we)
+	return root

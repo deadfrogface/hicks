@@ -58,7 +58,25 @@ func _process(delta: float) -> void:
 				cos(_time * 63.0) + _rng.randf_range(-0.5, 0.5)) * 22.0 * p
 	_apply_shake(off)
 
+var _cam3d_off := {}
+
 func _apply_shake(off: Vector2) -> void:
+	# 3D / Split-Screen: alle Camera3D in Gruppe "cameras" (oder automatisch gefunden)
+	var cams := get_tree().get_nodes_in_group("cameras")
+	if cams.is_empty() and (off != Vector2.ZERO or not _cam3d_off.is_empty()):
+		cams = get_tree().root.find_children("*", "Camera3D", true, false)
+	if not cams.is_empty():
+		var o3 := off * 0.02
+		for c in cams:
+			if c is Camera3D and is_instance_valid(c):
+				var prev: Vector2 = _cam3d_off.get(c.get_instance_id(), Vector2.ZERO)
+				c.h_offset += o3.x - prev.x
+				c.v_offset += o3.y - prev.y
+				_cam3d_off[c.get_instance_id()] = o3
+		if off == Vector2.ZERO:
+			_cam3d_off.clear()
+		_shake_offset = off
+		return
 	var vp := get_viewport()
 	if vp == null:
 		return
@@ -78,13 +96,26 @@ func _fx_parent() -> Node:
 	return s if s else get_tree().root
 
 ## Konfetti-/Funken-Explosion
-func burst(pos: Vector2, color: Color = Color.WHITE, n: int = 12) -> void:
+func burst(pos, color: Color = Color.WHITE, n: int = 12) -> void:
+	if pos is Vector3:
+		_fx_parent().add_child(FxBurst3D.make(pos, color, n, 1.0, false))
+		return
 	var b := FxBurst.new()
 	b.setup(pos, color, n, 1.0)
 	_fx_parent().add_child(b)
 
 ## Grosse Explosion (Chili-Tod, Boss): Ring + Feuer + Rauch + Shake
-func explosion(pos: Vector2, radius: float = 120.0) -> void:
+func explosion(pos, radius: float = 120.0) -> void:
+	if pos is Vector3:
+		var rad := radius if radius < 30.0 else radius / 40.0  # Pixel -> Meter
+		var par := _fx_parent()
+		par.add_child(FxBurst3D.make(pos, Color(1, 0.45, 0.1), 40, rad / 1.5, false))
+		par.add_child(FxBurst3D.make(pos, Color(0.35, 0.3, 0.35, 0.8), 16, rad / 2.0, true))
+		par.add_child(FxBurst3D.ring(pos, Color(1, 0.85, 0.4), rad))
+		par.add_child(FxBurst3D.flash_light(pos, Color(1, 0.6, 0.2), rad * 2.0))
+		shake(0.8)
+		hitstop(0.08)
+		return
 	var r := FxRing.new()
 	r.setup(pos, Color(1, 0.85, 0.4), radius)
 	_fx_parent().add_child(r)
@@ -98,20 +129,29 @@ func explosion(pos: Vector2, radius: float = 120.0) -> void:
 	hitstop(0.08)
 
 ## Kleiner Ring, z.B. beim Hicksen oder Wasser trinken
-func ring(pos: Vector2, color: Color, radius: float = 40.0) -> void:
+func ring(pos, color: Color, radius: float = 40.0) -> void:
+	if pos is Vector3:
+		_fx_parent().add_child(FxBurst3D.ring(pos, color, radius if radius < 30.0 else radius / 40.0, 0.25))
+		return
 	var r := FxRing.new()
 	r.setup(pos, color, radius)
 	r.life = 0.25
 	_fx_parent().add_child(r)
 
 ## Comic-Wort ("HICKS!", "HATSCHI!", "BURP") das hochploppt
-func pop_text(pos: Vector2, text: String, color: Color = Color.WHITE) -> void:
+func pop_text(pos, text: String, color: Color = Color.WHITE) -> void:
+	if pos is Vector3:
+		_fx_parent().add_child(FxBurst3D.pop_text(pos, text, color))
+		return
 	var t := FxPopText.new()
 	t.setup(pos, text, color)
 	_fx_parent().add_child(t)
 
 ## Weisser Treffer-Blitz auf einem CanvasItem
 func hit_flash(node: Node) -> void:
+	if node is Node3D and is_instance_valid(node):
+		_flash3d(node as Node3D)
+		return
 	if not (node is CanvasItem) or not is_instance_valid(node):
 		return
 	var ci := node as CanvasItem
@@ -341,3 +381,50 @@ func draw_arena(ci: CanvasItem, rect: Rect2, tile: float = 64.0) -> void:
 	# Wand
 	ci.draw_rect(rect.grow(10.0), COL_OUTLINE, false, 14.0)
 	ci.draw_rect(rect.grow(6.0), COL_WALL, false, 6.0)
+
+# ---------------- 3D ----------------
+
+var _flash_mat: StandardMaterial3D
+
+func _flash3d(n: Node3D) -> void:
+	if _flash_mat == null:
+		_flash_mat = StandardMaterial3D.new()
+		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_flash_mat.albedo_color = Color(1, 1, 1, 0.85)
+		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var meshes := n.find_children("*", "MeshInstance3D", true, false)
+	if n is MeshInstance3D:
+		meshes.append(n)
+	for m in meshes:
+		(m as MeshInstance3D).material_overlay = _flash_mat
+	get_tree().create_timer(0.08, true, false, true).timeout.connect(func():
+		for m in meshes:
+			if is_instance_valid(m):
+				(m as MeshInstance3D).material_overlay = null)
+
+## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
+func build_player(pid: int) -> Node3D: return FxModels.player(player_color(pid))
+func build_bear() -> Node3D: return FxModels.bear()
+func build_ghost() -> Node3D: return FxModels.ghost()
+func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.diaphragm(radius)
+func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
+func build_chili() -> Node3D: return FxModels.chili()
+func build_water() -> Node3D: return FxModels.water()
+func build_bullet(pid: int) -> Node3D: return FxModels.bullet(player_color(pid))
+## Arena inkl. Licht + WorldEnvironment, size in Metern (x, z), zentriert um den Ursprung
+func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D: return FxModels.arena(size)
+
+## Pro Frame aus _process aufrufen
+func animate_player(model: Node3D, pid: int, heat: float, squash: float, alive: bool = true) -> void:
+	FxModels.animate_player(model, player_color(pid), heat, squash, alive, _time)
+func animate_ghost(model: Node3D, charge: float, dashing: bool) -> void:
+	FxModels.animate_ghost(model, charge, dashing, _time)
+func animate_bear(model: Node3D, cough: float) -> void:
+	var b := model.get_node_or_null("Body") as Node3D
+	if b:
+		var p := 1.0 + cough * 0.25 + sin(_time * 3.0) * 0.02
+		b.scale = Vector3(p, p, p)
+func animate_diaphragm(model: Node3D, rage: float) -> void:
+	FxModels.animate_diaphragm(model, rage, _time)
+func animate_pickup(model: Node3D) -> void:
+	FxModels.animate_pickup(model, _time)
