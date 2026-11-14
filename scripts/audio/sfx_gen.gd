@@ -32,7 +32,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"zuckerwatte_intro", "zuckerwatte_tell", "zuckerwatte_puff", "zuckerwatte_hit", "zuckerwatte_split",
 	"zuckerwatte_die", "zuckerwatte_flock_die",
 	"perk_offer", "perk_pick", "perk_timeout",
-	"stats_tick", "stats_done", "miniboss_rage"]
+	"stats_tick", "stats_done", "miniboss_rage",
+	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -109,6 +110,7 @@ const LOUDNESS_DB := {
 	"roll_loop": -25.0,
 	"hiss_loop": -26.0,
 	"cloud_loop": -27.0,
+	"irrlicht_loop": -27.0,  # lantern ghost will-o'-wisp orb hum (per orb, positional)
 	"stats_loop": -22.0,    # game-over / stats screen loop (calm, whole-loop RMS)
 	"mb_layer": -21.0,      # mini-boss music layer (whole-loop RMS), sits on top of the arena music    # zuckerwatte sticky cloud loop     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
 	"grill_loop": -24.0,    # grill plate sizzle loop (hazard)   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
@@ -142,6 +144,8 @@ const CATEGORY := {
 	"zuckerwatte_flock_die": "ui",
 	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
+	"laternengeist_spawn": "voice", "laternengeist_blink": "voice", "laternengeist_tell": "ambient", "laternengeist_shot": "impact", "laternengeist_hit": "impact",
+	"laternengeist_die": "impact", "laternengeist_ember_hit": "impact",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
 	"scoop_split": "impact", "scoop_die": "impact", "softserve_tell": "ambient", "scoop_spawn": "voice",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
@@ -186,6 +190,7 @@ const MUSIC_TRACKS := {
 	"scoop_roll_loop": 600,
 	"steam_hiss_loop": 600,
 	"zw_cloud_loop": 600,
+	"laternengeist_irrlicht_loop": 600,   # lantern ghost orb hum (~3.5 s)
 	# mini-boss music layers (sample-locked extra stem of the arena music, same tempo/key/stage):
 	# mb_sk (Suppenkasper, kueche), mb_zw (Zuckerwatte-Zausel) + mb_gm (Grillmeister, nachtmarkt), mb_ek (Eiskoenig, eisdiele)
 	"mb_sk_s0": 2000, "mb_sk_s1": 1930, "mb_sk_s2": 1864, "mb_sk_s3": 1803, "mb_sk_s4": 1746, "mb_sk_s5": 1693, "mb_sk_s6": 1642,
@@ -2610,6 +2615,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.hiss_loop
 		elif key == "zw_cloud_loop":
 			target = LOUDNESS_DB.cloud_loop
+		elif key == "laternengeist_irrlicht_loop":
+			target = LOUDNESS_DB.irrlicht_loop
 		elif key == "stats_loop":
 			target = LOUDNESS_DB.stats_loop
 		elif key.begins_with("mb_"):
@@ -2661,6 +2668,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_roll_bed(out, rng)
 	elif track == "steam_hiss_loop":
 		_hiss_bed(out, rng)
+	elif track == "laternengeist_irrlicht_loop":
+		_irrlicht_bed(out, rng)
 	elif track == "zw_cloud_loop":
 		_cloud_bed(out, rng)
 	elif track == "stats_loop":
@@ -3978,3 +3987,128 @@ func _song_stats(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 			Synth.mix_wrap(out, _musicbox(Synth.midi_hz(n), 0.9), off + s * STEP, 0.16)
 			if s % 4 == 0:
 				Synth.mix_wrap(out, _celesta(Synth.midi_hz(n + 12), 0.5), off + s * STEP + STEP / 2, 0.035)
+
+
+## ---- Laternen-Geist (lantern ghost, nachtmarkt) -------------------------------------------------
+## Glassy ghost tone: sine + soft 2nd/3rd partial with slow shimmer, pitch glide f0 -> f1.
+func _glass(f0: float, f1: float, dur: float, att: float, rel: float) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var n := int(dur * R)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / R
+		ph = fmod(ph + f0 * pow(f1 / f0, k) / R, 1.0)
+		var e := minf(t / att, 1.0) * minf(float(n - i) / (rel * R), 1.0)
+		b[i] = (sin(TAU * ph) + 0.35 * sin(TAU * ph * 2.0 + 0.5) + 0.18 * sin(TAU * ph * 3.01) * (0.6 + 0.4 * sin(TAU * 7.0 * t))) * e * 0.65
+	return b
+
+
+## Paper rustle (lantern body): band-limited crackly noise.
+func _paper(rng: RandomNumberGenerator, dur: float, amp: float) -> PackedFloat32Array:
+	var b := Synth.resonate(Synth.noise(dur, 0.005, dur * 0.6, 1.0, rng), 3200.0, 2600.0, 2200.0)
+	for i in b.size():
+		if rng.randf() < 0.004:
+			b[i] += rng.randf_range(-1.0, 1.0) * amp
+	return b
+
+
+## Spawn (~0.8 s): paper rustle + rising "whooo" glass ghost + lantern flame catching.
+func _gen_laternengeist_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var f: float = [520.0, 587.0, 466.0][v % 3]
+	Synth.mix_into(b, _paper(rng, 0.3, 0.6), 0, 0.3)
+	Synth.mix_into(b, _glass(f * 0.75, f * 1.5, 0.7, 0.12, 0.3), int(0.08 * R), 0.35)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.4, 0.15, 0.2, 1.0, rng), 900.0, 1800.0, 900.0), int(0.3 * R), 0.25)   # flame "fwoo"
+	return Synth.fade_tail(b, 0.03)
+
+
+## Blink (teleport, ~0.32 s): glassy fade out (pitch dives, filtered whoosh) + glassy fade in (pitch rises) with a tiny gap.
+func _gen_laternengeist_blink(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.34)
+	var f: float = [1320.0, 1480.0, 1175.0][v % 3]
+	Synth.mix_into(b, _glass(f, f * 0.45, 0.13, 0.004, 0.08), 0, 0.42)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.002, 0.07, 1.0, rng), 5000.0, 1500.0, 1600.0), 0, 0.22)
+	Synth.mix_into(b, _glass(f * 0.5, f * 1.1, 0.16, 0.06, 0.05), int(0.17 * R), 0.4)
+	Synth.mix_into(b, Synth.sweep(0.03, f * 2.0, f * 2.1, 0, 0.001, 0.015), int(0.31 * R), 0.15)   # "tink" on arrival
+	return Synth.fade_tail(b, 0.01)
+
+
+## Tell (0.5 s, before the orb): flame gathers – rising flicker + swelling glass tone, ends just before the shot.
+func _gen_laternengeist_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.48)
+	var f: float = [392.0, 440.0, 349.0][v % 3]
+	var fl := Synth.resonate(Synth.noise(0.48, 0.35, 0.03, 1.0, rng), 700.0, 2400.0, 700.0)
+	for i in fl.size():
+		fl[i] *= 0.6 + 0.4 * sin(TAU * 13.0 * float(i) / Synth.RATE)
+	Synth.mix_into(b, fl, 0, 0.45)
+	Synth.mix_into(b, _glass(f, f * 1.5, 0.46, 0.35, 0.03), 0, 0.25)
+	return Synth.fade_tail(b, 0.01)
+
+
+## Shot: orb leaves the lantern – hiss ("zisch") + soft flame whoomp + glass ping.
+func _gen_laternengeist_shot(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.45)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.35, 0.004, 0.18, 1.0, rng), 6500.0, 3500.0, 3000.0), 0, 0.4)
+	Synth.mix_into(b, Synth.sweep(0.18, 220.0 + 20.0 * v, 90.0, 0, 0.005, 0.08), 0, 0.45)
+	Synth.mix_into(b, _glass(880.0 + 110.0 * v, 1320.0 + 110.0 * v, 0.2, 0.004, 0.15), 0, 0.18)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Orb hits a player: sizzle hiss + small pop.
+func _gen_laternengeist_ember_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.22)
+	var hs := Synth.resonate(Synth.noise(0.2, 0.002, 0.08, 1.0, rng), 6000.0, 4000.0, 3500.0)
+	for i in hs.size():   # crackle
+		hs[i] *= 0.3 + 0.7 * float(rng.randf() < 0.25)
+	Synth.mix_into(b, hs, 0, 0.4)
+	for k in 4:   # embers popping
+		Synth.mix_into(b, Synth.sweep(0.008, 2500.0 + 400.0 * k + 150.0 * v, 2000.0, 0, 0.0005, 0.003), int(rng.randf_range(0.0, 0.15) * Synth.RATE), 0.3)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Hit: paper lantern "pomf" + glass tink.
+func _gen_laternengeist_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.2)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.08, 0.001, 0.035, 1.0, rng), 1400.0 + 200.0 * v, 900.0, 900.0), 0, 0.6)
+	Synth.mix_into(b, Synth.sweep(0.06, 260.0, 140.0, 0, 0.001, 0.025), 0, 0.4)
+	Synth.mix_into(b, Synth.sweep(0.05, 2400.0 + 180.0 * v, 2350.0, 0, 0.001, 0.02), 0, 0.15)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Die (~0.9 s): paper crumple + flame puff out + descending ghost wail.
+func _gen_laternengeist_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.95)
+	Synth.mix_into(b, _paper(rng, 0.35, 0.9), 0, 0.45)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.3, 0.003, 0.15, 1.0, rng), 1200.0, 400.0, 700.0), 0, 0.4)   # puff
+	var f: float = [660.0, 740.0, 587.0][v % 3]
+	var w := _glass(f, f * 0.4, 0.7, 0.03, 0.35)
+	for i in w.size():   # wobbly wail
+		w[i] *= 0.75 + 0.25 * sin(TAU * 6.0 * float(i) / R)
+	Synth.mix_into(b, w, int(0.12 * R), 0.32)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Orb hum loop: hovering two-tone hum (beats) + flame flutter + sparse crackles. All periodic terms
+## use whole cycles over the loop -> seamless.
+func _irrlicht_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var L := float(n) / R
+	var f1 := roundf(330.0 * L) / L
+	var f2 := roundf(333.5 * L) / L
+	var f3 := roundf(660.0 * L) / L
+	var wob := roundf(5.0 * L) / L
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / R
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.08
+		var hum := sin(TAU * f1 * t) * 0.5 + sin(TAU * f2 * t) * 0.4 + sin(TAU * f3 * t) * 0.12
+		out[i] += hum * (0.75 + 0.25 * sin(TAU * wob * t)) * 0.5 + lp * 0.5
+	for c in 14:
+		Synth.mix_wrap(out, Synth.sweep(0.01, 3000.0, 2500.0, 0, 0.0005, 0.004), rng.randi_range(0, n - 1), 0.12)

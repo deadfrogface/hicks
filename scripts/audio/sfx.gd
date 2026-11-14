@@ -253,6 +253,7 @@ const GAIN_DB := {
 	"zuckerwatte_split": -1.0, "zuckerwatte_die": 0.0, "zuckerwatte_flock_die": -6.0,
 	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
+	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
@@ -273,6 +274,13 @@ const ALIASES := {
 	"perk_select": "perk_pick", "perk_offered": "perk_offer",
 	"count_tick": "stats_tick", "score_tick": "stats_tick", "stat_tick": "stats_tick", "stats_count": "stats_tick",
 	"count_done": "stats_done", "stats_finish": "stats_done", "stats_complete": "stats_done",
+	"lantern_spawn": "laternengeist_spawn", "lantern_blink": "laternengeist_blink", "lantern_tell": "laternengeist_tell", "lantern_shot": "laternengeist_shot",
+	"lantern_hit": "laternengeist_hit", "lantern_die": "laternengeist_die", "laternen_geist_blink": "laternengeist_blink", "blink": "laternengeist_blink",
+	"irrlicht": "laternengeist_shot", "irrlicht_shot": "laternengeist_shot", "irrlicht_hit": "laternengeist_ember_hit", "ember_hit": "laternengeist_ember_hit",
+	"lg_spawn": "laternengeist_spawn", "lg_blink": "laternengeist_blink", "lg_tell": "laternengeist_tell",
+	"lg_shot": "laternengeist_shot", "lg_hit": "laternengeist_hit", "lg_die": "laternengeist_die",
+	"lg_ember_hit": "laternengeist_ember_hit", "lg_irrlicht": "laternengeist_irrlicht", "lg_irrlicht_loop": "laternengeist_irrlicht",
+	"lg_ember": "laternengeist_irrlicht", "irrlicht_loop": "laternengeist_irrlicht", "laternengeist_irrlicht_loop": "laternengeist_irrlicht",
 	"rage": "miniboss_rage", "boss_rage": "miniboss_rage", "miniboss_raged": "miniboss_rage",
 	"zw_spawn": "zuckerwatte_intro", "zw_intro": "zuckerwatte_intro", "zw_tell": "zuckerwatte_tell",
 	"zw_puff": "zuckerwatte_puff", "zw_hit": "zuckerwatte_hit", "zw_split": "zuckerwatte_split",
@@ -360,6 +368,7 @@ const VOICE_LIMIT := {
 	"zuckerwatte_die": 1, "zuckerwatte_flock_die": 3,
 	"perk_offer": 1, "perk_pick": 4, "perk_timeout": 1,
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
+	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
 	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
@@ -376,7 +385,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "stats_tick": 0.03, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "stats_tick": 0.03, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
@@ -425,6 +434,8 @@ var _mb_seen := {}                  # instance id -> [first seen time, kind]
 var _mb_scan_acc := 0.0
 var _mb_applied := -1.0
 var _mb_rage_on := false
+## Laternen-Geist (lantern_ghost.gd): lg_spawn, lg_blink (glassy out/in teleport), lg_tell, lg_shot
+## (+ hum loop "laternengeist_irrlicht" auto-attached to the new lantern_ember orb), lg_ember_hit, lg_hit, lg_die.
 ## Mini-boss rage (enemy_base.check_rage -> Sfx "miniboss_rage"): growl + brass stab (music duck -3 dB);
 ## while the newest mini boss rages (is_raging) its music layer is lifted by MB_RAGE_DB.
 const MB_RAGE_DB := 2.0
@@ -536,6 +547,7 @@ const LOOPS := {
 	"sprint": {"limit": 4, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream_pid": "sprint_p%d"},
 	"grill_sizzle": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "grill_sizzle_loop"},
 	"ice_slide": {"limit": 2, "db": -4.0, "cat": "ambient", "duration": 0.0, "stream": "ice_slide_loop"},
+	"laternengeist_irrlicht": {"limit": 4, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "laternengeist_irrlicht_loop"},
 	"zw_cloud": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "zw_cloud_loop"},
 	"steam_hiss": {"limit": 3, "db": -2.0, "cat": "ambient", "duration": 0.0, "stream": "steam_hiss_loop"},
 	"scoop_roll": {"limit": 3, "db": -1.0, "cat": "ambient", "duration": 0.0, "stream": "scoop_roll_loop"},
@@ -1081,6 +1093,11 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pitch = 1.5 if player_id == 1 else 1.0
 		pos = null
 		player_id = -1
+	elif key == "laternengeist_shot" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = _rng.randf_range(0.96, 1.04)
+		_lg_attach.call_deferred(pos)   # the orb is added right after this call: give it its hum loop
 	elif key == "elite_spawn" and _bank.has(key):
 		var arr: Array = _bank[key]   # a whole elite pack: each further spawn within 1.5 s 3 dB quieter (max -9)
 		var now := Time.get_ticks_msec() / 1000.0
@@ -2144,6 +2161,26 @@ func _update_mb(delta: float) -> void:
 			sy.set_sync_stream_volume(int(m[kind]), _mb_db_for(kind))
 	if _mb_g <= 0.0 and not _mb_up:
 		_mb_cur = ""
+
+
+## ---- Laternen-Geist ----------------------------------------------------------------------------
+## Orb (lantern_ember.gd) gets a positional hum loop bound to the node (freed-safe via loop_start).
+func _lg_attach(pos = null) -> void:
+	if not is_inside_tree():
+		return
+	var parents := {}
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and e is Node3D and e.get_parent() and (pos == null or not (pos is Vector3) or (e as Node3D).global_position.distance_to(pos) < 1.0):
+			parents[e.get_parent()] = true
+	if parents.is_empty() and get_tree().current_scene:
+		parents[get_tree().current_scene] = true
+	for par in parents:
+		for c in (par as Node).get_children():
+			if c is Node3D and not c.has_meta("_sfx_hum") and not c.is_queued_for_deletion():
+				var sc = c.get_script()
+				if sc is Script and String(sc.resource_path).ends_with("lantern_ember.gd"):
+					c.set_meta("_sfx_hum", true)
+					loop_start("laternengeist_irrlicht", c)
 
 
 ## ---- game over / stats screen loop ----------------------------------------------------------
