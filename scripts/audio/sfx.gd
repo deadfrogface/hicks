@@ -658,6 +658,8 @@ func profile_snapshot(reset: bool = false) -> Dictionary:
 		if p.playing: v += 1
 	d["voices_now"] = v
 	d["loops_now"] = _loops.size()
+	for L in _loops:
+		d["loop:" + String(L.key)] = int(d.get("loop:" + String(L.key), 0)) + 1
 	if reset:
 		_prof.clear()
 	return d
@@ -703,8 +705,12 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	_play(sfx_name, pos, player_id)
-	_prof["play_us"] = int(_prof.get("play_us", 0)) + Time.get_ticks_usec() - t0
+	var dt := Time.get_ticks_usec() - t0
+	_prof["play_us"] = int(_prof.get("play_us", 0)) + dt
 	_prof["play_n"] = int(_prof.get("play_n", 0)) + 1
+	var pk: String = "k:" + String(ALIASES.get(sfx_name.to_lower(), sfx_name.to_lower()))
+	_prof[pk] = int(_prof.get(pk, 0)) + dt
+	_prof["n" + pk] = int(_prof.get("n" + pk, 0)) + 1
 
 
 func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
