@@ -545,7 +545,7 @@ func _start_self_anim(root: Node3D) -> void:
 		tw2.tween_property(rim, "scale", Vector3(1.05, 1, 1.05), 0.4)
 		tw2.tween_property(rim, "scale", Vector3.ONE, 0.4)
 ## Perk gewaehlt: Saeule + Ring + Funken in Perk-Farbe
-const PERK_COL := {"hicks": Color(1, 0.85, 0.2), "chili": Color(1, 0.3, 0.15), "revive": Color(0.35, 1, 0.5)}
+const PERK_COL := {"hicks": Color(1, 0.85, 0.2), "chili": Color(1, 0.3, 0.15), "revive": Color(0.35, 1, 0.5), "range": Color(0.72, 0.5, 1), "water": Color(0.3, 0.68, 1), "hp": Color(1, 0.38, 0.5)}
 func _on_perk_chosen(pid: int, id: String, level: int) -> void:
 	for p in _players:
 		if is_instance_valid(p) and p is Node3D and p.get("pid") == pid:
@@ -610,6 +610,52 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 			ci.draw_polyline(hp, ol, 3.0, true)
 			ci.draw_rect(Rect2(hc + Vector2(-s * 0.12, -s * 0.45), Vector2(s * 0.24, s * 0.8)), Color(1, 1, 1, a))
 			ci.draw_rect(Rect2(hc + Vector2(-s * 0.4, -s * 0.17), Vector2(s * 0.8, s * 0.24)), Color(1, 1, 1, a))
+		"range":
+			var bolt := PackedVector2Array()
+			for i in 7:
+				var u := float(i) / 6.0
+				bolt.append(c + Vector2(lerpf(-0.42, 0.42, u) * r, (0.16 if i % 2 == 0 else -0.16) * r * (1.0 if i % 4 < 2 else -1.0)))
+			ci.draw_polyline(bolt, ol, r * 0.2, true)
+			ci.draw_polyline(bolt, Color(0.95, 0.9, 1, a), r * 0.1, true)
+			var ext := 0.06 * sin(t * 5.0)
+			for sd: float in [-1.0, 1.0]:
+				var tip := c + Vector2(sd * r * (0.68 + ext), 0)
+				var tri := PackedVector2Array([tip, tip + Vector2(-sd * r * 0.2, -r * 0.16), tip + Vector2(-sd * r * 0.2, r * 0.16)])
+				ci.draw_colored_polygon(tri, Color(0.72, 0.5, 1, a).lightened(0.3))
+				tri.append(tri[0])
+				ci.draw_polyline(tri, ol, 2.0, true)
+		"water":
+			var dc := c + Vector2(0, r * 0.08)
+			var dp := PackedVector2Array()
+			for i in 20:
+				var u := float(i) / 19.0 * TAU
+				var rr := r * 0.36
+				var q := Vector2(sin(u) * rr * (1.0 - 0.75 * pow(max(0.0, cos(u)), 3)), -cos(u) * rr * 1.3)
+				dp.append(dc + q + Vector2(0, -r * 0.0))
+			ci.draw_colored_polygon(dp, Color(0.35, 0.72, 1, a))
+			dp.append(dp[0])
+			ci.draw_polyline(dp, ol, 3.0, true)
+			ci.draw_circle(dc + Vector2(-r * 0.12, r * 0.05), r * 0.08, Color(1, 1, 1, a * 0.85))
+			var w := fmod(t * 0.8, 1.0)
+			ci.draw_arc(c + Vector2(0, r * 0.55), r * (0.2 + 0.4 * w), PI * 0.1, PI * 0.9, 12, Color(0.8, 0.95, 1, a * (1.0 - w)), 2.5)
+			for i in 3:
+				var sp := c + Vector2(r * (0.42 + 0.06 * i), -r * (0.35 - 0.25 * i)) + Vector2(0, sin(t * 3.0 + i) * 2.0)
+				ci.draw_line(sp + Vector2(-r * 0.07, 0), sp + Vector2(r * 0.07, 0), Color(0.85, 0.95, 1, a), 2.0)
+				ci.draw_line(sp + Vector2(0, -r * 0.07), sp + Vector2(0, r * 0.07), Color(0.85, 0.95, 1, a), 2.0)
+		"hp":
+			var bw := r * 1.1
+			var bh := r * 0.3
+			var bp0 := c + Vector2(-bw * 0.5, r * 0.12)
+			ci.draw_rect(Rect2(bp0 - Vector2(3, 3), Vector2(bw + 6, bh + 6)), ol)
+			ci.draw_rect(Rect2(bp0, Vector2(bw, bh)), Color(0.25, 0.05, 0.1, a))
+			var fillu := 0.65 + 0.35 * (0.5 + 0.5 * sin(t * 2.5))
+			ci.draw_rect(Rect2(bp0, Vector2(bw * fillu, bh)), Color(1, 0.3, 0.42, a))
+			ci.draw_rect(Rect2(bp0, Vector2(bw * fillu, bh * 0.35)), Color(1, 0.7, 0.75, a * 0.7))
+			var pc := c + Vector2(0, -r * 0.3)
+			ci.draw_rect(Rect2(pc + Vector2(-r * 0.1 - 2, -r * 0.3 - 2), Vector2(r * 0.2 + 4, r * 0.6 + 4)), ol)
+			ci.draw_rect(Rect2(pc + Vector2(-r * 0.3 - 2, -r * 0.1 - 2), Vector2(r * 0.6 + 4, r * 0.2 + 4)), ol)
+			ci.draw_rect(Rect2(pc + Vector2(-r * 0.1, -r * 0.3), Vector2(r * 0.2, r * 0.6)), Color(1, 1, 1, a))
+			ci.draw_rect(Rect2(pc + Vector2(-r * 0.3, -r * 0.1), Vector2(r * 0.6, r * 0.2)), Color(1, 1, 1, a))
 	for i in level:
 		var pp := c + Vector2((i - (level - 1) * 0.5) * r * 0.32, r * 0.98)
 		ci.draw_circle(pp, r * 0.1 + 2.0, ol)
