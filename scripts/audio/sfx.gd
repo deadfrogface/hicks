@@ -26,6 +26,7 @@
 ##   4 = maj9 + glitter arp; sung by the hiccup voices, transposed to the running music's key,
 ##   priority, short music duck). Also play("chain_zap", pos), play("chain_chord", null, length).
 ##   Automatic if the game node (group "game") has signal hicks_chain / chain_triggered / chain
+##   and hicks_chain_multi(players, hits) (3/4 chain, wins over a same-frame hicks_chain)
 ##   with args (length, pids[, pos]) or (pids[, pos]).
 ## Tutorial: "tutorial_prompt" (pling + tiny hic echo) when a new hint shows, "tutorial_done" (check
 ##   jingle) when the step's action was done – automatic by watching the game's "Tutorial" node
@@ -314,6 +315,10 @@ const CHAIN_DUCK_DB := -4.0
 const INTRO_DUCK_DB := -6.0
 const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
+const CHAIN_MULTI_SIGNALS := ["hicks_chain_multi", "chain_multi"]
+const CHAIN_DEDUPE_MS := 150  # hicks_chain + hicks_chain_multi same event: multi wins
+var _chain_pending: Array = []
+var _chain_multi_ms := -100000
 ## Frost status (set_frost)
 const FROST_ON := 0.25
 const FROST_OFF := 0.12
@@ -1897,6 +1902,9 @@ func _update_game_hooks(delta: float) -> void:
 	for sn in CHAIN_SIGNALS:
 		if g.has_signal(sn) and not g.is_connected(sn, _on_chain):
 			g.connect(sn, _on_chain)
+	for sn in CHAIN_MULTI_SIGNALS:
+		if g.has_signal(sn) and not g.is_connected(sn, _on_chain_multi):
+			g.connect(sn, _on_chain_multi)
 	if g.has_signal("arena_changed") and not g.is_connected("arena_changed", _on_arena):
 		g.connect("arena_changed", _on_arena)
 	var an = g.get("arena_name")
@@ -1997,12 +2005,51 @@ func _on_chain(a = 2, b = null, c = null) -> void:
 			n = clampi(int(c), 2, 4)
 		elif c is Array:
 			n = clampi(c.size(), 2, 4)
-		play_chain(n, pids, sum / cnt if cnt > 0 else null)
+		if Time.get_ticks_msec() - _chain_multi_ms < CHAIN_DEDUPE_MS:
+			return
+		# deferred to end of frame so a same-frame hicks_chain_multi can replace it
+		if _chain_pending.is_empty():
+			call_deferred("_flush_chain")
+		_chain_pending.append([n, pids, sum / cnt if cnt > 0 else null])
 		return
 	if a is Array:
 		play_chain(a.size(), a, b if b is Vector3 else null)
 	else:
 		play_chain(int(a) if (a is int or a is float) else 2, b if b is Array else [], c if c is Vector3 else (b if b is Vector3 else null))
+
+
+func _flush_chain() -> void:
+	if _chain_pending.is_empty():
+		return
+	var lst := _chain_pending
+	_chain_pending = []
+	for p in lst:
+		play_chain(p[0], p[1], p[2])
+
+
+## Core: hicks_chain_multi(players: Array, hits) – KETTE x3/x4; freed-safe, beats hicks_chain.
+func _on_chain_multi(players = [], _hits = 0) -> void:
+	if not (players is Array) or (players as Array).size() < 3:
+		return  # 2er chain: hicks_chain handles it
+	var pids: Array = []
+	var sum := Vector3.ZERO
+	var cnt := 0
+	for x in players:
+		var nd := _live_node(x)
+		if nd == null:
+			continue
+		var pid := _as_pid(nd)
+		if pid >= 0:
+			pids.append(pid)
+		if nd is Node3D and nd.is_inside_tree():
+			sum += nd.global_position
+			cnt += 1
+	if pids.is_empty() and cnt == 0:
+		return  # all freed / garbage: nothing to place it on
+	# drop the same-frame hicks_chain of this group (its pids are a subset)
+	_chain_pending = _chain_pending.filter(func(p): return not (p[1] as Array).all(func(q): return q in pids))
+	_chain_multi_ms = Time.get_ticks_msec()
+	play_chain(clampi((players as Array).size(), 3, 4), pids, sum / cnt if cnt > 0 else null)
 
 
 ## Valid (not freed) Node or null – safe for previously freed instances.
