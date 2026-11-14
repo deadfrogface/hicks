@@ -254,6 +254,7 @@ const GAIN_DB := {
 	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
 	"versus_round_start": -2.0, "versus_round_win": -1.0, "versus_round_draw": -2.0, "versus_match_win": 0.0,
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
+	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -1.0,
 	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
@@ -281,6 +282,8 @@ const ALIASES := {
 	"lantern_spawn": "laternengeist_spawn", "lantern_blink": "laternengeist_blink", "lantern_tell": "laternengeist_tell", "lantern_shot": "laternengeist_shot",
 	"lantern_hit": "laternengeist_hit", "lantern_die": "laternengeist_die", "laternen_geist_blink": "laternengeist_blink", "blink": "laternengeist_blink",
 	"irrlicht": "laternengeist_shot", "irrlicht_shot": "laternengeist_shot", "irrlicht_hit": "laternengeist_ember_hit", "ember_hit": "laternengeist_ember_hit",
+	"pc_spawn": "popcorn_spawn", "pc_tell": "popcorn_tell", "pc_pop": "popcorn_pop", "pc_hit": "popcorn_hit", "pc_die": "popcorn_die",
+	"popcorn_tuete_die": "popcorn_die", "popcorn_burst": "popcorn_die",
 	"lg_spawn": "laternengeist_spawn", "lg_blink": "laternengeist_blink", "lg_tell": "laternengeist_tell",
 	"lg_shot": "laternengeist_shot", "lg_hit": "laternengeist_hit", "lg_die": "laternengeist_die",
 	"lg_ember_hit": "laternengeist_ember_hit", "lg_irrlicht": "laternengeist_irrlicht", "lg_irrlicht_loop": "laternengeist_irrlicht",
@@ -373,6 +376,7 @@ const VOICE_LIMIT := {
 	"perk_offer": 1, "perk_pick": 4, "perk_timeout": 1,
 	"versus_round_start": 2, "versus_round_win": 1, "versus_round_draw": 1, "versus_match_win": 1,
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
+	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
 	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
@@ -390,7 +394,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
@@ -449,6 +453,8 @@ var _vs_cd_at := -1.0                 # expected round start (game time); -1 = n
 var _vs_cd_next := 0                  # next count index 0..2
 var _vs_cd_step := 0.7
 var _vs_seen_pending := false
+## Popcorn-Tuete (popcorn_tuete.gd, Gegner pc_* -> popcorn_*): spawn (bag rustle + kernel rattle), tell
+## (0.9 s rising sizzle), pop (volley, pitch 0.88-1.15), hit (paper crunch, -7 dB, 0.1 s), die (bag burst).
 ## Laternen-Geist (lantern_ghost.gd): lg_spawn, lg_blink (glassy out/in teleport), lg_tell, lg_shot
 ## (+ hum loop "laternengeist_irrlicht" auto-attached to the new lantern_ember orb), lg_ember_hit, lg_hit, lg_die.
 ## Mini-boss rage (enemy_base.check_rage -> Sfx "miniboss_rage"): growl + brass stab (music duck -3 dB);
@@ -1109,6 +1115,10 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pitch = 1.5 if player_id == 1 else 1.0
 		pos = null
 		player_id = -1
+	elif key == "popcorn_pop" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = _rng.randf_range(0.88, 1.15)   # every volley a bit different
 	elif key == "laternengeist_shot" and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[_rng.randi() % arr.size()]

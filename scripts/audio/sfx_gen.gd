@@ -34,6 +34,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"perk_offer", "perk_pick", "perk_timeout",
 	"stats_tick", "stats_done", "miniboss_rage",
 	"versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win",
+	"popcorn_spawn", "popcorn_tell", "popcorn_pop", "popcorn_hit", "popcorn_die",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
@@ -149,6 +150,7 @@ const CATEGORY := {
 	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
 	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
+	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"laternengeist_spawn": "voice", "laternengeist_blink": "voice", "laternengeist_tell": "ambient", "laternengeist_shot": "impact", "laternengeist_hit": "impact",
 	"laternengeist_die": "impact", "laternengeist_ember_hit": "impact",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
@@ -4199,3 +4201,78 @@ func _gen_versus_match_win(rng: RandomNumberGenerator, v: int) -> PackedFloat32A
 	Synth.mix_into(b, Synth.resonate(Synth.noise(1.6, 0.002, 0.8, 1.0, rng), 8000.0, 6000.0, 5000.0), int(c0 * R), 0.25)
 	Synth.mix_into(b, Synth.sweep(0.09, 520.0 * hp, 1400.0 * hp, 1, 0.002, 0.03, 0.3), int((c0 + 1.85) * R), 0.45)
 	return Synth.fade_tail(b, 0.1)
+
+
+## ---- Popcorn-Tüte (nachtmarkt) ------------------------------------------------------------------
+## Single popcorn "pop": tiny filtered click-burst with a short pitched body.
+func _corn_pop(rng: RandomNumberGenerator, f: float) -> PackedFloat32Array:
+	var b := Synth.resonate(Synth.noise(0.035, 0.0005, 0.01, 1.0, rng), f * 2.2, f * 1.6, f)
+	Synth.mix_into(b, Synth.sweep(0.03, f, f * 0.6, 0, 0.0005, 0.01), 0, 0.6)
+	return b
+
+
+## Paper bag crumple: dense crackle bursts in the mid/high band.
+func _bag_crumple(rng: RandomNumberGenerator, dur: float, density: float) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(dur)
+	var n := int(dur * density)
+	for i in n:
+		var at := int(rng.randf_range(0.0, dur - 0.03) * R)
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.025, 0.0005, 0.01, 1.0, rng), rng.randf_range(1800.0, 4200.0), 1500.0, 1800.0), at, rng.randf_range(0.15, 0.4))
+	return b
+
+
+## Spawn (~0.7 s): paper bag rustle + kernels rattling inside.
+func _gen_popcorn_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.7)
+	Synth.mix_into(b, _bag_crumple(rng, 0.45, 40.0 + 10.0 * v), 0, 0.6)
+	for i in 10:   # rattle: dry little ticks, two shakes
+		var at := (0.05 if i < 5 else 0.32) + 0.035 * (i % 5) + rng.randf_range(-0.008, 0.008)
+		Synth.mix_into(b, Synth.sweep(0.012, rng.randf_range(2400.0, 3600.0), 2000.0, 0, 0.0005, 0.004), int(at * R), 0.22)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Tell (0.9 s, before the volley): sizzle/crackle that rises in density + pitch, oil hiss swelling.
+func _gen_popcorn_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.88)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.88, 0.7, 0.04, 1.0, rng), 3500.0, 7000.0, 3000.0), 0, 0.3)
+	var t := 0.0
+	while t < 0.84:
+		var k := t / 0.88
+		Synth.mix_into(b, Synth.sweep(0.008, 1500.0 + 3000.0 * k + rng.randf_range(-300.0, 300.0), 1200.0, 0, 0.0005, 0.003), int(t * R), 0.15 + 0.2 * k)
+		t += lerpf(0.09, 0.015, k) * rng.randf_range(0.6, 1.4) * (1.0 + 0.1 * v)
+	return Synth.fade_tail(b, 0.01)
+
+
+## Pop (volley of 6 kernels): POPP! – one fat pop + 5 quick mini pops (~0.35 s); pitch randomised at runtime.
+func _gen_popcorn_pop(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.4)
+	Synth.mix_into(b, _corn_pop(rng, 520.0 + 60.0 * v), 0, 0.8)
+	Synth.mix_into(b, Synth.sweep(0.08, 180.0, 70.0, 0, 0.001, 0.03), 0, 0.4)
+	for i in 5:
+		Synth.mix_into(b, _corn_pop(rng, rng.randf_range(650.0, 1100.0)), int((0.03 + 0.05 * i + rng.randf_range(0.0, 0.02)) * R), 0.4)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Hit: paper crunch (short, dry).
+func _gen_popcorn_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.14)
+	Synth.mix_into(b, _bag_crumple(rng, 0.12, 70.0 + 15.0 * v), 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.04, 240.0, 120.0, 0, 0.001, 0.015), 0, 0.3)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Die (~0.9 s): big pop explosion (bag bursts) + 8 kernels popping off + paper rustle settling.
+func _gen_popcorn_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.9)
+	Synth.mix_into(b, Synth.noise(0.25, 0.001, 0.08, 0.5, rng), 0, 0.6)
+	Synth.mix_into(b, Synth.sweep(0.2, 150.0 + 15.0 * v, 45.0, 0, 0.001, 0.08), 0, 0.7)
+	Synth.mix_into(b, _corn_pop(rng, 420.0), 0, 0.7)
+	for i in 8:
+		Synth.mix_into(b, _corn_pop(rng, rng.randf_range(600.0, 1200.0)), int((0.06 + 0.04 * i + rng.randf_range(0.0, 0.03)) * R), 0.35)
+	Synth.mix_into(b, _bag_crumple(rng, 0.5, 30.0), int(0.3 * R), 0.35)
+	return Synth.fade_tail(b, 0.04)
