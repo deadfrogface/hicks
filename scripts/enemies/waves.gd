@@ -148,6 +148,10 @@ func _begin_wave(n: int) -> void:
 	to_spawn.clear()
 	if n % 5 == 0:
 		to_spawn.append("boss")
+		# Endlos ab W20: Boss bekommt Eskorte (Brezel-Trupps, ab W30 Grillmeister)
+		if n >= 20:
+			for i in (1 if is_solo() else 2) + int((n - 20) / 10): to_spawn.append("pretzel")
+			if n >= 30: to_spawn.append("grillmaster")
 	else:
 		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
 		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
@@ -155,7 +159,7 @@ func _begin_wave(n: int) -> void:
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else 1.0)))))
 		for i in count:
 			to_spawn.append(_pick_kind(n))
-		if n >= 13 and n % 10 == 3: to_spawn.insert(mini(3, to_spawn.size()), "grillmaster")
+		if (n >= 13 and n % 10 == 3) or (n >= 20 and n % 10 == 8): to_spawn.insert(mini(3, to_spawn.size()), "grillmaster")
 	spawn_timer = 0.3
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("music_wave"): sx.music_wave(n)
