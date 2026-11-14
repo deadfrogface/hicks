@@ -34,6 +34,9 @@
 ##   Sfx.music_paused(on: bool)   # soft low-pass sweep (+ -4 dB) on the Music bus; also automatic
 ##       when the SceneTree is paused while music runs (AUTO_PAUSE_FILTER)
 ##   music_track("menu") = "title" (own theme: 16 bars, hiccup hook)
+##   Emote: auto-connected to Inputs.emote(pid) (deferred, if the signal exists); throttled 0.35 s per
+##       player; play("emote", node, pid) = taunt in the player's voice (yodel / giggle / raspberry,
+##       3 per player, never the same twice in a row)
 ##   Peppermint ghost (positional): "mint_spawn", "mint_frost_hit", "mint_die"
 ##       aliases peppermint_*, ghost_mint_*, mint_ghost_*, frost_hit, mint_hit
 ##   Frost status: Sfx.loop_start("frost", player_node, duration) (generic loop, max 4, pitch from the
@@ -154,7 +157,7 @@ const GAIN_DB := {
 	"mega_hicks": 1.0, "overheat": -4.0,
 	"barrel_hit": -3.0, "barrel_break": -1.0, "crate_hit": -4.0, "crate_break": -1.0,
 	"combo_tick": -7.0, "highscore": 0.0,
-	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0,
+	"mint_spawn": -2.0, "mint_frost_hit": -2.0, "mint_die": -1.0, "emote": 0.0,
 	"mole_dig": -3.0, "mole_emerge": -1.0, "mole_warn": -1.0, "mole_burp": 0.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
@@ -193,7 +196,7 @@ const VOICE_LIMIT := {
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
-	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3,
+	"mint_spawn": 3, "mint_frost_hit": 3, "mint_die": 3, "emote": 4,
 	"barrel_hit": 4, "barrel_break": 3, "crate_hit": 4, "crate_break": 3, "combo_tick": 3,
 }
 const VOICE_LIMIT_DEFAULT := 4
@@ -213,6 +216,7 @@ const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
 const PAUSE_DB := -4.0
 const PAUSE_SWEEP := 0.5
+const EMOTE_THROTTLE := 0.35
 ## Frost status (set_frost)
 const FROST_ON := 0.25
 const FROST_OFF := 0.12
@@ -331,6 +335,8 @@ var _pause_on := false
 var _pause_manual := false
 var _pause_x := 0.0          # 0 = open, 1 = fully filtered
 var _pause_db := 0.0
+var _last_emote := {}         # pid -> last emote style k
+var _emote_t := {}             # pid -> last emote time (signal throttle)
 var _frost := {}               # pid -> {lvl, t, on, h}
 var _endless_stage := 0
 var _endless_syncs := {}       # "endless_sN" -> AudioStreamSynchronized(full, heat)
@@ -418,6 +424,7 @@ func _ready() -> void:
 	add_child(_jingle_player)
 	_load_bank()
 	_load_music()
+	_connect_inputs.call_deferred()
 	_ambient_player = AudioStreamPlayer.new()
 	_ambient_player.bus = &"Ambient" if AudioServer.get_bus_index(&"Ambient") != -1 else _music_bus
 	add_child(_ambient_player)
@@ -538,6 +545,18 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			pitch *= 1.0 + 0.11 * float(player_id / 4)
 		player_id = -1
 		_duck(stream, MEGA_DUCK_DB)
+	elif key == "emote" and _bank.has(key):
+		var arr: Array = _bank[key]   # v = 3*player + k, never the same twice in a row per player
+		var pp := (player_id if player_id >= 0 else _rng.randi() % 4) % 4
+		var k := _rng.randi() % 3
+		if k == int(_last_emote.get(pp, -1)):
+			k = (k + 1 + _rng.randi() % 2) % 3
+		_last_emote[pp] = k
+		stream = arr[mini(pp * 3 + k, arr.size() - 1)]
+		pitch = _rng.randf_range(0.98, 1.03)
+		if player_id >= 4:
+			pitch *= 1.0 + 0.11 * float(player_id / 4)
+		player_id = -1
 	elif key == "overheat" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var urgent: bool = float(_heat.get(player_id, 0.0)) >= OH_KETTLE_ON
@@ -1437,6 +1456,27 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 		_render_queue.erase(key)
 		_render_queue.push_front(key)
 	return L.h
+
+
+## Inputs.emote(pid) -> player emote taunt (positional at the player node if found).
+func _connect_inputs() -> void:
+	var inp := get_node_or_null("/root/Inputs")
+	if inp and inp.has_signal("emote") and not inp.is_connected("emote", _on_emote):
+		inp.connect("emote", _on_emote)
+
+
+func _on_emote(pid: int) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_emote_t.get(pid, -10.0)) < EMOTE_THROTTLE:
+		return
+	_emote_t[pid] = now
+	var node = null
+	if is_inside_tree():
+		for n in get_tree().get_nodes_in_group("players"):
+			if n is Node3D and "pid" in n and int(n.get("pid")) == pid:
+				node = n
+				break
+	play("emote", node, pid)
 
 
 ## Change a running loop's level (linear 0..1+) and optionally its pitch.
