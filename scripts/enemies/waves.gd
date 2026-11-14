@@ -41,6 +41,7 @@ var to_spawn: Array = []
 var spawn_timer := 0.0
 var gap := 0.0
 var running := false
+var _cleared_wave := -1   # wave_cleared nur 1x pro Welle
 var stall_t := 6.0
 var pending := 0   # angekuendigte, noch nicht gespawnte Gegner
 @export var telegraph := 0.7
@@ -68,6 +69,7 @@ func start() -> void:
 	gap = 1.0
 	var sw := OS.get_environment("HICKS_WAVE")   # Test-Hook: Startwelle
 	if sw.is_valid_int() and int(sw) > 1: wave = int(sw) - 1
+	_cleared_wave = wave   # Startwelle zaehlt nicht als geklaert
 
 func stop() -> void:
 	running = false
@@ -107,7 +109,8 @@ func _process(delta: float) -> void:
 			spawn_timer = maxf(0.2, 0.9 - wave * 0.04 - maxi(0, wave - 3) * 0.06) * (1.0 if is_solo() else 1.0)
 		return
 	if alive_enemies() == 0 and pending == 0:
-		if gap <= 0 and wave > 0:
+		if wave > 0 and _cleared_wave != wave:
+			_cleared_wave = wave
 			wave_cleared.emit(wave)
 		gap -= delta
 		if gap <= -(pause_between * (0.5 if is_solo() else 1.0)) or wave == 0 and gap <= 0:
