@@ -920,7 +920,12 @@ var _mints: Array = []
 var _frost := {}   # player instance id -> [amount, shell MeshInstance3D, snow CPUParticles3D]
 func _frost_tick(dt: float) -> void:
 	if _mints.is_empty() and _frost.is_empty():
-		return
+		var any := false
+		for p in _players:
+			if is_instance_valid(p) and float(p.get("frost_t") if p.get("frost_t") != null else 0.0) > 0.0:
+				any = true
+		if not any:
+			return
 	for p in _players:
 		if not is_instance_valid(p) or not (p is Node3D):
 			continue
@@ -934,6 +939,8 @@ func _frost_tick(dt: float) -> void:
 				if dx * dx + dz * dz < r * r:
 					inside = true
 					break
+		var frozen: bool = p3.get("frost_t") != null and float(p3.get("frost_t")) > 0.0
+		inside = inside or frozen
 		var id: int = p3.get_instance_id()
 		var st: Array = _frost.get(id, [])
 		if st.is_empty():
@@ -942,13 +949,13 @@ func _frost_tick(dt: float) -> void:
 			st = [0.0, _frost_shell(p3), null]
 			_frost[id] = st
 		var a: float = st[0]
-		a = move_toward(a, 1.0 if inside else 0.0, dt * (1.2 if inside else 0.6))
+		a = move_toward(a, (1.6 if frozen else 1.0) if inside else 0.0, dt * (4.0 if frozen else (1.2 if inside else 0.6)))
 		st[0] = a
 		var shell := st[1] as MeshInstance3D
 		if is_instance_valid(shell):
 			shell.visible = a > 0.02
 			var sm := shell.material_override as StandardMaterial3D
-			sm.albedo_color.a = 0.32 * a
+			sm.albedo_color.a = 0.32 * minf(a, 1.0) + (0.2 if a > 1.0 else 0.0)
 			var s := 0.9 + a * 0.15 + sin(_time * 7.0) * 0.02
 			shell.scale = Vector3(s, s, s)
 			var sn := shell.get_node_or_null("Snow") as CPUParticles3D
