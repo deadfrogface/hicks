@@ -3,8 +3,9 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, TUTOR, BOTLV, STICKS, DEADZ, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_RESET, B_PROFILE, TITLE }
-const N_ITEMS := 18
+enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, TUTOR, BOTLV, STICKS, DEADZ, P_AIM, P_RUMBLE, P_INVY, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_RESET, B_PROFILE, TITLE }
+const N_ITEMS := 21
+const POPT := {P_AIM: "aim_assist", P_RUMBLE: "rumble", P_INVY: "invert_y"}
 const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash", B_SPRINT: "sprint", B_RECENTER: "recenter"}
 var pid := 0
 var capturing := ""
@@ -68,6 +69,7 @@ func _process(delta: float) -> void:
 			B_PROFILE:
 				if inp and inp.has_method("reset_profile"):
 					inp.reset_profile(pid)
+					if inp.has_method("reset_popts"): inp.reset_popts(pid)
 					UiUtil.sfx("ui_select")
 			_: _change(0 if sel == RUMBLE or sel == AIM else 1)
 	queue_redraw()
@@ -111,6 +113,12 @@ func _change(d: int) -> void:
 			if ip and sel == DEADZ:
 				_set_dz(ip, snappedf(clampf(_get_dz(ip) + d * 0.1, 0.3, 2.0), 0.1))
 			UiUtil.sfx("ui_move")
+			return
+		P_AIM, P_RUMBLE, P_INVY:
+			var po := UiUtil.autoload("Inputs")
+			if po and po.has_method("step_popt"):
+				po.step_popt(pid, POPT[sel], d if d != 0 else 1)
+				UiUtil.sfx("ui_move")
 			return
 		_: return
 	UiUtil.set_opts(opts)
@@ -166,18 +174,19 @@ func _draw() -> void:
 	var gl := func(a: String) -> String:
 		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
 		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE", _aim_text(inp)], ["RUMBLE", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["BOTS", ("< %s >" % inp.bot_level_name()) if inp and inp.has_method("bot_level_name") else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["SPRINT", gl.call("sprint")], ["KAMERA", gl.call("recenter")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE STAERKE", _aim_text(inp)], ["RUMBLE GESAMT", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["BOTS", ("< %s >" % inp.bot_level_name()) if inp and inp.has_method("bot_level_name") else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["ZIELHILFE P%d" % (pid + 1), _popt(inp, "aim_assist")], ["VIBRATION P%d" % (pid + 1), _popt(inp, "rumble", true)], ["Y INVERT. P%d" % (pid + 1), _popt(inp, "invert_y")], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["SPRINT", gl.call("sprint")], ["KAMERA", gl.call("recenter")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
 	for i in items.size():
-		var rh := minf(46.0, sz.y * 0.68 / items.size())
-		var p := Vector2(sz.x * 0.12, sz.y * 0.25 + i * rh)
+		var rh := minf(46.0, sz.y * 0.74 / items.size())
+		var p := Vector2(sz.x * 0.12, sz.y * 0.22 + i * rh)
 		var on := i == sel
 		if on:
 			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), Color(1, 1, 1, 0.15))
 			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), Color.WHITE, false, 3.0)
 		var col := Color(1, 1, 1, 1.0 if on else 0.55)
-		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
+		var fs := int(clampf(rh * 0.8, 12, 26))
+		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 		if items[i][1] != "":
-			draw_string(font, p + Vector2(sz.x * 0.27, 0), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d") if on else col)
+			draw_string(font, p + Vector2(sz.x * 0.27, 0), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffd94d") if on else col)
 	# Highscores
 	var hx := sz.x * 0.66
 	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.24), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
@@ -190,6 +199,11 @@ func _draw() -> void:
 		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.6))
 		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), {"solo": "1P", "daily": "DAILY"}.get(e.get("mode", ""), "KOOP")], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.6))
+
+func _popt(inp: Node, key: String, arrows := false) -> String:
+	if not (inp and inp.has_method("popt_label")): return "-"
+	var l: String = inp.popt_label(pid, key)
+	return ("< %s >" % l) if arrows else l
 
 func _bar(v: int) -> String:
 	return "< " + "#".repeat(v) + "-".repeat(10 - v) + " >"
