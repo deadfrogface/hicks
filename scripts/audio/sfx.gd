@@ -21,6 +21,19 @@
 ##                 For "combo" this is the combo LEVEL (1 = lowest ping, rises per level).
 ##   Sfx.play_hicks(player_id: int = 0, pos = null) -> void   # = play("hicks", pos, player_id)
 ##   Sfx.play_combo(level: int, pos = null) -> void           # = play("combo", pos, level)
+##   Sfx.play_combo_tick(level: int, pid := -1, pos = null)   # tiny soft blip per combo hit, pitch rises
+##       pentatonically per level, glitter from level 8; throttled (>= 45 ms apart, max 3 voices)
+##   Props (positional, impact): "barrel_hit", "barrel_break" (water barrel), "crate_hit", "crate_break"
+##       (chili crate); aliases water_barrel_*, chili_crate_*, fass_*, kiste_*; "prop_hit"/"prop_break"
+##       pick barrel vs crate from the node (prop.gd `kind`, else name/groups/script containing
+##       barrel|fass|water, else crate); barrel_break already contains the water gush + splash
+##       (extra splash: "prop_splash"/"barrel_splash" -> puddle_splat)
+##   Sfx.music_highscore() / play("highscore")  # triumphant 3.6 s jingle on the Music bus.
+##       After game over: plays right AFTER the game_over jingle (queued, either call order works,
+##       0.25 s grace for the other call); otherwise immediately (stops the music like victory).
+##   Sfx.music_paused(on: bool)   # soft low-pass sweep (+ -4 dB) on the Music bus; also automatic
+##       when the SceneTree is paused while music runs (AUTO_PAUSE_FILTER)
+##   music_track("menu") = "title" (own theme: 16 bars, hiccup hook)
 ##   Sfx.set_heat(player_id: int, heat: float, pos_or_node = null) -> void
 ##       heat 0..1 (values > 1 are treated as 0..100). Raises that player's hiccup pitch and
 ##       drives the per-player overheat loop: steam hiss from 70 % (off below 62 %), kettle
@@ -130,10 +143,16 @@ const GAIN_DB := {
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
 	"mega_hicks": 1.0, "overheat": -4.0,
+	"barrel_hit": -3.0, "barrel_break": -1.0, "crate_hit": -4.0, "crate_break": -1.0,
+	"combo_tick": -7.0, "highscore": 0.0,
 	"mole_dig": -3.0, "mole_emerge": -1.0, "mole_warn": -1.0, "mole_burp": 0.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"water_barrel_hit": "barrel_hit", "water_barrel_break": "barrel_break", "fass_hit": "barrel_hit", "fass_break": "barrel_break",
+	"chili_crate_hit": "crate_hit", "chili_crate_break": "crate_break", "kiste_hit": "crate_hit", "kiste_break": "crate_break",
+	"barrel_destroy": "barrel_break", "prop_splash": "puddle_splat", "barrel_splash": "puddle_splat",
+	"water_splash": "puddle_splat", "prop_wobble": "crate_hit", "crate_destroy": "crate_break", "combo_hit": "combo_tick",
 	"wave_start": "announce_wave", "boss_intro": "announce_boss", "last_player": "announce_last_player",
 	"revive": "announce_revive", "announce_last": "announce_last_player",
 	"mole_burrow": "mole_dig", "mole_hide": "mole_dig", "mole_tunnel": "mole_dig", "mole_dig_in": "mole_dig",
@@ -159,6 +178,7 @@ const VOICE_LIMIT := {
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
+	"barrel_hit": 4, "barrel_break": 3, "crate_hit": 4, "crate_break": 3, "combo_tick": 3,
 }
 const VOICE_LIMIT_DEFAULT := 4
 ## Density ducking: each doubling of already-playing same-name voices lowers a new one by this.
@@ -167,10 +187,16 @@ const DENSITY_DB_PER_DOUBLING := 2.5
 const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
+	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
 const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
-	"announce_wave", "announce_boss", "announce_last_player", "announce_revive"]
+	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
+const AUTO_PAUSE_FILTER := true
+const PAUSE_CUTOFF_HZ := 700.0
+const PAUSE_DB := -4.0
+const PAUSE_SWEEP := 0.5
+const COMBO_TICK_DEGREES := [0, 2, 4, 7, 9]   # major pentatonic, octave per 5 levels
 ## Announcer queue
 const ANNOUNCE_DUCK_DB := -6.0
 const ANNOUNCE_GAP := 0.12      # s between queued lines
@@ -200,7 +226,8 @@ const MHEAT_FALL := 0.8
 const MHEAT_PHASER_DEPTH := 0.5   # boss: phaser depth at full heat (0 = off)
 const MHEAT_PHASER_COMP_DB := -4.5  # phaser sums dry+wet -> pull the music down by this at full depth
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
-const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn"]
+const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
+	"barrel_break", "crate_break"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
 ## Generic positional loops (loop_start/loop_stop). Streams come from SfxGen.MUSIC_TRACKS.
@@ -274,6 +301,12 @@ var _ann_busy_until := 0.0
 var _ann_bypass := false
 var _ann_last := {}            # key -> time last started
 var _last_stream: AudioStream
+var _hs_pending := false
+var _hs_req_t := 0.0
+var _pause_on := false
+var _pause_manual := false
+var _pause_x := 0.0          # 0 = open, 1 = fully filtered
+var _pause_db := 0.0
 var _mheat_manual := -1.0
 var _mheat_smooth := 0.0
 var _mheat_on := false
@@ -390,6 +423,8 @@ func _process(delta: float) -> void:
 	_update_loops(delta)
 	_update_music_heat(delta)
 	_update_announce()
+	_update_highscore()
+	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
 		save_settings()
 
@@ -436,6 +471,11 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			_player_nodes[pv] = weakref(pos)
 			if player_id < 0:
 				player_id = pv
+	if key == "prop_hit" or key == "prop_break":
+		key = ("barrel_" if _is_barrel(pos) else "crate_") + key.substr(5)
+	if key == "highscore":
+		music_highscore()
+		return
 	if (key.begins_with("announce_") or key == "boss_stinger") and not _ann_bypass:
 		_ann_request(key, player_id)
 		return
@@ -511,6 +551,13 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		stream = arr[clampi(player_id, 1, arr.size()) - 1]
 		player_id = -1
 		_duck(stream)
+	elif key == "combo_tick" and _bank.has(key):
+		var arr: Array = _bank[key]
+		var lvl := maxi(player_id, 1) - 1
+		var semis: int = 12 * (lvl / 5) + int(COMBO_TICK_DEGREES[lvl % 5])
+		stream = arr[mini(1 if lvl >= 7 else 0, arr.size() - 1)]
+		pitch = pow(2.0, minf(float(semis), 26.0) / 12.0) * 0.75   # level 1 = G5-ish
+		player_id = -1
 	elif key == "combo" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var lvl := maxi(player_id, 1)
@@ -575,6 +622,71 @@ func play_combo(level: int, pos = null) -> void:
 	play("combo", pos, maxi(level, 1))
 
 
+## Tiny rising blip per combo hit (pid only detunes a hair so simultaneous ticks don't phase).
+func play_combo_tick(level: int, _pid := -1, pos = null) -> void:
+	play("combo_tick", pos, maxi(level, 1))
+
+
+func _is_barrel(pos) -> bool:
+	if pos is Node and is_instance_valid(pos):
+		var n: Node = pos
+		if "kind" in n and n.get("kind") is String:   # scripts/fx/prop.gd: kind = "crate" | "barrel"
+			return n.get("kind") == "barrel"
+		var txt := (String(n.name) + " " + str(n.get_groups()) + " " + str(n.get_script().resource_path if n.get_script() else "")).to_lower()
+		for w in ["barrel", "fass", "water", "wasser"]:
+			if w in txt:
+				return true
+	return false
+
+
+## Highscore jingle on the Music bus; after a game_over jingle it waits for that one to finish.
+func music_highscore() -> void:
+	_hs_pending = true
+	_hs_req_t = Time.get_ticks_msec() / 1000.0
+
+
+func _update_highscore() -> void:
+	if not _hs_pending or _jingle_player == null:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if _jingle_player.playing and _jingle_player.get_meta("key", "") == "game_over":
+		var st := _jingle_player.stream
+		if st and _jingle_player.get_playback_position() < st.get_length() - 0.25:
+			return
+	elif now - _hs_req_t < 0.25:
+		return   # grace: music_game_over() may follow right after (game.gd records the score first)
+	_hs_pending = false
+	_play_jingle("highscore")
+
+
+## Pause-menu feel: low-pass sweep on the Music bus (manual; also automatic on tree pause).
+func music_paused(on: bool) -> void:
+	_pause_manual = on
+	_pause_on = on
+
+
+func _update_pause(delta: float) -> void:
+	if AUTO_PAUSE_FILTER and not _pause_manual and is_inside_tree():
+		_pause_on = get_tree().paused and _music_on
+	var target := 1.0 if _pause_on else 0.0
+	if is_equal_approx(_pause_x, target):
+		return
+	_pause_x = move_toward(_pause_x, target, delta / PAUSE_SWEEP)
+	_pause_db = PAUSE_DB * _pause_x
+	var b := AudioServer.get_bus_index(BusSetup.MUSIC_BUS)
+	if b == -1:
+		return
+	for i in AudioServer.get_bus_effect_count(b):
+		var e := AudioServer.get_bus_effect(b, i)
+		if e is AudioEffectLowPassFilter:
+			var on := _pause_x > 0.001
+			if AudioServer.is_bus_effect_enabled(b, i) != on:
+				AudioServer.set_bus_effect_enabled(b, i, on)
+			# exponential sweep 20 kHz -> cutoff
+			(e as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(PAUSE_CUTOFF_HZ / 20000.0, _pause_x)
+			return
+
+
 func music(on: bool, track: String = "") -> void:
 	if not on:
 		_music_on = false
@@ -589,6 +701,8 @@ func music(on: bool, track: String = "") -> void:
 
 func music_track(track: String) -> void:
 	track = track.to_lower()
+	if track == "menu":
+		track = "title"
 	if track.begins_with("boss"):
 		track = "boss"
 	if not track in TRACKS:
@@ -749,6 +863,7 @@ func _play_jingle(key: String) -> void:
 	if not _bank.has(key) or _jingle_player == null:
 		return
 	_jingle_player.stream = _bank[key][0]
+	_jingle_player.set_meta("key", key)
 	_jingle_player.volume_db = music_volume_db + 4.0 + GAIN_DB.get(key, 0.0) + linear_to_db(maxf(get_category_volume("jingle"), 0.0001))
 	_jingle_player.play()
 
@@ -1093,7 +1208,7 @@ func _fade_all_out() -> void:
 
 
 func _update_fades(delta: float) -> void:
-	var base := music_volume_db + _wave_boost_db + _mheat_comp_db + maxf(_duck_db + _dyn_duck_db, MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
+	var base := music_volume_db + _wave_boost_db + _mheat_comp_db + _pause_db + maxf(_duck_db + _dyn_duck_db, MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
 	for mp in _music_players:
 		var x: float = mp.get_meta("x")
 		var dir: float = mp.get_meta("dir")
