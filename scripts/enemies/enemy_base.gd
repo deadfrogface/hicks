@@ -140,6 +140,10 @@ func to_player(p: Node3D) -> Vector3:
 
 static func hurt_player(p: Node, amount: float, source = null) -> void:
 	if not is_instance_valid(p): return
+	# Gegner-Schaden ist in "Herzen" (1 = 10 % der Spieler-HP)
+	var mh = p.get("max_hp")
+	if mh != null and float(mh) >= 20.0:
+		amount *= float(mh) / 10.0
 	if p.has_method("take_damage"):
 		p.take_damage(amount, source)
 	elif p.get("hp") != null:
