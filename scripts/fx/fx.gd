@@ -752,3 +752,111 @@ func _hicks_bubbles(pos: Vector3, col: Color) -> void:
 	_fx_parent().add_child(p)
 	p.emitting = true
 	get_tree().create_timer(1.3, true, false, true).timeout.connect(p.queue_free)
+
+# ---------------- Lama-Spucke ----------------
+const SPIT_COL := Color(0.72, 0.95, 0.5)
+
+## Spuckbatzen (r ~0.3) mit Glanz + Tropfen-Schweif. Selbst positionieren.
+func build_spit_glob() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SpitGlob"
+	var body := FxModels.sphere(root, "Glob", 0.3, Vector3.ZERO, FxModels.toon(SPIT_COL), Vector3(1.0, 0.85, 1.15))
+	FxModels.sphere(body, "Shine", 0.09, Vector3(-0.12, 0.14, -0.1), FxModels.mat(Color(1, 1, 1), 0.1, 0.6))
+	FxModels.outline(root, 0.03)
+	if DisplayServer.get_name() != "headless":
+		var p := CPUParticles3D.new()
+		p.name = "Trail"
+		p.amount = 14
+		p.lifetime = 0.45
+		p.local_coords = false
+		p.gravity = Vector3(0, -6, 0)
+		p.initial_velocity_min = 0.0
+		p.initial_velocity_max = 0.4
+		var m := SphereMesh.new()
+		m.radius = 0.08
+		m.height = 0.16
+		m.radial_segments = 6
+		m.rings = 3
+		m.material = FxModels.toon(SPIT_COL.darkened(0.1))
+		p.mesh = m
+		var cv := Curve.new()
+		cv.add_point(Vector2(0, 1.0))
+		cv.add_point(Vector2(1, 0.1))
+		p.scale_amount_curve = cv
+		root.add_child(p)
+	return root
+
+## Wabbel-Pfuetze (Radius r). Ausblenden mit set_spit_puddle_fade(node, 0..1)
+func build_spit_puddle(r: float = 1.3) -> Node3D:
+	var root := Node3D.new()
+	root.name = "SpitPuddle"
+	var mi := MeshInstance3D.new()
+	mi.name = "Slime"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(r * 2.2, r * 2.2)
+	mi.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/slime_puddle.gdshader")
+	sm.set_shader_parameter("seed", randf() * 100.0)
+	mi.material_override = sm
+	mi.position.y = 0.035
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return root
+
+func set_spit_puddle_fade(node: Node3D, f: float) -> void:
+	var mi := node.get_node_or_null("Slime") as MeshInstance3D if node else null
+	if mi and mi.material_override is ShaderMaterial:
+		(mi.material_override as ShaderMaterial).set_shader_parameter("fade", clampf(f, 0.0, 1.0))
+
+## Platsch beim Aufschlag: Tropfen-Fontaene, Ring, Wort
+func spit_splash(pos: Vector3) -> void:
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, SPIT_COL, 16, 0.9, false))
+	par.add_child(FxBurst3D.ring(pos, Color(SPIT_COL.r, SPIT_COL.g, SPIT_COL.b, 0.8), 2.0, 0.25))
+	if randf() < 0.35:
+		pop_text(pos, ["PLATSCH!", "SPUCK!", "IHHH!"][randi() % 3], SPIT_COL.lightened(0.3))
+	shake(0.08)
+
+# ---------------- Sieg ----------------
+## Sieges-Konfetti: 3D ueber jedem Spieler + 2D-Regen ueber den ganzen Screen (dur s)
+func victory(dur: float = 6.0) -> void:
+	for p in get_tree().get_nodes_in_group("players"):
+		if p is Node3D and is_instance_valid(p):
+			confetti((p as Node3D).global_position, 90)
+	if DisplayServer.get_name() == "headless":
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 90
+	layer.name = "FxVictory"
+	get_tree().root.add_child(layer)
+	var vp := get_viewport().get_visible_rect().size
+	var p2 := CPUParticles2D.new()
+	p2.position = Vector2(vp.x / 2.0, -20)
+	p2.amount = 220
+	p2.lifetime = 4.0
+	p2.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p2.emission_rect_extents = Vector2(vp.x / 2.0, 10)
+	p2.direction = Vector2.DOWN
+	p2.spread = 25.0
+	p2.gravity = Vector2(0, 120)
+	p2.initial_velocity_min = 60.0
+	p2.initial_velocity_max = 180.0
+	p2.angular_velocity_min = -360.0
+	p2.angular_velocity_max = 360.0
+	p2.angle_min = 0.0
+	p2.angle_max = 360.0
+	p2.scale_amount_min = 4.0
+	p2.scale_amount_max = 9.0
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8])
+	g.colors = PackedColorArray([Color(1, 0.3, 0.3), Color(1, 0.85, 0.2), Color(0.3, 0.9, 0.4), Color(0.3, 0.6, 1), Color(0.9, 0.4, 1)])
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	p2.color_initial_ramp = g
+	layer.add_child(p2)
+	p2.emitting = true
+	var tm := get_tree().create_timer(dur, true, false, true)
+	tm.timeout.connect(func():
+		if is_instance_valid(p2):
+			p2.emitting = false)
+	get_tree().create_timer(dur + p2.lifetime + 0.2, true, false, true).timeout.connect(layer.queue_free)
