@@ -1708,8 +1708,8 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 	var L := {"h": _loop_next, "key": key, "node": weakref(node) if node else null, "pos": pos,
 		"p3": null, "p2": null, "t": now, "until": now + duration if duration > 0.0 else -1.0,
 		"g": 0.0, "out": false, "pitch": _rng.randf_range(0.95, 1.05), "vol": 1.0}
-	if node and "pid" in node and node.get("pid") is int and key == "frost":
-		var hp: float = HICKS_PITCH[int(node.get("pid")) % HICKS_PITCH.size()]
+	if node and key == "frost" and _as_pid(node) >= 0:
+		var hp: float = HICKS_PITCH[_as_pid(node) % HICKS_PITCH.size()]
 		L.pitch = sqrt(hp) * _rng.randf_range(0.98, 1.02)   # teeth chatter in the player's colour
 	_loop_next += 1
 	if node or pos != null:
@@ -1722,8 +1722,8 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 	var sk: String = cfg.get("stream", key)
 	if cfg.has("stream_pid"):
 		var lp := 0
-		if node and "pid" in node and node.get("pid") is int:
-			lp = int(node.get("pid")) % 4
+		if node and _as_pid(node) >= 0:
+			lp = _as_pid(node) % 4
 		sk = String(cfg.stream_pid) % lp
 		L.pitch = _rng.randf_range(0.98, 1.02)
 	L.sk = sk
@@ -1749,7 +1749,9 @@ func _update_sprint(delta: float) -> void:
 	for n in get_tree().get_nodes_in_group("players"):
 		if not (n is Node3D) or not ("pid" in n):
 			continue
-		var pid := int(n.get("pid"))
+		var pid := _as_pid(n.get("pid"))
+		if pid < 0:
+			continue
 		var on: bool = n.get("sprinting") == true and n.get("alive") != false and not n.is_in_group("downed")
 		if _sprint_manual.has(pid):
 			on = on or bool(_sprint_manual[pid].on)
@@ -1839,7 +1841,7 @@ func play_chain(length: int, pids: Array = [], pos = null) -> void:
 	length = clampi(length, 2, 4)
 	var zapped := 0
 	for pid in pids:
-		var n = _player_node(int(pid))
+		var n = pid if pid is Node3D and is_instance_valid(pid) and pid.is_inside_tree() else _player_node(_as_pid(pid))
 		if n:
 			play("chain_zap", n)
 			zapped += 1
@@ -1863,30 +1865,54 @@ func _chain_semis() -> int:
 	return st
 
 
+## Number -> int, player node with numeric pid -> pid, anything else -> -1 (never crashes).
+func _as_pid(x) -> int:
+	if x is int:
+		return x
+	if x is float:
+		return int(x)
+	if x is Object and is_instance_valid(x) and "pid" in x:
+		var v = x.get("pid")
+		if v is int or v is float:
+			return int(v)
+	return -1
+
+
 ## Flexible signal handler: (length, pids[, pos]) or (pids[, pos]) or (length).
 func _on_chain(a = 2, b = null, c = null) -> void:
-	if a is Node:
+	if typeof(a) == TYPE_OBJECT or typeof(b) == TYPE_OBJECT:
+		# Core: hicks_chain(a: Node, b: Node, hits) – nodes may already be freed
 		var pids: Array = []
-		var pos = null
-		if is_instance_valid(a) and "pid" in a:
-			pids.append(a.pid)
-		if b is Node and is_instance_valid(b) and "pid" in b:
-			pids.append(b.pid)
-		if is_instance_valid(a) and a is Node3D:
-			pos = a.global_position
-			if b is Node3D and is_instance_valid(b):
-				pos = (a.global_position + b.global_position) * 0.5
+		var sum := Vector3.ZERO
+		var cnt := 0
+		for x in [a, b]:
+			var nd := _live_node(x)
+			if nd == null:
+				continue
+			var pid := _as_pid(nd)
+			if pid >= 0:
+				pids.append(pid)
+			if nd is Node3D and nd.is_inside_tree():
+				sum += nd.global_position
+				cnt += 1
 		var n := 2
 		if c is int or c is float:
 			n = clampi(int(c), 2, 4)
 		elif c is Array:
 			n = clampi(c.size(), 2, 4)
-		play_chain(n, pids, pos)
+		play_chain(n, pids, sum / cnt if cnt > 0 else null)
 		return
 	if a is Array:
-		play_chain(a.size(), a, b)
+		play_chain(a.size(), a, b if b is Vector3 else null)
 	else:
-		play_chain(int(a) if (a is int or a is float) else 2, b if b is Array else [], c if c != null else (b if b is Vector3 or b is Node3D else null))
+		play_chain(int(a) if (a is int or a is float) else 2, b if b is Array else [], c if c is Vector3 else (b if b is Vector3 else null))
+
+
+## Valid (not freed) Node or null – safe for previously freed instances.
+func _live_node(x) -> Node:
+	if typeof(x) != TYPE_OBJECT or not is_instance_valid(x):
+		return null
+	return x as Node
 
 
 ## ---- tutorial (watches scripts/input/tutorial.gd, no hook needed) -----------------
@@ -1914,13 +1940,14 @@ func _update_tutorial() -> void:
 func _player_node(pid: int):
 	if is_inside_tree():
 		for n in get_tree().get_nodes_in_group("players"):
-			if n is Node3D and "pid" in n and int(n.get("pid")) == pid:
+			if n is Node3D and "pid" in n and _as_pid(n.get("pid")) == pid:
 				return n
 	return null
 
 
-func _on_pickup(pid: int, kind) -> void:
-	var k := String(kind).to_lower()
+func _on_pickup(pid_in = -1, kind = "") -> void:
+	var pid := _as_pid(pid_in)
+	var k := str(kind).to_lower()
 	var node = _player_node(pid)
 	if k in PICKLE_KINDS:
 		play("pickle_pickup", node, pid)
@@ -1931,7 +1958,11 @@ func _on_pickup(pid: int, kind) -> void:
 		play("pickup", node, pid)
 
 
-func _on_sour(pid: int, on: bool) -> void:
+func _on_sour(pid_in = -1, on_in = false) -> void:
+	var pid := _as_pid(pid_in)
+	if pid < 0:
+		return
+	var on: bool = bool(on_in) if (on_in is bool or on_in is int or on_in is float) else false
 	if on:
 		if hicks_mode(pid) != "pickle":
 			set_hicks_mode(pid, "pickle", PICKLE_TIME)
@@ -1946,7 +1977,10 @@ func _connect_inputs() -> void:
 		inp.connect("emote", _on_emote)
 
 
-func _on_emote(pid: int) -> void:
+func _on_emote(pid_in = -1) -> void:
+	var pid := _as_pid(pid_in)
+	if pid < 0:
+		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - float(_emote_t.get(pid, -10.0)) < EMOTE_THROTTLE:
 		return
@@ -1954,7 +1988,7 @@ func _on_emote(pid: int) -> void:
 	var node = null
 	if is_inside_tree():
 		for n in get_tree().get_nodes_in_group("players"):
-			if n is Node3D and "pid" in n and int(n.get("pid")) == pid:
+			if n is Node3D and "pid" in n and _as_pid(n.get("pid")) == pid:
 				node = n
 				break
 	play("emote", node, pid)
