@@ -17,6 +17,10 @@
 ##                 For "combo" this is the combo LEVEL (1 = lowest ping, rises per level).
 ##   Sfx.play_hicks(player_id: int = 0, pos = null) -> void   # = play("hicks", pos, player_id)
 ##   Sfx.play_combo(level: int, pos = null) -> void           # = play("combo", pos, level)
+##   Sfx.set_heat(player_id: int, heat: float) -> void        # 0..1, raises that player's hiccup pitch
+##       Hiccups: player base pitch, random +-11 %, ~10 % squeaky/deep outliers,
+##       never the same variant twice in a row per player.
+##   play("boss_stinger", null, phase)  # phase 1..4 stinger (ducks the music briefly)
 ##   Sfx.stop_all() -> void            # stop all SFX (not music)
 ##
 ## Music (global, seamless loops; tracks: "title", "fight", "boss")
@@ -26,8 +30,14 @@
 ##       music(true, "fight") == music_track("fight");  music(false) stops.
 ##   Sfx.music_track(track: String) -> void   # "title" | "fight" | "boss" (uses current boss phase)
 ##       Switching while music plays happens on the next bar line (no tempo glitch).
-##   Sfx.music_boss_phase(phase: int) -> void # 1..4, each phase is a faster baked loop;
-##       if the boss loop is playing it switches on the next bar, keeping the bar position.
+##   Sfx.music_boss_phase(phase: int, stinger: bool = true) -> void
+##       1..4, each phase is a faster baked loop; if the boss loop is playing it switches on
+##       the next bar, keeping the bar position. On an actual phase change a stinger plays
+##       (unless stinger == false) and the music ducks briefly. Leaving "boss" resets the phase.
+##   Sfx.music_wave(wave: int) -> void
+##       Fight intensity by wave: stems fade in over ~1.5 s (W1 base, W2 +lead, W3 +extra,
+##       W4+ +hiccup-gag layer, W6+ slightly louder). Stems play sample-locked in one
+##       AudioStreamSynchronized. If neither fight nor boss is playing, starts "fight".
 ##   Sfx.current_track() -> String
 ##
 ## Buses (created at runtime if missing; both send to Master): "SFX", "Music".
@@ -58,6 +68,12 @@ const GAIN_DB := {
 const SFX_BUS := &"SFX"
 const MUSIC_BUS := &"Music"
 const TRACKS := ["title", "fight", "boss"]
+const HICKS_RAND := 0.11          # +- random pitch per hiccup
+const HICKS_OUTLIER_CHANCE := 0.1 # chance of a very high / very low hiccup
+const HICKS_HEAT_PITCH := 0.15    # pitch raise at heat 1.0
+const STEM_OFF_DB := -60.0
+const WAVE_FADE := 1.5            # seconds for stem fades
+const DUCK_DB := -10.0
 
 # --- 3D positional settings (applied to the AudioStreamPlayer3D pool in _ready) ---
 ## Inverse-distance falloff: gentle, never fully silent before max_distance.
@@ -72,11 +88,15 @@ const TRACKS := ["title", "fight", "boss"]
 @export var max_db := 3.0
 
 var sfx_volume_db := 0.0
-var music_volume_db := -8.0:
-	set(v):
-		music_volume_db = v
-		if _music_player:
-			_music_player.volume_db = v
+var music_volume_db := -8.0
+var _duck_db := 0.0            # tweened by stingers
+var _wave_boost_db := 0.0
+var _wave := 1
+var _fight_sync: AudioStreamSynchronized
+var _stem_tweens := {}
+var _duck_tween: Tween
+var _last_hick := {}           # bank index -> last variant index
+var _heat := {}                # player id -> 0..1
 
 var _bank := {}            # name -> Array[AudioStream]
 var _hicks_bank := []      # player index -> Array[AudioStream]
@@ -157,6 +177,7 @@ func _process(_delta: float) -> void:
 		var pcm: PackedByteArray = _music_thread.wait_to_finish()
 		_music_thread = null
 		_music[_thread_key] = SfxGen.Synth.pcm_to_wav(pcm, true)
+		_try_build_fight_sync()
 	if _music_thread == null and not _render_queue.is_empty():
 		_thread_key = _render_queue.pop_front()
 		var gen := _get_gen()
@@ -167,6 +188,8 @@ func _process(_delta: float) -> void:
 			if t.start(gen.render_music_pcm.bind(_thread_key)) == OK:
 				_music_thread = t
 	_update_music()
+	if _music_player:
+		_music_player.volume_db = music_volume_db + _wave_boost_db + _duck_db
 
 
 func _exit_tree() -> void:
@@ -200,10 +223,23 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			return
 		var bank_i := _rng.randi() % _hicks_bank.size() if player_id < 0 else player_id % _hicks_bank.size()
 		var variants: Array = _hicks_bank[bank_i]
-		stream = variants[_rng.randi() % variants.size()]
-		pitch = _rng.randf_range(0.94, 1.07)
+		var vi := _rng.randi() % variants.size()
+		if variants.size() > 1 and vi == _last_hick.get(bank_i, -1):
+			vi = (vi + 1 + _rng.randi() % (variants.size() - 1)) % variants.size()
+		_last_hick[bank_i] = vi
+		stream = variants[vi]
+		pitch = 1.0 + _rng.randf_range(-HICKS_RAND, HICKS_RAND)
+		if _rng.randf() < HICKS_OUTLIER_CHANCE:
+			pitch *= _rng.randf_range(1.45, 1.8) if _rng.randf() < 0.6 else _rng.randf_range(0.6, 0.72)
 		if player_id >= _hicks_bank.size():
 			pitch *= 1.0 + 0.11 * float(player_id / _hicks_bank.size())
+		if player_id >= 0:
+			pitch *= 1.0 + HICKS_HEAT_PITCH * float(_heat.get(player_id, 0.0))
+	elif key == "boss_stinger" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[clampi(player_id, 1, arr.size()) - 1]
+		player_id = -1
+		_duck(stream)
 	elif key == "combo" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var lvl := maxi(player_id, 1)
@@ -272,15 +308,32 @@ func music_track(track: String) -> void:
 	if not track in TRACKS:
 		push_warning("Sfx: unknown music track '%s'" % track)
 		return
+	if track != "boss":
+		_boss_phase = 0
 	_last_track = track
 	_music_on = true
 	_request(_track_key(track))
 
 
-func music_boss_phase(phase: int) -> void:
-	_boss_phase = clampi(phase, 1, SfxGen.BOSS_PHASES)
+func music_boss_phase(phase: int, stinger: bool = true) -> void:
+	phase = clampi(phase, 1, SfxGen.BOSS_PHASES)
+	var changed := phase != _boss_phase
+	_boss_phase = phase
+	if changed and stinger:
+		play("boss_stinger", null, phase)
 	if _music_on and _last_track == "boss":
 		_request(_track_key("boss"))
+
+
+func music_wave(wave: int) -> void:
+	_wave = maxi(wave, 1)
+	if not (_music_on and (_last_track == "fight" or _last_track == "boss")):
+		music_track("fight")
+	_apply_wave(false)
+
+
+func set_heat(player_id: int, heat: float) -> void:
+	_heat[player_id] = clampf(heat, 0.0, 1.0)
 
 
 func current_track() -> String:
@@ -324,7 +377,8 @@ func _load_one(path: String, key: String) -> AudioStream:
 		var s = load(path)
 		if s is AudioStream:
 			_baked_count += 1
-			return s
+			# path-less copy: a sound still playing at quit must not pin the resource cache
+			return s.duplicate()
 	_synth_count += 1
 	return _get_gen().make_wav(key)
 
@@ -362,13 +416,14 @@ func _load_music() -> void:
 				_music[key] = s
 				continue
 		_render_queue.append(key)   # fallback: rendered lazily on a worker thread
+	_try_build_fight_sync()
 	if not _render_queue.is_empty():
 		print_verbose("Sfx: %d music tracks will be synthesized at runtime" % _render_queue.size())
 	set_process(true)
 
 
 func _track_key(track: String) -> String:
-	return "boss_p%d" % _boss_phase if track == "boss" else track
+	return "boss_p%d" % maxi(_boss_phase, 1) if track == "boss" else track
 
 
 ## Ask for a music key; starts now if nothing plays, else switches on the next bar line.
@@ -377,7 +432,7 @@ func _request(key: String) -> void:
 	if _render_queue.has(key):   # prioritise the wanted track
 		_render_queue.erase(key)
 		_render_queue.push_front(key)
-	if _cur_key == key and _music_player.playing:
+	if _cur_key == key and _music_player.playing and _music_player.stream == _stream_for(key):
 		_switch_bar = -1
 		return
 	if _cur_key != "" and _music_player.playing:
@@ -394,10 +449,79 @@ func _bar_len(key: String) -> float:
 	return 16.0 * SfxGen.MUSIC_TRACKS[key] / SfxGen.Synth.RATE
 
 
-func _update_music() -> void:
-	if not _music_on or _want_key == "" or not _music.has(_want_key):
+func _has_stream(key: String) -> bool:
+	return _music.has(key) or (key == "fight" and _fight_sync != null)
+
+
+func _stream_for(key: String) -> AudioStream:
+	if key == "fight" and _fight_sync != null:
+		return _fight_sync
+	return _music.get(key)
+
+
+## Fight stems -> one AudioStreamSynchronized (sample-locked, shared start/seek).
+func _try_build_fight_sync() -> void:
+	if _fight_sync != null:
 		return
-	if _cur_key == _want_key and _music_player.playing:
+	for st in SfxGen.FIGHT_STEMS:
+		if not _music.has("fight_" + st):
+			return
+	var sync := AudioStreamSynchronized.new()
+	sync.stream_count = SfxGen.FIGHT_STEMS.size()
+	for i in SfxGen.FIGHT_STEMS.size():
+		sync.set_sync_stream(i, _music["fight_" + SfxGen.FIGHT_STEMS[i]])
+	_fight_sync = sync
+	_apply_wave(true)
+	# if the full fight mix is playing, hand over on the next bar
+	if _cur_key == "fight" and _music_player.playing:
+		_request("fight")
+
+
+func _wave_layers(wave: int) -> int:
+	return clampi(wave, 1, SfxGen.FIGHT_STEMS.size())
+
+
+func _apply_wave(instant: bool) -> void:
+	_wave_boost_db = 1.5 if _wave >= 6 else 0.0
+	if _fight_sync == null:
+		return
+	var layers := _wave_layers(_wave)
+	for i in _fight_sync.stream_count:
+		var target := 0.0 if i < layers else STEM_OFF_DB
+		var cur := _fight_sync.get_sync_stream_volume(i)
+		if _stem_tweens.has(i) and _stem_tweens[i].is_valid():
+			_stem_tweens[i].kill()
+		if instant or is_equal_approx(cur, target):
+			_fight_sync.set_sync_stream_volume(i, target)
+			continue
+		var tw := create_tween()
+		# fade in fast-ish in the dB domain from -30 so it doesn't sit silent for a second
+		var from := maxf(cur, -30.0) if target > cur else cur
+		tw.tween_method(_set_stem_db.bind(i), from, target, WAVE_FADE)
+		_stem_tweens[i] = tw
+
+
+func _set_stem_db(db: float, i: int) -> void:
+	if _fight_sync:
+		_fight_sync.set_sync_stream_volume(i, db)
+
+
+func _duck(stream: AudioStream) -> void:
+	var length := 1.5
+	if stream:
+		length = stream.get_length()
+	if _duck_tween and _duck_tween.is_valid():
+		_duck_tween.kill()
+	_duck_tween = create_tween()
+	_duck_tween.tween_property(self, "_duck_db", DUCK_DB, 0.08)
+	_duck_tween.tween_interval(maxf(length - 0.5, 0.2))
+	_duck_tween.tween_property(self, "_duck_db", 0.0, 0.6)
+
+
+func _update_music() -> void:
+	if not _music_on or _want_key == "" or not _has_stream(_want_key):
+		return
+	if _cur_key == _want_key and _music_player.playing and _music_player.stream == _stream_for(_cur_key):
 		return
 	var start_bar := 0
 	if _cur_key != "" and _music_player.playing and _switch_bar >= 0:
@@ -409,12 +533,11 @@ func _update_music() -> void:
 		if not due and Time.get_ticks_msec() / 1000.0 < _switch_deadline:
 			return
 		# boss phase change keeps the bar position, other songs start from the top
-		if _cur_key.begins_with("boss") and _want_key.begins_with("boss"):
+		if (_cur_key.begins_with("boss") and _want_key.begins_with("boss")) or _cur_key == _want_key:
 			start_bar = _switch_bar
 	_cur_key = _want_key
 	_switch_bar = -1
-	_music_player.stream = _music[_cur_key]
-	_music_player.volume_db = music_volume_db
+	_music_player.stream = _stream_for(_cur_key)
 	_music_player.play(start_bar * _bar_len(_cur_key))
 
 
