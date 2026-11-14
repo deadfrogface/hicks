@@ -350,6 +350,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   chain_chord    jingle    -13.0    1.0   yes   -10.5    +1.5   -3.7     2     1 1.90s 
   mole_burp      impact    -12.0    0.0   yes   -10.5    +1.5   -4.3    60     3 1.28s S
   whale_crash    impact    -12.0    1.0     -   -11.0    +1.0   -3.0    51     2 1.80s S
+  grillmeister_die impact    -12.0    1.0     -   -11.0    +1.0   -2.7    34     1 1.60s S
   whale_spawn    voice     -12.0    1.0     -   -11.0    +1.0   -1.6     9     1 2.30s 
   announce_boss  jingle    -13.0    0.0   yes   -11.5    +0.5   -3.3    10     - 2.60s 
   announce_revive jingle    -13.0    0.0   yes   -11.5    +0.5   -7.6    13     - 1.70s 
@@ -357,20 +358,18 @@ music/sprint_p3             -10.3    -22.9    -27.0
   game_over      jingle    -13.0    0.0   yes   -11.5    +0.5   -6.2    47     1 3.20s 
   announce_wave  jingle    -13.0    0.0   yes   -11.5    +0.5   -4.1    26     - 1.50s 
   boss_stinger   jingle    -13.0    0.0   yes   -11.5    +0.5   -5.8    44     1 2.00s 
+  grillmeister_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -4.6    54     1 2.60s 
   victory        jingle    -13.0    0.0   yes   -11.5    +0.5   -4.4    28     1 2.40s 
   highscore      jingle    -13.0    0.0   yes   -11.5    +0.5   -4.5    45     - 3.60s 
   announce_last_player jingle    -13.0    0.0   yes   -11.5    +0.5   -4.3    43     - 2.10s 
-  grillmeister_hit impact    -12.0    0.0     -   -12.0    +0.0   -4.5    23     - 0.18s 
-  stall_crash    impact    -12.0    0.0     -   -12.0    +0.0   -3.6    33     - 1.40s 
+  stall_crash    impact    -12.0    0.0     -   -12.0    +0.0   -3.6    33     2 1.40s S
   emote          voice     -12.0    0.0     -   -12.0    +0.0   -1.8     6     4 1.25s 
-  grillmeister_die impact    -12.0    0.0     -   -12.0    +0.0   -2.7    34     - 1.60s 
   hicks          voice     -12.0    0.0     -   -12.0    +0.0   -1.2     5     8 0.56s 
   pickle_pickup  voice     -12.0    0.0     -   -12.0    -0.0   -1.0     6     2 1.25s 
   pretzel_die    impact    -12.0    0.0     -   -12.0    -0.0   -0.9     6     3 1.00s 
   mole_emerge    impact    -12.0   -1.0     -   -13.0    -1.0   -5.6    51     3 0.60s S
   explode        impact    -12.0   -1.0     -   -13.0    -1.0   -5.7    47     4 1.00s S
   elite_die      impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    30     - 1.00s S
-  grillmeister_intro jingle    -13.0    0.0     -   -13.0    -1.0   -4.6    54     - 2.60s 
   whale_stinger  jingle    -13.0    0.0     -   -13.0    -1.0   -5.1    21     1 2.10s 
   boss           impact    -12.0   -1.0     -   -13.0    -1.0   -3.1    45     - 1.30s S
   barrel_break   impact    -12.0   -1.0     -   -13.0    -1.0   -1.0    12     3 1.20s S
@@ -381,15 +380,11 @@ music/sprint_p3             -10.3    -22.9    -27.0
   whale_dive     ambient   -14.0    0.0     -   -14.0    -2.0   -3.9    14     2 1.70s 
   whale_steam    ambient   -14.0    0.0     -   -14.0    -2.0   -5.0     0     2 1.40s 
   frog_yawn      voice     -12.0   -2.0     -   -14.0    -2.0   -3.8    14     - 1.24s 
-  grillmeister_tell ambient   -14.0    0.0     -   -14.0    -2.0   -0.6     1     - 0.80s 
-  grillmeister_sizzle ambient   -14.0    0.0     -   -14.0    -2.0   -3.0    13     - 1.10s 
-  stall_creak    ambient   -14.0    0.0     -   -14.0    -2.0   -2.1     4     - 1.20s 
+  grillmeister_sizzle ambient   -14.0    0.0     -   -14.0    -2.0   -3.0    13     2 1.10s 
   whale_spout    ambient   -14.0    0.0     -   -14.0    -2.0   -2.7     6     2 1.60s 
   whale_suck     ambient   -14.0    0.0     -   -14.0    -2.0   -2.8    19     2 2.05s 
   puddle_splat   impact    -12.0   -2.0     -   -14.0    -2.0   -1.8    21     - 0.50s 
-  grill_burn     ambient   -14.0    0.0     -   -14.0    -2.0   -1.7     1     - 0.60s 
   mint_frost_hit impact    -12.0   -2.0     -   -14.0    -2.0   -1.5     1     3 0.65s 
-  grillmeister_throw ambient   -14.0    0.0     -   -14.0    -2.0   -1.7     9     - 0.45s 
   frog_snap      impact    -12.0   -2.0     -   -14.0    -2.0   -1.3     1     - 0.18s 
   elite_hit      impact    -12.0   -2.0     -   -14.0    -2.0   -1.2    13     - 0.40s 
   pretzel_rage   voice     -12.0   -2.0     -   -14.0    -2.0   -1.1    12     2 0.75s 
@@ -402,11 +397,14 @@ music/sprint_p3             -10.3    -22.9    -27.0
   ui_unpause     ui        -15.0   -2.0   yes   -15.5    -3.5   -8.1     2     1 0.22s 
   ui_select      ui        -15.0   -2.0   yes   -15.5    -3.5  -13.6    25     2 0.16s 
   ui_pause       ui        -15.0   -2.0   yes   -15.5    -3.5   -8.2     2     1 0.30s 
+  grillmeister_hit impact    -12.0   -4.0     -   -16.0    -4.0   -4.5    23     3 0.18s 
   whale_hit      impact    -12.0   -4.0     -   -16.0    -4.0   -4.0    28     3 0.25s 
   water          ambient   -14.0   -2.0     -   -16.0    -4.0   -5.5     1     - 0.42s 
   pretzel_spawn  voice     -12.0   -4.0     -   -16.0    -4.0   -8.3     0     1 0.90s 
   mint_spawn     ambient   -14.0   -2.0     -   -16.0    -4.0   -3.7     2     3 1.30s 
+  grillmeister_tell ambient   -14.0   -2.0     -   -16.0    -4.0   -0.6     1     1 0.80s 
   chili          ambient   -14.0   -2.0     -   -16.0    -4.0   -3.0     0     - 0.50s 
+  grillmeister_throw ambient   -14.0   -2.0     -   -16.0    -4.0   -1.7     9     3 0.45s 
   crate_hit      impact    -12.1   -4.0     -   -16.1    -4.1   -0.7     4     4 0.22s 
   ui_error       ui        -15.0   -3.0   yes   -16.5    -4.5   -9.3    30     1 0.22s 
   ui_back        ui        -15.0   -3.0   yes   -16.5    -4.5  -13.6     0     2 0.16s 
@@ -419,6 +417,8 @@ music/sprint_p3             -10.3    -22.9    -27.0
   tutorial_prompt ui        -15.0   -2.0     -   -17.0    -5.0   -6.1     0     1 0.85s 
   frog_suck      ambient   -14.0   -3.0     -   -17.0    -5.0   -3.8     3     - 0.68s 
   pretzel_dash   ambient   -14.0   -3.0     -   -17.0    -5.0   -3.3     8     3 0.40s 
+  stall_creak    ambient   -14.0   -3.0     -   -17.0    -5.0   -2.1     4     2 1.20s 
+  grill_burn     ambient   -14.0   -3.0     -   -17.0    -5.0   -1.7     1     3 0.60s 
   pretzel_hit    impact    -12.1   -5.0     -   -17.1    -5.1   -0.6     5     3 0.06s 
   igel_roll      impact    -12.7   -5.0     -   -17.7    -5.7   -0.4     0     3 0.09s 
   overheat       ambient   -14.0   -4.0     -   -18.0    -6.0   -4.7     0     2 0.75s 
