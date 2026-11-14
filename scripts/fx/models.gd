@@ -25,6 +25,40 @@ static func toon(c: Color) -> StandardMaterial3D:
 	m.rim = 0.4
 	return m
 
+## Perf: statische Mesh-Kinder (ohne eigene Kinder) zu einem Mesh mit 1 Surface pro Material verschmelzen
+static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
+	var groups := {}
+	var order: Array[Material] = []
+	var victims: Array[MeshInstance3D] = []
+	for ch in node.get_children():
+		var mi := ch as MeshInstance3D
+		if mi == null or mi.get_child_count() > 0 or not mi.visible or skip.has(String(mi.name)) or String(mi.name).findn("shadow") >= 0:
+			continue
+		if mi.mesh == null or mi.material_override == null:
+			continue
+		var m: Material = mi.material_override
+		if not groups.has(m):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[m] = st
+			order.append(m)
+		(groups[m] as SurfaceTool).append_from(mi.mesh, 0, mi.transform)
+		victims.append(mi)
+	if victims.size() < 2:
+		return null
+	var am := ArrayMesh.new()
+	for m: Material in order:
+		(groups[m] as SurfaceTool).commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, m)
+	for v: MeshInstance3D in victims:
+		node.remove_child(v)
+		v.free()
+	var out := MeshInstance3D.new()
+	out.name = "Merged"
+	out.mesh = am
+	node.add_child(out)
+	return out
+
 ## Toon-Outline (Inverted Hull) fuer alle opaken Meshes eines Modells
 static var _outline_mats := {}
 static func outline(root: Node3D, w: float = 0.035, c: Color = Color(0.08, 0.04, 0.1), force := false) -> Node3D:
@@ -41,6 +75,12 @@ static func outline(root: Node3D, w: float = 0.035, c: Color = Color(0.08, 0.04,
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if String(mi.name).findn("shadow") >= 0:
+			continue
+		if mi.material_override == null and mi.mesh is ArrayMesh:
+			for si in mi.mesh.get_surface_count():
+				var sm := mi.mesh.surface_get_material(si) as BaseMaterial3D
+				if sm and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and sm.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (sm.next_pass == null or force):
+					sm.next_pass = om
 			continue
 		var m := mi.material_override as BaseMaterial3D
 		if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
@@ -791,6 +831,7 @@ static func hedgehog() -> Node3D:
 		roll.add_child(mi)
 		var b := Basis(Quaternion(Vector3.UP, d))
 		mi.transform = Transform3D(b, d * 0.6)
+	merge_static(roll)
 	var face := Node3D.new()
 	face.name = "Face"
 	face.position.y = 0.6
@@ -948,6 +989,10 @@ static func llama() -> Node3D:
 	# Spuckbatzen im Mund (wird beim Zielen sichtbar)
 	var glob := sphere(head, "Glob", 0.1, Vector3(0, -0.12, -0.55), mat(Color(0.6, 0.85, 0.4), 0.1, 0.4))
 	glob.visible = false
+	merge_static(body)
+	merge_static(root)
+	merge_static(neck)
+	merge_static(head, ["Glob"])
 	return root
 
 ## back: 0..1 Kopf zurueck (Zielen), <0 nach vorne (Spuck-Rueckstoss)
