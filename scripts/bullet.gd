@@ -1,30 +1,42 @@
-extends Node2D
-## Hicks salvo bullet. Owned by Core. Hits nodes in group "enemies".
-var vel := Vector2.ZERO
+extends Node3D
+## Hicks salvo bullet (3D, flies in x/z). Owned by Core. Hits group "enemies".
+const G := preload("res://scripts/game.gd")
+var vel := Vector3.ZERO
 var dmg := 10.0
 var life := 1.1
-var radius := 5.0
+var radius := 0.2
 var color := Color.WHITE
 var shooter: Node = null
 var pid := 0
+
+func _ready() -> void:
+	var v = G.fx("make_bullet", [pid])
+	if v == null:
+		var m := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = radius
+		s.height = radius * 2
+		m.mesh = s
+		m.material_override = G.mat(color, 2.0)
+		v = m
+	add_child(v)
 
 func _physics_process(dt: float) -> void:
 	position += vel * dt
 	life -= dt
 	var game := get_tree().get_first_node_in_group("game")
-	if life <= 0.0 or (game and not game.ARENA.has_point(position)):
+	if life <= 0.0 or (game and not game.ARENA.has_point(Vector2(position.x, position.z))):
 		queue_free()
 		return
+	if vel.length() > 0.01:
+		look_at(global_position + vel, Vector3.UP)
 	for e in get_tree().get_nodes_in_group("enemies"):
-		var er: float = e.get("radius") if e.get("radius") != null else 16.0
-		if e is Node2D and e.global_position.distance_to(global_position) < er + radius:
+		if not (e is Node3D): continue
+		var er: float = e.get("radius") if e.get("radius") != null else 0.6
+		if G.dist_xz(e.global_position, global_position) < er + radius:
 			if e.has_method("take_damage"):
 				e.take_damage(dmg, shooter)
-			Fx.burst(global_position, color, 4)
+			G.fx("burst", [global_position, color, 4])
 			Sfx.play("hit", global_position)
 			queue_free()
 			return
-	queue_redraw()
-
-func _draw() -> void:
-	Fx.draw_bullet(self, pid, vel.normalized())

@@ -1,56 +1,136 @@
-extends Node2D
-## HICKS! core: arena, player spawn, pickups, win/lose. Owned by Core.
-## Groups: "players" (alive players), "enemies" (anything hittable by players).
-## Contract for enemies: func take_damage(dmg: float, source) ; optional var radius: float.
-## Contract for players: same take_damage(dmg, source); var radius; signals hiccup, died.
+extends Node
+## HICKS! core (3D + splitscreen). Owned by Core.
+## World: Y up, ground y=0, arena x -30..30, z -17..17 (ARENA is a Rect2 in x/z).
+## Groups: "players", "enemies", "pickups", "cameras" (SplitScreen cams).
+## Enemies: Node3D, func take_damage(dmg, source), var radius. Distances in x/z.
 
 signal game_over
 signal player_spawned(player: Node)
 
-const ARENA := Rect2(40, 40, 1200, 640)
-const PLAYER_COLORS := [Color("ff5a3c"), Color("3cc8ff"), Color("ffd23c"), Color("8cff5a")]
+const ARENA := Rect2(-30, -17, 60, 34)
 const PlayerScript := preload("res://scripts/player.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 
-@onready var world: Node2D = $World
-@onready var ui: CanvasLayer = $UI
+@onready var world: Node3D = $World
+var split: Control = null
+var ui: Node = null
 var players := {}          # pid -> player node
 var waves: Node = null
 var started := false
 var over := false
 var pickup_timer := 2.0
 
+# ---------- Fx bridge: only calls Art's 3D API once it exists ----------
+static func fx3d() -> bool:
+	return Engine.get_main_loop().root.has_node("Fx") and Engine.get_main_loop().root.get_node("Fx").has_method("make_player")
+
+static func fx(method: String, args: Array = []) -> Variant:
+	var f: Node = Engine.get_main_loop().root.get_node_or_null("Fx")
+	if f and fx3d() and f.has_method(method):
+		return f.callv(method, args)
+	if method == "shake":
+		for c in Engine.get_main_loop().get_nodes_in_group("cameras"):
+			c.set_meta("trauma", minf(1.0, float(c.get_meta("trauma", 0.0)) + float(args[0]) / 20.0))
+	return null
+
+static func color_of(pid: int) -> Color:
+	var f: Node = Engine.get_main_loop().root.get_node_or_null("Fx")
+	if f and f.has_method("player_color"):
+		return f.player_color(pid)
+	return [Color("ff5a3c"), Color("3cc8ff"), Color("ffd23c"), Color("8cff5a")][pid % 4]
+
+static func mat(c: Color, emissive := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	if emissive > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = emissive
+	return m
+
+static func flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+static func dist_xz(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
 func _ready() -> void:
 	add_to_group("game")
+	_build_world()
+	split = SplitScreen.new()
+	split.world_root = world
+	add_child(split)
 	Inputs.player_joined.connect(_on_player_joined)
-	var bg := ArenaBG.new()
-	bg.set_rect(ARENA)
-	add_child(bg)
-	move_child(bg, 0)
-	add_child(ScreenFx.new())
 	if ResourceLoader.exists("res://scenes/enemies/waves.tscn"):
-		waves = load("res://scenes/enemies/waves.tscn").instantiate()
-		waves.set("arena", ARENA)
-		waves.set("spawn_parent", world)
-		add_child(waves)
+		var w: Node = load("res://scenes/enemies/waves.tscn").instantiate()
+		if w is Node3D:   # 2D leftovers would break the 3D world
+			waves = w
+			waves.set("arena", ARENA)
+			waves.set("spawn_parent", world)
+			world.add_child(waves)
+		else:
+			w.free()
 	if ResourceLoader.exists("res://scenes/ui/ui.tscn"):
-		ui.queue_free()
 		ui = load("res://scenes/ui/ui.tscn").instantiate()
 		add_child(ui)
-	# already-joined devices (e.g. joined on a title screen)
+	if ClassDB.class_exists("ScreenFx") or ResourceLoader.exists("res://scripts/fx/screen_fx.gd"):
+		add_child(load("res://scripts/fx/screen_fx.gd").new())
 	for pid in Inputs.devices:
 		_on_player_joined(pid)
 	if OS.get_environment("HICKS_AUTOJOIN") == "1" and players.is_empty():
 		Inputs.join_device(-1)
 
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.08, 0.06, 0.1)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.55, 0.5, 0.65)
+	e.ambient_light_energy = 0.6
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.glow_enabled = true
+	env.environment = e
+	world.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -30, 0)
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	world.add_child(sun)
+	var arena = fx("make_arena", [ARENA])
+	if arena == null:
+		arena = Node3D.new()
+		var ground := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = ARENA.size
+		ground.mesh = pm
+		ground.material_override = mat(Color(0.22, 0.16, 0.28))
+		ground.position = Vector3(ARENA.get_center().x, 0, ARENA.get_center().y)
+		arena.add_child(ground)
+		var wall_c := Color(1, 0.4, 0.6)
+		for side in 4:
+			var w := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			var horiz := side < 2
+			bm.size = Vector3(ARENA.size.x + 1, 1.2, 0.5) if horiz else Vector3(0.5, 1.2, ARENA.size.y + 1)
+			w.mesh = bm
+			w.material_override = mat(wall_c, 0.6)
+			match side:
+				0: w.position = Vector3(ARENA.get_center().x, 0.6, ARENA.position.y - 0.25)
+				1: w.position = Vector3(ARENA.get_center().x, 0.6, ARENA.end.y + 0.25)
+				2: w.position = Vector3(ARENA.position.x - 0.25, 0.6, ARENA.get_center().y)
+				3: w.position = Vector3(ARENA.end.x + 0.25, 0.6, ARENA.get_center().y)
+			arena.add_child(w)
+	world.add_child(arena)
+
 func _on_player_joined(pid: int) -> void:
 	if players.has(pid) or over:
 		return
-	var p := Node2D.new()
+	var p := Node3D.new()
 	p.set_script(PlayerScript)
 	p.pid = pid
-	p.color = Fx.player_color(pid)
-	p.position = ARENA.get_center() + Vector2(-90 + 60 * pid, 0)
+	p.color = color_of(pid)
+	p.position = Vector3(-3.0 + 2.0 * pid, 0, 0)
 	p.name = "Player%d" % pid
 	players[pid] = p
 	world.add_child(p)
@@ -69,10 +149,22 @@ func _on_player_died(_p: Node) -> void:
 		game_over.emit()
 		Sfx.music(false)
 
+func _process(dt: float) -> void:
+	if split:
+		for v in split.views.values():
+			if not v.camera.is_in_group("cameras"):
+				v.camera.add_to_group("cameras")
+	# fallback camera shake when Art's 3D shake isn't there yet
+	for c in get_tree().get_nodes_in_group("cameras"):
+		var t: float = c.get_meta("trauma", 0.0)
+		if t > 0.0:
+			c.h_offset = randf_range(-1, 1) * t * t * 0.6
+			c.v_offset = randf_range(-1, 1) * t * t * 0.6
+			c.set_meta("trauma", maxf(0.0, t - dt * 1.8))
+
 func _physics_process(dt: float) -> void:
 	if over:
-		# fallback restart if no UI handles it
-		if not ResourceLoader.exists("res://scenes/ui/ui.tscn"):
+		if ui == null:
 			for pid in players:
 				if Inputs.pressed(pid, "confirm"):
 					restart()
@@ -83,10 +175,10 @@ func _physics_process(dt: float) -> void:
 	if pickup_timer <= 0.0:
 		pickup_timer = randf_range(2.5, 5.0)
 		if get_tree().get_nodes_in_group("pickups").size() < 6:
-			spawn_pickup("chili" if randf() < 0.55 else "water", random_point(60.0))
+			spawn_pickup("chili" if randf() < 0.55 else "water", random_point(2.0))
 
-func spawn_pickup(kind: String, pos: Vector2) -> Node:
-	var k := Node2D.new()
+func spawn_pickup(kind: String, pos: Vector3) -> Node:
+	var k := Node3D.new()
 	k.set_script(PickupScript)
 	k.kind = kind
 	k.position = pos
@@ -94,17 +186,18 @@ func spawn_pickup(kind: String, pos: Vector2) -> Node:
 	return k
 
 func spawn(node: Node) -> void:
-	## generic helper: add bullets/enemies/fx into the y-sorted world
 	world.add_child(node)
 
-func random_point(margin := 40.0) -> Vector2:
+func random_point(margin := 2.0) -> Vector3:
 	var r := ARENA.grow(-margin)
-	return Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+	return Vector3(randf_range(r.position.x, r.end.x), 0, randf_range(r.position.y, r.end.y))
 
-func clamp_to_arena(pos: Vector2, r := 0.0) -> Vector2:
+func clamp_to_arena(pos: Vector3, r := 0.0) -> Vector3:
 	var a := ARENA.grow(-r)
-	return Vector2(clampf(pos.x, a.position.x, a.end.x), clampf(pos.y, a.position.y, a.end.y))
+	return Vector3(clampf(pos.x, a.position.x, a.end.x), pos.y, clampf(pos.z, a.position.y, a.end.y))
+
+func view_rect(pid: int) -> Rect2:
+	return split.rect_for(pid) if split else get_viewport().get_visible_rect()
 
 func restart() -> void:
 	get_tree().reload_current_scene()
-
