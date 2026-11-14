@@ -11,7 +11,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit", "elite_die",
 	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause",
 	"mega_hicks", "overheat",
-	"mole_dig", "mole_emerge", "mole_warn", "mole_burp"]
+	"mole_dig", "mole_emerge", "mole_warn", "mole_burp",
+	"announce_wave", "announce_boss", "announce_last_player", "announce_revive"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -47,7 +48,11 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 8,   # player p uses variants 2p, 2p+1 (voice pitch per player)
 	"overheat": 8,     # v = 2*player + urgent (0 = >=70 % steam burst, 1 = >=90 % kettle + alarm)
-	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 2, "mole_burp": 3}     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 2, "mole_burp": 3,
+	"announce_wave": 8,          # v = wave-1 (key/intensity rise), beyond 8: pitch_scale
+	"announce_boss": 1,
+	"announce_last_player": 5,   # v = player (hicks colour), 4 = neutral
+	"announce_revive": 5}     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -71,6 +76,7 @@ const CATEGORY := {
 	"llama_spit": "voice", "puddle_splat": "impact", "puddle_step": "ambient",
 	"elite_spawn": "jingle", "elite_hit": "impact", "elite_die": "impact",
 	"mega_hicks": "impact", "overheat": "ambient",
+	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
 }
@@ -913,6 +919,232 @@ func _gen_mole_burp(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var wh := Synth.noise(0.6, 0.03, 0.25, 0.6, rng)                            # shockwave whoosh
 	Synth.mix_into(b, Synth.resonate(wh, 1800.0, 350.0, 450.0), int(0.02 * R), 1.0)
 	Synth.mix_into(b, Synth.noise(0.4, 0.002, 0.15, 0.12, rng), 0, 0.9)        # dirt burst
+	return b
+
+
+## ---------------------------------------------------------------- announcer
+## Silly chiptune formant "voice": keyframes [t, f0, F1, F2, F3, voiced, hiss, buzz] are linearly
+## interpolated per sample; pulse/saw source (pitch quantised to semitones = chip feel) through three
+## formant resonators + a raw-square chip layer; hiss = fricative noise (s/v), buzz = rolled "r".
+func _vox(keys: Array, rng: RandomNumberGenerator, chip := 0.25, quant := true) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var total: float = keys[keys.size() - 1][0]
+	var n := int(total * R) + 1
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var chipb := PackedFloat32Array()
+	chipb.resize(n)
+	var hiss := PackedFloat32Array()
+	hiss.resize(n)
+	var f1a := PackedFloat32Array()
+	f1a.resize(n)
+	var f2a := PackedFloat32Array()
+	f2a.resize(n)
+	var f3a := PackedFloat32Array()
+	f3a.resize(n)
+	var ph := 0.0
+	var ki := 0
+	var prev := 0.0
+	for i in n:
+		var t := float(i) / R
+		while ki < keys.size() - 2 and t > keys[ki + 1][0]:
+			ki += 1
+		var A: Array = keys[ki]
+		var B: Array = keys[ki + 1]
+		var k := clampf((t - A[0]) / maxf(B[0] - A[0], 0.0001), 0.0, 1.0)
+		var f0: float = lerpf(A[1], B[1], k)
+		if quant:
+			f0 = Synth.midi_hz(roundf(12.0 * log(f0 / 440.0) / log(2.0) + 69.0))
+		var voiced: float = lerpf(A[5], B[5], k)
+		var hs: float = lerpf(A[6], B[6], k)
+		var bz: float = lerpf(A[7], B[7], k)
+		f0 *= 1.0 + 0.012 * sin(TAU * 5.5 * t)
+		ph = fmod(ph + f0 / R, 1.0)
+		var am := 1.0 - bz * (0.5 + 0.5 * sin(TAU * 28.0 * t))
+		src[i] = (Synth.osc(3, ph) * 0.7 + (Synth.osc(1, ph, 0.25) + 0.5) * 0.3) * voiced * am
+		chipb[i] = (Synth.osc(1, ph, 0.5)) * voiced * am
+		var w := rng.randf_range(-1.0, 1.0)
+		hiss[i] = (w - prev) * hs
+		prev = w
+		f1a[i] = lerpf(A[2], B[2], k)
+		f2a[i] = lerpf(A[3], B[3], k)
+		f3a[i] = lerpf(A[4], B[4], k)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var fs := [f1a, f2a, f3a]
+	var bws := [80.0, 120.0, 180.0]
+	var gains := [1.0, 0.8, 0.45]
+	for fi in 3:
+		var y1 := 0.0
+		var y2 := 0.0
+		var r := exp(-PI * float(bws[fi]) / R)
+		var g := (1.0 - r * r) * 0.5
+		var arr: PackedFloat32Array = fs[fi]
+		for i in n:
+			var a1 := 2.0 * r * cos(TAU * arr[i] / R)
+			var y := g * src[i] + a1 * y1 - r * r * y2
+			y2 = y1
+			y1 = y
+			out[i] += y * float(gains[fi])
+	Synth.normalize(out, 0.8)
+	for i in n:
+		out[i] += chipb[i] * chip * 0.25 + hiss[i] * 0.35
+	return out
+
+
+## plosive burst ("b"/"t"/"k") at `at` seconds
+func _plosive(b: PackedFloat32Array, at: float, bright: float, gain: float, rng: RandomNumberGenerator) -> void:
+	Synth.mix_into(b, Synth.noise(0.02, 0.0005, 0.006, bright, rng), int(at * Synth.RATE), gain)
+
+
+## WAVE! – v = wave number - 1 (0..7): key rises a semitone per wave, more layers with intensity.
+func _gen_announce_wave(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var tr := float(v)
+	var b := Synth.buf(1.5)
+	var step := 0.07
+	# snare pickup -> hit
+	for k in 4:
+		Synth.mix_into(b, _snare(rng), int(k * step * R), 0.2 + 0.08 * k)
+	var hit := int(4 * step * R)
+	Synth.mix_into(b, _kick(), hit, 0.9)
+	Synth.mix_into(b, Synth.noise(0.6, 0.002, 0.25, 0.9, rng), hit, 0.18 + 0.02 * v)   # crash
+	var root := 60.0 + tr
+	for iv in [0.0, 4.0, 7.0, 12.0]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(root + iv), int(0.32 * R)), hit, 0.16)
+	if v >= 4:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(root + 24.0), int(0.32 * R)), hit, 0.1)
+	# voice "WAVE!" on top of the hit
+	var f := 150.0 * pow(2.0, tr / 12.0)
+	var vo := _vox([
+		[0.0, f, 300.0, 700.0, 2200.0, 0.0, 0.0, 0.0],
+		[0.04, f, 300.0, 700.0, 2200.0, 0.9, 0.0, 0.0],
+		[0.12, f * 1.12, 600.0, 1700.0, 2500.0, 1.0, 0.0, 0.0],
+		[0.34, f * 1.26, 520.0, 1850.0, 2600.0, 1.0, 0.0, 0.0],
+		[0.46, f * 1.12, 300.0, 2250.0, 2900.0, 0.8, 0.0, 0.0],
+		[0.52, f, 300.0, 1500.0, 2500.0, 0.25, 0.3, 0.0],
+		[0.62, f, 300.0, 1500.0, 2500.0, 0.0, 0.0, 0.0]], rng, 0.3)
+	Synth.mix_into(b, vo, hit + int(0.05 * R), 1.0)
+	# rising chip arpeggio tail, longer / with drums on higher waves
+	var arp := [0.0, 4.0, 7.0, 12.0, 16.0, 19.0]
+	var cnt := 3 + mini(v, 3)
+	for k in cnt:
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(root + 12.0 + arp[k]), int(0.06 * R), 1, 0.25, false), hit + int((0.72 + k * 0.06) * R), 0.2)
+	if v >= 2:
+		Synth.mix_into(b, _kick(), hit + int(0.72 * R), 0.6)
+		Synth.mix_into(b, _kick(), hit + int(0.9 * R), 0.6)
+	return b
+
+
+## BOSS! – gong, deep voice, low minor brass fanfare.
+func _gen_announce_boss(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 2.6
+	var b := Synth.buf(dur)
+	# gong: inharmonic partials with slow beating + strike
+	var g0 := 72.0
+	var parts := [[1.0, 1.0, 2.4], [1.47, 0.7, 2.0], [2.09, 0.5, 1.6], [2.76, 0.4, 1.2], [3.41, 0.3, 0.9], [4.17, 0.2, 0.7]]
+	var gong := PackedFloat32Array()
+	gong.resize(int(dur * R))
+	for pt in parts:
+		var fr: float = g0 * pt[0]
+		for i in gong.size():
+			var t := float(i) / R
+			gong[i] += sin(TAU * fr * t * (1.0 + 0.002 * sin(TAU * 0.7 * t))) * float(pt[1]) * exp(-t / float(pt[2])) * minf(t / 0.03, 1.0) * (0.8 + 0.2 * sin(TAU * 3.0 * t))
+	Synth.mix_into(b, gong, 0, 0.35)
+	Synth.mix_into(b, Synth.noise(0.4, 0.001, 0.12, 0.4, rng), 0, 0.3)
+	Synth.mix_into(b, Synth.sweep(0.8, 70.0, 40.0, 0, 0.003, 0.4), 0, 0.6)
+	# voice "BOSS!" (deep)
+	var f := 78.0
+	var vo := _vox([
+		[0.0, f, 400.0, 800.0, 2400.0, 0.0, 0.0, 0.0],
+		[0.012, f, 420.0, 820.0, 2400.0, 1.0, 0.0, 0.0],
+		[0.14, f * 1.06, 520.0, 880.0, 2450.0, 1.0, 0.0, 0.0],
+		[0.48, f * 0.94, 500.0, 860.0, 2400.0, 1.0, 0.0, 0.0],
+		[0.56, f * 0.9, 480.0, 1100.0, 2500.0, 0.15, 0.45, 0.0],
+		[0.88, f * 0.9, 480.0, 1100.0, 2500.0, 0.0, 0.4, 0.0],
+		[0.98, f * 0.9, 480.0, 1100.0, 2500.0, 0.0, 0.0, 0.0]], rng, 0.2)
+	var at := int(0.35 * R)
+	_plosive(b, 0.35, 0.15, 0.6, rng)
+	Synth.mix_into(b, vo, at, 1.1)
+	# brass fanfare: E minor, low saw stack
+	var notes := [[0.0, 40.0, 0.25], [0.28, 43.0, 0.25], [0.56, 47.0, 0.25], [0.84, 52.0, 0.8]]
+	for nt in notes:
+		var len := int(float(nt[2]) * R)
+		for iv in [0.0, 7.0, 12.0]:
+			var tone := _chip_note(Synth.midi_hz(float(nt[1]) + iv), len, 3, 0.5, false)
+			var brass := Synth.resonate(tone, 500.0, 900.0, 300.0)
+			Synth.mix_into(b, brass, int((1.15 + float(nt[0])) * R), 0.9)
+	return b
+
+
+## LAST ONE! – heartbeat + two-tone alarm + tense voice; v 0..3 ends with that player's hicks
+## (player colour), v 4 = neutral.
+func _gen_announce_last_player(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.1)
+	for beat in 3:   # lub-dub
+		var t0 := 0.05 + beat * 0.62
+		Synth.mix_into(b, Synth.sweep(0.12, 75.0, 45.0, 0, 0.004, 0.05), int(t0 * R), 0.9)
+		Synth.mix_into(b, Synth.sweep(0.1, 65.0, 40.0, 0, 0.004, 0.04), int((t0 + 0.17) * R), 0.65)
+	for k in 6:   # alarm
+		var fq := 988.0 if k % 2 == 0 else 740.0
+		Synth.mix_into(b, _chip_note(fq, int(0.11 * R), 1, 0.5, false), int((0.1 + k * 0.13) * R), 0.12)
+	var f := 140.0
+	var vo := _vox([
+		[0.0, f, 350.0, 1100.0, 2500.0, 0.0, 0.0, 0.0],
+		[0.03, f, 350.0, 1100.0, 2500.0, 0.7, 0.0, 0.0],
+		[0.1, f * 1.06, 750.0, 1250.0, 2600.0, 1.0, 0.0, 0.0],
+		[0.26, f * 1.06, 700.0, 1300.0, 2600.0, 1.0, 0.0, 0.0],
+		[0.3, f, 600.0, 1500.0, 2600.0, 0.0, 0.45, 0.0],
+		[0.4, f, 600.0, 1500.0, 2600.0, 0.0, 0.0, 0.0],
+		[0.46, f * 1.19, 300.0, 700.0, 2300.0, 0.0, 0.0, 0.0],
+		[0.5, f * 1.19, 300.0, 700.0, 2300.0, 0.8, 0.0, 0.0],
+		[0.6, f * 1.26, 680.0, 1100.0, 2500.0, 1.0, 0.0, 0.0],
+		[0.82, f * 1.19, 620.0, 1150.0, 2500.0, 1.0, 0.0, 0.0],
+		[0.9, f * 1.12, 260.0, 1700.0, 2600.0, 0.55, 0.0, 0.0],
+		[1.02, f * 1.12, 260.0, 1700.0, 2600.0, 0.0, 0.0, 0.0]], rng, 0.3)
+	_plosive(b, 0.75 + 0.4, 0.7, 0.35, rng)   # the "t" of LAST
+	Synth.mix_into(b, vo, int(0.75 * R), 1.0)
+	if v < PLAYER_VOICES.size():
+		var hic := _hicks_once(rng, HICKS_PITCH[v], v, 0.18)
+		Synth.normalize(hic, 0.7)
+		Synth.mix_into(b, hic, int(1.85 * R), 1.0)
+	else:
+		Synth.mix_into(b, _chip_note(988.0, int(0.18 * R), 1, 0.5, false), int(1.85 * R), 0.2)
+	return b
+
+
+## REVIVE! – happy rising arpeggio + sparkle + voice; v 0..3 ends with that player's hicks.
+func _gen_announce_revive(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.7)
+	var root := 67.0
+	var arp := [0.0, 4.0, 7.0, 12.0, 16.0, 19.0, 24.0]
+	for k in arp.size():
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(root + arp[k]), int(0.09 * R), 2 if k % 2 == 0 else 1, 0.25, false), int(k * 0.055 * R), 0.22)
+	for k in 8:
+		Synth.mix_into(b, Synth.sweep(0.05, rng.randf_range(3000.0, 4200.0), rng.randf_range(4500.0, 5500.0), 0, 0.002, 0.03), int(rng.randf_range(0.0, 1.3) * R), 0.07)
+	var f := 190.0
+	var vo := _vox([
+		[0.0, f, 350.0, 1300.0, 1700.0, 0.0, 0.0, 0.0],
+		[0.03, f, 350.0, 1300.0, 1700.0, 0.8, 0.0, 0.8],
+		[0.1, f * 1.12, 300.0, 2300.0, 3000.0, 1.0, 0.0, 0.0],
+		[0.18, f * 1.12, 300.0, 2300.0, 3000.0, 0.9, 0.0, 0.0],
+		[0.22, f * 1.12, 300.0, 1500.0, 2500.0, 0.3, 0.2, 0.0],
+		[0.27, f * 1.33, 750.0, 1200.0, 2600.0, 1.0, 0.0, 0.0],
+		[0.48, f * 1.5, 450.0, 1900.0, 2700.0, 1.0, 0.0, 0.0],
+		[0.58, f * 1.5, 300.0, 2300.0, 3000.0, 0.8, 0.0, 0.0],
+		[0.63, f * 1.5, 300.0, 1500.0, 2500.0, 0.25, 0.25, 0.0],
+		[0.72, f * 1.5, 300.0, 1500.0, 2500.0, 0.0, 0.0, 0.0]], rng, 0.35)
+	Synth.mix_into(b, vo, int(0.36 * R), 1.0)
+	# major chord bloom
+	for iv in [0.0, 4.0, 7.0, 12.0]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(root + iv), int(0.45 * R)), int(1.08 * R), 0.1)
+	if v < PLAYER_VOICES.size():
+		var hic := _hicks_once(rng, HICKS_PITCH[v] * 1.1, v, 0.16)
+		Synth.normalize(hic, 0.7)
+		Synth.mix_into(b, hic, int(1.1 * R), 0.9)
 	return b
 
 
