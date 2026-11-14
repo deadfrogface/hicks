@@ -1327,6 +1327,7 @@ var _gm_state := {}     # instance_id -> state
 func _grillmeister_tick() -> void:
 	if get_tree().paused: return
 	_elite_tick_rumble()
+	_snack_tick_rumble()
 	var hz := _group("hazards")
 	var now_ids := {}
 	for h in hz:
@@ -1413,6 +1414,32 @@ func _elite_tick_rumble() -> void:
 			if n is Node3D and _xz(n.global_position).distance_to(_xz(e.global_position)) < 4.5:
 				rumble_event(pid, "elite_tell")
 	_elite_tell_on = on
+
+## Popcorn-Tüte TELL (Salve gleich) r5, Rutsch-Kugel TELL (zielt) r12 aufs Ziel, ROLL-Vorbeirauschen r2.2, Abpraller r6.
+var _pc_state := {}
+func _snack_tick_rumble() -> void:
+	var seen := {}
+	for e in _group("enemies"):
+		if not (e is Node3D) or not is_instance_valid(e): continue
+		var pc := _script_is(e, "popcorn_bag.gd")
+		var rk := not pc and _script_is(e, "rutsch_kugel.gd")
+		if not (pc or rk): continue
+		var id: int = e.get_instance_id()
+		var st := int(e.get("state"))
+		var old_st: int = _pc_state.get(id, -1)
+		var bnc := bool(e.get("_bounced")) if rk else false
+		seen[id] = st + (10 if bnc else 0)
+		var ep := _xz(e.global_position)
+		for pid in joined_pids():
+			var n = _player_node(pid)
+			if not (n is Node3D): continue
+			var d := _xz(n.global_position).distance_to(ep)
+			if pc and st == 1 and old_st != 1 and d < 5.0: rumble_event(pid, "snack_tell")
+			elif rk:
+				if st == 1 and old_st % 10 != 1 and d < 12.0: rumble_event(pid, "snack_tell")
+				elif st == 2 and d < 2.2: rumble_event(pid, "ice_slide")
+				if bnc and old_st >= 0 and old_st < 10 and d < 6.0: rumble_event(pid, "wurst_land")
+	_pc_state = seen
 
 ## Miniboss wird wütend (<40 % HP): kurzer Doppelstoß für alle in 20 m.
 func _on_raged(e = null) -> void:
@@ -1696,6 +1723,10 @@ func _dangers() -> Array:
 			_dz_cache.append([e.global_position, 3.0])   # kühle Aura
 		elif e.get("dash_dir") is Vector3 and e.get("state") in [1, 2] and _script_is(e, "pretzel.gd"):
 			_dz_cache.append([e.global_position, 1.6, e.global_position + e.dash_dir * 7.0])   # Brezel TELL/DASH
+		elif _script_is(e, "popcorn_bag.gd") and int(e.get("state")) == 1:   # Popcorn-Tüte TELL: Salve r~4
+			_dz_cache.append([e.global_position, 4.2])
+		elif _script_is(e, "rutsch_kugel.gd") and int(e.get("state")) in [1, 2] and e.get("dir") is Vector3:   # Rutsch-Kugel TELL/ROLL: Bahn meiden
+			_dz_cache.append([e.global_position, 1.8, e.global_position + e.dir * 9.0 * (1.1 if int(e.get("state")) == 1 else maxf(float(e.get("timer")), 0.2))])
 	for m in _group("minibosses"):
 		if _script_is(m, "grill_master.gd") and int(m.get("state")) in [2, 3]:   # FLAMBIER!: weg von allen Grills
 			for g in _group("market_hazards"):
@@ -1894,6 +1925,7 @@ const RUMBLE_PATTERNS := {
 	"sticky": [[0.18, 0.0, 0.14, 0.0]],   # zäh, tief
 	"elite_tell": [[0.3, 0.0, 0.08, 0.06], [0.3, 0.0, 0.08, 0.06], [0.1, 0.6, 0.18, 0.0]],   # Gold-Stampfer: tick-tick-WUMM
 	"ek_tell": [[0.0, 0.15, 0.12, 0.08], [0.1, 0.3, 0.12, 0.08], [0.25, 0.5, 0.15, 0.0]],   # Frostkreis knistert unter dir   # Kufen-Surren beim Rutschen
+	"snack_tell": [[0.15, 0.3, 0.07, 0.05], [0.15, 0.3, 0.07, 0.05], [0.0, 0.5, 0.1, 0.0]],
 	"softeis_tell": [[0.0, 0.2, 0.06, 0.1], [0.0, 0.35, 0.06, 0.1], [0.2, 0.5, 0.08, 0.0]],   # Kanone lädt auf dich   # Kettenblitz-Zap
 	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
 }
@@ -1902,9 +1934,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "sticky": 0.35, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "sticky": 0.35, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
