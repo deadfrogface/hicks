@@ -881,10 +881,21 @@ func _bot_think(pid: int) -> void:
 	var tog: bool = b.get("tog", false)   # nur jeden 2. Frame drücken -> echte Kanten
 	b["tog"] = not tog
 	if not tog:
-		if h01 < 0.45 and randf() < 0.02:
-			act["chili"] = true
+		var cold := _near_mint(pos, 12.0)
+		if (h01 < 0.45 and randf() < 0.02) or (cold and h01 < 0.5):
+			act["chili"] = true   # Pfefferminz-Geist: Frost-Panzer unter 50 % Hitze -> Chili
 		if h01 >= 0.70:
 			act["water"] = true
+
+func _is_mint(e) -> bool:
+	var sc = e.get_script()
+	return sc != null and sc.resource_path.ends_with("mint_ghost.gd")
+
+func _near_mint(pos: Vector3, r: float) -> bool:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e is Node3D and _is_mint(e) and e.global_position.distance_to(pos) < r:
+			return true
+	return false
 
 var _dz_frame := -1
 var _dz_cache: Array = []
@@ -907,6 +918,9 @@ func _dangers() -> Array:
 		var br = e.get("blast_r")
 		if br != null and e.get("state") == 1:   # Maulwurf WARN
 			_dz_cache.append([e.global_position, float(br) + 1.0])
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if _is_mint(e):
+			_dz_cache.append([e.global_position, 3.0])   # kühle Aura
 	for h in get_tree().get_nodes_in_group("hazards"):
 		var hp = h.get("to")
 		_dz_cache.append([hp if hp is Vector3 else h.global_position, float(h.get_meta("hazard_r", 1.5))])
