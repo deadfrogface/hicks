@@ -15,6 +15,14 @@ signal frost_changed(pid: int, on: bool)
 signal pickup(pid: int, kind: String)
 ## Sour state from Gurkenglas: on=true start, false end.
 signal sour_changed(pid: int, on: bool)
+## Koop "Hicks-Kette": 2 players hiccup < CHAIN_WINDOW apart -> lightning between them.
+signal hicks_chain(a: Node, b: Node, hits: int)
+const CHAIN_WINDOW := 0.2
+const CHAIN_DMG := 5.0
+const CHAIN_WIDTH := 0.9
+const CHAIN_RANGE := 20.0
+var _last_hick := {}   # pid -> sec
+var chain_count := 0
 signal player_spawned(player: Node)
 
 const ARENA := Rect2(-30, -17, 60, 34)
@@ -260,6 +268,7 @@ func _on_player_joined(pid: int) -> void:
 	world.add_child(p)
 	_tune_shadows.call_deferred()
 	p.died.connect(_on_player_died)
+	p.hiccup.connect(_on_hiccup)
 	player_spawned.emit(p)
 	if not started:
 		started = true
@@ -267,6 +276,56 @@ func _on_player_joined(pid: int) -> void:
 		if Sfx.has_method("ambient"): Sfx.ambient(true)
 		if waves and waves.has_method("start"):
 			waves.start()
+
+func _on_hiccup(p: Node) -> void:
+	if not is_instance_valid(p) or not p.alive: return
+	var now := Time.get_ticks_msec() / 1000.0
+	for o in get_tree().get_nodes_in_group("players"):
+		if o == p or not o.alive: continue
+		if now - float(_last_hick.get(o.pid, -9.0)) <= CHAIN_WINDOW and dist_xz(o.global_position, p.global_position) <= CHAIN_RANGE:
+			_last_hick.erase(o.pid)
+			_chain(o, p)
+			return
+	_last_hick[p.pid] = now
+
+func _chain(a: Node, b: Node) -> void:
+	var pa: Vector3 = a.global_position + Vector3.UP
+	var pb: Vector3 = b.global_position + Vector3.UP
+	var seg := Vector2(pb.x - pa.x, pb.z - pa.z)
+	var hits := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(e): continue
+		var rel := Vector2(e.global_position.x - pa.x, e.global_position.z - pa.z)
+		var t := clampf(rel.dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
+		var er: float = float(e.get("radius")) if e.get("radius") != null else 0.6
+		if rel.distance_to(seg * t) <= CHAIN_WIDTH + er:
+			(a if t < 0.5 else b).deal(e, CHAIN_DMG)
+			hits += 1
+	chain_count += 1
+	var col: Color = color_of(a.pid).lerp(color_of(b.pid), 0.5).lightened(0.4)
+	if fx3d() and Fx.has_method("chain_bolt"):
+		fx("chain_bolt", [pa, pb, col])
+	else:
+		_chain_fallback(pa, pb, col)
+	fx("pop_text", [(pa + pb) * 0.5 + Vector3.UP * 1.5, "KETTE!" if hits == 0 else "KETTE x%d!" % hits, Color("fff27a")])
+	var ok: bool = "_bank" in Sfx and Sfx.get("_bank") is Dictionary and Sfx.get("_bank").has("hicks_chain")
+	Sfx.play("hicks_chain" if ok else "mega_hicks", a)
+	hicks_chain.emit(a, b, hits)
+
+func _chain_fallback(pa: Vector3, pb: Vector3, col: Color) -> void:
+	var m := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	bx.size = Vector3(0.12, 0.12, maxf(pa.distance_to(pb), 0.01))
+	m.mesh = bx
+	var mt := mat(col, 3.0)
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material_override = mt
+	world.add_child(m)
+	m.global_position = (pa + pb) * 0.5
+	if pa.distance_to(pb) > 0.05: m.look_at(pb, Vector3.UP)
+	var tw := m.create_tween()
+	tw.tween_property(m, "scale", Vector3(0.1, 0.1, 1.0), 0.18)
+	tw.tween_callback(m.queue_free)
 
 func _on_player_died(p: Node) -> void:
 	var last := get_tree().get_nodes_in_group("players").is_empty()
