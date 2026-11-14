@@ -7,13 +7,16 @@ extends RefCounted
 const Synth = preload("res://scripts/audio/synth.gd")
 
 const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die", "boss",
-	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger", "game_over", "victory"]
+	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger", "game_over", "victory",
+	"llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit", "elite_die",
+	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause"]
 const HICKS_PITCH := [1.0, 1.3, 0.78, 1.6]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
-const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1}
+const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
+	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1}
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -30,6 +33,9 @@ const CATEGORY := {
 	"frog_snap": "impact", "igel_roll": "impact", "boss": "impact",
 	"chili": "ambient", "water": "ambient", "igel_fart": "ambient", "frog_suck": "ambient",
 	"combo": "ui", "boss_stinger": "jingle", "game_over": "jingle", "victory": "jingle",
+	"llama_spit": "voice", "puddle_splat": "impact", "puddle_step": "ambient",
+	"elite_spawn": "jingle", "elite_hit": "impact", "elite_die": "impact",
+	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
 }
 const PEAK_CEILING := 0.95
 
@@ -515,6 +521,178 @@ func _gen_victory(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	Synth.mix_into(b, Synth.sweep(1.1, Synth.midi_hz(48), Synth.midi_hz(48), 2, 0.01, 0.6), int(c0 * R), 0.6)
 	Synth.mix_into(b, Synth.sweep(0.15, 160.0, 45.0, 0, 0.001, 0.06), int(c0 * R), 0.7)
 	Synth.mix_into(b, Synth.sweep(0.08, 600.0, 1600.0, 1, 0.002, 0.03, 0.3), int((c0 + 1.05) * R), 0.5)
+	return b
+
+
+## Spuck-Lama: throat-clearing gurgle that rises ("hhrrrk"), then a wet "pfft" spit.
+func _gen_llama_spit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var g_len := rng.randf_range(0.28, 0.42) + 0.05 * v
+	var b := Synth.buf(g_len + 0.3)
+	# gurgle: noise -> rising resonance, chopped at 18..30 Hz
+	var gur := Synth.noise(g_len, 0.04, g_len, 0.7, rng)
+	var rate := rng.randf_range(18.0, 30.0)
+	for i in gur.size():
+		var t := float(i) / R
+		gur[i] *= 0.45 + 0.55 * absf(sin(PI * rate * t))
+	var f0 := rng.randf_range(250.0, 380.0)
+	var gr := Synth.resonate(gur, f0, f0 * rng.randf_range(2.5, 3.5), 120.0)
+	Synth.mix_into(b, Synth.normalize(gr, 0.7), 0)
+	# short throaty voiced "hk" at the end of the gurgle
+	Synth.mix_into(b, Synth.sweep(0.06, 140.0, 260.0, 3, 0.005, 0.03), int((g_len - 0.06) * R), 0.35)
+	# wet pfft: bright noise burst + lip pop + droplets
+	var at := int((g_len + 0.02) * R)
+	var pf := Synth.noise(0.16, 0.002, 0.045, 1.0, rng)
+	var pfr := Synth.resonate(pf, rng.randf_range(2500.0, 3500.0), 1500.0, 900.0)
+	Synth.mix_into(b, Synth.normalize(pfr, 0.9), at)
+	Synth.mix_into(b, Synth.sweep(0.03, 900.0, 300.0, 0, 0.001, 0.01), at, 0.5)
+	for d in 3:
+		var df := rng.randf_range(900.0, 1800.0)
+		Synth.mix_into(b, Synth.sweep(0.035, df, df * 1.8, 0, 0.001, 0.012), at + int(rng.randf_range(0.04, 0.2) * R), 0.25)
+	return b
+
+
+## Puddle lands: soft low thump + wet splash + a few droplets.
+func _gen_puddle_splat(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.5)
+	Synth.mix_into(b, Synth.sweep(0.12, rng.randf_range(120.0, 160.0), 50.0, 0, 0.002, 0.04), 0, 0.8)
+	var sp := Synth.noise(0.3, 0.002, 0.08, 0.9, rng)
+	var spr := Synth.resonate(sp, rng.randf_range(1800.0, 2600.0), 500.0, 700.0)
+	Synth.mix_into(b, Synth.normalize(spr, 0.8), 0)
+	for d in rng.randi_range(3, 5):
+		var df := rng.randf_range(700.0, 1600.0)
+		Synth.mix_into(b, Synth.sweep(0.04, df, df * 2.0, 0, 0.001, 0.014), int(rng.randf_range(0.06, 0.4) * R), rng.randf_range(0.2, 0.4))
+	return b
+
+
+## Stepping into / bubbling puddle: short squelch + 2-3 bubbles (alias: puddle_sizzle).
+func _gen_puddle_step(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.28)
+	var sq := Synth.noise(0.12, 0.005, 0.04, 0.8, rng)
+	var sqr := Synth.resonate(sq, rng.randf_range(400.0, 600.0), rng.randf_range(1200.0, 1700.0), 150.0)
+	Synth.mix_into(b, Synth.normalize(sqr, 0.8), 0)
+	for d in rng.randi_range(2, 3):
+		var df := rng.randf_range(400.0, 900.0)
+		Synth.mix_into(b, Synth.sweep(0.05, df, df * 2.3, 0, 0.002, 0.016), int(rng.randf_range(0.05, 0.2) * R), 0.4)
+	return b
+
+
+## Elite spawn: menacing swell (detuned minor chord + noise riser), low boom + metallic ping.
+func _gen_elite_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 1.3
+	var b := Synth.buf(dur)
+	var swell_len := 0.9
+	var root: float = 45.0 + [0.0, 1.0, -2.0][v % 3]
+	for n in [0.0, 3.0, 6.0, 12.0]:
+		var f := Synth.midi_hz(root + n)
+		var tone := PackedFloat32Array()
+		tone.resize(int(swell_len * R))
+		var p1 := 0.0
+		var p2 := 0.0
+		for i in tone.size():
+			var k := float(i) / tone.size()
+			p1 = fmod(p1 + f * (1.0 + 0.04 * k) / R, 1.0)
+			p2 = fmod(p2 + f * 1.008 * (1.0 + 0.04 * k) / R, 1.0)
+			tone[i] = (Synth.osc(3, p1) + Synth.osc(3, p2)) * pow(k, 1.8)
+		Synth.mix_into(b, tone, 0, 0.12)
+	var riser := Synth.noise(swell_len, swell_len, 0.02, 0.5, rng)
+	Synth.mix_into(b, Synth.resonate(riser, 400.0, 3000.0, 300.0), 0, 2.0)
+	var hit_at := int(swell_len * R)
+	Synth.mix_into(b, Synth.sweep(0.35, 110.0, 35.0, 0, 0.002, 0.12), hit_at, 0.9)
+	Synth.mix_into(b, _metal(rng, rng.randf_range(600.0, 900.0), 0.35), hit_at, 0.4)
+	return b
+
+
+## Inharmonic metallic ring (bell/plate partials).
+func _metal(_rng: RandomNumberGenerator, f0: float, decay: float) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(decay * 3.0)
+	var ratios := [1.0, 2.76, 5.40, 8.93]
+	var amps := [1.0, 0.6, 0.4, 0.25]
+	for j in ratios.size():
+		var f: float = f0 * ratios[j]
+		var dj: float = decay / (1.0 + j * 0.7)
+		for i in b.size():
+			var t := float(i) / R
+			b[i] += sin(TAU * f * t) * amps[j] * exp(-t / dj)
+	return b
+
+
+## Elite hit: heavy thump + metallic clang + crunch.
+func _gen_elite_hit(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.4)
+	Synth.mix_into(b, Synth.sweep(0.12, rng.randf_range(180.0, 230.0), 55.0, 0, 0.001, 0.04), 0, 1.0)
+	Synth.mix_into(b, _metal(rng, rng.randf_range(450.0, 750.0), 0.09), 0, 0.5)
+	Synth.mix_into(b, Synth.noise(0.06, 0.001, 0.015, 0.8, rng), 0, 0.5)
+	return b
+
+
+## Elite death: explosion + descending metallic ring + low comic "wah".
+func _gen_elite_die(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.0)
+	Synth.mix_into(b, Synth.noise(0.8, 0.002, 0.2, rng.randf_range(0.12, 0.2), rng), 0, 1.0)
+	Synth.mix_into(b, Synth.sweep(0.5, 140.0, 35.0, 0, 0.002, 0.18), 0, 1.0)
+	var ring := _metal(rng, rng.randf_range(500.0, 700.0), 0.25)
+	Synth.mix_into(b, ring, int(0.03 * R), 0.35)
+	var base := rng.randf_range(350.0, 450.0)
+	for i in 3:
+		var f: float = base * [1.0, 0.8, 0.6][i]
+		Synth.mix_into(b, Synth.sweep(0.14 if i < 2 else 0.3, f, f * 0.88, 1, 0.003, 0.08 if i < 2 else 0.15, 0.3), int((0.12 + i * 0.12) * R), 0.35)
+	return b
+
+
+## UI: tiny focus tick.
+func _gen_ui_move(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var b := Synth.sweep(0.035, 1900.0, 1700.0, 1, 0.0008, 0.008, 0.25)
+	Synth.mix_into(b, Synth.sweep(0.035, 3800.0, 3400.0, 0, 0.0005, 0.004), 0, 0.3)
+	return b
+
+
+## UI: confirm – quick rising two-note blip.
+func _gen_ui_select(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.16)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(88), int(0.05 * R), 1, 0.25, false), 0, 0.8)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(93), int(0.09 * R), 1, 0.25, false), int(0.05 * R), 0.8)
+	return b
+
+
+## UI: back – falling two-note blip.
+func _gen_ui_back(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.16)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(88), int(0.05 * R), 1, 0.5, false), 0, 0.8)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(81), int(0.09 * R), 1, 0.5, false), int(0.05 * R), 0.8)
+	return b
+
+
+## UI: error – low double buzz.
+func _gen_ui_error(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.22)
+	for k in 2:
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(46), int(0.07 * R), 1, 0.5, false), int(k * 0.1 * R), 0.7)
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(47), int(0.07 * R), 3, 0.5, false), int(k * 0.1 * R), 0.4)
+	return b
+
+
+## UI: pause – falling "bloop" ending in a tiny hiccup.
+func _gen_ui_pause(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.3)
+	Synth.mix_into(b, Synth.sweep(0.18, 900.0, 300.0, 2, 0.002, 0.08), 0, 0.9)
+	Synth.mix_into(b, Synth.sweep(0.05, 500.0, 1200.0, 1, 0.001, 0.02, 0.3), int(0.2 * R), 0.35)
+	return b
+
+
+## UI: unpause – rising "bloop".
+func _gen_ui_unpause(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.22)
+	Synth.mix_into(b, Synth.sweep(0.18, 300.0, 1000.0, 2, 0.002, 0.08), 0, 0.9)
 	return b
 
 
