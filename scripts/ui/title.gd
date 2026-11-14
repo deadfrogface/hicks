@@ -12,7 +12,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	UiUtil.apply_opts()
 	var s := UiUtil.autoload("Sfx")
-	if s and s.has_method("music"):
+	if s and s.has_method("music_track"):
+		s.music_track("title")
+	elif s and s.has_method("music"):
 		s.music(true)
 
 func _process(delta: float) -> void:

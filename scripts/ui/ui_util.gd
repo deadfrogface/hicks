@@ -81,7 +81,7 @@ static func load_table() -> Array:
 static func get_opts() -> Dictionary:
 	var c := ConfigFile.new()
 	c.load(SAVE)
-	return {"volume": int(c.get_value("opts", "volume", 8)), "aim_assist": bool(c.get_value("opts", "aim_assist", true)), "rumble": bool(c.get_value("opts", "rumble", true))}
+	return {"sfx": int(c.get_value("opts", "sfx", 8)), "music": int(c.get_value("opts", "music", 7)), "aim_assist": bool(c.get_value("opts", "aim_assist", true)), "rumble": bool(c.get_value("opts", "rumble", true))}
 
 static func set_opts(o: Dictionary) -> void:
 	var c := ConfigFile.new()
@@ -94,9 +94,14 @@ static func set_opts(o: Dictionary) -> void:
 static func apply_opts(o: Dictionary = {}) -> void:
 	if o.is_empty():
 		o = get_opts()
-	var v: int = clampi(int(o.volume), 0, 10)
-	AudioServer.set_bus_mute(0, v == 0)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, v / 10.0)))
+	var sf := autoload("Sfx")
+	if sf and sf.has_method("set_bus_volume") and AudioServer.get_bus_index("SFX") != -1:
+		sf.set_bus_volume("SFX", clampi(int(o.sfx), 0, 10) / 10.0)
+		sf.set_bus_volume("Music", clampi(int(o.music), 0, 10) / 10.0)
+	else:
+		var v: int = clampi(int(o.sfx), 0, 10)
+		AudioServer.set_bus_mute(0, v == 0)
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, v / 10.0)))
 	var inp := autoload("Inputs")
 	if inp:
 		if "aim_assist" in inp: inp.aim_assist = bool(o.aim_assist)

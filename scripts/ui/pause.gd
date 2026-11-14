@@ -3,7 +3,8 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, VOLUME, AIM, RUMBLE, TITLE }
+enum { RESUME, SFXV, MUSICV, AIM, RUMBLE, TITLE }
+const N_ITEMS := 6
 var t := 0.0
 var sel := 0
 var latch := {}
@@ -29,7 +30,7 @@ func _process(delta: float) -> void:
 		return
 	var d := _nav()
 	if d.y != 0:
-		sel = posmod(sel + d.y, 5)
+		sel = posmod(sel + d.y, N_ITEMS)
 		UiUtil.sfx("hicks")
 	if d.x != 0:
 		_change(d.x)
@@ -46,7 +47,8 @@ func _process(delta: float) -> void:
 
 func _change(d: int) -> void:
 	match sel:
-		VOLUME: opts.volume = clampi(int(opts.volume) + d, 0, 10)
+		SFXV: opts.sfx = clampi(int(opts.sfx) + d, 0, 10)
+		MUSICV: opts.music = clampi(int(opts.music) + d, 0, 10)
 		AIM: opts.aim_assist = not opts.aim_assist
 		RUMBLE:
 			opts.rumble = not opts.rumble
@@ -89,10 +91,9 @@ func _draw() -> void:
 	var s := 1.0 + 0.05 * sin(t * 4)
 	draw_rect(Rect2(c + Vector2(-30, -36) * s, Vector2(20, 72) * s), Color.WHITE)
 	draw_rect(Rect2(c + Vector2(10, -36) * s, Vector2(20, 72) * s), Color.WHITE)
-	var vol := "◀ " + "■".repeat(int(opts.get("volume", 8))) + "□".repeat(10 - int(opts.get("volume", 8))) + " ▶"
-	var items := [["WEITER", ""], ["LAUTSTÄRKE", vol], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["ZIELHILFE", "AN" if opts.get("aim_assist", true) else "AUS"], ["RUMBLE", "AN" if opts.get("rumble", true) else "AUS"], ["TITEL", ""]]
 	for i in items.size():
-		var p := Vector2(sz.x * 0.12, sz.y * 0.32 + i * 62)
+		var p := Vector2(sz.x * 0.12, sz.y * 0.3 + i * 56)
 		var on := i == sel
 		if on:
 			draw_rect(Rect2(p - Vector2(20, 38), Vector2(sz.x * 0.46, 52)), Color(1, 1, 1, 0.15))
@@ -113,3 +114,6 @@ func _draw() -> void:
 		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.6))
 		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.6))
+
+func _bar(v: int) -> String:
+	return "◀ " + "■".repeat(v) + "□".repeat(10 - v) + " ▶"
