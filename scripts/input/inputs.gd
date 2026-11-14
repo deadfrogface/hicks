@@ -1315,6 +1315,7 @@ var _fc_seen := {}   # Eiskönig-Frostkreise: instance_id -> true
 var _gm_state := {}     # instance_id -> state
 func _grillmeister_tick() -> void:
 	if get_tree().paused: return
+	_elite_tick_rumble()
 	var hz := _group("hazards")
 	var now_ids := {}
 	for h in hz:
@@ -1384,6 +1385,23 @@ func _grillmeister_tick() -> void:
 						near = minf(near, _xz(n.global_position).distance_to(_xz(g.global_position)))
 				if st == 2 and near < 6.0: rumble_event(pid, "flambe_tell")
 				elif st == 3 and near < 8.0: rumble_event(pid, "flambe", 1.0 if near < 3.5 else 0.4)
+
+## Gold-Elite (W12+): Rumble-Ansage zum Stampfer-Tell (0,6 s) für Spieler im Umkreis 4.5.
+var _elite_tell_on := {}
+func _elite_tick_rumble() -> void:
+	var on := {}
+	for e in _group("enemies"):
+		if not is_instance_valid(e) or not e.has_meta("gold_elite") or not (e is Node3D): continue
+		var tl = e.get("_em_tell")
+		if not (tl is float) or tl <= 0.0: continue
+		var id: int = e.get_instance_id()
+		on[id] = true
+		if _elite_tell_on.has(id): continue
+		for pid in joined_pids():
+			var n = _player_node(pid)
+			if n is Node3D and _xz(n.global_position).distance_to(_xz(e.global_position)) < 4.5:
+				rumble_event(pid, "elite_tell")
+	_elite_tell_on = on
 
 ## Miniboss wird wütend (<40 % HP): kurzer Doppelstoß für alle in 20 m.
 func _on_raged(e = null) -> void:
@@ -1786,6 +1804,7 @@ const RUMBLE_PATTERNS := {
 	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],
 	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],
 	"sticky": [[0.18, 0.0, 0.14, 0.0]],   # zäh, tief
+	"elite_tell": [[0.3, 0.0, 0.08, 0.06], [0.3, 0.0, 0.08, 0.06], [0.1, 0.6, 0.18, 0.0]],   # Gold-Stampfer: tick-tick-WUMM
 	"ek_tell": [[0.0, 0.15, 0.12, 0.08], [0.1, 0.3, 0.12, 0.08], [0.25, 0.5, 0.15, 0.0]],   # Frostkreis knistert unter dir   # Kufen-Surren beim Rutschen
 	"softeis_tell": [[0.0, 0.2, 0.06, 0.1], [0.0, 0.35, 0.06, 0.1], [0.2, 0.5, 0.08, 0.0]],   # Kanone lädt auf dich   # Kettenblitz-Zap
 	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
@@ -1795,9 +1814,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "sticky": 0.35, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "sticky": 0.35, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
