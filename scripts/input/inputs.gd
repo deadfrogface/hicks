@@ -106,6 +106,7 @@ func _process(d: float) -> void:
 	_leave_tick(d)
 	_hotjoin_tick(d)
 	_lost_input_check()
+	_emote_tick(d)
 	var pz := get_tree().paused
 	if pz and not _tree_paused:
 		stop_rumble_all()   # Pause/Game Over: laufende Muster sofort aus
@@ -114,6 +115,34 @@ func _process(d: float) -> void:
 		_heartbeat(d)
 
 var _tree_paused := false
+
+## Emote-Hicks: Touchpad-Klick (Pad) / T (Tastatur). Nur Show: Sfx, Fx, Rumble, kein Schuss/Schaden.
+signal emote(pid: int)
+const EMOTE_CD := 1.0
+var _emote_cd := [0.0, 0.0, 0.0, 0.0]
+func _emote_tick(d: float) -> void:
+	if get_tree().paused:
+		return
+	for pid in MAX_PLAYERS:
+		_emote_cd[pid] = maxf(0.0, _emote_cd[pid] - d)
+		if _emote_cd[pid] > 0.0 or not is_joined(pid) or bots.has(pid) or not pressed(pid, "emote"):
+			continue
+		var n = _player_node(pid)
+		if not (n is Node3D) or n.get("alive") == false or n.is_in_group("downed"):
+			continue
+		_emote_cd[pid] = EMOTE_CD
+		emote.emit(pid)
+		var top: Vector3 = n.global_position + Vector3.UP * 2.2
+		var fx = get_node_or_null("/root/Fx")
+		if fx:
+			if fx.has_method("pop_text"): fx.pop_text(top, "HICKS!", PLAYER_COLORS[pid])
+			if fx.has_method("burst"): fx.burst(top - Vector3.UP * 0.6, PLAYER_COLORS[pid].lightened(0.3), 6)
+		var sx = get_node_or_null("/root/Sfx")
+		if sx and sx.has_method("play"):
+			sx.play("emote_hicks" if sx.has_method("has_sound") and sx.has_sound("emote_hicks") else "hicks", n, pid)
+		if n.get("squash") != null:
+			n.set("squash", 1.0)
+		rumble_event(pid, "hicks")
 ## Alle Vibrationen und laufenden Muster stoppen.
 func stop_rumble_all() -> void:
 	for pid in MAX_PLAYERS:
@@ -160,6 +189,7 @@ func _poll(i: int) -> void:
 		for a in ACTIONS:
 			st[a] = _raw(dev, a)
 		st["back"] = _raw_back(dev)
+		st["emote"] = _code_on(dev, "k:%d" % KEY_T) if dev == KEYBOARD else _code_on(dev, "b:15")
 		now[dev] = st
 	for pid in bots.keys():
 		if is_joined(pid):
@@ -1034,6 +1064,7 @@ const RUMBLE_PATTERNS := {
 	"mega_hicks": [[0.0, 0.5, 0.06, 0.04], [0.0, 0.7, 0.06, 0.04], [1.0, 1.0, 0.25, 0.0]],
 	"overheat":  [[0.25, 0.0, 0.1, 0.08], [0.45, 0.0, 0.1, 0.08], [0.65, 0.1, 0.15, 0.0]],
 	"overheat_tick": [[0.3, 0.0, 0.04, 0.0]],
+	"frost":     [[0.35, 0.0, 0.03, 0.03], [0.0, 0.3, 0.03, 0.03], [0.35, 0.0, 0.03, 0.03], [0.0, 0.3, 0.03, 0.03], [0.25, 0.0, 0.03, 0.0]],
 	"join":      [[0.4, 0.6, 0.25, 0.0]],
 }
 var _pattern_gen := [0, 0, 0, 0]
@@ -1041,9 +1072,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "overheat_tick": 0.28, "mega_hicks": 0.5}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
