@@ -377,4 +377,10 @@ const SFX_KEYS := [
 	"scoop_die_v0",
 	"scoop_die_v1",
 	"scoop_die_v2",
+	"softserve_tell_v0",
+	"softserve_tell_v1",
+	"softserve_tell_v2",
+	"scoop_spawn_v0",
+	"scoop_spawn_v1",
+	"scoop_spawn_v2",
 ]

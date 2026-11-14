@@ -23,7 +23,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"grill_burn", "stall_creak", "stall_crash",
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_intro", "grillmeister_die", "grillmeister_hit",
 	"grillmeister_tell", "revive",
-	"ice_slide", "softserve_shot", "softserve_hit", "scoop_roll", "scoop_split", "scoop_die"]
+	"ice_slide", "softserve_shot", "softserve_hit", "scoop_roll", "scoop_split", "scoop_die",
+	"softserve_tell", "scoop_spawn"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -72,6 +73,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"chain_chord": 3,      # v = chain length - 2 (2: fifth, 3: major triad, 4: maj9 + glitter arp), in C
 	"tutorial_prompt": 2, "tutorial_done": 1,
 	"ice_slide": 3, "softserve_shot": 3, "softserve_hit": 3, "scoop_roll": 3, "scoop_split": 3, "scoop_die": 3,
+	"softserve_tell": 3, "scoop_spawn": 3,
 	"revive": 3,           # rising hiccup arp + warm pad swell (~1 s); player colour via pitch at runtime
 	"grillmeister_intro": 2}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
@@ -113,7 +115,7 @@ const CATEGORY := {
 	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui",
 	"revive": "jingle",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
-	"scoop_split": "impact", "scoop_die": "impact",
+	"scoop_split": "impact", "scoop_die": "impact", "softserve_tell": "ambient", "scoop_spawn": "voice",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
 	"grillmeister_throw": "ambient", "grillmeister_sizzle": "ambient", "grillmeister_intro": "jingle",
 	"grillmeister_die": "impact", "grillmeister_hit": "impact", "grillmeister_tell": "ambient",
@@ -1436,6 +1438,37 @@ func _gen_softserve_shot(rng: RandomNumberGenerator, v: int) -> PackedFloat32Arr
 	# pop at the nozzle
 	Synth.mix_into(b, Synth.sweep(0.05, 900.0 + 150.0 * v, 260.0, 0, 0.0008, 0.015), int(0.2 * R), 0.6)
 	Synth.mix_into(b, Synth.noise(0.02, 0.0005, 0.006, 1.0, rng), int(0.2 * R), 0.3)
+	return b
+
+
+## Soft-serve cannon charging: machine whirr rising + gloopy pressure wobble + click.
+func _gen_softserve_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 0.7
+	var b := Synth.buf(dur + 0.05)
+	var ph := 0.0
+	for i in int(dur * R):
+		var t := float(i) / R
+		var f := lerpf(90.0, 260.0 + 30.0 * v, pow(t / dur, 1.5))
+		ph = fmod(ph + f / R, 1.0)
+		b[i] += Synth.osc(1, ph, 0.3) * 0.25 * minf(t / 0.05, 1.0)
+	var gl := Synth.noise(dur, 0.1, dur, 1.0, rng)
+	for i in gl.size():
+		gl[i] *= 0.5 + 0.5 * sin(TAU * (9.0 + 14.0 * float(i) / gl.size()) * float(i) / R)
+	Synth.mix_into(b, Synth.resonate(gl, 600.0, 1400.0 + 100.0 * v, 300.0), 0, 0.5)
+	Synth.mix_into(b, Synth.noise(0.01, 0.0005, 0.003, 1.0, rng), int((dur - 0.02) * R), 0.4)
+	return b
+
+
+## Scoop buddy appears: happy gloopy "blup" + rising celesta pair.
+func _gen_scoop_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.55)
+	Synth.mix_into(b, Synth.sweep(0.12, 180.0 + 20.0 * v, 520.0, 0, 0.003, 0.05), 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.08, 0.003, 0.03, 1.0, rng), 500.0, 900.0, 300.0), 0, 0.5)
+	var nn: Array = [[79, 84], [81, 86], [76, 83]][clampi(v, 0, 2)]
+	Synth.mix_into(b, _celesta(Synth.midi_hz(nn[0]), 0.3), int(0.1 * R), 0.2)
+	Synth.mix_into(b, _celesta(Synth.midi_hz(nn[1]), 0.35), int(0.19 * R), 0.22)
 	return b
 
 
