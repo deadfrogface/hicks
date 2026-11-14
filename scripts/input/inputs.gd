@@ -113,6 +113,7 @@ func _process(d: float) -> void:
 	_market_tick()
 	_grillmeister_tick()
 	_revive_hint_tick()
+	_ice_tick(d)
 	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
@@ -993,11 +994,48 @@ func _frost_hook() -> void:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain):
 			g.connect(sig, _on_chain)
 	_revive_hint_shown = false
+	_ice_hint_shown = false
 	if g.has_signal("player_revived") and not g.is_connected("player_revived", _on_revived):
 		g.connect("player_revived", _on_revived)
 	for sig in ["hicks_chain", "hicks_chain_multi"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain_rumble):
 			g.connect(sig, _on_chain_rumble)
+
+## Eisdiele (ab W21): Traktion duck-typed (player.traction, sonst game.traction / game.traction_for(arena), sonst 1).
+## 1x Hinweis beim Wechsel, leises Rutsch-Rumble wenn Bewegung und Eingabe auseinanderlaufen.
+var _ice_hint_shown := false
+var _ice_acc := 0.0
+func _traction(n) -> float:
+	if n is Node and n.get("traction") is float: return n.traction
+	var g := _game_node()
+	if g:
+		if g.get("traction") is float: return g.traction
+		if g.has_method("traction_for"): return float(g.traction_for(g.get("arena_name")))
+	return 1.0
+
+func _ice_tick(d: float) -> void:
+	var g := _game_node()
+	if g == null or get_tree().paused: return
+	var icy: bool = g.get("arena_name") == "eisdiele"
+	if icy and not _ice_hint_shown:
+		_ice_hint_shown = true
+		if tutorial_enabled and joined_pids().size() > bots.size():
+			_show_hint("EISDIELE! Glatt - frueh bremsen, Softeis friert ein!", Color(0.6, 0.85, 1.0), 3.5)
+	_ice_acc += d
+	if _ice_acc < 0.12: return
+	_ice_acc = 0.0
+	for pid in joined_pids():
+		if bots.has(pid): continue
+		var n = _player_node(pid)
+		if not (n is CharacterBody3D) or n.is_in_group("downed"): continue
+		var tr := _traction(n)
+		if tr >= 0.8: continue
+		var v := Vector2(n.velocity.x, n.velocity.z)
+		if v.length() < 3.0: continue
+		var mv := get_move(pid)
+		var mis := 1.0 if mv.length() < 0.2 else clampf(1.0 - mv.normalized().dot(v.normalized()), 0.0, 1.0)
+		if mis > 0.3:
+			rumble_event(pid, "ice_slide", clampf(mis * (1.0 - tr) * v.length() / 8.0, 0.1, 0.7))
 
 ## Revive-Rumble: Wiederbelebter voll, Helfer in 8 m leicht.
 func _on_revived(pid = 0) -> void:
@@ -1262,6 +1300,10 @@ func _bot_think(pid: int) -> void:
 			mv = tv / td * (1.0 if td > 5.0 else 0.15) + mv * 0.2
 	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
 	# Menschlich: Reaktionszeit + nicht jede Gefahr wird bemerkt (HICKS_BOT_SKILL 0..1, Std 0.7)
+	# Eis: früher ausweichen, Wände eher meiden, Bewegung glätten, kaum dashen (rutscht unkontrolliert)
+	var tr := _traction(n)
+	var ice_m := clampf((1.0 - tr) * 3.0, 0.0, 2.5)
+	if ice_m > 0.3 and randf() < 0.8: act["dash"] = false
 	var dl := _dangers()
 	if dl.size() > int(b.get("dn", 0)):
 		b["react"] = randf_range(0.15, 0.45) * (1.6 - BOT_SKILL)
@@ -1276,7 +1318,7 @@ func _bot_think(pid: int) -> void:
 			c = Geometry3D.get_closest_point_to_segment(Vector3(pos.x, 0, pos.z), Vector3(c.x, 0, c.z), Vector3(dz[2].x, 0, dz[2].z))
 		var away := Vector2(pos.x - c.x, pos.z - c.z)
 		var dd := away.length()
-		var r: float = dz[1]
+		var r: float = dz[1] + ice_m
 		if dd < r + 1.5:
 			var push := (away / maxf(dd, 0.01)) if dd > 0.05 else wander.normalized()
 			mv = push * 2.5 + mv * 0.2
@@ -1285,11 +1327,14 @@ func _bot_think(pid: int) -> void:
 				act["dash"] = true
 	# zur Mitte zurück, wenn am Rand
 	# Arena 60x34 (x -30..30, z -17..17): nur nahe der Wand zurückdrücken
-	if absf(pos.x) > 26.0:
+	if absf(pos.x) > 26.0 - ice_m * 1.5:
 		mv.x -= signf(pos.x) * 0.8
-	if absf(pos.z) > 13.0:
+	if absf(pos.z) > 13.0 - ice_m * 1.5:
 		mv.y -= signf(pos.z) * 0.8
-	b["move"] = mv.limit_length(1.0)
+	mv = mv.limit_length(1.0)
+	if ice_m > 0.3:   # auf Eis weich gegenlenken statt zappeln
+		mv = (b.get("move", Vector2.ZERO) as Vector2).lerp(mv, clampf(tr + 0.25, 0.3, 1.0))
+	b["move"] = mv
 	var heat = n.get("heat")
 	var mh = n.get("max_heat")
 	var h01 := float(heat) / (float(mh) if mh else 100.0) if heat != null else 0.0
@@ -1501,7 +1546,8 @@ const RUMBLE_PATTERNS := {
 	"wurst_land": [[0.7, 0.4, 0.09, 0.0]],   # Platsch
 	"flambe_tell": [[0.15, 0.0, 0.1, 0.05], [0.3, 0.1, 0.1, 0.05], [0.5, 0.2, 0.12, 0.0]],   # anschwellen
 	"flambe": [[1.0, 1.0, 0.18, 0.0], [0.5, 0.6, 0.25, 0.0]],   # Stichflamme
-	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],   # Kettenblitz-Zap
+	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],
+	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],   # Kufen-Surren beim Rutschen   # Kettenblitz-Zap
 	"chain_multi": [[0.4, 1.0, 0.07, 0.03], [0.7, 0.7, 0.08, 0.03], [1.0, 0.5, 0.14, 0.0]],   # 3er/4er
 }
 var _pattern_gen := [0, 0, 0, 0]
@@ -1509,9 +1555,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.1, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
