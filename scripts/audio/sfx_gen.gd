@@ -14,7 +14,9 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"mole_dig", "mole_emerge", "mole_warn", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive",
 	"highscore", "barrel_hit", "barrel_break", "crate_hit", "crate_break", "combo_tick",
-	"mint_spawn", "mint_frost_hit", "mint_die", "emote"]
+	"mint_spawn", "mint_frost_hit", "mint_die", "emote",
+	"whale_suck", "whale_steam", "whale_spawn", "whale_spout", "whale_hit", "whale_die", "whale_stinger",
+	"whale_dive", "whale_crash"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -56,7 +58,8 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"announce_last_player": 5,   # v = player (hicks colour), 4 = neutral
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
-	"emote": 12}   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"emote": 12,
+	"whale_stinger": 4}   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -70,7 +73,8 @@ const LOUDNESS_DB := {
 	"steam_loop": -21.0,    # per-player overheat hiss loop (whole-loop RMS)
 	"kettle_loop": -20.0,   # per-player >=90 % kettle whistle + alarm loop
 	"dazed_loop": -22.0,
-	"frost_loop": -24.0,    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
+	"frost_loop": -24.0,
+	"suck_loop": -20.0,     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
 	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
@@ -83,7 +87,10 @@ const CATEGORY := {
 	"mega_hicks": "impact", "overheat": "ambient",
 	"highscore": "jingle", "barrel_hit": "impact", "barrel_break": "impact", "crate_hit": "impact",
 	"crate_break": "impact", "combo_tick": "ui",
-	"emote": "voice", "mint_spawn": "ambient", "mint_frost_hit": "impact", "mint_die": "impact",
+	"emote": "voice", "mint_spawn": "ambient",
+	"whale_suck": "ambient", "whale_steam": "ambient", "whale_spawn": "voice", "whale_spout": "ambient",
+	"whale_hit": "impact", "whale_die": "impact", "whale_stinger": "jingle",
+	"whale_dive": "ambient", "whale_crash": "impact", "mint_frost_hit": "impact", "mint_die": "impact",
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
@@ -106,7 +113,10 @@ const MUSIC_TRACKS := {
 	# endless mode (wave 11+): stage N = +N semitones, +6N BPM over fight (165.4 BPM); full mix + heat stem
 	"endless_s1": 1930, "endless_s2": 1864, "endless_s3": 1803, "endless_s4": 1746, "endless_s5": 1693, "endless_s6": 1642,
 	"endless_s1_heat": 1930, "endless_s2_heat": 1864, "endless_s3_heat": 1803, "endless_s4_heat": 1746,
-	"endless_s5_heat": 1693, "endless_s6_heat": 1642, # burp mole dazed loop (~2.03 s), not a music track
+	"endless_s5_heat": 1693, "endless_s6_heat": 1642,
+	# wasabi whale boss (wave 15): heavier/slower than boss_p*, D "in" pentatonic, taiko, wobble bass
+	"whale_p1": 2600, "whale_p2": 2400, "whale_p3": 2200, "whale_p4": 2000,
+	"whale_suck_loop": 700,   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
 ## Boss key per phase in semitones over E (P3 F, P4 F#); stingers use the same root.
@@ -116,6 +126,12 @@ const FIGHT_STEMS := ["base", "lead", "extra", "gag"]
 ## Extra fight stem, not part of the wave layers / full mix: faded in by player heat (>= 70 %).
 const HEAT_STEM := "heat"
 const ENDLESS_STAGES := 6
+## Wasabi whale boss key per phase (semitones over D); same phase count as BOSS_PHASES.
+const WHALE_TRANSPOSE := [0, 0, 1, 3]
+## Japanese "in" (miyako-bushi) scale: 1 b2 4 5 b6
+const IN_SCALE := [0, 1, 5, 7, 8]
+## Steps per beat per music track (title STEP = 8th, all others = 16th) – used by Sfx beat clock.
+const STEPS_PER_BEAT := {"title": 2}
 const HEAT_GAIN := 1.8   # heat stem level vs the other stems (~ lead stem loudness)
 
 
@@ -882,6 +898,186 @@ func _gen_emote(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	return b
 
 
+## Whale suck one-shot (~1.6 s): roaring intake whose pitch and band rise, whirlpool swirl, gulp.
+func _gen_whale_suck(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 1.5 + 0.15 * v
+	var n := int(dur * R)
+	var b := Synth.buf(dur + 0.25)
+	var lp := 0.0
+	var y1 := 0.0
+	var y2 := 0.0
+	var ph := 0.0
+	var swirl := rng.randf_range(5.0, 8.0)
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * (0.03 + 0.12 * k)
+		var fc := (250.0 + 900.0 * k * k) * (1.0 + 0.25 * sin(TAU * swirl * t))
+		var r := 0.98
+		var y := w * 0.06 + 2.0 * r * cos(TAU * fc / R) * y1 - r * r * y2
+		y2 = y1
+		y1 = y
+		ph = fmod(ph + (45.0 + 60.0 * k) / R, 1.0)
+		var e := minf(t / 0.3, 1.0) * minf((dur - t) / 0.08, 1.0)
+		b[i] = (lp * 3.0 + y * 0.8 + sin(TAU * ph) * 0.3) * e
+	# gulp at the end
+	Synth.mix_into(b, Synth.sweep(0.18, 220.0, 70.0, 0, 0.004, 0.07), n - int(0.04 * R), 0.8)
+	return b
+
+
+## Wasabi meets water: hot sizzle + bubbling, then a long sharp "Tssss".
+func _gen_whale_steam(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 1.2 + 0.1 * v
+	var b := Synth.buf(dur)
+	# sharp hiss: highpassed noise, bright band ~6 kHz, slow decay
+	var hiss := Synth.noise(dur - 0.05, 0.015, 0.45, 1.0, rng)
+	var prev := 0.0
+	for i in hiss.size():
+		var x := hiss[i]
+		hiss[i] = x - prev
+		prev = x
+	Synth.mix_into(b, hiss, 0, 0.7)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(dur - 0.1, 0.02, 0.4, 1.0, rng), 5200.0 + 400.0 * v, 6800.0, 1500.0), int(0.03 * R), 0.6)
+	# sizzle crackles
+	for c in 22:
+		var at := rng.randi_range(0, int(0.6 * R))
+		for j in 90:
+			if at + j < b.size():
+				b[at + j] += rng.randf_range(-1.0, 1.0) * exp(-j / 18.0) * 0.5
+	# bubbling
+	var at2 := int(0.05 * R)
+	for q in 6 + v:
+		var fb := rng.randf_range(300.0, 650.0)
+		Synth.mix_into(b, Synth.sweep(rng.randf_range(0.05, 0.08), fb, fb * 2.3, 0, 0.003, 0.025), at2, 0.35)
+		at2 += int(rng.randf_range(0.04, 0.08) * R)
+	return b
+
+
+## Whale surfaces: water surge + splash, then a long whale call (glide up/down, formant, vibrato).
+func _gen_whale_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.3)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.9, 0.25, 0.3, 0.6, rng), 300.0, 900.0, 500.0), 0, 1.4)     # surge
+	Synth.mix_into(b, Synth.noise(0.5, 0.005, 0.18, 0.9, rng), int(0.32 * R), 0.6)                           # splash
+	var f0: float = rng.randf_range(150.0, 190.0) * float([1.0, 0.85, 1.15][v % 3])
+	var dur := 1.6
+	var src := PackedFloat32Array()
+	src.resize(int(dur * R))
+	var ph := 0.0
+	for i in src.size():
+		var t := float(i) / R
+		var k := float(i) / src.size()
+		var f: float = f0 * (1.0 + 0.7 * sin(PI * minf(k * 1.3, 1.0))) * (1.0 + 0.015 * sin(TAU * 5.5 * t))
+		ph = fmod(ph + f / R, 1.0)
+		var e := minf(t / 0.15, 1.0) * minf((dur - t) / 0.4, 1.0)
+		src[i] = (Synth.osc(3, ph) * 0.4 + sin(TAU * ph) * 0.6) * e
+	var call := Synth.resonate(src, 500.0, 800.0, 200.0)
+	for i in call.size():
+		call[i] = call[i] + src[i] * 0.25
+	Synth.mix_into(b, Synth.normalize(call, 0.8), int(0.45 * R), 1.0)
+	return b
+
+
+## Blowhole fountain: pressure "pfff" burst + rising rush + droplets raining down.
+func _gen_whale_spout(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.55, 0.01, 0.25, 1.0, rng), 700.0, 2600.0 + 300.0 * v, 900.0), 0, 1.6)
+	Synth.mix_into(b, Synth.noise(0.12, 0.001, 0.05, 0.4, rng), 0, 0.6)    # pfff onset
+	for d in 26:
+		var at := int(rng.randf_range(0.45, 1.5) * R)
+		var fd := rng.randf_range(1200.0, 2600.0)
+		Synth.mix_into(b, Synth.sweep(0.03, fd, fd * 1.5, 0, 0.001, 0.01), at, rng.randf_range(0.1, 0.25))
+	return b
+
+
+## Rubbery hollow thud + squelch.
+func _gen_whale_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.sweep(0.25, 140.0 + 20.0 * v, 60.0, 0, 0.001, 0.08)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.001, 0.04, 0.6, rng), 900.0, 400.0, 300.0), 0, 0.9)
+	Synth.mix_into(b, Synth.sweep(0.1, 320.0, 700.0, 0, 0.004, 0.04), int(0.05 * Synth.RATE), 0.35)   # squish
+	return b
+
+
+## Whale defeated: long sinking moan, big splash, bubbles and a steam tail.
+func _gen_whale_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.8)
+	var ph := 0.0
+	var dur := 1.8
+	var f0: float = rng.randf_range(210.0, 250.0) * float([1.0, 0.9, 1.1][v % 3])
+	var src := PackedFloat32Array()
+	src.resize(int(dur * R))
+	for i in src.size():
+		var t := float(i) / R
+		var k := float(i) / src.size()
+		ph = fmod(ph + f0 * (1.0 - 0.6 * k) * (1.0 + 0.02 * sin(TAU * 4.0 * t)) / R, 1.0)
+		src[i] = (sin(TAU * ph) * 0.7 + Synth.osc(3, ph) * 0.3) * minf(t / 0.05, 1.0) * (1.0 - k)
+	Synth.mix_into(b, Synth.resonate(src, 600.0, 350.0, 220.0), 0, 2.0)
+	Synth.mix_into(b, Synth.sweep(0.6, 90.0, 30.0, 0, 0.003, 0.25), int(0.9 * R), 0.9)
+	Synth.mix_into(b, Synth.noise(0.8, 0.005, 0.3, 0.9, rng), int(0.9 * R), 0.8)
+	var at := int(1.1 * R)
+	for q in 9:
+		var fb := rng.randf_range(200.0, 500.0)
+		Synth.mix_into(b, Synth.sweep(0.07, fb, fb * 2.2, 0, 0.003, 0.025), at, 0.3)
+		at += int(rng.randf_range(0.05, 0.12) * R)
+	var hiss := Synth.noise(1.0, 0.1, 0.4, 1.0, rng)
+	Synth.mix_into(b, Synth.resonate(hiss, 5000.0, 6000.0, 1800.0), int(1.6 * R), 0.4)
+	return b
+
+
+## Whale dives: heavy plunge splash, sinking gurgle (falling pitch) and receding bubbles.
+func _gen_whale_dive(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.7)
+	Synth.mix_into(b, Synth.noise(0.45, 0.004, 0.16, 0.9, rng), 0, 0.9)                                     # splash
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.9, 0.03, 0.35, 0.7, rng), 900.0, 180.0, 300.0), int(0.06 * R), 1.6)   # whoosh down
+	Synth.mix_into(b, Synth.sweep(0.6, 160.0 + 15.0 * v, 45.0, 0, 0.01, 0.25), int(0.05 * R), 0.7)           # displacement
+	var at := int(0.35 * R)
+	for q in 10:
+		var fb := rng.randf_range(260.0, 520.0) * (1.0 - 0.05 * q)
+		Synth.mix_into(b, Synth.sweep(0.07, fb, fb * 2.0, 0, 0.003, 0.025), at, 0.35 * (1.0 - 0.08 * q))
+		at += int(rng.randf_range(0.06, 0.12) * R)
+	return b
+
+
+## Whale crashes down/out of the floor: massive boom, water slam, tiles rattling, spray.
+func _gen_whale_crash(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.8)
+	Synth.mix_into(b, Synth.sweep(0.9, 85.0 + 8.0 * v, 28.0, 0, 0.002, 0.35), 0, 1.0)                       # sub boom
+	Synth.mix_into(b, _taiko(rng, 0.8), 0, 0.8)
+	Synth.mix_into(b, Synth.noise(0.7, 0.002, 0.22, 0.85, rng), 0, 0.9)                                      # slam
+	Synth.mix_into(b, Synth.resonate(Synth.noise(1.0, 0.05, 0.35, 1.0, rng), 2200.0, 1200.0, 900.0), int(0.08 * R), 0.9)   # spray
+	for c in 14:
+		var at := int(rng.randf_range(0.05, 0.8) * R)
+		var f := rng.randf_range(1800.0, 3500.0)
+		Synth.mix_into(b, Synth.sweep(0.04, f, f * 0.9, 0, 0.0005, 0.01), at, rng.randf_range(0.1, 0.25))  # tile rattle
+	return b
+
+
+## Whale boss phase stinger (v = phase-1): taiko volley + "in"-scale shakuhachi cry + gong swell.
+func _gen_whale_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var phase := v + 1
+	var dur := 1.3 + 0.2 * phase
+	var b := Synth.buf(dur)
+	var root: int = 50 + WHALE_TRANSPOSE[v % 4]
+	for h in phase + 1:
+		Synth.mix_into(b, _taiko(rng, 1.0 if h % 2 == 0 else 1.4), int(h * 0.11 * R), 0.9)
+	var at := int((phase + 1) * 0.11 * R)
+	var cry := [root + 12, root + 13, root + 17, root + 20]
+	for ci in cry.size():
+		var tone := _shaku(Synth.midi_hz(cry[ci] + (12 if phase >= 3 else 0)), int(0.16 * R) if ci < 3 else int((dur - 0.6 - 0.11 * phase) * R), rng)
+		Synth.mix_into(b, tone, at + int(ci * 0.1 * R), 0.5)
+	Synth.mix_into(b, _bell(Synth.midi_hz(root - 12), dur - 0.2, 0.9), int(0.08 * R), 0.35)   # gong-ish
+	Synth.mix_into(b, Synth.noise(0.4, 0.3, 0.05, 1.0, rng), 0, 0.15)
+	return b
+
+
 ## MEGA-HICKS: hic – hic – HIIICK (rising), the last one low and fat with sub-bass,
 ## distortion and a short explosion/shockwave. v = 2*player + k (player voice pitch).
 func _gen_mega_hicks(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
@@ -1477,6 +1673,10 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.dazed_loop
 		elif key == "frost":
 			target = LOUDNESS_DB.frost_loop
+		elif key == "whale_suck_loop":
+			target = LOUDNESS_DB.suck_loop
+		if key == "whale_p4":
+			target += 1.0
 		if key == "boss_p4":
 			target += 1.0   # final phase may be a touch hotter
 		if key.begins_with("endless_s"):
@@ -1502,6 +1702,10 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_fight(out, STEP, rng, HEAT_STEM if track.ends_with("_heat") else "all", stage, stage)
 	elif track == "frost":
 		_frost_bed(out, rng)
+	elif track.begins_with("whale_p"):
+		_song_whale(out, STEP, rng, int(track.substr(7)))
+	elif track == "whale_suck_loop":
+		_suck_bed(out, rng)
 	elif track == "ambient":
 		_ambient_bed(out, rng)
 	elif track == "steam":
@@ -1732,6 +1936,187 @@ func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, 
 			var f := Synth.midi_hz(76 + tr) * (1.0 + 0.25 * (0.5 - 0.5 * cos(TAU * 4.0 * k)))
 			ph = fmod(ph + f / Synth.RATE, 1.0)
 			out[i] += Synth.osc(1, ph, 0.5) * 0.04 * (0.5 + 0.5 * sin(TAU * 2.0 * k))
+
+
+## Wasabi whale boss theme in D "in" pentatonic (WHALE_TRANSPOSE per phase).
+##   P1 heavy: slow quarter-note wobble bass, taiko "DON . . DON", sparse shakuhachi-ish lead, water drips
+##   P2 + 8th wobble, water arps (8ths), woodblock offbeats, full lead
+##   P3 + 16th water arps, taiko "doko-doko" rolls, 8th-triplet-ish wobble, +1 semitone
+##   P4 + lead an octave up, whale-call siren, hiccup gags, double taiko, +3 semitones
+func _song_whale(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, phase: int) -> void:
+	var R := Synth.RATE
+	phase = clampi(phase, 1, 4)
+	var tr: int = WHALE_TRANSPOSE[phase - 1]
+	var n := out.size()
+	var bar_len := 16 * STEP
+	var roots := [38, 38, 39, 38, 43, 44, 43, 39]   # D D Eb D G Ab G Eb (bass, MIDI)
+	# --- wobble bass: saw through a 2-pole lowpass whose cutoff wobbles (whole cycles per beat)
+	var wob_per_beat: float = [1.0, 2.0, 3.0, 4.0][phase - 1]
+	var lp1 := 0.0
+	var lp2 := 0.0
+	var ph := 0.0
+	var sub_ph := 0.0
+	for i in n:
+		var bar := i / bar_len
+		var r: int = roots[bar % 8] + tr - 12
+		var f := Synth.midi_hz(r)
+		ph = fmod(ph + f / R, 1.0)
+		sub_ph = fmod(sub_ph + f * 0.5 / R, 1.0)
+		var beat_pos := float(i) / float(STEP * 4)
+		var w := 0.5 - 0.5 * cos(TAU * wob_per_beat * beat_pos)
+		var cut := (90.0 + 1100.0 * w * w) / R
+		var c := 1.0 - exp(-TAU * cut)
+		var x := Synth.osc(3, ph) * 0.8 + Synth.osc(1, ph, 0.5) * 0.2
+		lp1 += (x - lp1) * c
+		lp2 += (lp1 - lp2) * c
+		var in_bar := float(i % bar_len) / bar_len
+		var gate := minf(in_bar * bar_len / 200.0, 1.0)   # tiny re-attack per bar
+		out[i] += (lp2 * 0.32 + sin(TAU * sub_ph) * 0.12) * gate
+	# --- drums & arps per step
+	var arp := [0, 2, 3, 4, 3, 2, 1, 2, 0, 3, 4, 2, 3, 1, 2, 4]   # IN_SCALE indices
+	for bar in 8:
+		var bar_off: int = bar * bar_len
+		var r: int = roots[bar] + tr
+		for st in 16:
+			var at: int = bar_off + st * STEP
+			# taiko: big DON on 1 (and 3 from P2), doko-doko from P3, double from P4
+			var don := st == 0 or (phase >= 2 and st == 8) or (phase == 1 and st == 10 and bar % 2 == 1)
+			if don:
+				Synth.mix_wrap(out, _taiko(rng, 1.0), at, 0.75)
+			if phase >= 3 and (st == 12 or st == 13 or st == 14 or (st == 15 and bar % 2 == 1)):
+				Synth.mix_wrap(out, _taiko(rng, 1.5), at, 0.32)
+			if phase >= 4 and st == 6:
+				Synth.mix_wrap(out, _taiko(rng, 1.2), at, 0.5)
+			# rim / kakko click
+			if (phase >= 2 and st % 4 == 2) or (phase >= 3 and st % 2 == 1 and st % 4 != 1):
+				Synth.mix_wrap(out, _woodblock(st % 8 == 2), at, 0.16)
+			# water arps: pentatonic plinks with a bubble blip
+			var arp_on := (phase >= 3) or (phase == 2 and st % 2 == 0) or (phase == 1 and st % 4 == 2 and bar % 2 == 0)
+			if arp_on:
+				var deg: int = IN_SCALE[arp[st] % 5]
+				var octv := 24 + (12 if (st / 4) % 2 == 1 and phase >= 3 else 0)
+				Synth.mix_wrap(out, _water_pluck(Synth.midi_hz(r + octv + deg), STEP * 2), at, 0.1 if phase >= 3 else 0.12)
+		# shakuhachi-ish lead (breathy sine + vibrato), 2-bar phrases
+		var lead := [
+			[[0, 7, 6], [8, 5, 2], [12, 7, 4]],
+			[[0, 8, 8], [10, 7, 2], [12, 5, 4]],
+			[[0, 3, 4], [4, 5, 4], [8, 7, 8]],
+			[[0, 8, 4], [4, 7, 2], [6, 5, 2], [8, 3, 8]],
+			[[0, 12, 6], [6, 13, 2], [8, 12, 4], [12, 10, 4]],
+			[[0, 8, 8], [8, 7, 8]],
+			[[0, 7, 4], [4, 12, 4], [8, 15, 4], [12, 13, 4]],
+			[[0, 12, 6], [6, 8, 2], [8, 7, 8]],
+		]
+		for nt in lead[bar]:
+			if phase == 1 and nt[0] % 8 != 0:
+				continue
+			var octl := 12 if phase >= 4 else 0
+			var tone := _shaku(Synth.midi_hz(62 + tr + octl + int(nt[1])), int(nt[2]) * STEP - 150, rng)
+			Synth.mix_wrap(out, tone, bar_off + int(nt[0]) * STEP, 0.16 if phase < 4 else 0.13)
+		# hiccup gags
+		if bar == 7 or (phase >= 4 and bar % 2 == 1):
+			_hic_gag(out, bar_off + 14 * STEP, 0.2)
+	# water drips (P1/P2 atmosphere)
+	if phase <= 2:
+		for k in 10:
+			var at := int(rng.randf_range(0.0, float(n)))
+			var fd := rng.randf_range(900.0, 1600.0)
+			Synth.mix_wrap(out, Synth.sweep(0.05, fd, fd * 1.9, 0, 0.002, 0.02), at, 0.08)
+	# P4 whale-call siren: slow moan, whole cycles per loop
+	if phase >= 4:
+		var wph := 0.0
+		for i in n:
+			var k := float(i) / n
+			var f := Synth.midi_hz(57 + tr) * (1.0 + 0.33 * (0.5 - 0.5 * cos(TAU * 4.0 * k)))
+			wph = fmod(wph + f / R, 1.0)
+			out[i] += sin(TAU * wph) * 0.05 * (0.5 + 0.5 * sin(TAU * 2.0 * k))
+
+
+## Taiko: pitched membrane thump + skin noise; `hi` > 1 = smaller drum.
+func _taiko(rng: RandomNumberGenerator, hi: float) -> PackedFloat32Array:
+	var b := Synth.sweep(0.45 / hi, 120.0 * hi, 52.0 * hi, 0, 0.001, 0.16 / hi)
+	Synth.mix_into(b, Synth.sweep(0.12, 240.0 * hi, 110.0 * hi, 2, 0.001, 0.04), 0, 0.35)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.06, 0.001, 0.02, 0.5, rng), 500.0 * hi, 300.0 * hi, 300.0), 0, 0.5)
+	return b
+
+
+func _woodblock(accent: bool) -> PackedFloat32Array:
+	var f := 1250.0 if accent else 950.0
+	var b := Synth.sweep(0.05, f, f * 0.96, 0, 0.0005, 0.012)
+	Synth.mix_into(b, Synth.sweep(0.03, f * 2.7, f * 2.6, 0, 0.0005, 0.006), 0, 0.4)
+	return b
+
+
+## Water pluck: koto-ish triangle pluck with a short upward "bloop" at the start.
+func _water_pluck(freq: float, samples: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var ph := 0.0
+	for i in samples:
+		var t := float(i) / R
+		var f := freq * (1.0 + 0.5 * exp(-t / 0.012))
+		ph = fmod(ph + f / R, 1.0)
+		var e := minf(t / 0.002, 1.0) * exp(-t / 0.14)
+		var rel := samples - i
+		if rel < 150:
+			e *= float(rel) / 150.0
+		b[i] = (Synth.osc(2, ph) * 0.7 + sin(TAU * ph) * 0.3) * e
+	return b
+
+
+## Shakuhachi-ish: sine + 2nd/3rd partial, delayed vibrato, breath noise, "muraiki" attack chiff.
+func _shaku(freq: float, samples: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var R := Synth.RATE
+	samples = maxi(samples, 400)
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var ph := 0.0
+	var lp := 0.0
+	for i in samples:
+		var t := float(i) / R
+		var vib := 0.012 * minf(maxf(t - 0.15, 0.0) / 0.2, 1.0) * sin(TAU * 5.2 * t)
+		var f := freq * (1.0 - 0.03 * exp(-t / 0.04) + vib)
+		ph = fmod(ph + f / R, 1.0)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
+		var e := minf(t / 0.05, 1.0)
+		var rel := samples - i
+		if rel < 600:
+			e *= float(rel) / 600.0
+		var breath := lp * (0.35 * exp(-t / 0.06) + 0.08)
+		b[i] = (sin(TAU * ph) + sin(TAU * 2.0 * ph) * 0.18 + sin(TAU * 3.0 * ph) * 0.06 + breath) * e
+	return b
+
+
+## Whale suction loop: low roaring intake + swirling whirlpool band + gurgles (seamless).
+func _suck_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var loop_s := float(n) / R
+	var swirl := roundf(6.0 * loop_s)   # whole cycles per loop
+	var lp := 0.0
+	var lp2 := 0.0
+	var bp_y1 := 0.0
+	var bp_y2 := 0.0
+	var hum := roundf(46.0 * loop_s) / loop_s
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / R
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.05
+		lp2 += (lp - lp2) * 0.05
+		# swirling resonant band 350..900 Hz
+		var fc := 600.0 + 280.0 * sin(TAU * swirl * k)
+		var r := 0.985
+		var a1 := 2.0 * r * cos(TAU * fc / R)
+		var y := w * 0.05 + a1 * bp_y1 - r * r * bp_y2
+		bp_y2 = bp_y1
+		bp_y1 = y
+		out[i] += lp2 * 5.0 + y * 0.9 + sin(TAU * hum * t) * 0.18 * (0.8 + 0.2 * sin(TAU * 3.0 * k))
+	for g in 9:
+		var at := int(rng.randf_range(0.0, float(n)))
+		var fb := rng.randf_range(120.0, 260.0)
+		Synth.mix_wrap(out, Synth.sweep(0.09, fb, fb * 2.4, 0, 0.004, 0.035), at, 0.25)
 
 
 ## Arena ambience: breathing wind, a slowly beating cafeteria-fridge hum, distant echoed
