@@ -13,7 +13,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"mega_hicks", "overheat",
 	"mole_dig", "mole_emerge", "mole_warn", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive",
-	"highscore", "barrel_hit", "barrel_break", "crate_hit", "crate_break", "combo_tick"]
+	"highscore", "barrel_hit", "barrel_break", "crate_hit", "crate_break", "combo_tick",
+	"mint_spawn", "mint_frost_hit", "mint_die"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -67,7 +68,8 @@ const LOUDNESS_DB := {
 	"ambient_loop": -28.0,  # arena ambience bed (whole-loop RMS), well below the music
 	"steam_loop": -21.0,    # per-player overheat hiss loop (whole-loop RMS)
 	"kettle_loop": -20.0,   # per-player >=90 % kettle whistle + alarm loop
-	"dazed_loop": -22.0,    # burp mole dazed loop (birdies + whimper), whole-loop RMS
+	"dazed_loop": -22.0,
+	"frost_loop": -24.0,    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
 const CATEGORY := {
 	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
@@ -80,6 +82,7 @@ const CATEGORY := {
 	"mega_hicks": "impact", "overheat": "ambient",
 	"highscore": "jingle", "barrel_hit": "impact", "barrel_break": "impact", "crate_hit": "impact",
 	"crate_break": "impact", "combo_tick": "ui",
+	"mint_spawn": "ambient", "mint_frost_hit": "impact", "mint_die": "impact",
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
@@ -97,7 +100,12 @@ const MUSIC_TRACKS := {
 	"ambient": 2100,   # arena ambience loop (~12.2 s), not a music track
 	"steam": 1000,     # overheat hiss loop (~5.8 s), not a music track
 	"kettle": 1000,    # overheat kettle/alarm loop (~5.8 s), not a music track
-	"mole_dazed": 350, # burp mole dazed loop (~2.03 s), not a music track
+	"mole_dazed": 350,
+	"frost": 700,      # frost status loop (~4.1 s), not a music track
+	# endless mode (wave 11+): stage N = +N semitones, +6N BPM over fight (165.4 BPM); full mix + heat stem
+	"endless_s1": 1930, "endless_s2": 1864, "endless_s3": 1803, "endless_s4": 1746, "endless_s5": 1693, "endless_s6": 1642,
+	"endless_s1_heat": 1930, "endless_s2_heat": 1864, "endless_s3_heat": 1803, "endless_s4_heat": 1746,
+	"endless_s5_heat": 1693, "endless_s6_heat": 1642, # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
 ## Boss key per phase in semitones over E (P3 F, P4 F#); stingers use the same root.
@@ -106,6 +114,7 @@ const BOSS_TRANSPOSE := [0, 0, 1, 2]
 const FIGHT_STEMS := ["base", "lead", "extra", "gag"]
 ## Extra fight stem, not part of the wave layers / full mix: faded in by player heat (>= 70 %).
 const HEAT_STEM := "heat"
+const ENDLESS_STAGES := 6
 const HEAT_GAIN := 1.8   # heat stem level vs the other stems (~ lead stem loudness)
 
 
@@ -1268,6 +1277,80 @@ func _gen_combo_tick(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	return b
 
 
+## Bell/glass partial stack (inharmonic) – f, 2.76f, 5.4f, 8.9f.
+func _bell(freq: float, dur: float, decay: float) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(dur)
+	var parts := [[1.0, 1.0], [2.76, 0.45], [5.4, 0.25], [8.93, 0.12]]
+	for pt in parts:
+		var f: float = freq * pt[0]
+		if f > R * 0.45:
+			continue
+		for i in b.size():
+			var t := float(i) / R
+			b[i] += sin(TAU * f * t) * float(pt[1]) * exp(-t / (decay / float(pt[0]) * 1.5)) * minf(t / 0.001, 1.0)
+	return b
+
+
+## Peppermint ghost appears: fresh icy breath + ghostly "oooo" + glitter bells.
+func _gen_mint_spawn(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 1.3
+	var b := Synth.buf(dur)
+	var br := Synth.noise(1.0, 0.25, 0.4, 1.0, rng)
+	Synth.mix_into(b, Synth.resonate(br, 900.0, 2600.0, 700.0), 0, 2.2)          # "hhhaaah"
+	var f0 := rng.randf_range(520.0, 640.0)
+	var ghost := PackedFloat32Array()
+	ghost.resize(int(1.1 * R))
+	for i in ghost.size():
+		var t := float(i) / R
+		var f := f0 * (1.0 - 0.18 * t) * (1.0 + 0.02 * sin(TAU * 5.0 * t))
+		var e := minf(t / 0.3, 1.0) * minf((1.1 - t) / 0.4, 1.0)
+		ghost[i] = (sin(TAU * f * t) + 0.6 * sin(TAU * f * 1.007 * t + 1.0)) * e
+	Synth.mix_into(b, ghost, int(0.1 * R), 0.22)
+	var penta := [84, 86, 88, 91, 93, 96, 98, 100]
+	for k in 6:
+		var at := rng.randf_range(0.15, 0.95)
+		Synth.mix_into(b, _bell(Synth.midi_hz(float(penta[rng.randi() % penta.size()])), 0.4, 0.12), int(at * R), 0.18)
+	return b
+
+
+## Frost touch on a player: icy clink + crackle + cold hiss.
+func _gen_mint_frost_hit(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.65)
+	for k in 3:
+		Synth.mix_into(b, _bell(rng.randf_range(2100.0, 3200.0), 0.35, 0.08), int(k * rng.randf_range(0.015, 0.04) * R), 0.35)
+	var t := 0.0
+	var dens := 0.008
+	while t < 0.5:   # crackle, thinning out
+		Synth.mix_into(b, _hat(rng, 0.002), int(t * R), rng.randf_range(0.2, 0.5))
+		t += dens * rng.randf_range(0.5, 1.8)
+		dens *= 1.12
+	var hiss := Synth.noise(0.5, 0.01, 0.15, 1.0, rng)
+	Synth.mix_into(b, Synth.resonate(hiss, 6000.0, 5000.0, 2500.0), 0, 1.6)
+	Synth.mix_into(b, Synth.sweep(0.12, 300.0, 180.0, 0, 0.002, 0.05), 0, 0.35)   # body
+	return b
+
+
+## Peppermint ghost dies: "pfft" pop + shattering mint crystals (glass) + tinkling fall.
+func _gen_mint_die(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.1)
+	Synth.mix_into(b, Synth.noise(0.12, 0.002, 0.04, 0.35, rng), 0, 1.0)                  # pfft
+	Synth.mix_into(b, Synth.sweep(0.15, 220.0, 90.0, 0, 0.002, 0.05), 0, 0.5)
+	for k in 14:   # shatter
+		var at := rng.randf_range(0.0, 0.12)
+		Synth.mix_into(b, _bell(rng.randf_range(2500.0, 5500.0), 0.15, 0.03), int(at * R), rng.randf_range(0.12, 0.25))
+	Synth.mix_into(b, Synth.noise(0.15, 0.001, 0.05, 1.0, rng), 0, 0.3)
+	for k in 8:    # crystals tinkling down
+		var at := 0.15 + k * rng.randf_range(0.07, 0.11)
+		Synth.mix_into(b, _bell(rng.randf_range(3000.0, 4500.0) * (1.0 - 0.04 * k), 0.2, 0.05), int(at * R), 0.15 * (1.0 - 0.08 * k))
+	var br := Synth.noise(0.5, 0.05, 0.2, 1.0, rng)
+	Synth.mix_into(b, Synth.resonate(br, 2500.0, 900.0, 600.0), int(0.05 * R), 1.0)      # breath out
+	return b
+
+
 # ---------------------------------------------------------------- music
 
 ## Renders a music track to PCM16 bytes (thread-safe; no Resources here).
@@ -1289,6 +1372,8 @@ var _gain_cache := {}
 ## Gain that brings the (full) track to LOUDNESS_DB.music; stems reuse the full-mix gain.
 func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 	var key := "fight" if track.begins_with("fight") else track
+	if track.begins_with("endless_s") and track.ends_with("_heat"):
+		key = track.trim_suffix("_heat")   # heat stem shares its stage's full-mix gain
 	if not _gain_cache.has(key):
 		var ref := raw if key == track else _render_raw(key)
 		var target: float = LOUDNESS_DB.music
@@ -1296,8 +1381,12 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB[key + "_loop"] if key != "ambient" else LOUDNESS_DB.ambient_loop
 		elif key == "mole_dazed":
 			target = LOUDNESS_DB.dazed_loop
+		elif key == "frost":
+			target = LOUDNESS_DB.frost_loop
 		if key == "boss_p4":
 			target += 1.0   # final phase may be a touch hotter
+		if key.begins_with("endless_s"):
+			target += 0.25 * float(key.substr(9).to_int())
 		_gain_cache[key] = db_to_linear(target) / maxf(Synth.rms(ref), 0.0001)
 	return _gain_cache[key]
 
@@ -1314,6 +1403,11 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_title(out, STEP, rng)
 	elif track.begins_with("fight"):
 		_song_fight(out, STEP, rng, track.substr(6) if track.length() > 5 else "all")
+	elif track.begins_with("endless_s"):
+		var stage := track.substr(9, 1).to_int()
+		_song_fight(out, STEP, rng, HEAT_STEM if track.ends_with("_heat") else "all", stage, stage)
+	elif track == "frost":
+		_frost_bed(out, rng)
 	elif track == "ambient":
 		_ambient_bed(out, rng)
 	elif track == "steam":
@@ -1403,7 +1497,8 @@ func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 ## stem: "all" (full mix) or one of FIGHT_STEMS – stems are sample-aligned, equal-length loops:
 ##   base  = bass + kick + snare + 8th hats      lead = 16th square arpeggio
 ##   extra = counter-melody + 16th offbeat hats + claps     gag = hiccup blips / burp bass layer
-func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator, stem: String = "all") -> void:
+## tr = transpose (semitones), endless = endless stage (0 = normal): 16th hats, tom fills, lead up an octave from 4.
+func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator, stem: String = "all", tr: int = 0, endless: int = 0) -> void:
 	var all := stem == "all"
 	var do_base := all or stem == "base"
 	var do_lead := all or stem == "lead"
@@ -1423,9 +1518,10 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 	var arp := [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 4, 3, 2, 1]
 	for bar in 8:
 		var bar_off: int = bar * 16 * STEP
-		var r: int = roots[bar]
+		var r: int = roots[bar] + tr
 		var third := 3 if minor[bar] else 4
-		var tones := [r + 24, r + 24 + third, r + 31, r + 36, r + 36 + third]
+		var lo := 12 if endless >= 4 else 0
+		var tones := [r + 24 + lo, r + 24 + third + lo, r + 31 + lo, r + 36 + lo, r + 36 + third + lo]
 		for s in 16:
 			var at: int = bar_off + s * STEP
 			if do_lead:
@@ -1442,6 +1538,13 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 					Synth.mix_wrap(out, _snare(rb), at, 0.3)
 				if s % 2 == 0:
 					Synth.mix_wrap(out, _hat(rb, 0.01), at, 0.08)
+			if do_base and endless > 0:
+				if s % 2 == 1:
+					Synth.mix_wrap(out, _hat(rb, 0.008), at, 0.05)
+				if (bar == 3 or bar == 7) and s >= 12:   # tom fill
+					Synth.mix_wrap(out, Synth.sweep(0.1, Synth.midi_hz(float(r) + 12.0 - float(s - 12) * 3.0), Synth.midi_hz(float(r) + 5.0 - float(s - 12) * 3.0), 0, 0.002, 0.05), at, 0.3)
+				if endless >= 3 and s % 4 == 2:
+					Synth.mix_wrap(out, _kick(), at, 0.35)
 			if do_extra:
 				if s % 2 == 1:
 					Synth.mix_wrap(out, _hat(re, 0.02), at, 0.08)
@@ -1713,6 +1816,32 @@ func _trumpet(freq: float, samples: int, hold: bool = false) -> PackedFloat32Arr
 			e *= float(rel) / 250.0
 		b[i] = (Synth.osc(1, ph, 0.33) * 0.6 + Synth.osc(3, ph) * 0.4) * e
 	return b
+
+
+## Frost status loop: ice crackle + cold wind + teeth chattering (twice per loop).
+## Whole-cycle LFOs + wrap-mixed events -> seamless; pitch per player via pitch_scale at runtime.
+func _frost_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var loop_s := float(n) / R
+	var lp := 0.0
+	var lp2 := 0.0
+	var gust := roundf(0.75 * loop_s) / loop_s
+	for i in n:   # wind
+		var t := float(i) / R
+		var c := 0.06 + 0.05 * (0.5 + 0.5 * sin(TAU * gust * t))
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * c
+		lp2 += (lp - lp2) * 0.5
+		out[i] += (lp - lp2) * 1.6 * (0.5 + 0.5 * sin(TAU * gust * t + 1.0))
+	for k in 40:  # crackle
+		Synth.mix_wrap(out, _hat(rng, rng.randf_range(0.0015, 0.004)), int(rng.randf_range(0.0, 1.0) * n), rng.randf_range(0.08, 0.25))
+	for burst in 2:   # teeth: ~14 Hz clicks for 0.45 s
+		var at := int((0.15 + 0.5 * burst) * n)
+		for c in 6:
+			var click := Synth.resonate(Synth.noise(0.012, 0.0003, 0.003, 0.9, rng), 1900.0, 1700.0, 250.0)
+			Synth.mix_wrap(out, click, at + int(c * R / 14.0), 3.0)
+	for k in 3:   # glints
+		Synth.mix_wrap(out, _bell(rng.randf_range(3000.0, 4200.0), 0.25, 0.06), int(rng.randf_range(0.0, 1.0) * n), 0.1)
 
 
 func _chip_note(freq: float, samples: int, wave: int, duty: float, hic: bool) -> PackedFloat32Array:
