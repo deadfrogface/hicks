@@ -94,6 +94,10 @@ func _input(e: InputEvent) -> void:
 	if not _capture.is_empty():
 		_capture_input(e)
 		return
+	if (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
+		if e.device < 100: _last_dev = e.device
+	elif (e is InputEventKey and e.pressed) or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 2.0):
+		_last_dev = KEYBOARD
 	if e is InputEventMouseMotion and e.relative.length() > 2.0:
 		_mouse_active = true
 		if solo and slots[0] != null:
@@ -210,6 +214,8 @@ func _poll(i: int) -> void:
 				_bot_think(pid)
 			now[slots[pid]] = _bot[pid].get("act", {})
 	_cur[i] = now
+	if i == 0:
+		_fam_tick()
 	if i == 0 and solo and slots[0] != null:
 		_solo_switch(now)
 	if i == 0:
@@ -434,6 +440,7 @@ func save_bindings() -> void:
 	c.set_value("opts", "aim_assist_strength", aim_assist_strength)
 	c.set_value("opts", "deadzone_pid", deadzone_pid)
 	c.set_value("opts", "popts", popts)
+	c.set_value("opts", "names", player_names)
 	c.set_value("opts", "tutorial_enabled", tutorial_enabled)
 	c.set_value("opts", "bot_level", bot_level)
 	if c.has_section("pad_profiles"):
@@ -478,6 +485,9 @@ func load_bindings() -> void:
 				for d in PLAYER_OPT_DEFS:
 					if d.key != "deadzone" and po[i].has(d.key):
 						popts[i][d.key] = bool(po[i][d.key]) if d.type == "bool" else clampf(float(po[i][d.key]), d.min, d.max)
+	var nms = c.get_value("opts", "names") if c.has_section_key("opts", "names") else null
+	if nms is Array and nms.size() == MAX_PLAYERS:
+		for i in MAX_PLAYERS: player_names[i] = str(nms[i]).substr(0, NAME_LEN)
 	rumble_enabled = c.get_value("opts", "rumble_enabled", true)
 	tutorial_enabled = c.get_value("opts", "tutorial_enabled", true)
 	bot_level = int(c.get_value("opts", "bot_level", 1))
@@ -677,6 +687,7 @@ func is_keyboard(pid: int) -> bool:
 	return device_of(pid) == KEYBOARD
 
 func _on_joy_changed(dev: int, is_conn: bool) -> void:
+	_fam_cache.erase(dev)
 	_guid_cache.erase(dev)   # neues Gerät auf derselben ID -> GUID neu lesen
 	var pid := pid_of(dev)
 	if pid == -1:
@@ -1690,15 +1701,59 @@ func set_bot(pid: int, on: bool) -> void:
 
 # ---------- Tastennamen fürs HUD ----------
 ## Tastenname für Hinweise (folgt der Belegung). pid < 0 oder nicht beigetreten: Pad, wenn einer steckt.
+## Spielernamen (Highscore), gespeichert in opts/names. Eingabe-Widget: scripts/input/name_entry.gd
+const NAME_LEN := 5
+var player_names := ["", "", "", ""]
+func player_name(pid: int) -> String:
+	return player_names[clampi(pid, 0, MAX_PLAYERS - 1)]
+func set_player_name(pid: int, n: String) -> void:
+	player_names[clampi(pid, 0, MAX_PLAYERS - 1)] = n.strip_edges().to_upper().substr(0, NAME_LEN)
+	if not _cfg_loading: save_bindings()
+
+## Controller-Familie fürs Icon-Set: "ps"|"xbox"|"nintendo"|"generic"|"kb".
+## pid -1 / nicht beigetreten: zuletzt benutztes Gerät. Signal glyphs_changed(pid) bei Wechsel.
+signal glyphs_changed(pid: int)
+var _last_dev := KEYBOARD
+var _fam_seen := {}   # pid -> fam
+var _fam_override := {}   # Tests: dev -> fam
+var _fam_cache := {}
+func dev_family(dev: int) -> String:
+	if dev == KEYBOARD or dev == null: return "kb"
+	if _fam_override.has(dev): return _fam_override[dev]
+	if dev >= 100: return "ps"
+	if not _fam_cache.has(dev):
+		if not dev in Input.get_connected_joypads(): return "generic"
+		_fam_cache[dev] = Glyphs.family_of(pad_guid(dev), Input.get_joy_name(dev))
+	return _fam_cache[dev]
+func pad_family(pid: int = -1) -> String:
+	if pid >= 0 and is_joined(pid) and not bots.has(pid):
+		return dev_family(slots[pid])
+	return dev_family(_last_dev)
+## Code (z.B. "b:0") -> Code fürs Icon-Zeichnen: Glyphs.draw(ci, pos, glyph_code(pid,"confirm"), pad_family(pid))
+func glyph_code(pid: int, action: String) -> String:
+	var fam := pad_family(pid)
+	if action == "back":
+		return "k:%d" % KEY_BACKSPACE if fam == "kb" else "b:1"
+	var tbl: Dictionary = bind_key if fam == "kb" else (_pad_tbl(slots[pid]) if pid >= 0 and is_joined(pid) and slots[pid] != KEYBOARD else bind_pad)
+	var codes: Array = tbl.get(action, [])
+	return codes[0] if not codes.is_empty() else ""
+func _fam_tick() -> void:
+	for pid in range(-1, MAX_PLAYERS):
+		var f := pad_family(pid)
+		if _fam_seen.get(pid, "") != f:
+			var first := not _fam_seen.has(pid)
+			_fam_seen[pid] = f
+			if not first: glyphs_changed.emit(pid)
+
 func glyph(pid: int, action: String) -> String:
-	var kb := is_keyboard(pid) if is_joined(pid) else Input.get_connected_joypads().is_empty()
+	var fam := pad_family(pid)
+	var kb := fam == "kb"
 	if action == "move":
 		return "WASD" if kb else "L-Stick"
 	if action == "aim":
 		return "Maus/Pfeile" if kb else "R-Stick"
-	var tbl: Dictionary = bind_key if kb else (_pad_tbl(device_of(pid)) if is_joined(pid) and device_of(pid) != KEYBOARD else bind_pad)
-	var codes: Array = tbl.get(action, [])
-	return code_label(codes[0]) if not codes.is_empty() else action
+	var code := glyph_code(pid, action)
+	return Glyphs.label(code, fam) if code != "" else action
 
 # ---------- Menü-Navigation ----------
 ## nav(pid=-1) -> Vector2i: Richtung für Menüs, nur im Frame des Drückens bzw. als Wiederholung
