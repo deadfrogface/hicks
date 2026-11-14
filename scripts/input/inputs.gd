@@ -769,6 +769,16 @@ func _bot_think(pid: int) -> void:
 	var pk = _nearest("pickups", pos, 12.0)
 	if pk:
 		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * 0.8
+	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
+	for dz in _dangers():
+		var away := Vector2(pos.x - dz[0].x, pos.z - dz[0].z)
+		var dd := away.length()
+		var r: float = dz[1]
+		if dd < r + 1.5:
+			var push := (away / maxf(dd, 0.01)) if dd > 0.05 else wander.normalized()
+			mv = push * 2.5 + mv * 0.2
+			if dd < r and randf() < 0.25:
+				act["dash"] = true
 	# zur Mitte zurück, wenn am Rand
 	var c := Vector2(pos.x, pos.z)
 	if c.length() > 14.0:
@@ -784,6 +794,32 @@ func _bot_think(pid: int) -> void:
 			act["chili"] = true
 		if h01 > 0.75:
 			act["water"] = true
+
+var _dz_frame := -1
+var _dz_cache: Array = []
+## [[Vector3 pos, float radius], ...], einmal pro Frame gesammelt. Duck-typed, damit fremde Skripte unberührt bleiben.
+func _dangers() -> Array:
+	var f := Engine.get_process_frames()
+	if f == _dz_frame:
+		return _dz_cache
+	_dz_frame = f
+	_dz_cache = []
+	for b in get_tree().get_nodes_in_group("bosses"):
+		var ph = b.get("phase")
+		var r := float(b.get("radius") if b.get("radius") != null else 2.0)
+		if ph == 1:   # SPASM: Ring um den Boss
+			_dz_cache.append([b.global_position, r + 2.0])
+		var tl = b.get("tell_label")
+		if (ph == 5 or (ph == 6 and tl and tl.visible and tl.text == "HICKS!?")) and b.get("slam_to") is Vector3:
+			_dz_cache.append([b.slam_to, r + 2.0])
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var br = e.get("blast_r")
+		if br != null and e.get("state") == 1:   # Maulwurf WARN
+			_dz_cache.append([e.global_position, float(br) + 1.0])
+	for h in get_tree().get_nodes_in_group("hazards"):
+		var hp = h.get("to")
+		_dz_cache.append([hp if hp is Vector3 else h.global_position, float(h.get_meta("hazard_r", 1.5))])
+	return _dz_cache
 
 ## Bots an/aus für einen Spieler (z.B. Debug).
 func set_bot(pid: int, on: bool) -> void:
@@ -890,6 +926,9 @@ const RUMBLE_PATTERNS := {
 	"boss_die":  [[1.0, 1.0, 0.2, 0.1], [1.0, 1.0, 0.2, 0.1], [0.5, 0.8, 0.6, 0.0]],
 	"victory":   [[0.3, 0.0, 0.08, 0.06], [0.0, 0.4, 0.08, 0.06], [0.5, 0.0, 0.08, 0.06], [0.0, 0.6, 0.08, 0.06], [0.8, 0.8, 0.3, 0.0]],
 	"spit_hit":  [[0.6, 0.2, 0.12, 0.0]],
+	"mega_hicks": [[0.0, 0.5, 0.06, 0.04], [0.0, 0.7, 0.06, 0.04], [1.0, 1.0, 0.25, 0.0]],
+	"overheat":  [[0.25, 0.0, 0.1, 0.08], [0.45, 0.0, 0.1, 0.08], [0.65, 0.1, 0.15, 0.0]],
+	"overheat_tick": [[0.3, 0.0, 0.04, 0.0]],
 	"join":      [[0.4, 0.6, 0.25, 0.0]],
 }
 var _pattern_gen := [0, 0, 0, 0]
@@ -897,9 +936,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "revive": 2, "join": 2,
-	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3}
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "revive": 2, "join": 2,
+	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "overheat_tick": 0.28, "mega_hicks": 0.5}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
