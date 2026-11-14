@@ -160,7 +160,7 @@ func stop_rumble_all() -> void:
 			Input.stop_joy_vibration(dev)
 
 func _heartbeat(d: float) -> void:
-	for n in get_tree().get_nodes_in_group("players"):
+	for n in _group("players"):
 		var pid = n.get("pid")
 		if typeof(pid) != TYPE_INT or not is_joined(pid) or is_keyboard(pid) or n.get("dead") == true or n.is_in_group("downed"):
 			continue
@@ -245,9 +245,10 @@ func _raw_back(dev: int) -> bool:
 		return Input.is_physical_key_pressed(KEY_BACKSPACE)
 	return _code_on(dev, "b:1")
 
+const _EMPTY := {}
 func _edge(i: int, dev: int, a: String) -> bool:
-	var c: bool = _cur[i].get(dev, {}).get(a, false)
-	var p: bool = _prev[i].get(dev, {}).get(a, false)
+	var c: bool = _cur[i].get(dev, _EMPTY).get(a, false)
+	var p: bool = _prev[i].get(dev, _EMPTY).get(a, false)
 	return c and not p
 
 func _trigger(dev: int, axis: int) -> bool:
@@ -576,10 +577,11 @@ func _leave_tick(d: float) -> void:
 			leave(pid)
 
 ## Test: HICKS_HOTJOIN=1 lässt alle 4 s einen virtuellen Spieler beitreten bzw. wieder gehen.
+var _hotjoin_env := OS.get_environment("HICKS_HOTJOIN") == "1"
 var _hot_t := 4.0
 var _hot_pid := -1
 func _hotjoin_tick(d: float) -> void:
-	if OS.get_environment("HICKS_HOTJOIN") != "1":
+	if not _hotjoin_env:
 		return
 	_hot_t -= d
 	if _hot_t > 0.0:
@@ -864,7 +866,7 @@ func _assist(pid: int, dir: Vector3) -> Vector3:
 		if ll > 0.01 and ll <= AIM_ASSIST_RANGE and dir.angle_to(lt) < best_ang * 1.6:
 			return dir.slerp(lt / ll, 0.8 * s).normalized()
 	_lock[pid] = null
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in _group("enemies"):
 		if not (e is Node3D) or not is_instance_valid(e):
 			continue
 		var to: Vector3 = e.global_position - n.global_position
@@ -917,7 +919,7 @@ var tutorial_enabled := true:
 			save_bindings()
 var _tut_game: WeakRef = null
 func _tutorial_hook() -> void:
-	var g := get_tree().get_first_node_in_group("game")
+	var g := _game_node()
 	if g == null or (_tut_game and _tut_game.get_ref() == g):
 		return
 	_tut_game = weakref(g)
@@ -937,7 +939,7 @@ func _on_pickup(pid: int, kind) -> void:
 func _whale_suck_tick() -> void:
 	if get_tree().paused or not rumble_enabled:
 		return
-	for b in get_tree().get_nodes_in_group("bosses"):
+	for b in _group("bosses"):
 		if not (b.get("dive_to") is Vector3) or b.get("phase") != 2:
 			continue
 		var r := float(b.get("radius") if b.get("radius") != null else 3.0)
@@ -955,9 +957,23 @@ func _whale_suck_tick() -> void:
 			rumble_event(pid, "whale_suck", k * (0.5 + 0.5 * ramp))
 
 ## Frost-Rumble direkt über game.frost_changed – kein Hook in Gegner-Code nötig.
+var _game_ref: WeakRef = null
+var _hooked: WeakRef = null
+func _game_node() -> Node:
+	var g = _game_ref.get_ref() if _game_ref else null
+	if g != null and is_instance_valid(g) and g.is_inside_tree():
+		return g
+	_game_ref = null
+	g = get_tree().get_first_node_in_group("game")
+	if g:
+		_game_ref = weakref(g)
+	return g
+
 func _frost_hook() -> void:
-	var g := get_tree().get_first_node_in_group("game")
-	if g and g.has_signal("frost_changed") and not g.is_connected("frost_changed", _on_frost):
+	var g := _game_node()
+	if g == null or (_hooked and _hooked.get_ref() == g): return
+	_hooked = weakref(g)
+	if g.has_signal("frost_changed") and not g.is_connected("frost_changed", _on_frost):
 		g.connect("frost_changed", _on_frost)
 	if g and g.has_signal("pickup") and not g.is_connected("pickup", _on_pickup):
 		g.connect("pickup", _on_pickup)
@@ -966,13 +982,40 @@ func _on_frost(pid: int, on: bool) -> void:
 	if on: rumble_event(pid, "frost")
 
 func _player_node(pid: int):
-	for n in get_tree().get_nodes_in_group("players"):
-		if n.get("pid") == pid:
-			return n
-	return null
+	var f := Engine.get_process_frames()
+	if f != _pn_frame:
+		_pn_frame = f
+		_pn.clear()
+		for n in _group("players"):
+			var id = n.get("pid")
+			if typeof(id) == TYPE_INT and not _pn.has(id):
+				_pn[id] = n
+	var r = _pn.get(pid)
+	return r if r != null and is_instance_valid(r) else null
+var _pn := {}
+var _pn_frame := -1
+
+## get_nodes_in_group einmal pro Frame statt pro Aufruf (Perf).
+var _grp := {}
+var _grp_frame := -1
+var _grp_hooked := false
+func _on_node_removed(_n: Node) -> void:
+	_grp_frame = -1   # Cache ungültig, sobald irgendein Node den Baum verlässt
+	_pn_frame = -1
+func _group(g: String) -> Array:
+	if not _grp_hooked:
+		_grp_hooked = true
+		get_tree().node_removed.connect(_on_node_removed)
+	var f := Engine.get_process_frames()
+	if f != _grp_frame:
+		_grp_frame = f
+		_grp.clear()
+	if not _grp.has(g):
+		_grp[g] = get_tree().get_nodes_in_group(g)
+	return _grp[g]
 
 func _player_pos(pid: int):
-	for n in get_tree().get_nodes_in_group("players"):
+	for n in _group("players"):
 		if n is Node2D and n.get("pid") == pid:
 			return n.global_position
 	return null
@@ -981,8 +1024,8 @@ func _player_pos(pid: int):
 func _nearest(group: String, from: Vector3, max_d := 1e9):
 	var best = null
 	var bd := max_d
-	for e in get_tree().get_nodes_in_group(group):
-		if not (e is Node3D) or not is_instance_valid(e) or e.is_queued_for_deletion():
+	for e in _group(group):
+		if not is_instance_valid(e) or not (e is Node3D) or e.is_queued_for_deletion():
 			continue
 		var d: float = Vector2(e.global_position.x - from.x, e.global_position.z - from.z).length()
 		if d < bd:
@@ -1083,7 +1126,7 @@ func _is_mint(e) -> bool:
 	return sc != null and sc.resource_path.ends_with("mint_ghost.gd")
 
 func _near_mint(pos: Vector3, r: float) -> bool:
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in _group("enemies"):
 		if e is Node3D and _is_mint(e) and e.global_position.distance_to(pos) < r:
 			return true
 	return false
@@ -1098,7 +1141,7 @@ func _dangers() -> Array:
 		return _dz_cache
 	_dz_frame = f
 	_dz_cache = []
-	for b in get_tree().get_nodes_in_group("bosses"):
+	for b in _group("bosses"):
 		var ph = b.get("phase")
 		var r := float(b.get("radius") if b.get("radius") != null else 2.0)
 		if b.get("dive_to") is Vector3:   # Wasabi-Wal: eigenes Enum (SWIM,TELL,SUCK,SPOUT,STEAM,DIVE,CRASH)
@@ -1115,16 +1158,16 @@ func _dangers() -> Array:
 		var tl = b.get("tell_label")
 		if (ph == 5 or (ph == 6 and tl and tl.visible and tl.text == "HICKS!?")) and b.get("slam_to") is Vector3:
 			_dz_cache.append([b.slam_to, r + 2.0])
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in _group("enemies"):
 		var br = e.get("blast_r")
 		if br != null and e.get("state") == 1:   # Maulwurf WARN
 			_dz_cache.append([e.global_position, float(br) + 1.0])
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in _group("enemies"):
 		if _is_mint(e):
 			_dz_cache.append([e.global_position, 3.0])   # kühle Aura
 		elif e.get("dash_dir") is Vector3 and e.get("state") in [1, 2] and _script_is(e, "pretzel.gd"):
 			_dz_cache.append([e.global_position, 1.6, e.global_position + e.dash_dir * 7.0])   # Brezel TELL/DASH
-	for h in get_tree().get_nodes_in_group("hazards"):
+	for h in _group("hazards"):
 		var hp = h.get("to")
 		_dz_cache.append([hp if hp is Vector3 else h.global_position, float(h.get_meta("hazard_r", 1.5))])
 	return _dz_cache
