@@ -509,7 +509,151 @@ static func cantine(rect: Rect2) -> Node3D:
 		cyl(root, "Cord%d" % i, 0.02, 0.02, 3.0, lp + Vector3(0, 1.5, 0), mat(Color(0.1, 0.1, 0.1)))
 		cyl(root, "Shade%d" % i, 0.3, 0.9, 0.6, lp, toon(Color(0.95, 0.8, 0.3)))
 		sphere(root, "Bulb%d" % i, 0.2, lp + Vector3(0, -0.3, 0), mat(Color(1, 0.95, 0.7), 0.2, 3.0))
+	_decor(root, rect, steel)
 	return root
+
+## Rand-Deko ausserhalb des Feldes: Kachelwand, Uhr, Automat, Muelleimer, Pflanzen + Ambient-Staub
+static func _decor(root: Node3D, rect: Rect2, steel: Material) -> void:
+	var d := Node3D.new()
+	d.name = "Decor"
+	root.add_child(d)
+	var c := rect.get_center()
+	var size := rect.size
+	# Kachelwand hinter der Ausgabe
+	var wz := rect.position.y - 5.0
+	var tile_a := toon(Color(0.92, 0.92, 0.86))
+	var tile_b := toon(Color(0.3, 0.62, 0.6))
+	box(d, "BackWall", Vector3(size.x + 14, 6.0, 0.4), Vector3(c.x, 3.0, wz), tile_a)
+	box(d, "TileBand", Vector3(size.x + 14, 0.6, 0.45), Vector3(c.x, 1.6, wz), tile_b)
+	box(d, "TileBand2", Vector3(size.x + 14, 0.25, 0.45), Vector3(c.x, 4.6, wz), tile_b)
+	var sgn := Label3D.new()
+	sgn.name = "Sign"
+	sgn.text = "KANTINE"
+	sgn.font_size = 160
+	sgn.pixel_size = 0.012
+	sgn.outline_size = 24
+	sgn.modulate = Color(0.95, 0.4, 0.2)
+	sgn.outline_modulate = Color(0.08, 0.04, 0.1)
+	sgn.position = Vector3(c.x, 5.0, wz + 0.25)
+	d.add_child(sgn)
+	# Wanduhr (Zeiger auf kurz vor Mittag)
+	var clock := Node3D.new()
+	clock.name = "Clock"
+	clock.position = Vector3(c.x + size.x * 0.18, 4.4, wz + 0.25)
+	d.add_child(clock)
+	var face := cyl(clock, "Face", 0.7, 0.7, 0.1, Vector3.ZERO, toon(Color(0.98, 0.98, 0.95)))
+	face.rotation.x = PI / 2
+	var rim := cyl(clock, "Rim", 0.78, 0.78, 0.08, Vector3(0, 0, -0.02), toon(Color(0.85, 0.2, 0.15)))
+	rim.rotation.x = PI / 2
+	var dark := toon(Color(0.1, 0.08, 0.1))
+	var hh := box(clock, "Hour", Vector3(0.07, 0.4, 0.03), Vector3(-0.05, 0.17, 0.07), dark)
+	hh.rotation.z = 0.25
+	box(clock, "Minute", Vector3(0.05, 0.6, 0.03), Vector3(0, 0.28, 0.08), dark)
+	# Getraenkeautomat + Muelleimer links/rechts hinten
+	for side: float in [-1.0, 1.0]:
+		var vx := (rect.end.x + 4.0) if side > 0 else (rect.position.x - 4.0)
+		var vz := rect.position.y - 1.5
+		var vm := Node3D.new()
+		vm.name = "Vending%d" % int(side)
+		vm.position = Vector3(vx, 0, vz)
+		d.add_child(vm)
+		box(vm, "Body", Vector3(1.6, 2.6, 1.0), Vector3(0, 1.3, 0), toon(Color(0.85, 0.15, 0.2) if side > 0 else Color(0.2, 0.4, 0.85)))
+		box(vm, "Glass", Vector3(1.0, 1.6, 0.05), Vector3(-0.15, 1.6, 0.52), mat(Color(0.7, 0.9, 1.0), 0.1, 0.6))
+		for r in 3:
+			for k in 3:
+				box(vm, "Can", Vector3(0.18, 0.3, 0.05), Vector3(-0.45 + k * 0.3, 1.05 + r * 0.5, 0.56), mat([Color(1, 0.8, 0.1), Color(0.3, 0.9, 0.4), Color(1, 0.4, 0.7)][(r + k) % 3], 0.4, 0.4))
+		box(vm, "Slot", Vector3(0.12, 0.3, 0.05), Vector3(0.6, 1.5, 0.52), dark)
+		var bin := Node3D.new()
+		bin.name = "Bin%d" % int(side)
+		bin.position = Vector3(vx, 0, rect.end.y + 2.0)
+		d.add_child(bin)
+		cyl(bin, "Can", 0.5, 0.42, 1.1, Vector3(0, 0.55, 0), toon(Color(0.35, 0.45, 0.35)))
+		var lid := cyl(bin, "Lid", 0.55, 0.55, 0.08, Vector3(0.2, 1.15, 0), steel)
+		lid.rotation.z = 0.35
+		sphere(bin, "Trash", 0.3, Vector3(-0.1, 1.1, 0.05), toon(Color(0.9, 0.85, 0.7)))
+		bin.add_child(_flies(Vector3(0, 1.5, 0)))
+		# Topfpflanze
+		var pl := Node3D.new()
+		pl.name = "Plant%d" % int(side)
+		pl.position = Vector3(vx, 0, c.y)
+		d.add_child(pl)
+		cyl(pl, "Pot", 0.45, 0.35, 0.7, Vector3(0, 0.35, 0), toon(Color(0.8, 0.45, 0.25)))
+		var leaf := toon(Color(0.3, 0.7, 0.3))
+		for k in 5:
+			var a := k * TAU / 5.0
+			var lf := sphere(pl, "Leaf%d" % k, 0.35, Vector3(cos(a) * 0.3, 1.1 + (k % 2) * 0.25, sin(a) * 0.3), leaf, Vector3(0.6, 1.4, 0.6))
+			lf.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)
+	d.add_child(_dust_motes(rect))
+
+## Ein Emitter fuer schwebenden Staub im Lampenlicht (billig)
+static func _dust_motes(rect: Rect2) -> Node3D:
+	if DisplayServer.get_name() == "headless":
+		return Node3D.new()
+	var p := CPUParticles3D.new()
+	p.name = "DustMotes"
+	var c := rect.get_center()
+	p.position = Vector3(c.x, 2.5, c.y)
+	p.amount = 48
+	p.lifetime = 6.0
+	p.preprocess = 6.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(rect.size.x * 0.5, 1.5, rect.size.y * 0.5)
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.gravity = Vector3(0, 0.05, 0)
+	p.initial_velocity_min = 0.05
+	p.initial_velocity_max = 0.2
+	var m := SphereMesh.new()
+	m.radius = 0.04
+	m.height = 0.08
+	m.radial_segments = 4
+	m.rings = 2
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 0.95, 0.75, 0.0))
+	g.add_point(0.5, Color(1, 0.95, 0.75, 0.6))
+	g.set_color(g.get_point_count() - 1, Color(1, 0.95, 0.75, 0.0))
+	p.color_ramp = g
+	return p
+
+## Kleine Fliegen-Wolke ueber dem Muell
+static func _flies(pos: Vector3) -> Node3D:
+	if DisplayServer.get_name() == "headless":
+		var n := Node3D.new()
+		n.position = pos
+		return n
+	var p := CPUParticles3D.new()
+	p.name = "Flies"
+	p.position = pos
+	p.amount = 6
+	p.lifetime = 1.2
+	p.preprocess = 1.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.4
+	p.spread = 180.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.2
+	p.radial_accel_min = -4.0
+	p.radial_accel_max = -2.5
+	p.tangential_accel_min = 2.0
+	p.tangential_accel_max = 3.0
+	var m := SphereMesh.new()
+	m.radius = 0.04
+	m.height = 0.08
+	m.radial_segments = 4
+	m.rings = 2
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.albedo_color = Color(0.05, 0.05, 0.05)
+	m.material = mt
+	p.mesh = m
+	return p
 
 ## Deko im Spielfeld (flach, ohne Kollision): Pfuetzen, verlorene Tabletts, Toepfe an der Bande
 static func _floor_props(root: Node3D, rect: Rect2, rng: RandomNumberGenerator, steel: Material, foods: Array, tray_cols: Array) -> void:
