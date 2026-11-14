@@ -302,4 +302,13 @@ const SFX_KEYS := [
 	"pretzel_rage_v0",
 	"pretzel_rage_v1",
 	"pretzel_rage_v2",
+	"chain_zap_v0",
+	"chain_zap_v1",
+	"chain_zap_v2",
+	"chain_chord_v0",
+	"chain_chord_v1",
+	"chain_chord_v2",
+	"tutorial_prompt_v0",
+	"tutorial_prompt_v1",
+	"tutorial_done_v0",
 ]

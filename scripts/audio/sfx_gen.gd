@@ -18,7 +18,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"whale_suck", "whale_steam", "whale_spawn", "whale_spout", "whale_hit", "whale_die", "whale_stinger",
 	"whale_dive", "whale_crash",
 	"sprint_start", "pickup", "pickle_pickup",
-	"pretzel_whistle", "pretzel_die", "pretzel_spawn", "pretzel_hit", "pretzel_dash", "pretzel_rage"]
+	"pretzel_whistle", "pretzel_die", "pretzel_spawn", "pretzel_hit", "pretzel_dash", "pretzel_rage",
+	"chain_zap", "chain_chord", "tutorial_prompt", "tutorial_done"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -63,7 +64,9 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"highscore": 1, "combo_tick": 2,
 	"emote": 12,
 	"whale_stinger": 4,
-	"pickle_pickup": 8}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"pickle_pickup": 8,
+	"chain_chord": 3,      # v = chain length - 2 (2: fifth, 3: major triad, 4: maj9 + glitter arp), in C
+	"tutorial_prompt": 2, "tutorial_done": 1}   # v = 2*player + k (player voice "ääh-sauer")   # v = phase-1 (wasabi whale boss)   # v = 3*player + k: k0 "hic-hic-HUI!" yodel, k1 giggle, k2 raspberry blubb (player voice)   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -97,6 +100,7 @@ const CATEGORY := {
 	"whale_hit": "impact", "whale_die": "impact", "whale_stinger": "jingle",
 	"whale_dive": "ambient", "whale_crash": "impact",
 	"sprint_start": "ambient", "pickup": "ambient", "pickle_pickup": "voice",
+	"chain_zap": "impact", "chain_chord": "jingle", "tutorial_prompt": "ui", "tutorial_done": "ui",
 	"pretzel_whistle": "voice", "pretzel_die": "impact", "pretzel_spawn": "voice", "pretzel_hit": "impact",
 	"pretzel_dash": "ambient", "pretzel_rage": "voice", "mint_frost_hit": "impact", "mint_die": "impact",
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
@@ -1099,6 +1103,87 @@ func _gen_whale_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Arra
 		Synth.mix_into(b, tone, at + int(ci * 0.1 * R), 0.5)
 	Synth.mix_into(b, _bell(Synth.midi_hz(root - 12), dur - 0.2, 0.9), int(0.08 * R), 0.35)   # gong-ish
 	Synth.mix_into(b, Synth.noise(0.4, 0.3, 0.05, 1.0, rng), 0, 0.15)
+	return b
+
+
+## Chain zap: electric arc crackle + mains buzz + falling zap sweep (~0.4 s).
+func _gen_chain_zap(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 0.38 + 0.04 * v
+	var n := int(dur * R)
+	var b := Synth.buf(dur + 0.05)
+	var ph := 0.0
+	var gate := 1.0
+	var prev := 0.0
+	var fb := rng.randf_range(90.0, 130.0)
+	for i in n:
+		var t := float(i) / R
+		var k := float(i) / n
+		if i % 90 == 0:
+			gate = 1.0 if rng.randf() < 0.65 - 0.4 * k else 0.15
+		var w := rng.randf_range(-1.0, 1.0)
+		var hp := w - prev
+		prev = w
+		ph = fmod(ph + fb / R, 1.0)
+		var buzz := Synth.osc(1, ph, 0.12) * 0.5
+		var e := minf(t / 0.002, 1.0) * (1.0 - k) * (1.0 - k)
+		b[i] = (hp * 0.9 * gate + buzz * (0.6 + 0.4 * gate)) * e
+	Synth.mix_into(b, Synth.sweep(0.14, 3400.0 + 300.0 * v, 700.0, 1, 0.001, 0.05, 0.3), 0, 0.35)
+	for c in 6:   # sparks
+		var at := int(rng.randf_range(0.0, dur * 0.8) * R)
+		Synth.mix_into(b, Synth.noise(0.008, 0.0002, 0.002, 1.0, rng), at, 0.8)
+	return b
+
+
+## Chain chord in C, tones sung by the 4 hiccup voices (P1..P4 timbres), quick hic-arpeggio then held.
+## v = length-2: 0 = C+G (fifth), 1 = C-E-G, 2 = Cmaj9 (C-E-G-B-D) + glitter arp. Pitch-shifted at runtime.
+func _gen_chain_chord(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var chords := [[60, 67, 72], [60, 64, 67, 72], [60, 64, 67, 71, 74]]
+	var notes: Array = chords[clampi(v, 0, 2)]
+	var dur: float = [0.9, 1.2, 1.8][clampi(v, 0, 2)]
+	var b := Synth.buf(dur + 0.1)
+	for i in notes.size():
+		var p := i % PLAYER_VOICES.size()
+		var vw: Array = PLAYER_VOICES[p].vowels[0]
+		var f := Synth.midi_hz(notes[i])
+		var at := i * 0.055
+		var len_s: float = dur - at
+		var fc := func(x: float) -> float: return f * (1.0 + 0.04 * exp(-x * 25.0))
+		var tone := _voiced(rng, p, len_s, fc, float(vw[0]) * 1.4, float(vw[1]), float(vw[0]) * 1.4, float(vw[1]) * 1.1, 0.012, 5.5)
+		for q in tone.size():   # long fade
+			tone[q] *= exp(-float(q) / R / (len_s * 0.6))
+		Synth.mix_into(b, tone, int(at * R), 0.5)
+		Synth.mix_into(b, Synth.normalize(_hicks_once(rng, f / 180.0, p, 0.07), 0.35), int(at * R))   # hic onset
+		Synth.mix_into(b, _bell(f * 2.0, 0.8, 0.35), int(at * R), 0.12)
+	if v >= 2:   # glitter arp
+		var arp := [84, 88, 91, 95, 98, 100, 103, 107]
+		for k in arp.size():
+			Synth.mix_into(b, _bell(Synth.midi_hz(arp[k]), 0.35, 0.12), int((0.25 + k * 0.06) * R), 0.18)
+	return b
+
+
+## Tutorial prompt: friendly glockenspiel "pling-pling" + a tiny echoing hic.
+func _gen_tutorial_prompt(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var n1 := 79 if v == 0 else 81
+	Synth.mix_into(b, _bell(Synth.midi_hz(n1), 0.6, 0.25), 0, 0.6)
+	Synth.mix_into(b, _bell(Synth.midi_hz(84), 0.7, 0.3), int(0.1 * R), 0.7)
+	var hic := Synth.normalize(_hicks_once(rng, 1.4, 1, 0.07), 0.3)
+	for e in 3:
+		Synth.mix_into(b, Synth.resonate(hic, 1800.0, 1800.0, 900.0), int((0.3 + e * 0.13) * R), 0.5 * pow(0.45, e))
+	return b
+
+
+## Tutorial step done: quick "check" jingle (two rising notes + sparkle).
+func _gen_tutorial_done(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.6)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(76), int(0.08 * R), 1, 0.25, false), 0, 0.4)
+	Synth.mix_into(b, _chip_note(Synth.midi_hz(84), int(0.22 * R), 1, 0.25, false), int(0.08 * R), 0.45)
+	Synth.mix_into(b, _bell(Synth.midi_hz(96), 0.4, 0.15), int(0.1 * R), 0.25)
+	Synth.mix_into(b, _bell(Synth.midi_hz(100), 0.35, 0.12), int(0.16 * R), 0.18)
 	return b
 
 

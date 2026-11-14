@@ -259,6 +259,15 @@ pretzel_dash_v2              -4.4    -14.0    -20.6
 pretzel_rage_v0              -1.1    -12.0    -15.1
 pretzel_rage_v1              -1.4    -12.0    -15.2
 pretzel_rage_v2              -1.9    -12.0    -15.0
+chain_zap_v0                 -1.5    -12.0    -18.8
+chain_zap_v1                 -1.8    -12.0    -18.9
+chain_zap_v2                 -1.8    -12.0    -18.8
+chain_chord_v0               -3.7    -13.0    -18.5
+chain_chord_v1               -4.3    -13.0    -18.3
+chain_chord_v2               -3.8    -13.0    -17.9
+tutorial_prompt_v0           -6.7    -15.0    -20.2
+tutorial_prompt_v1           -6.1    -15.0    -20.2
+tutorial_done_v0             -9.8    -15.0    -19.8
 music/title                  -1.7    -10.0    -17.0
 music/fight                  -3.2    -12.4    -17.0
 music/fight_base             -5.0    -13.5    -18.5
@@ -317,9 +326,11 @@ music/sprint_p3             -10.3    -22.9    -27.0
   announce_last_player jingle    -13.0    0.0   yes   -11.5    +0.5   -4.3    43     - 2.10s 
   emote          voice     -12.0    0.0     -   -12.0    +0.0   -1.8     6     4 1.25s 
   hicks          voice     -12.0    0.0     -   -12.0    +0.0   -1.2     5     8 0.56s 
+  chain_zap      impact    -12.0    0.0     -   -12.0    -0.0   -1.5    27     - 0.51s 
   pickle_pickup  voice     -12.0    0.0     -   -12.0    -0.0   -1.0     6     2 1.25s 
   pretzel_die    impact    -12.0    0.0     -   -12.0    -0.0   -0.9     6     3 1.00s 
   mole_emerge    impact    -12.0   -1.0     -   -13.0    -1.0   -5.6    51     3 0.60s S
+  chain_chord    jingle    -13.0    0.0     -   -13.0    -1.0   -3.7     2     - 1.90s 
   explode        impact    -12.0   -1.0     -   -13.0    -1.0   -5.7    47     4 1.00s S
   elite_die      impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    30     - 1.00s S
   whale_stinger  jingle    -13.0    0.0     -   -13.0    -1.0   -5.1    21     1 2.10s 
@@ -341,6 +352,8 @@ music/sprint_p3             -10.3    -22.9    -27.0
   pretzel_rage   voice     -12.0   -2.0     -   -14.0    -2.0   -1.1    12     2 0.75s 
   enemy_die      impact    -12.0   -3.0     -   -15.0    -3.0   -7.3    29     5 0.42s 
   mole_warn      ambient   -14.0   -1.0     -   -15.0    -3.0   -4.3    39     3 0.78s 
+  tutorial_done  ui        -15.0    0.0     -   -15.0    -3.0   -9.8    22     - 0.60s 
+  tutorial_prompt ui        -15.0    0.0     -   -15.0    -3.0   -6.1     0     - 0.85s 
   igel_fart      ambient   -14.0   -1.0     -   -15.0    -3.0   -3.2    47     3 0.78s 
   hit            impact    -12.0   -3.0     -   -15.0    -3.0   -1.4    14     6 0.13s 
   barrel_hit     impact    -12.0   -3.0     -   -15.0    -3.0   -0.9    11     4 0.50s 
