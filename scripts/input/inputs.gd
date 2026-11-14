@@ -780,9 +780,11 @@ func _bot_think(pid: int) -> void:
 			if dd < r and randf() < 0.25:
 				act["dash"] = true
 	# zur Mitte zurück, wenn am Rand
-	var c := Vector2(pos.x, pos.z)
-	if c.length() > 14.0:
-		mv -= c.normalized() * 0.8
+	# Arena 60x34 (x -30..30, z -17..17): nur nahe der Wand zurückdrücken
+	if absf(pos.x) > 26.0:
+		mv.x -= signf(pos.x) * 0.8
+	if absf(pos.z) > 13.0:
+		mv.y -= signf(pos.z) * 0.8
 	b["move"] = mv.limit_length(1.0)
 	var heat = n.get("heat")
 	var mh = n.get("max_heat")
@@ -792,7 +794,7 @@ func _bot_think(pid: int) -> void:
 	if not tog:
 		if h01 < 0.45 and randf() < 0.02:
 			act["chili"] = true
-		if h01 > 0.75:
+		if h01 >= 0.70:
 			act["water"] = true
 
 var _dz_frame := -1
