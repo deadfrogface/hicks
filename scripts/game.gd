@@ -191,6 +191,21 @@ func _colliders() -> void:
 		body.add_child(cs)
 	world.add_child(body)
 
+## Perf: Splitscreen rendert jede Schatten-Kaskade pro View. Mehr Views -> weniger Kaskaden/Distanz.
+func _tune_shadows() -> void:
+	var n: int = maxi(1, players.size())
+	for l in world.find_children("*", "DirectionalLight3D", true, false):
+		var sun := l as DirectionalLight3D
+		if n == 1:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun.directional_shadow_max_distance = 60.0
+		elif n == 2:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.directional_shadow_max_distance = 45.0
+		else:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			sun.directional_shadow_max_distance = 35.0
+
 func _on_player_joined(pid: int) -> void:
 	if players.has(pid) or over:
 		return
@@ -202,11 +217,13 @@ func _on_player_joined(pid: int) -> void:
 	p.name = "Player%d" % pid
 	players[pid] = p
 	world.add_child(p)
+	_tune_shadows.call_deferred()
 	p.died.connect(_on_player_died)
 	player_spawned.emit(p)
 	if not started:
 		started = true
 		Sfx.music(true, "fight")
+		if Sfx.has_method("ambient"): Sfx.ambient(true)
 		if waves and waves.has_method("start"):
 			waves.start()
 
@@ -234,6 +251,7 @@ func _on_player_died(p: Node) -> void:
 		over = true
 		Engine.time_scale = 1.0
 		game_over.emit()
+		if Sfx.has_method("ambient"): Sfx.ambient(false)
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
 		else: Sfx.music(false)
 
@@ -310,6 +328,8 @@ var _boss: Node = null
 var _scan_t := 0.0
 func _music_tick() -> void:
 	if not started or over: return
+	if Sfx.has_method("ambient_intensity"):
+		Sfx.ambient_intensity(clampf(get_tree().get_nodes_in_group("enemies").size() / 16.0, 0.0, 1.0))
 	if is_instance_valid(_boss) and _boss.get("dead") != true:
 		return
 	_scan_t -= get_process_delta_time()
@@ -371,6 +391,7 @@ func _on_player_left(pid: int) -> void:
 	if not players.has(pid) or players.size() <= 1: return
 	var p: Node = players[pid]
 	players.erase(pid)
+	_tune_shadows.call_deferred()
 	if is_instance_valid(p):
 		p.remove_from_group("players")
 		p.remove_from_group("downed")
@@ -380,5 +401,6 @@ func _on_player_left(pid: int) -> void:
 	if started and not over and get_tree().get_nodes_in_group("players").is_empty():
 		over = true
 		game_over.emit()
+		if Sfx.has_method("ambient"): Sfx.ambient(false)
 		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
 		else: Sfx.music(false)
