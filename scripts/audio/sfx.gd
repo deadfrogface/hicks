@@ -432,6 +432,21 @@ const DUCK_DB := -10.0
 var profile_enabled := false
 var _prof := {}
 var _prof_last := 0
+var _prio_set := {}
+var _bk_key := ""
+var _bk_fam := ""
+var _bk_bl := 1.0
+var _bk_per_loop := 32
+var _act_frame := -1
+var _act := {}                 # key -> active voices (this frame)
+var _act_voices := 0
+var _sprint_acc := 0.0
+var _loop_acc := 0.0
+var _loops_dirty := false
+var _oh_acc := 0.0
+var _dd_acc := 0.0
+const SLOW_TICK := 1.0 / 30.0  # loops / overheat parameter updates
+const SPRINT_TICK := 0.05
 
 var sfx_volume_db := 0.0
 var music_volume_db := -6.0
@@ -1485,14 +1500,19 @@ func _update_beat() -> void:
 		if not _music_on:
 			_beat_song = ""
 		return
-	var fam := _song_family(_cur_key)
+	if _bk_key != _cur_key:   # per-track constants, cached (this runs every frame)
+		_bk_key = _cur_key
+		_bk_fam = _song_family(_cur_key)
+		_bk_bl = _beat_len(_cur_key)
+		_bk_per_loop = SfxGen.MUSIC_STEPS / int(SfxGen.STEPS_PER_BEAT.get(_cur_key, 4))
+	var fam := _bk_fam
 	if fam != _beat_song:
 		_beat_song = fam
 		_beat_n = -1
 		_bar_n = -1
 		_beat_player = null
-	var bl := _beat_len(_cur_key)
-	var per_loop: int = SfxGen.MUSIC_STEPS / int(SfxGen.STEPS_PER_BEAT.get(_cur_key, 4))
+	var bl := _bk_bl
+	var per_loop: int = _bk_per_loop
 	var p := _music_heard_pos()
 	var idx := int(p / bl) % per_loop
 	if _beat_player != _music_player or _beat_key != _cur_key:
@@ -1799,6 +1819,13 @@ func _oh_pos(pid: int) -> Variant:
 
 ## Per-player overheat loops driven by set_heat (hysteresis, smoothing, shared gain).
 func _update_overheat(delta: float) -> void:
+	if _heat.is_empty():
+		return
+	_oh_acc += delta
+	if _oh_acc < SLOW_TICK:
+		return
+	delta = _oh_acc
+	_oh_acc = 0.0
 	var active := 0
 	for pid in _heat:
 		var h: float = _heat[pid]
@@ -1839,8 +1866,10 @@ func _oh_drive(st: Dictionary, k: String, lin: float, db: float, pitch: float, p
 	var p3: AudioStreamPlayer3D = st[k + "3"]
 	var p2: AudioStreamPlayer = st[k + "2"]
 	if lin < 0.001:
-		p3.stop()
-		p2.stop()
+		if p3.playing:
+			p3.stop()
+		if p2.playing:
+			p2.stop()
 		return
 	if not _music.has(k):
 		if _render_queue.has(k):   # fallback: render it next
@@ -1901,6 +1930,7 @@ func loop_start(loop_name: String, node_or_pos = null, duration: float = 0.0) ->
 	if node:
 		node.tree_exiting.connect(_on_loop_node_exit.bind(L.h), CONNECT_ONE_SHOT)
 	_loops.append(L)
+	_loops_dirty = true
 	var sk: String = cfg.get("stream", key)
 	if cfg.has("stream_pid"):
 		var lp := 0
@@ -1926,6 +1956,10 @@ func set_sprint(pid: int, on: bool, node = null) -> void:
 func _update_sprint(delta: float) -> void:
 	if not is_inside_tree():
 		return
+	_sprint_acc += delta
+	if _sprint_acc < SPRINT_TICK:
+		return
+	_sprint_acc = 0.0
 	var now := Time.get_ticks_msec() / 1000.0
 	var seen := {}
 	for n in get_tree().get_nodes_in_group("players"):
@@ -2371,6 +2405,7 @@ func _new_loop2() -> AudioStreamPlayer:
 ## fade out (or cut when `hard`), then return the player to the free list
 func _loop_release(L: Dictionary, hard: bool) -> void:
 	L.out = true
+	_loops_dirty = true
 	if L.node != null:
 		var n = L.node.get_ref()
 		if n is Node and is_instance_valid(n):
@@ -2396,7 +2431,14 @@ func _loop_finish(L: Dictionary) -> void:
 
 func _update_loops(delta: float) -> void:
 	if _loops.is_empty():
+		_loop_acc = 0.0
 		return
+	_loop_acc += delta
+	if _loop_acc < SLOW_TICK and not _loops_dirty:
+		return
+	delta = _loop_acc
+	_loop_acc = 0.0
+	_loops_dirty = false
 	var now := Time.get_ticks_msec() / 1000.0
 	var counts := {}
 	for L in _loops:
@@ -2449,11 +2491,19 @@ func _update_loops(delta: float) -> void:
 
 
 func _is_priority(key: String) -> bool:
-	return key in PRIORITY or key.begins_with("ui_")
+	if _prio_set.is_empty():
+		for k in PRIORITY:
+			_prio_set[k] = true
+	return _prio_set.has(key) or key.begins_with("ui_")
 
 
 ## Music ducking from SFX density: peak follower on the SFX bus + active voice count.
 func _update_dyn_duck(delta: float) -> void:
+	_dd_acc += delta
+	if _dd_acc < SLOW_TICK:
+		return
+	delta = _dd_acc
+	_dd_acc = 0.0
 	var target := 0.0
 	var sb := AudioServer.get_bus_index(_sfx_bus)
 	if sb != -1 and _sfx_bus != &"Master":
@@ -2464,13 +2514,8 @@ func _update_dyn_duck(delta: float) -> void:
 		_sfx_env += (lin - _sfx_env) * clampf(delta / tc, 0.0, 1.0)
 		var env_db := linear_to_db(maxf(_sfx_env, 0.000001))
 		target = -DYN_DUCK_MAX_DB * clampf((env_db - DYN_DUCK_START_DB) / (DYN_DUCK_FULL_DB - DYN_DUCK_START_DB), 0.0, 1.0)
-	var voices := 0
-	for p in _pool3d:
-		if p.playing:
-			voices += 1
-	for p in _pool:
-		if p.playing and not String(p.get_meta("key", "")).begins_with("ui_"):
-			voices += 1
+	_active_map()
+	var voices := _act_voices
 	target = minf(target, -DYN_DUCK_MAX_DB * clampf((voices - 6) / 12.0, 0.0, 1.0))
 	var tc2 := DYN_DUCK_ATTACK if target < _dyn_duck_db else DYN_DUCK_RELEASE
 	_dyn_duck_db += (target - _dyn_duck_db) * clampf(delta / tc2, 0.0, 1.0)
@@ -2506,42 +2551,76 @@ func _rate_ok(key: String) -> bool:
 
 
 func _count_active(key: String) -> int:
-	var c := 0
-	for p in _pool:
-		if p.playing and p.get_meta("key", "") == key:
-			c += 1
-	for p in _pool3d:
-		if p.playing and p.get_meta("key", "") == key:
-			c += 1
-	return c
+	return int(_active_map().get(key, 0))
+
+
+## Active voices per sound name, rebuilt once per frame (play()/dyn duck share it; _acquire keeps it current).
+func _active_map() -> Dictionary:
+	var f := Engine.get_process_frames()
+	if f != _act_frame:
+		_act_frame = f
+		_act.clear()
+		_act_voices = 0
+		for p in _pool:
+			if p.playing:
+				var k: String = p.get_meta("key", "")
+				_act[k] = int(_act.get(k, 0)) + 1
+				if not k.begins_with("ui_"):
+					_act_voices += 1
+		for p in _pool3d:
+			if p.playing:
+				var k: String = p.get_meta("key", "")
+				_act[k] = int(_act.get(k, 0)) + 1
+				_act_voices += 1
+	return _act
 
 
 ## Pick a player: steal the oldest same-name voice when over its limit, else a free
 ## one, else the oldest voice overall.
 func _acquire(pool: Array, key: String, active: int) -> Node:
 	var limit: int = VOICE_LIMIT.get(key, VOICE_LIMIT_DEFAULT)
-	var oldest: Node = null
-	var oldest_same: Node = null
-	var free: Node = null
-	for p in pool:
-		if not p.playing:
-			if free == null:
-				free = p
-			continue
-		var t: int = p.get_meta("t", 0)
-		var pk: String = p.get_meta("key", "")
-		if (oldest == null or t < int(oldest.get_meta("t", 0))) and (not _is_priority(pk) or _is_priority(key)):
-			oldest = p
-		if p.get_meta("key", "") == key and (oldest_same == null or t < int(oldest_same.get_meta("t", 0))):
-			oldest_same = p
-	if oldest == null:   # everything busy with priority voices: steal the oldest anyway
+	var pick: Node = null
+	if active < limit:   # common case: first free voice, no scan of the busy ones
 		for p in pool:
-			if oldest == null or int(p.get_meta("t", 0)) < int(oldest.get_meta("t", 0)):
+			if not p.playing:
+				pick = p
+				break
+	if pick == null:
+		var kprio := _is_priority(key)
+		var oldest: Node = null
+		var ot := 0
+		var oldest_same: Node = null
+		var st := 0
+		var any_old: Node = null
+		var at := 0
+		for p in pool:
+			if not p.playing:
+				if pick == null:
+					pick = p
+				continue
+			var t: int = p.get_meta("t", 0)
+			if any_old == null or t < at:
+				any_old = p
+				at = t
+			if (oldest == null or t < ot) and (kprio or not bool(p.get_meta("prio", false))):
 				oldest = p
-	var pick: Node = free if free != null else oldest
-	if active >= limit and oldest_same != null:
-		pick = oldest_same
-	pick.stop()
+				ot = t
+			if (oldest_same == null or t < st) and p.get_meta("key", "") == key:
+				oldest_same = p
+				st = t
+		if active >= limit and oldest_same != null:
+			pick = oldest_same
+		elif pick == null:
+			pick = oldest if oldest != null else any_old   # everything busy with priority voices: oldest anyway
+	_active_map()
+	if pick.playing:
+		var ok: String = pick.get_meta("key", "")
+		_act[ok] = maxi(int(_act.get(ok, 0)) - 1, 0)
+		_act_voices -= 1
+		pick.stop()
+	_act[key] = int(_act.get(key, 0)) + 1
+	_act_voices += 1
 	pick.set_meta("key", key)
+	pick.set_meta("prio", _is_priority(key))
 	pick.set_meta("t", Time.get_ticks_usec())
 	return pick
