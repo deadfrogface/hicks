@@ -46,7 +46,7 @@ var aim_assist: bool:
 var _lock: Array = [null, null, null, null]   # pid -> WeakRef aufs Soft-Lock-Ziel
 var heat_heartbeat := true
 var _beat_t := [0.0, 0.0, 0.0, 0.0]
-const ACTIONS := ["chili", "water", "dash", "confirm", "pause"]
+const ACTIONS := ["chili", "water", "dash", "confirm", "pause", "sprint", "recenter"]
 
 var join_enabled := true
 ## Test-Bots (HICKS_BOT=1): alle Spieler laufen/zielen/essen automatisch.
@@ -108,6 +108,10 @@ func _process(d: float) -> void:
 	_lost_input_check()
 	_emote_tick(d)
 	_frost_hook()
+	if not get_tree().paused:
+		for pid in joined_pids():
+			if not bots.has(pid) and _edge(0, slots[pid], "recenter"):
+				recenter.emit(pid)
 	var pz := get_tree().paused
 	if pz and not _tree_paused:
 		stop_rumble_all()   # Pause/Game Over: laufende Muster sofort aus
@@ -119,6 +123,8 @@ var _tree_paused := false
 
 ## Emote-Hicks: Touchpad-Klick (Pad) / T (Tastatur). Nur Show: Fx, Rumble (Sound hängt Audio an Signal emote), kein Schuss/Schaden.
 signal emote(pid: int)
+## R3/C: Kamera dieses Spielers zentrieren (Core-Kamera verbindet sich).
+signal recenter(pid: int)
 const EMOTE_CD := 1.0
 var _emote_cd := [0.0, 0.0, 0.0, 0.0]
 func _emote_tick(d: float) -> void:
@@ -211,7 +217,7 @@ func _solo_switch(now: Dictionary) -> void:
 			continue
 		var active := false
 		for a in ACTIONS:
-			if now[dev][a]:
+			if now[dev].get(a, false):
 				active = true
 		if dev == KEYBOARD:
 			for k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
@@ -253,9 +259,10 @@ func _trigger(dev: int, axis: int) -> bool:
 # ---------- Belegung (umbelegbar: chili, water, dash) ----------
 signal rebound(action: String, label: String)
 signal capture_cancelled
-const REBINDABLE := ["chili", "water", "dash"]
-const DEFAULT_PAD := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"], "confirm": ["b:0"], "pause": ["b:6"]}
-const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P]}
+## sprint = L3/Strg halten (Hitze-Kosten macht player.gd), recenter = R3/C (Kamera, Signal recenter).
+const REBINDABLE := ["chili", "water", "dash", "sprint", "recenter"]
+const DEFAULT_PAD := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"]}
+const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P], "sprint": ["k:%d" % KEY_CTRL], "recenter": ["k:%d" % KEY_C]}
 const CFG_PATH := "user://settings.cfg"
 const OLD_CFG_PATH := "user://input.cfg"   # Migration
 var bind_pad := DEFAULT_PAD.duplicate(true)
