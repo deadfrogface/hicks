@@ -31,7 +31,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"suppenkasper_hit", "suppenkasper_die",
 	"zuckerwatte_intro", "zuckerwatte_tell", "zuckerwatte_puff", "zuckerwatte_hit", "zuckerwatte_split",
 	"zuckerwatte_die", "zuckerwatte_flock_die",
-	"perk_offer", "perk_pick", "perk_timeout"]
+	"perk_offer", "perk_pick", "perk_timeout",
+	"stats_tick", "stats_done", "miniboss_rage"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -74,6 +75,7 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"announce_last_player": 5,   # v = player (hicks colour), 4 = neutral
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
+	"stats_done": 2,   # v0 normal, v1 "big" (record run)
 	"emote": 12,
 	"whale_stinger": 4,
 	"pickle_pickup": 8,
@@ -107,6 +109,7 @@ const LOUDNESS_DB := {
 	"roll_loop": -25.0,
 	"hiss_loop": -26.0,
 	"cloud_loop": -27.0,
+	"stats_loop": -22.0,    # game-over / stats screen loop (calm, whole-loop RMS)
 	"mb_layer": -21.0,      # mini-boss music layer (whole-loop RMS), sits on top of the arena music    # zuckerwatte sticky cloud loop     # suppenkasper steam zone hiss loop     # scoop buddy rolling loop
 	"grill_loop": -24.0,    # grill plate sizzle loop (hazard)   # per-player sprint pant + tippy-steps loop (quiet, not annoying)     # wasabi whale suction loop (boss attack, must read clearly)    # per-player frost status loop (whole-loop RMS)    # burp mole dazed loop (birdies + whimper), whole-loop RMS
 }
@@ -138,6 +141,7 @@ const CATEGORY := {
 	"zuckerwatte_hit": "impact", "zuckerwatte_split": "impact", "zuckerwatte_die": "impact",
 	"zuckerwatte_flock_die": "ui",
 	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
+	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"ice_slide": "ambient", "softserve_shot": "impact", "softserve_hit": "impact", "scoop_roll": "ambient",
 	"scoop_split": "impact", "scoop_die": "impact", "softserve_tell": "ambient", "scoop_spawn": "voice",
 	"grill_burn": "ambient", "stall_creak": "ambient", "stall_crash": "impact",
@@ -188,6 +192,7 @@ const MUSIC_TRACKS := {
 	"mb_zw_s0": 2000, "mb_zw_s1": 1930, "mb_zw_s2": 1864, "mb_zw_s3": 1803, "mb_zw_s4": 1746, "mb_zw_s5": 1693, "mb_zw_s6": 1642,
 	"mb_gm_s0": 2000, "mb_gm_s1": 1930, "mb_gm_s2": 1864, "mb_gm_s3": 1803, "mb_gm_s4": 1746, "mb_gm_s5": 1693, "mb_gm_s6": 1642,
 	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
+	"stats_loop": 5600,   # game-over stats screen: STEP = one 8th @ ~118 BPM, 16 bars (~32.5 s), calm
 	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
 const BOSS_PHASES := 4
@@ -203,7 +208,7 @@ const WHALE_TRANSPOSE := [0, 0, 1, 3]
 ## Japanese "in" (miyako-bushi) scale: 1 b2 4 5 b6
 const IN_SCALE := [0, 1, 5, 7, 8]
 ## Steps per beat per music track (title STEP = 8th, all others = 16th) – used by Sfx beat clock.
-const STEPS_PER_BEAT := {"title": 2}
+const STEPS_PER_BEAT := {"title": 2, "stats_loop": 2}
 const HEAT_GAIN := 1.8   # heat stem level vs the other stems (~ lead stem loudness)
 
 
@@ -671,7 +676,7 @@ func _gen_boss_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array
 ## then a tiny embarrassed hiccup.
 func _gen_game_over(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(3.2)
+	var b := Synth.buf(3.6)
 	var mel := [67, 66, 65, 64]
 	var lens := [0.36, 0.36, 0.36, 1.3]
 	var at := 0.0
@@ -698,7 +703,73 @@ func _gen_game_over(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	# embarrassed hiccup + smaller echo
 	Synth.mix_into(b, Synth.sweep(0.08, 520.0, 1400.0, 1, 0.002, 0.03, 0.3), int((at + 0.15) * R), 0.55)
 	Synth.mix_into(b, Synth.sweep(0.06, 620.0, 1600.0, 1, 0.002, 0.025, 0.3), int((at + 0.42) * R), 0.3)
+	# soft A-minor pillow under the hiccups: the final E resolves into the stats loop (A minor)
+	var pil := int((at - 0.1) * R)
+	Synth.mix_into(b, _soft_pad([57.0, 60.0, 64.0], int(0.9 * R), 0.25, 0.5), pil, 0.22)
+	Synth.mix_into(b, _musicbox(Synth.midi_hz(76), 0.6), int((at + 0.62) * R), 0.12)
+	return Synth.fade_tail(b, 0.08)
+
+
+## Soft detuned sine/triangle pad (chord in MIDI notes), attack/release in seconds.
+func _soft_pad(notes: Array, samples: int, att: float, rel: float) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var phs := []
+	for i in notes.size() * 2:
+		phs.append(float(i) * 0.37)
+	for q in samples:
+		var t := float(q) / R
+		var e := minf(t / att, 1.0) * minf(float(samples - q) / (rel * R), 1.0)
+		var v := 0.0
+		for i in notes.size():
+			var f := Synth.midi_hz(notes[i])
+			for d in 2:
+				var k := i * 2 + d
+				phs[k] = fmod(phs[k] + f * (1.0 + (0.003 if d == 0 else -0.003)) / R, 1.0)
+				v += sin(TAU * phs[k]) * 0.7 + Synth.osc(2, phs[k]) * 0.3
+		b[q] = v * e / float(notes.size() * 2)
 	return b
+
+
+## Stats-screen tick (count-up numbers): short wood/glass blip, pitch rises at runtime.
+func _gen_stats_tick(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.09)
+	Synth.mix_into(b, Synth.sweep(0.05, 1760.0 + 60.0 * v, 1700.0 + 60.0 * v, 0, 0.001, 0.03), 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.0005, 0.008, 1.0, rng), 3500.0, 3000.0, 1500.0), 0, 0.25)
+	return Synth.fade_tail(b, 0.01)
+
+
+## Stats done: two-note music-box "ding-ding" (v1: + sparkle and fifth, record run).
+func _gen_stats_done(_rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.1)
+	Synth.mix_into(b, _musicbox(Synth.midi_hz(76), 0.8), 0, 0.5)
+	Synth.mix_into(b, _musicbox(Synth.midi_hz(81), 0.9), int(0.11 * R), 0.55)
+	Synth.mix_into(b, _bell(Synth.midi_hz(93), 0.9, 0.35), int(0.11 * R), 0.12)
+	if v == 1:
+		for i in 4:
+			Synth.mix_into(b, _musicbox(Synth.midi_hz([84, 88, 91, 96][i]), 0.4), int((0.22 + 0.06 * i) * R), 0.22)
+	return Synth.fade_tail(b, 0.05)
+
+
+## Mini-boss rage phase ("WUT!"): angry low growl rising + brass tritone stab + steam blast.
+func _gen_miniboss_rage(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.95)
+	var f0 := 70.0 + 8.0 * v
+	var growl := Synth.sweep(0.6, f0, f0 * 1.9, 1, 0.02, 0.25, 0.5)
+	for q in growl.size():   # rough: amplitude flutter + soft clip
+		growl[q] = tanh(growl[q] * 2.5 * (0.75 + 0.25 * sin(TAU * 31.0 * float(q) / R)))
+	Synth.mix_into(b, Synth.resonate(growl, 650.0, 900.0, 260.0), 0, 0.5)   # "aaah" formant
+	Synth.mix_into(b, growl, 0, 0.25)
+	var root: int = 50 + int([0, 1, 3][v % 3])
+	for n in [root, root + 6, root + 12]:
+		Synth.mix_into(b, _tuba(Synth.midi_hz(n), int(0.32 * R)), int(0.12 * R), 0.22)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.32, 0.28, 0.03, 1.0, rng), 900.0, 5200.0, 1800.0), 0, 0.3)   # riser
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.55, 0.01, 0.35, 1.0, rng), 4200.0, 2600.0, 2200.0), int(0.32 * R), 0.22)
+	Synth.mix_into(b, Synth.sweep(0.22, 120.0, 40.0, 0, 0.003, 0.12), int(0.3 * R), 0.55)   # bass hit on the peak
+	return Synth.fade_tail(b, 0.05)
 
 
 ## Victory jingle (~2.3 s): upward arpeggio, trill, major chord, proud hiccup.
@@ -2508,6 +2579,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.hiss_loop
 		elif key == "zw_cloud_loop":
 			target = LOUDNESS_DB.cloud_loop
+		elif key == "stats_loop":
+			target = LOUDNESS_DB.stats_loop
 		elif key.begins_with("mb_"):
 			target = LOUDNESS_DB.mb_layer + 0.25 * float(key.substr(key.length() - 1).to_int())
 		if key.begins_with("night_s") or (key.begins_with("ice_s") and key.length() == 6):
@@ -2559,6 +2632,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_hiss_bed(out, rng)
 	elif track == "zw_cloud_loop":
 		_cloud_bed(out, rng)
+	elif track == "stats_loop":
+		_song_stats(out, STEP, rng)
 	elif track.begins_with("mb_"):
 		_song_mb(out, STEP, rng, track.substr(3, 2), track.substr(track.length() - 1).to_int())
 	elif track == "grill_sizzle_loop":
@@ -3837,3 +3912,38 @@ func _song_mb(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, ki
 					var at: int = bar_off + int(h[0]) * STEP
 					Synth.mix_wrap(out, Synth.sweep(0.3, 105.0, 52.0, 0, 0.006, 0.11), at, float(h[1]))
 					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.08, 0.001, 0.025, 0.8, rng), 300.0, 180.0, 250.0), at, float(h[1]) * 0.6)
+
+
+## ---- game-over / stats screen loop ---------------------------------------------------------------
+## Calm A-minor loop (Am F C G Am F G E, 2 bars each, STEP = 8th), soft pad, music-box melody,
+## round sine bass on 1 + 3, brushed noise on 2 + 4. Wrap-mixed: loops seamlessly.
+func _song_stats(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator) -> void:
+	var roots := [45, 41, 48, 43, 45, 41, 43, 40]
+	var minor := [true, false, false, false, true, false, false, false]
+	# melody per 2 bars (16 eighths): degree offsets over root+24, -99 = rest
+	var mel := [[7, -99, 12, -99, 10, 7, -99, -99, 3, -99, 5, 7, -99, -99, -99, -99],
+		[12, -99, 11, -99, 7, -99, 4, -99, 7, -99, -99, -99, 9, -99, 7, -99],
+		[4, -99, 7, -99, 12, -99, 11, 7, -99, -99, 4, -99, 2, -99, -99, -99],
+		[7, -99, 11, -99, 14, -99, 12, -99, 11, -99, 7, -99, -99, -99, 2, -99],
+		[7, -99, 12, -99, 10, 7, -99, -99, 3, -99, 5, 7, -99, -99, -99, -99],
+		[12, -99, 16, -99, 12, -99, 9, -99, 7, -99, -99, -99, 4, -99, 7, -99],
+		[11, -99, 7, -99, 5, -99, 2, -99, 7, -99, -99, -99, -99, -99, -99, -99],
+		[8, -99, 7, -99, 4, -99, 2, -99, -1, -99, -99, -99, -99, -99, -99, -99]]
+	for c in 8:
+		var off: int = c * 16 * STEP
+		var r: int = roots[c]
+		var third := 3 if minor[c] else 4
+		Synth.mix_wrap(out, _soft_pad([float(r + 12), float(r + 12 + third), float(r + 19)], 16 * STEP + STEP, 0.8, 0.9), off, 0.3)
+		for beat in 8:
+			if beat % 2 == 0:
+				Synth.mix_wrap(out, Synth.sweep(0.5, Synth.midi_hz(r - 12 + (7 if beat == 2 or beat == 6 else 0)), Synth.midi_hz(r - 12 + (7 if beat == 2 or beat == 6 else 0)), 0, 0.01, 0.35), off + beat * 2 * STEP, 0.28)
+			else:
+				Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.14, 0.02, 0.09, 1.0, rng), 5000.0, 4200.0, 3000.0), off + beat * 2 * STEP, 0.05)
+		var m: Array = mel[c]
+		for s in 16:
+			if m[s] == -99:
+				continue
+			var n: int = r + 24 + int(m[s])
+			Synth.mix_wrap(out, _musicbox(Synth.midi_hz(n), 0.9), off + s * STEP, 0.16)
+			if s % 4 == 0:
+				Synth.mix_wrap(out, _celesta(Synth.midi_hz(n + 12), 0.5), off + s * STEP + STEP / 2, 0.035)

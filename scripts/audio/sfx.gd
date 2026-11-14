@@ -252,6 +252,7 @@ const GAIN_DB := {
 	"zuckerwatte_intro": 0.0, "zuckerwatte_tell": -1.0, "zuckerwatte_puff": -2.0, "zuckerwatte_hit": -5.0,
 	"zuckerwatte_split": -1.0, "zuckerwatte_die": 0.0, "zuckerwatte_flock_die": -6.0,
 	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
+	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
 	"pretzel_whistle": -5.0, "pretzel_spawn": -4.0, "pretzel_hit": -5.0, "pretzel_dash": -3.0,
 	"pretzel_rage": -2.0, "pretzel_die": 0.0,
@@ -270,6 +271,9 @@ const ALIASES := {
 	"grill_boss_sizzle": "grillmeister_sizzle", "grill_boss_die": "grillmeister_die", "grill_boss_hit": "grillmeister_hit",
 	"perk_tick": "perk_timeout", "perk_countdown": "perk_timeout", "perk_choose": "perk_pick", "perk_chosen": "perk_pick",
 	"perk_select": "perk_pick", "perk_offered": "perk_offer",
+	"count_tick": "stats_tick", "score_tick": "stats_tick", "stat_tick": "stats_tick", "stats_count": "stats_tick",
+	"count_done": "stats_done", "stats_finish": "stats_done", "stats_complete": "stats_done",
+	"rage": "miniboss_rage", "boss_rage": "miniboss_rage", "miniboss_raged": "miniboss_rage",
 	"zw_spawn": "zuckerwatte_intro", "zw_intro": "zuckerwatte_intro", "zw_tell": "zuckerwatte_tell",
 	"zw_puff": "zuckerwatte_puff", "zw_hit": "zuckerwatte_hit", "zw_split": "zuckerwatte_split",
 	"zw_die": "zuckerwatte_die", "flock_die": "zuckerwatte_flock_die", "zw_flock_die": "zuckerwatte_flock_die",
@@ -354,6 +358,7 @@ const VOICE_LIMIT := {
 	"zuckerwatte_intro": 1, "zuckerwatte_tell": 2, "zuckerwatte_puff": 2, "zuckerwatte_hit": 3, "zuckerwatte_split": 2,
 	"zuckerwatte_die": 1, "zuckerwatte_flock_die": 3,
 	"perk_offer": 1, "perk_pick": 4, "perk_timeout": 1,
+	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
 	"revive": 2, "arena_kueche": 1, "arena_nachtmarkt": 1, "arena_eisdiele": 1, "chain_zap": 4, "chain_chord": 1, "tutorial_prompt": 1, "tutorial_done": 1,
 	"pretzel_whistle": 2, "pretzel_spawn": 1, "pretzel_hit": 3, "pretzel_dash": 3, "pretzel_rage": 2, "pretzel_die": 3,
@@ -370,12 +375,12 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "stats_tick": 0.03, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "stats_done", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -418,6 +423,31 @@ var _mb_req_after := 0.0
 var _mb_seen := {}                  # instance id -> [first seen time, kind]
 var _mb_scan_acc := 0.0
 var _mb_applied := -1.0
+var _mb_rage_on := false
+## Mini-boss rage (enemy_base.check_rage -> Sfx "miniboss_rage"): growl + brass stab (music duck -3 dB);
+## while the newest mini boss rages (is_raging) its music layer is lifted by MB_RAGE_DB.
+const MB_RAGE_DB := 2.0
+var _mb_lift := 1.0
+## Game over / stats screen: music_game_over() -> game_over jingle (-> highscore jingle on a new record)
+## -> calm "stats_loop" fades in on the Music bus (STATS_FADE_IN). It fades out as soon as music
+## starts again (new run / title) or the game node it belongs to is freed (reload_current_scene).
+##   Sfx.play("stats_tick")            # one per count-up step; consecutive ticks (< 0.35 s) climb a
+##                                     # major pentatonic; play("stats_tick", null, n) = explicit step n
+##   Sfx.play("stats_done")            # numbers finished; play("stats_done", null, 1) = big (record)
+const STATS_FADE_IN := 2.5
+const STATS_FADE_OUT := 0.8
+const STATS_GAP := 0.4               # s after the last jingle ends
+var _stats_player: AudioStreamPlayer
+var _stats_state := 0                # 0 off, 1 waiting for jingles, 2 playing / fading
+var _stats_t := 0.0
+var _stats_g := 0.0
+var _stats_game: WeakRef
+var _stats_tick_t := -10.0
+var _stats_tick_n := 0
+var _go_record := false
+var _go_pending_t := -1.0            # run_stats_ready seen, game_over jingle not (yet) requested
+var _run_stats: Array = []
+const HS_SCRIPT := "res://scripts/highscore.gd"
 ## Perks (game.perk_offer(pid, ids) / perk_chosen(pid, id, level), auto-connected): offer jingle once
 ## per offer round on the next beat (music key, light duck), pick pling per player (level -> pitch,
 ## player colour, positional), countdown ticks for the last PERK_TICKS s of the earliest open offer.
@@ -713,6 +743,10 @@ func _ready() -> void:
 	_jingle_player = AudioStreamPlayer.new()
 	_jingle_player.bus = _music_bus
 	add_child(_jingle_player)
+	_stats_player = AudioStreamPlayer.new()
+	_stats_player.bus = _music_bus
+	_stats_player.volume_db = -80.0
+	add_child(_stats_player)
 	_load_bank()
 	_load_music()
 	_connect_inputs.call_deferred()
@@ -779,6 +813,7 @@ func _process(delta: float) -> void:
 	_sweep_arena_loops()
 	_update_perks()
 	_update_mb(delta)
+	_update_stats(delta)
 	_update_highscore()
 	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
@@ -1042,6 +1077,29 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pitch = 1.5 if player_id == 1 else 1.0
 		pos = null
 		player_id = -1
+	elif key == "stats_tick" and _bank.has(key):
+		var arr: Array = _bank[key]
+		var now := Time.get_ticks_msec() / 1000.0
+		_stats_tick_n = player_id if player_id >= 0 else (_stats_tick_n + 1 if now - _stats_tick_t < 0.35 else 0)
+		_stats_tick_t = now
+		var n := mini(_stats_tick_n, 14)
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = pow(2.0, float(12 * (n / 5) + int(COMBO_TICK_DEGREES[n % 5])) / 12.0) * _rng.randf_range(0.995, 1.005)
+		pos = null
+		player_id = -1
+	elif key == "stats_done" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[mini(1 if (player_id == 1 or _go_record) else 0, arr.size() - 1)]
+		_stats_tick_n = 0
+		pos = null
+		player_id = -1
+	elif key == "miniboss_rage" and _bank.has(key):
+		var arr: Array = _bank[key]
+		stream = arr[_rng.randi() % arr.size()]
+		pitch = _rng.randf_range(0.97, 1.03)
+		_duck(stream, CHAIN_DUCK_DB)
+		_mb_kick()
+		pos = null   # global accent
 	elif key.begins_with("arena_") and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[clampi(player_id, 0, arr.size() - 1)]   # v = stage (key + tempo of the target music)
@@ -1138,6 +1196,7 @@ func _is_barrel(pos) -> bool:
 
 ## Highscore jingle on the Music bus; after a game_over jingle it waits for that one to finish.
 func music_highscore() -> void:
+	_go_record = true
 	_hs_pending = true
 	_hs_req_t = Time.get_ticks_msec() / 1000.0
 
@@ -1403,7 +1462,15 @@ func _set_music_phaser(x: float) -> void:
 
 ## Fade the music out and play the sad game-over jingle on the Music bus (no loop).
 func music_game_over() -> void:
+	_go_pending_t = -1.0
+	if _stats_state != 0 and _jingle_player and _jingle_player.playing and _jingle_player.get_meta("key", "") == "game_over":
+		return   # already running (run_stats_ready fallback or double call)
 	_play_jingle("game_over")
+	_stats_state = 1
+	_stats_t = 0.0
+	_stats_g = 0.0
+	var g := get_tree().get_first_node_in_group("game") if is_inside_tree() else null
+	_stats_game = weakref(g) if g else null
 
 
 ## Fade the music out and play the victory jingle on the Music bus (no loop).
@@ -1985,7 +2052,7 @@ func _update_music() -> void:
 
 ## ---- mini-boss music layer --------------------------------------------------------------------
 func _mb_db_for(kind: String) -> float:
-	return linear_to_db(_mb_g) if kind == _mb_cur and _mb_g > 0.001 else STEM_OFF_DB
+	return linear_to_db(_mb_g * _mb_lift) if kind == _mb_cur and _mb_g > 0.001 else STEM_OFF_DB
 
 
 func _mb_kick() -> void:   # intro/die sound played -> rescan right away
@@ -1996,6 +2063,7 @@ func _mb_scan() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var best := ""
 	var best_t := -1.0
+	var best_rage := false
 	var live := {}
 	for e in get_tree().get_nodes_in_group("minibosses"):
 		if not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("dead") == true:
@@ -2010,6 +2078,8 @@ func _mb_scan() -> void:
 		if info[1] != "" and float(info[0]) > best_t:
 			best_t = float(info[0])
 			best = info[1]
+			best_rage = e.get("is_raging") == true
+	_mb_rage_on = best_rage and best == _mb_cur
 	for id in _mb_seen.keys():   # forget freed/dead ones
 		if not live.has(id):
 			_mb_seen.erase(id)
@@ -2035,6 +2105,7 @@ func _mb_apply_req() -> void:
 			_mb_g = 0.0   # different boss: new layer from silence (old slot drops to off)
 		_mb_cur = _mb_req
 		_mb_up = true
+		_mb_rage_on = false
 	_mb_req = "-"
 
 
@@ -2048,9 +2119,10 @@ func _update_mb(delta: float) -> void:
 	var tgt := 1.0 if _mb_up else 0.0
 	if _mb_g != tgt:
 		_mb_g = minf(_mb_g + delta / MB_FADE_IN, 1.0) if _mb_up else maxf(_mb_g - delta / MB_FADE_OUT, 0.0)
-	if is_equal_approx(_mb_g, _mb_applied):
+	_mb_lift = move_toward(_mb_lift, db_to_linear(MB_RAGE_DB) if _mb_rage_on else 1.0, delta)
+	if is_equal_approx(_mb_g * _mb_lift, _mb_applied):
 		return
-	_mb_applied = _mb_g
+	_mb_applied = _mb_g * _mb_lift
 	var syncs: Array = _endless_syncs.values()
 	if _fight_sync:
 		syncs.append(_fight_sync)
@@ -2060,6 +2132,71 @@ func _update_mb(delta: float) -> void:
 			sy.set_sync_stream_volume(int(m[kind]), _mb_db_for(kind))
 	if _mb_g <= 0.0 and not _mb_up:
 		_mb_cur = ""
+
+
+## ---- game over / stats screen loop ----------------------------------------------------------
+## game.run_stats_ready(stats) (Core, right before game_over): arms the stats screen; if no
+## music_game_over() follows within 0.5 s, the game_over jingle (+ highscore on a table rank) is played here.
+func _on_run_stats_ready(stats = null) -> void:
+	_run_stats = stats if stats is Array else []
+	for e in _run_stats:
+		if e is Dictionary and (e.get("record") == true or e.get("new_record") == true or e.get("highscore") == true):
+			_go_record = true
+	if _stats_state == 0 and _go_pending_t < 0.0:
+		_go_pending_t = Time.get_ticks_msec() / 1000.0
+
+
+func _go_fallback() -> void:
+	if _go_pending_t < 0.0 or Time.get_ticks_msec() / 1000.0 - _go_pending_t < 0.5:
+		return
+	_go_pending_t = -1.0
+	if _stats_state != 0:
+		return
+	music_game_over()
+	var hs: Script = load(HS_SCRIPT) if ResourceLoader.exists(HS_SCRIPT) else null
+	var lr = hs.get("last_rank") if hs else null
+	if (lr is int and lr >= 0) or _go_record:
+		music_highscore()
+
+
+func _update_stats(delta: float) -> void:
+	_go_fallback()
+	if _stats_state == 0 or _stats_player == null:
+		return
+	var gone := false
+	if _stats_game != null:
+		var g = _stats_game.get_ref()
+		gone = g == null or not is_instance_valid(g) or g.is_queued_for_deletion()
+	if _music_on or gone:   # new run / title / scene reload
+		_stats_g = maxf(_stats_g - delta / STATS_FADE_OUT, 0.0)
+		if _stats_g <= 0.0:
+			_stats_player.stop()
+			_stats_state = 0
+			_go_record = false
+	elif _stats_state == 1:
+		if _hs_pending or (_jingle_player and _jingle_player.playing):
+			_stats_t = 0.0
+			return
+		_stats_t += delta
+		if _stats_t < STATS_GAP:
+			return
+		if not _music.has("stats_loop"):
+			if _render_queue.has("stats_loop"):
+				_render_queue.erase("stats_loop")
+				_render_queue.push_front("stats_loop")
+			return
+		_stats_player.stream = _music["stats_loop"]
+		_stats_player.play()
+		_stats_state = 2
+	else:
+		_stats_g = minf(_stats_g + delta / STATS_FADE_IN, 1.0)
+	if _stats_player.playing:
+		_stats_player.volume_db = music_volume_db + linear_to_db(maxf(_stats_g * get_category_volume("music"), 0.0001))
+
+
+## Is the stats-screen loop playing? (game over screen)
+func stats_music_playing() -> bool:
+	return _stats_state == 2 and _stats_player != null and _stats_player.playing
 
 
 ## Is the mini-boss layer audible right now? (kind or "")
@@ -2528,6 +2665,8 @@ func _update_game_hooks(delta: float) -> void:
 		g.connect("pickup", _on_pickup)
 	if g.has_signal("sour_changed") and not g.is_connected("sour_changed", _on_sour):
 		g.connect("sour_changed", _on_sour)
+	if g.has_signal("run_stats_ready") and not g.is_connected("run_stats_ready", _on_run_stats_ready):
+		g.connect("run_stats_ready", _on_run_stats_ready)
 
 
 ## ---- arena (night market) ------------------------------------------------------
