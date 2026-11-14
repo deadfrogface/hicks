@@ -319,6 +319,8 @@ func revive() -> void:
 	if visual:
 		visual.rotation.x = 0.0
 		visual.position.y = 0.0
+	var gr = get_tree().get_first_node_in_group("game") if is_inside_tree() else null
+	if gr and gr.has_method("on_revived"): gr.on_revived.call_deferred(self)
 	Sfx.play("burp", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, color, 20])
 	_rum("burp")

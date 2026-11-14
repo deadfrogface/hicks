@@ -99,6 +99,8 @@ func _ready() -> void:
 	split.world_root = world
 	add_child(split)
 	Inputs.player_joined.connect(_on_player_joined)
+	if Inputs.has_signal("player_left"):
+		Inputs.player_left.connect(_on_player_left)
 	if ResourceLoader.exists("res://scenes/enemies/waves.tscn"):
 		var w: Node = load("res://scenes/enemies/waves.tscn").instantiate()
 		if w is Node3D:   # 2D leftovers would break the 3D world
@@ -209,6 +211,10 @@ func _on_player_joined(pid: int) -> void:
 			waves.start()
 
 func _on_player_died(p: Node) -> void:
+	var last := get_tree().get_nodes_in_group("players").is_empty()
+	var final := last and not (is_solo() and solo_lives > 0)
+	cam_zoom(p.pid, 34.0, 1.0 if not final else 2.0)
+	hitstop(0.7 if not final else 1.6, 0.3 if not final else 0.2)
 	if is_solo() and solo_lives > 0:
 		solo_lives -= 1
 		Sfx.play("life_lost", p, p.pid)
@@ -220,11 +226,16 @@ func _on_player_died(p: Node) -> void:
 			p.heat = 0.0
 			p.invuln = 2.5
 		return
-	await get_tree().process_frame
+	if final:
+		await get_tree().create_timer(1.6, true, false, true).timeout
+	else:
+		await get_tree().process_frame
 	if get_tree().get_nodes_in_group("players").is_empty() and not over:
 		over = true
+		Engine.time_scale = 1.0
 		game_over.emit()
-		Sfx.music(false)
+		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
+		else: Sfx.music(false)
 
 func _process(dt: float) -> void:
 	if combo_t > 0.0:
@@ -286,6 +297,9 @@ func restart() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		Sfx.music(false)
+		Engine.time_scale = 1.0
+		if started and not over:
+			save_score()   # quit mid-run still counts
 
 
 static func is_boss(e) -> bool:
@@ -311,7 +325,10 @@ func _music_tick() -> void:
 		Sfx.music_track("boss")
 		Sfx.music_boss_phase(1, false)
 	elif not _boss and had:
-		Sfx.music_track("fight")
+		if Sfx.has_method("music_victory"):
+			Sfx.music_victory()
+			await get_tree().create_timer(3.0).timeout
+		if not over: Sfx.music_track("fight")
 
 
 ## Koop: downed players stand up again when a wave is cleared.
@@ -320,3 +337,48 @@ func _on_wave_cleared(_n: int = 0) -> void:
 		if is_instance_valid(p) and not p.alive and p.has_method("revive"):
 			p.revive()
 			p.hp = maxf(p.hp, p.max_hp * 0.5)
+
+
+## Death/respawn feedback: FOV zoom on that player's split view (real-time tween).
+func cam_zoom(pid: int, fov: float, hold: float = 0.8) -> void:
+	if not split or not split.views.has(pid): return
+	var cam: Camera3D = split.views[pid].camera
+	var base: float = split.get("cam_fov") if split.get("cam_fov") != null else 55.0
+	var tw: Tween = create_tween()
+	tw.tween_property(cam, "fov", fov, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(hold)
+	tw.tween_property(cam, "fov", base, 0.5).set_trans(Tween.TRANS_SINE)
+
+func on_revived(p: Node) -> void:
+	if not is_instance_valid(p): return
+	cam_zoom(p.pid, 66.0, 0.15)
+	hitstop(0.25, 0.4)
+	fx("pop_text", [p.global_position + Vector3.UP * 2.4, "HICKS!" if not is_solo() else "NOCHMAL!", color_of(p.pid)])
+	fx("burst", [p.global_position + Vector3.UP, color_of(p.pid), 16])
+
+## Quitting mid-run still records the score (game_over screen saves the normal case).
+## Quitting mid-run still records the score (game_over screen saves the normal case).
+var _saved := false
+func save_score() -> void:
+	if _saved or over or not ResourceLoader.exists("res://scripts/ui/ui_util.gd"): return
+	_saved = true
+	var w: int = int(waves.get("wave")) if waves and waves.get("wave") != null else 0
+	load("res://scripts/ui/ui_util.gd").save_best(total_score(), w)
+
+
+## Hot-leave: remove the player node unless it is the last one.
+func _on_player_left(pid: int) -> void:
+	if not players.has(pid) or players.size() <= 1: return
+	var p: Node = players[pid]
+	players.erase(pid)
+	if is_instance_valid(p):
+		p.remove_from_group("players")
+		p.remove_from_group("downed")
+		fx("burst", [p.global_position + Vector3.UP, color_of(pid), 12])
+		p.queue_free()
+	await get_tree().process_frame
+	if started and not over and get_tree().get_nodes_in_group("players").is_empty():
+		over = true
+		game_over.emit()
+		if Sfx.has_method("music_game_over"): Sfx.music_game_over()
+		else: Sfx.music(false)
