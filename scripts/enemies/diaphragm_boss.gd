@@ -125,6 +125,7 @@ func think(delta: float) -> Vector3:
 				slam_hop = 0.0
 				fx_shake(18.0)
 				call_al("Fx", "explosion", [global_position, 4.0])
+				call_al("Inputs", "rumble_event_all", ["boss_stomp"])
 				call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "HICKS!", Color(1, 0.4, 0.5)])
 				sfx("explode")
 				for pl in alive_players():
@@ -165,6 +166,7 @@ func _quake(delta: float) -> void:
 	quake_cd = randf_range(1.6, 2.6)
 	fx_shake(10.0)
 	sfx("explode")
+	call_al("Inputs", "rumble_event_all", ["boss_stomp", 0.6])
 	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "BEBEN!", Color(1, 0.8, 0.3)])
 	var targets := alive_players()
 	var n := 3 + targets.size() * 2
@@ -258,6 +260,7 @@ func die() -> void:
 	fx_shake(25.0)
 	for i in 4: fx_burst(Color(1, 0.4, 0.5), 30)
 	call_al("Fx", "explosion", [global_position, 6.0])
+	call_al("Inputs", "rumble_event_all", ["boss_die"])
 	sfx("explode")
 	super()
 
