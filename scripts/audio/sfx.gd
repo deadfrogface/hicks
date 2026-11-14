@@ -21,7 +21,14 @@
 ##                 For "combo" this is the combo LEVEL (1 = lowest ping, rises per level).
 ##   Sfx.play_hicks(player_id: int = 0, pos = null) -> void   # = play("hicks", pos, player_id)
 ##   Sfx.play_combo(level: int, pos = null) -> void           # = play("combo", pos, level)
-##   Sfx.set_heat(player_id: int, heat: float) -> void        # 0..1, raises that player's hiccup pitch
+##   Sfx.set_heat(player_id: int, heat: float, pos_or_node = null) -> void
+##       heat 0..1 (values > 1 are treated as 0..100). Raises that player's hiccup pitch and
+##       drives the per-player overheat loop: steam hiss from 70 % (off below 62 %), kettle
+##       whistle + alarm beeps from 90 % (off below 84 %); volume/pitch/pulse rise with heat.
+##       Position: pos_or_node, else the last Node3D that played a sound with that pid
+##       (e.g. player.gd's Sfx.play(..., self, pid)), else global. 4 players share a gain.
+##   play("overheat", pos, pid)   # one-shot: steam burst (>=70 %) or kettle+alarm (>=90 %)
+##   play("mega_hicks", pos, pid) # hic-hic-HIIICK + sub/boom; player voice; priority, ducks music
 ##       Hiccups: player base pitch, random +-11 %, ~10 % squeaky/deep outliers,
 ##       never the same variant twice in a row per player.
 ##   play("boss_stinger", null, phase)  # phase 1..4 stinger (ducks the music briefly)
@@ -100,6 +107,7 @@ const GAIN_DB := {
 	"elite_spawn": 0.0, "elite_hit": -2.0, "elite_die": 0.0,
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
+	"mega_hicks": 1.0, "overheat": -4.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
@@ -118,6 +126,7 @@ const VOICE_LIMIT := {
 	"igel_roll": 3, "igel_fart": 3, "combo": 2, "boss_stinger": 1, "game_over": 1, "victory": 1,
 	"puddle_step": 2, "elite_spawn": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
+	"mega_hicks": 4, "overheat": 2,
 }
 const VOICE_LIMIT_DEFAULT := 4
 ## Density ducking: each doubling of already-playing same-name voices lowers a new one by this.
@@ -125,9 +134,19 @@ const DENSITY_DB_PER_DOUBLING := 2.5
 ## Minimum seconds between two triggers of the same sound (extra calls are dropped).
 const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.04,
-	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03,
+	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 }
-const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory"]
+const PRIORITY := ["life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks"]
+## Overheat loops (per player)
+const OH_ON := 0.70
+const OH_OFF := 0.62
+const OH_KETTLE_ON := 0.90
+const OH_KETTLE_OFF := 0.84
+const OH_STEAM_DB := -6.0
+const OH_KETTLE_DB := -9.0
+const OH_SHARE_DB_PER_DOUBLING := 3.0   # several overheating players share one gain
+const OH_SMOOTH := 0.15
+const MEGA_DUCK_DB := -4.0
 const PRIORITY_BOOST_DB := 1.5
 ## Per-sound density ducking override (dB per doubling of same-name voices).
 const DENSITY_OVERRIDE := {"shot": 3.5}
@@ -177,6 +196,8 @@ var _amb_x := 0.0               # fade position 0..1
 var _amb_dir := 0.0
 var _amb_intensity := 0.5
 var _dyn_duck_db := 0.0
+var _player_nodes := {}        # pid -> WeakRef(Node3D)
+var _oh := {}                  # pid -> overheat loop state
 var _sfx_env := 0.0
 var _duck_db := 0.0            # tweened by stingers
 var _wave_boost_db := 0.0
@@ -288,6 +309,7 @@ func _process(delta: float) -> void:
 	_update_dyn_duck(delta)
 	_update_fades(delta)
 	_update_ambient(delta)
+	_update_overheat(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
 		save_settings()
 
@@ -311,6 +333,10 @@ func _exit_tree() -> void:
 	if _ambient_player:
 		_ambient_player.stop()
 		_ambient_player.stream = null
+	for st in _oh.values():
+		for k in ["steam3", "steam2", "kettle3", "kettle2"]:
+			st[k].stop()
+			st[k].stream = null
 	if _save_due > 0.0:
 		save_settings()
 
@@ -322,10 +348,12 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	key = ALIASES.get(key, key)
 	if key.begins_with("ui_"):
 		pos = null   # menu sounds are always global
-	if player_id < 0 and pos is Node and is_instance_valid(pos) and "pid" in pos:
+	if pos is Node3D and is_instance_valid(pos) and "pid" in pos:
 		var pv = pos.get("pid")
 		if pv is int:
-			player_id = pv
+			_player_nodes[pv] = weakref(pos)
+			if player_id < 0:
+				player_id = pv
 	var stream: AudioStream
 	var pitch := 1.0
 	if key == "hicks" or key == "hick" or key == "hiccup":
@@ -346,6 +374,21 @@ func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			pitch *= 1.0 + 0.11 * float(player_id / _hicks_bank.size())
 		if player_id >= 0:
 			pitch *= 1.0 + HICKS_HEAT_PITCH * float(_heat.get(player_id, 0.0))
+	elif key == "mega_hicks" and _bank.has(key):
+		var arr: Array = _bank[key]
+		var base_i := (player_id if player_id >= 0 else _rng.randi() % 4) % 4 * 2
+		stream = arr[mini(base_i + _rng.randi() % 2, arr.size() - 1)]
+		pitch = _rng.randf_range(0.97, 1.03)
+		if player_id >= 4:
+			pitch *= 1.0 + 0.11 * float(player_id / 4)
+		player_id = -1
+		_duck(stream, MEGA_DUCK_DB)
+	elif key == "overheat" and _bank.has(key):
+		var arr: Array = _bank[key]
+		var urgent: bool = float(_heat.get(player_id, 0.0)) >= OH_KETTLE_ON
+		stream = arr[mini((2 if urgent else 0) + _rng.randi() % 2, arr.size() - 1)]
+		pitch = _rng.randf_range(0.95, 1.05)
+		player_id = -1
 	elif key == "boss_stinger" and _bank.has(key):
 		var arr: Array = _bank[key]
 		stream = arr[clampi(player_id, 1, arr.size()) - 1]
@@ -450,8 +493,14 @@ func music_wave(wave: int) -> void:
 	_apply_wave(false)
 
 
-func set_heat(player_id: int, heat: float) -> void:
+func set_heat(player_id: int, heat: float, pos_or_node = null) -> void:
+	if heat > 1.0:
+		heat /= 100.0
 	_heat[player_id] = clampf(heat, 0.0, 1.0)
+	if pos_or_node is Node3D and is_instance_valid(pos_or_node):
+		_player_nodes[player_id] = weakref(pos_or_node)
+	elif pos_or_node is Vector3:
+		_player_nodes[player_id] = pos_or_node
 
 
 ## Fade the music out and play the sad game-over jingle on the Music bus (no loop).
@@ -584,6 +633,15 @@ func stop_all() -> void:
 		p.stop()
 	for p in _pool3d:
 		p.stop()
+	for pid in _heat:
+		_heat[pid] = 0.0
+	for st in _oh.values():
+		st.on = false
+		st.kon = false
+		st.sv = 0.0
+		st.kv = 0.0
+		for k in ["steam3", "steam2", "kettle3", "kettle2"]:
+			st[k].stop()
 
 
 # ---------------------------------------------------------------- loading
@@ -728,14 +786,14 @@ func _set_stem_db(db: float, i: int) -> void:
 		_fight_sync.set_sync_stream_volume(i, db)
 
 
-func _duck(stream: AudioStream) -> void:
+func _duck(stream: AudioStream, amount_db: float = DUCK_DB) -> void:
 	var length := 1.5
 	if stream:
 		length = stream.get_length()
 	if _duck_tween and _duck_tween.is_valid():
 		_duck_tween.kill()
 	_duck_tween = create_tween()
-	_duck_tween.tween_property(self, "_duck_db", DUCK_DB, 0.08)
+	_duck_tween.tween_property(self, "_duck_db", minf(amount_db, _duck_db), 0.08)
 	_duck_tween.tween_interval(maxf(length - 0.5, 0.2))
 	_duck_tween.tween_property(self, "_duck_db", 0.0, 0.6)
 
@@ -815,6 +873,99 @@ func _update_fades(delta: float) -> void:
 
 # ---------------------------------------------------------------- internals
 
+func _oh_state(pid: int) -> Dictionary:
+	if _oh.has(pid):
+		return _oh[pid]
+	var st := {"on": false, "kon": false, "sv": 0.0, "kv": 0.0}
+	for k in ["steam", "kettle"]:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.bus = _sfx_bus
+		p3.attenuation_model = attenuation_model
+		p3.unit_size = unit_size
+		p3.max_distance = max_distance
+		p3.panning_strength = panning_strength
+		p3.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+		add_child(p3)
+		var p2 := AudioStreamPlayer.new()
+		p2.bus = _sfx_bus
+		add_child(p2)
+		st[k + "3"] = p3
+		st[k + "2"] = p2
+	_oh[pid] = st
+	return st
+
+
+func _oh_pos(pid: int) -> Variant:
+	var v = _player_nodes.get(pid)
+	if v is Vector3:
+		return v
+	if v is WeakRef:
+		var n = v.get_ref()
+		if n is Node3D and is_instance_valid(n) and n.is_inside_tree():
+			return n.global_position + Vector3.UP
+	return null
+
+
+## Per-player overheat loops driven by set_heat (hysteresis, smoothing, shared gain).
+func _update_overheat(delta: float) -> void:
+	var active := 0
+	for pid in _heat:
+		var h: float = _heat[pid]
+		if h >= OH_OFF or (_oh.has(pid) and _oh[pid].sv > 0.01):
+			active += 1
+	var share := -OH_SHARE_DB_PER_DOUBLING * log(maxf(active, 1)) / log(2.0)
+	var cat := linear_to_db(maxf(get_category_volume("ambient"), 0.0001))
+	for pid in _heat:
+		var h: float = _heat[pid]
+		if not _oh.has(pid) and h < OH_ON:
+			continue
+		var st := _oh_state(pid)
+		if not st.on and h >= OH_ON:
+			st.on = true
+		elif st.on and h < OH_OFF:
+			st.on = false
+		if not st.kon and h >= OH_KETTLE_ON:
+			st.kon = true
+		elif st.kon and h < OH_KETTLE_OFF:
+			st.kon = false
+		var x := clampf((h - OH_ON) / (1.0 - OH_ON), 0.0, 1.0)
+		var kx := clampf((h - OH_KETTLE_ON) / (1.0 - OH_KETTLE_ON), 0.0, 1.0)
+		var s_t := lerpf(0.35, 1.0, x) if st.on else 0.0
+		var k_t := lerpf(0.5, 1.0, kx) if st.kon else 0.0
+		var a := clampf(delta / OH_SMOOTH, 0.0, 1.0)
+		st.sv += (s_t - st.sv) * a
+		st.kv += (k_t - st.kv) * a
+		var pos = _oh_pos(pid)
+		_oh_drive(st, "steam", st.sv, OH_STEAM_DB + share + cat, lerpf(0.9, 1.35, x), pos)
+		_oh_drive(st, "kettle", st.kv, OH_KETTLE_DB + share + cat, lerpf(1.0, 1.12, kx), pos)
+
+
+func _oh_drive(st: Dictionary, k: String, lin: float, db: float, pitch: float, pos) -> void:
+	var p3: AudioStreamPlayer3D = st[k + "3"]
+	var p2: AudioStreamPlayer = st[k + "2"]
+	if lin < 0.001:
+		p3.stop()
+		p2.stop()
+		return
+	if not _music.has(k):
+		if _render_queue.has(k):   # fallback: render it next
+			_render_queue.erase(k)
+			_render_queue.push_front(k)
+		return
+	var use: Node = p3 if pos != null else p2
+	var other: Node = p2 if pos != null else p3
+	if other.playing:
+		other.stop()
+	if use.stream != _music[k]:
+		use.stream = _music[k]
+	if pos != null:
+		p3.global_position = pos
+	use.volume_db = db + linear_to_db(lin)
+	use.pitch_scale = pitch
+	if not use.playing:
+		use.play(_rng.randf_range(0.0, 5.0))
+
+
 func _is_priority(key: String) -> bool:
 	return key in PRIORITY or key.begins_with("ui_")
 
@@ -859,7 +1010,7 @@ func _rate_ok(key: String) -> bool:
 		_frame = f
 		_frame_counts.clear()
 	var c: int = _frame_counts.get(key, 0)
-	if c >= MAX_SAME_PER_FRAME:
+	if c >= (4 if key == "mega_hicks" else MAX_SAME_PER_FRAME):   # 4 players may MEGA at once
 		return false
 	_frame_counts[key] = c + 1
 	return true
