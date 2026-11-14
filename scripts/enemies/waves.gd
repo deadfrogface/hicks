@@ -206,6 +206,7 @@ func _spawn(kind: String, at = null) -> Node:
 	var pc := player_count()
 	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.07) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.08)
 	hp_scale *= 1.0 + maxi(0, wave - 10) * 0.1
+	if is_solo(): hp_scale *= 1.0 + maxi(0, wave - 7) * 0.15   # Solo-Ziel GO W9-12
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
