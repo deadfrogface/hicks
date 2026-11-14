@@ -111,16 +111,16 @@ const BusSetup = preload("res://scripts/audio/bus_setup.gd")
 ## (see SfxGen.LOUDNESS_DB / audio/loudness.txt), so these are only mix tweaks.
 const GAIN_DB := {
 	"hicks": 0.0, "shot": -5.0, "hit": -3.0, "chili": -2.0, "water": -2.0,
-	"burp": 0.0, "explode": 0.0, "enemy_die": -3.0, "boss": 0.0,
+	"burp": -1.0, "explode": -1.0, "enemy_die": -3.0, "boss": -1.0,
 	"igel_fart": -1.0, "igel_roll": -5.0, "frog_yawn": -2.0, "frog_suck": -3.0,
 	"frog_snap": -2.0, "combo": -3.0, "life_lost": 0.0, "boss_stinger": 0.0,
 	"game_over": 0.0, "victory": 0.0,
 	"llama_spit": -1.0, "puddle_splat": -2.0, "puddle_step": -5.0,
-	"elite_spawn": 0.0, "elite_hit": -2.0, "elite_die": 0.0,
+	"elite_spawn": 0.0, "elite_hit": -2.0, "elite_die": -1.0,
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
 	"mega_hicks": 1.0, "overheat": -4.0,
-	"mole_dig": -3.0, "mole_emerge": 0.0, "mole_warn": -1.0, "mole_burp": 1.0,
+	"mole_dig": -3.0, "mole_emerge": -1.0, "mole_warn": -1.0, "mole_burp": 0.0,
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
