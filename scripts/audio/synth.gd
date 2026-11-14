@@ -134,3 +134,77 @@ static func to_wav(b: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
 
 static func midi_hz(note: float) -> float:
 	return 440.0 * pow(2.0, (note - 69.0) / 12.0)
+
+
+## Mix with wrap-around (for loops): tails past the end continue at the start,
+## so loop boundaries are seamless and click-free.
+static func mix_wrap(dst: PackedFloat32Array, src: PackedFloat32Array, offset: int = 0, gain: float = 1.0) -> void:
+	var n := dst.size()
+	if n == 0:
+		return
+	for i in src.size():
+		dst[posmod(offset + i, n)] += src[i] * gain
+
+
+static func peak(b: PackedFloat32Array) -> float:
+	var m := 0.0
+	for v in b:
+		m = maxf(m, absf(v))
+	return m
+
+
+static func rms(b: PackedFloat32Array) -> float:
+	if b.is_empty():
+		return 0.0
+	var acc := 0.0
+	for v in b:
+		acc += v * v
+	return sqrt(acc / b.size())
+
+
+## Short-term loudness: highest RMS over 50 ms windows (hop 25 ms).
+static func rms_short_max(b: PackedFloat32Array) -> float:
+	var win := int(0.05 * RATE)
+	if b.size() <= win:
+		return rms(b)
+	var best := 0.0
+	var i := 0
+	while i + win <= b.size():
+		var acc := 0.0
+		for j in win:
+			var v := b[i + j]
+			acc += v * v
+		best = maxf(best, sqrt(acc / win))
+		i += win / 2
+	return best
+
+
+static func to_db(lin: float) -> float:
+	return linear_to_db(maxf(lin, 0.000001))
+
+
+## Scale so the short-term max RMS hits target_db (dBFS), then soft-limit peaks to ceiling.
+static func loudness(b: PackedFloat32Array, target_db: float, ceiling: float = 0.95) -> PackedFloat32Array:
+	var st := rms_short_max(b)
+	if st <= 0.0:
+		return b
+	var g := db_to_linear(target_db) / st
+	for i in b.size():
+		b[i] = soft_limit(b[i] * g, ceiling)
+	return b
+
+
+static func soft_limit(x: float, ceiling: float) -> float:
+	var knee := ceiling * 0.7
+	var a := absf(x)
+	if a <= knee:
+		return x
+	var over := (a - knee) / (ceiling - knee)
+	return signf(x) * (knee + (ceiling - knee) * tanh(over))
+
+
+static func fade_head(b: PackedFloat32Array, seconds: float = 0.001) -> PackedFloat32Array:
+	var n := mini(int(seconds * RATE), b.size())
+	for j in n:
+		b[j] *= float(j) / n
+	return b

@@ -7,13 +7,32 @@ extends RefCounted
 const Synth = preload("res://scripts/audio/synth.gd")
 
 const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die", "boss",
-	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger"]
+	"igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap", "combo", "life_lost", "boss_stinger", "game_over", "victory"]
 const HICKS_PITCH := [1.0, 1.3, 0.78, 1.6]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
-const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4}
+const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1}
+## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
+## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
+const LOUDNESS_DB := {
+	"voice": -12.0,    # hicks, burp, life_lost, frog_yawn
+	"impact": -12.0,   # shot, hit, explode, enemy_die, frog_snap, igel_roll, boss
+	"ambient": -14.0,  # chili, water, igel_fart, frog_suck
+	"ui": -15.0,       # combo
+	"jingle": -13.0,   # boss_stinger, game_over, victory
+	"music": -17.0,    # loops (whole-loop RMS); fight stems share the full-mix gain
+}
+const CATEGORY := {
+	"hicks": "voice", "burp": "voice", "life_lost": "voice", "frog_yawn": "voice",
+	"shot": "impact", "hit": "impact", "explode": "impact", "enemy_die": "impact",
+	"frog_snap": "impact", "igel_roll": "impact", "boss": "impact",
+	"chili": "ambient", "water": "ambient", "igel_fart": "ambient", "frog_suck": "ambient",
+	"combo": "ui", "boss_stinger": "jingle", "game_over": "jingle", "victory": "jingle",
+}
+const PEAK_CEILING := 0.95
+
 ## Music: every track is 8 bars x 16 steps; value = samples per 16th step @ 22050 Hz
 ## (title ~138 BPM, fight ~165 BPM, boss phases ~150/170/189/210 BPM).
 const MUSIC_STEPS := 128
@@ -59,7 +78,8 @@ func make(key: String) -> PackedFloat32Array:
 		var parts := key.split("_")   # hicks, pN, vM
 		var p := int(parts[1].substr(1))
 		var v := int(parts[2].substr(1))
-		return _gen_hicks(rng, HICKS_PITCH[p % HICKS_PITCH.size()], p, v)
+		var h := _gen_hicks(rng, HICKS_PITCH[p % HICKS_PITCH.size()], p, v)
+		return Synth.fade_tail(Synth.loudness(Synth.fade_head(h, 0.0005), LOUDNESS_DB.voice, PEAK_CEILING), 0.005)
 	var cut := key.rfind("_v")
 	var sname := key.substr(0, cut)
 	var vv := int(key.substr(cut + 2))
@@ -67,7 +87,10 @@ func make(key: String) -> PackedFloat32Array:
 		push_warning("SfxGen: no generator for '%s'" % key)
 		return Synth.buf(0.05)
 	var b: PackedFloat32Array = call("_gen_" + sname, rng, vv)
-	return Synth.fade_tail(Synth.normalize(b))
+	Synth.normalize(b)
+	Synth.fade_head(b)
+	Synth.loudness(b, LOUDNESS_DB[CATEGORY.get(sname, "impact")], PEAK_CEILING)
+	return Synth.fade_tail(b)
 
 
 func make_wav(key: String) -> AudioStreamWAV:
@@ -442,6 +465,59 @@ func _gen_boss_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array
 	return b
 
 
+## Game-over jingle (~3 s, not looping): sad chromatic "wah wah wah wahhh", sinking bass,
+## then a tiny embarrassed hiccup.
+func _gen_game_over(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(3.2)
+	var mel := [67, 66, 65, 64]
+	var lens := [0.36, 0.36, 0.36, 1.3]
+	var at := 0.0
+	for i in mel.size():
+		var n := int(lens[i] * R)
+		var tone := PackedFloat32Array()
+		tone.resize(n)
+		var ph := 0.0
+		for q in n:
+			var t := float(q) / R
+			var f := Synth.midi_hz(mel[i])
+			if i == 3:
+				f *= 1.0 + 0.03 * sin(TAU * 5.5 * t) * minf(t / 0.2, 1.0) - 0.04 * t / lens[i]
+			else:
+				f *= 1.0 - 0.05 * t / lens[i]     # each note sags ("wah")
+			ph = fmod(ph + f / R, 1.0)
+			var e := minf(t / 0.02, 1.0) * minf(float(n - q) / (0.05 * R), 1.0) * (0.8 + 0.2 * sin(PI * minf(t / 0.3, 1.0)))
+			tone[q] = (Synth.osc(1, ph, 0.25) * 0.6 + Synth.osc(3, ph) * 0.4) * e
+		Synth.mix_into(b, tone, int(at * R), 0.5)
+		var bass := Synth.sweep(lens[i] - 0.02, Synth.midi_hz(mel[i] - 24), Synth.midi_hz(mel[i] - 25), 2, 0.01, lens[i] * 0.8)
+		Synth.mix_into(b, bass, int(at * R), 0.6)
+		Synth.mix_into(b, Synth.sweep(0.12, 150.0, 45.0, 0, 0.001, 0.05), int(at * R), 0.5)
+		at += lens[i]
+	# embarrassed hiccup + smaller echo
+	Synth.mix_into(b, Synth.sweep(0.08, 520.0, 1400.0, 1, 0.002, 0.03, 0.3), int((at + 0.15) * R), 0.55)
+	Synth.mix_into(b, Synth.sweep(0.06, 620.0, 1600.0, 1, 0.002, 0.025, 0.3), int((at + 0.42) * R), 0.3)
+	return b
+
+
+## Victory jingle (~2.3 s): upward arpeggio, trill, major chord, proud hiccup.
+func _gen_victory(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.4)
+	var arp := [60, 64, 67, 72, 76, 79]
+	for i in arp.size():
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(arp[i]), int(0.11 * R), 1, 0.25, false), int(i * 0.09 * R), 0.45)
+	var t0 := 0.6
+	for i in 6:   # trill
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(84 if i % 2 == 0 else 86), int(0.06 * R), 1, 0.125, false), int((t0 + i * 0.06) * R), 0.35)
+	var c0 := t0 + 0.4
+	for n in [72, 76, 79, 84]:
+		Synth.mix_into(b, Synth.sweep(1.1, Synth.midi_hz(n), Synth.midi_hz(n), 1, 0.01, 0.5, 0.5), int(c0 * R), 0.18)
+	Synth.mix_into(b, Synth.sweep(1.1, Synth.midi_hz(48), Synth.midi_hz(48), 2, 0.01, 0.6), int(c0 * R), 0.6)
+	Synth.mix_into(b, Synth.sweep(0.15, 160.0, 45.0, 0, 0.001, 0.06), int(c0 * R), 0.7)
+	Synth.mix_into(b, Synth.sweep(0.08, 600.0, 1600.0, 1, 0.002, 0.03, 0.3), int((c0 + 1.05) * R), 0.5)
+	return b
+
+
 # ---------------------------------------------------------------- music
 
 ## Renders a music track to PCM16 bytes (thread-safe; no Resources here).
@@ -450,6 +526,27 @@ func _gen_boss_stinger(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array
 func render_music_pcm(track: String = "title") -> PackedByteArray:
 	if not MUSIC_TRACKS.has(track):
 		track = "title"
+	var out := _render_raw(track)
+	var g := _track_gain(track, out)
+	for i in out.size():
+		out[i] = Synth.soft_limit(out[i] * g, PEAK_CEILING)
+	return Synth.to_pcm16(out)
+
+
+var _gain_cache := {}
+
+
+## Gain that brings the (full) track to LOUDNESS_DB.music; stems reuse the full-mix gain.
+func _track_gain(track: String, raw: PackedFloat32Array) -> float:
+	var key := "fight" if track.begins_with("fight") else track
+	if not _gain_cache.has(key):
+		var ref := raw if key == track else _render_raw(key)
+		_gain_cache[key] = db_to_linear(LOUDNESS_DB.music) / maxf(Synth.rms(ref), 0.0001)
+	return _gain_cache[key]
+
+
+## Raw (unscaled) loop; all notes are mixed with wrap-around so the loop is seamless.
+func _render_raw(track: String) -> PackedFloat32Array:
 	var STEP: int = MUSIC_TRACKS[track]
 	var out := PackedFloat32Array()
 	out.resize(STEP * MUSIC_STEPS)
@@ -462,13 +559,11 @@ func render_music_pcm(track: String = "title") -> PackedByteArray:
 		_song_fight(out, STEP, rng, track.substr(6) if track.length() > 5 else "all")
 	else:
 		_song_boss(out, STEP, rng, int(track.substr(6)))
-	for i in out.size():
-		out[i] = tanh(out[i] * 1.1) * 0.9
-	return Synth.to_pcm16(out)
+	return out
 
 
 func _hic_gag(out: PackedFloat32Array, at: int, gain: float = 0.25) -> void:
-	Synth.mix_into(out, Synth.sweep(0.07, 500.0, 1300.0, 1, 0.002, 0.03, 0.3), at, gain)
+	Synth.mix_wrap(out, Synth.sweep(0.07, 500.0, 1300.0, 1, 0.002, 0.03, 0.3), at, gain)
 
 
 ## Title: bouncy C-major tune, ~138 BPM.
@@ -493,23 +588,23 @@ func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 			if note > 0:
 				var duty := 0.25 if bar < 4 else 0.125
 				var tone := _chip_note(Synth.midi_hz(note), STEP * 2 - 200, 1, duty, true)
-				Synth.mix_into(out, tone, bar_off + e * 2 * STEP, 0.22)
+				Synth.mix_wrap(out, tone, bar_off + e * 2 * STEP, 0.22)
 		# bass (triangle, 8ths, octave bounce)
 		for e in 8:
 			var bn: int = roots[bar] + (12 if e % 2 == 1 else 0)
 			var bt := _chip_note(Synth.midi_hz(bn), STEP * 2 - 300, 2, 0.5, false)
-			Synth.mix_into(out, bt, bar_off + e * 2 * STEP, 0.38)
+			Synth.mix_wrap(out, bt, bar_off + e * 2 * STEP, 0.38)
 		# drums
 		for s in 16:
 			var at: int = bar_off + s * STEP
 			if s == 0 or s == 8 or (s == 10 and bar % 2 == 1):
-				Synth.mix_into(out, _kick(), at, 0.6)
+				Synth.mix_wrap(out, _kick(), at, 0.6)
 			if s == 4 or s == 12 or (bar == 7 and s >= 13):
-				Synth.mix_into(out, _snare(rng), at, 0.3)
+				Synth.mix_wrap(out, _snare(rng), at, 0.3)
 			if s % 2 == 0:
-				Synth.mix_into(out, _hat(rng, 0.012), at, 0.12)
+				Synth.mix_wrap(out, _hat(rng, 0.012), at, 0.12)
 			elif s % 4 == 3:
-				Synth.mix_into(out, _hat(rng, 0.03), at, 0.08)
+				Synth.mix_wrap(out, _hat(rng, 0.03), at, 0.08)
 		if bar == 3 or bar == 7:
 			_hic_gag(out, bar_off + 14 * STEP)
 
@@ -543,33 +638,33 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 			if do_lead:
 				var n: int = tones[arp[(s + bar) % 16] % tones.size()]
 				var g := 0.2 if s % 4 == 0 else 0.13
-				Synth.mix_into(out, _chip_note(Synth.midi_hz(n), STEP - 150, 1, 0.125, s % 8 == 0), at, g)
+				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(n), STEP - 150, 1, 0.125, s % 8 == 0), at, g)
 			if do_base:
 				if s % 2 == 0:
 					var bn: int = r - 12 + (12 if s % 4 == 2 else 0)
-					Synth.mix_into(out, _chip_note(Synth.midi_hz(bn), STEP * 2 - 250, 2, 0.5, false), at, 0.42)
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(bn), STEP * 2 - 250, 2, 0.5, false), at, 0.42)
 				if s % 4 == 0:
-					Synth.mix_into(out, _kick(), at, 0.65)
+					Synth.mix_wrap(out, _kick(), at, 0.65)
 				if s == 4 or s == 12 or (bar == 7 and s >= 12):
-					Synth.mix_into(out, _snare(rb), at, 0.3)
+					Synth.mix_wrap(out, _snare(rb), at, 0.3)
 				if s % 2 == 0:
-					Synth.mix_into(out, _hat(rb, 0.01), at, 0.08)
+					Synth.mix_wrap(out, _hat(rb, 0.01), at, 0.08)
 			if do_extra:
 				if s % 2 == 1:
-					Synth.mix_into(out, _hat(re, 0.02), at, 0.08)
+					Synth.mix_wrap(out, _hat(re, 0.02), at, 0.08)
 				if (s == 6 or s == 14) and bar % 2 == 1:
-					Synth.mix_into(out, _snare(re), at, 0.16)   # clap-ish
+					Synth.mix_wrap(out, _snare(re), at, 0.16)   # clap-ish
 		if do_extra:
 			var mel := [r + 36 + 7, r + 36 + third]
 			for h in 2:
-				Synth.mix_into(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
+				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
 		if do_gag:
 			# hiccup blips answering the beat + a burpy low "bwomp" every 2 bars
 			_hic_gag(out, bar_off + 15 * STEP, 0.22)
 			if bar % 2 == 0:
 				_hic_gag(out, bar_off + 7 * STEP, 0.15)
 			else:
-				Synth.mix_into(out, Synth.sweep(0.18, Synth.midi_hz(r - 5), Synth.midi_hz(r - 17), 3, 0.005, 0.08), bar_off + 10 * STEP, 0.25)
+				Synth.mix_wrap(out, Synth.sweep(0.18, Synth.midi_hz(r - 5), Synth.midi_hz(r - 17), 3, 0.005, 0.08), bar_off + 10 * STEP, 0.25)
 
 
 ## Boss: menacing E-phrygian; same notes per phase, only tempo/density rise.
@@ -593,20 +688,20 @@ func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, 
 			var at: int = bar_off + s * STEP
 			# chugging 16th square bass
 			var bn: int = r - 12 + (7 if s % 8 == 6 else 0)
-			Synth.mix_into(out, _chip_note(Synth.midi_hz(bn), STEP - 200, 1, 0.5, false), at, 0.2)
+			Synth.mix_wrap(out, _chip_note(Synth.midi_hz(bn), STEP - 200, 1, 0.5, false), at, 0.2)
 			if s % 4 == 0 or (s == 14 and phase >= 2) or (s == 7 and phase >= 3):
-				Synth.mix_into(out, _kick(), at, 0.7)
+				Synth.mix_wrap(out, _kick(), at, 0.7)
 			if s == 4 or s == 12 or (phase >= 4 and s == 15):
-				Synth.mix_into(out, _snare(rng), at, 0.34)
+				Synth.mix_wrap(out, _snare(rng), at, 0.34)
 			if phase >= 3 or s % 2 == 0:
-				Synth.mix_into(out, _hat(rng, 0.01), at, 0.09)
+				Synth.mix_wrap(out, _hat(rng, 0.01), at, 0.09)
 		for e in 8:
 			var note: int = lead[bar][e]
 			if note > 0:
 				var tone := _chip_note(Synth.midi_hz(note + (12 if phase >= 4 else 0)), STEP * 2 - 200, 1, 0.25, false)
-				Synth.mix_into(out, tone, bar_off + e * 2 * STEP, 0.2)
+				Synth.mix_wrap(out, tone, bar_off + e * 2 * STEP, 0.2)
 		# tritone stab at bar start
-		Synth.mix_into(out, _chip_note(Synth.midi_hz(r + 18), STEP * 3, 3, 0.5, false), bar_off, 0.1 + 0.03 * phase)
+		Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r + 18), STEP * 3, 3, 0.5, false), bar_off, 0.1 + 0.03 * phase)
 		if bar == 7 or (phase >= 3 and bar == 3):
 			_hic_gag(out, bar_off + 14 * STEP, 0.25)
 
