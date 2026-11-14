@@ -12,7 +12,33 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause",
 	"mega_hicks", "overheat",
 	"mole_dig", "mole_emerge", "mole_warn", "mole_burp"]
-const HICKS_PITCH := [1.0, 1.3, 0.78, 1.6]
+## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
+## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
+##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
+##   P3 "hupp" low, buzzy/dark, sub, often double   P4 "heck" nasal, raspy, sharp "ck"
+const PLAYER_VOICES := [
+	{"name": "hic", "pitch": 1.0, "f0": [165.0, 205.0], "glide": [0.6, 1.0], "vowels": [[330.0, 2100.0], [380.0, 1900.0]],
+		"f1_glide": 1.35, "saw": 0.6, "duty": [0.25, 0.35], "vib": [0.0, 0.02], "vib_rate": [18.0, 24.0],
+		"attack": 0.006, "decay": 0.35, "dur": [0.15, 0.21], "stop": [0.75, 0.85], "double": 0.15,
+		"double_pitch": 1.12, "double_gap": 1.15, "rasp": 0.0, "nasal": 0.0, "sub": 0.0,
+		"click": 0.45, "click_cut": 0.3, "click_len": 0.003, "whistle": 1.0, "f2_gain": 1.4},
+	{"name": "hiip", "pitch": 1.45, "f0": [180.0, 220.0], "glide": [1.1, 1.6], "vowels": [[270.0, 2800.0], [300.0, 3100.0]],
+		"f1_glide": 1.2, "saw": 0.3, "duty": [0.1, 0.16], "vib": [0.04, 0.07], "vib_rate": [28.0, 36.0],
+		"attack": 0.004, "decay": 0.15, "dur": [0.2, 0.27], "stop": [0.84, 0.92], "double": 0.1,
+		"double_pitch": 1.2, "double_gap": 1.1, "rasp": 0.0, "nasal": 0.0, "sub": 0.0,
+		"click": 0.3, "click_cut": 0.5, "click_len": 0.002, "whistle": 1.25, "f2_gain": 2.2},
+	{"name": "hupp", "pitch": 0.68, "f0": [160.0, 200.0], "glide": [0.15, 0.4], "vowels": [[330.0, 800.0], [380.0, 900.0]],
+		"f1_glide": 1.1, "saw": 0.9, "duty": [0.4, 0.5], "vib": [0.0, 0.01], "vib_rate": [8.0, 12.0],
+		"attack": 0.012, "decay": 0.55, "dur": [0.13, 0.18], "stop": [0.62, 0.72], "double": 0.3,
+		"double_pitch": 0.95, "double_gap": 1.3, "rasp": 0.0, "nasal": 0.0, "sub": 1.0,
+		"click": 0.8, "click_cut": 0.08, "click_len": 0.006, "whistle": 0.75, "f2_gain": 0.5},
+	{"name": "heck", "pitch": 1.15, "f0": [235.0, 275.0], "glide": [0.4, 0.7], "vowels": [[560.0, 1800.0], [520.0, 1700.0]],
+		"f1_glide": 1.25, "saw": 0.5, "duty": [0.4, 0.48], "vib": [0.02, 0.04], "vib_rate": [10.0, 14.0],
+		"attack": 0.005, "decay": 0.3, "dur": [0.14, 0.2], "stop": [0.7, 0.8], "double": 0.2,
+		"double_pitch": 1.05, "double_gap": 1.15, "rasp": 0.35, "nasal": 0.5, "sub": 0.0,
+		"click": 0.8, "click_cut": 0.7, "click_len": 0.005, "whistle": 1.1, "f2_gain": 2.0},
+]
+const HICKS_PITCH := [1.0, 1.45, 0.68, 1.15]
 const HICKS_PLAYERS := 4
 const HICKS_VARIANTS := 5
 const SFX_VARIANTS := 3
@@ -20,7 +46,7 @@ const SFX_VARIANTS := 3
 const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
 	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 8,   # player p uses variants 2p, 2p+1 (voice pitch per player)
-	"overheat": 4,
+	"overheat": 8,     # v = 2*player + urgent (0 = >=70 % steam burst, 1 = >=90 % kettle + alarm)
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 2, "mole_burp": 3}     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
@@ -134,68 +160,94 @@ func make_music_wav(track: String = "title") -> AudioStreamWAV:
 ## Hiccup: glottal click, voiced "ick/hup" with formants and upward pitch glide,
 ## abrupt glottal stop, tiny "k" click. Sometimes a double "hic-hic".
 func _gen_hicks(rng: RandomNumberGenerator, mul: float, player: int, variant: int) -> PackedFloat32Array:
-	var dur := rng.randf_range(0.15, 0.24)
-	var double := variant == 4 or rng.randf() < 0.15
+	var vc: Dictionary = PLAYER_VOICES[player % PLAYER_VOICES.size()]
+	var dr: Array = vc.dur
+	var dur := rng.randf_range(dr[0], dr[1])
+	var double := variant == 4 or rng.randf() < float(vc.double)
 	var total := dur * (2.1 if double else 1.0) + 0.05
 	var out := Synth.buf(total)
 	var one := _hicks_once(rng, mul, player, dur)
 	Synth.mix_into(out, one, 0)
 	if double:
-		var two := _hicks_once(rng, mul * 1.12, player, dur * 0.8)
-		Synth.mix_into(out, two, int(dur * 1.15 * Synth.RATE), 0.8)
+		var two := _hicks_once(rng, mul * float(vc.double_pitch), player, dur * 0.8)
+		Synth.mix_into(out, two, int(dur * float(vc.double_gap) * Synth.RATE), 0.8)
 	return Synth.fade_tail(Synth.normalize(out, 0.92), 0.005)
 
 
+## One hiccup in player `player`'s voice (see PLAYER_VOICES); `mul` = pitch multiplier.
 func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float) -> PackedFloat32Array:
 	var R := Synth.RATE
+	var vc: Dictionary = PLAYER_VOICES[player % PLAYER_VOICES.size()]
 	var n := int(dur * R)
 	var src := PackedFloat32Array()
 	src.resize(n)
-	var f0 := rng.randf_range(170.0, 250.0) * mul
-	var glide := rng.randf_range(0.5, 1.3)          # how far the pitch shoots up
-	var vib_rate := rng.randf_range(18.0, 35.0)
-	var vib_depth := rng.randf_range(0.0, 0.06)
-	var stop_at := rng.randf_range(0.7, 0.88)       # glottal stop position
-	var duty := rng.randf_range(0.15, 0.4)
+	var f0: float = rng.randf_range(vc.f0[0], vc.f0[1]) * mul
+	var glide: float = rng.randf_range(vc.glide[0], vc.glide[1])     # how far the pitch shoots up
+	var vib_rate: float = rng.randf_range(vc.vib_rate[0], vc.vib_rate[1])
+	var vib_depth: float = rng.randf_range(vc.vib[0], vc.vib[1])
+	var stop_at: float = rng.randf_range(vc.stop[0], vc.stop[1])     # glottal stop position
+	var duty: float = rng.randf_range(vc.duty[0], vc.duty[1])
+	var saw: float = vc.saw
+	var rasp: float = vc.rasp
+	var sub: float = vc.sub
+	var attack: float = vc.attack
+	var decay: float = vc.decay
 	var ph := 0.0
+	var sub_v := PackedFloat32Array()
+	sub_v.resize(n)
+	var odd := false
 	for i in n:
 		var t := float(i) / R
 		var k := float(i) / n
 		var f := f0 * (1.0 + glide * pow(k, 0.55)) * (1.0 + vib_depth * sin(TAU * vib_rate * t))
+		var prev_ph := ph
 		ph = fmod(ph + f / R, 1.0)
-		var s := Synth.osc(3, ph) * 0.6 + Synth.osc(1, ph, duty) * 0.4
-		var e := minf(t / 0.006, 1.0)
+		var s := Synth.osc(3, ph) * saw + (Synth.osc(1, ph, duty) - (2.0 * duty - 1.0)) * (1.0 - saw)   # DC-free pulse
+		if rasp > 0.0:
+			# scratchy: period-doubling (every other cycle quieter) + breath noise
+			if ph < prev_ph:
+				odd = not odd
+			s *= 1.0 - rasp * (0.6 if odd else 0.0)
+			s += rng.randf_range(-1.0, 1.0) * rasp * 0.35
+		var e := minf(t / attack, 1.0)
 		if k > stop_at:
 			e *= maxf(0.0, 1.0 - (k - stop_at) / 0.04 * dur)  # abrupt choke
 			e *= maxf(0.0, 1.0 - (t - stop_at * dur) / 0.006)
 		else:
-			e *= 1.0 - 0.35 * k
+			e *= 1.0 - decay * k
 		src[i] = s * e
-	# vowel flavour per player + random: "ick", "hup", "eek", "uk"
-	var vowels := [[300.0, 2300.0], [550.0, 1000.0], [270.0, 2700.0], [380.0, 900.0]]
-	var vw: Array = vowels[(player + rng.randi() % 2) % vowels.size()]
-	var f1: float = vw[0] * rng.randf_range(0.85, 1.2) * sqrt(mul)
-	var f2: float = vw[1] * rng.randf_range(0.85, 1.15) * sqrt(mul)
-	var a := Synth.resonate(src, f1, f1 * 1.4, 90.0)
+		sub_v[i] = sin(TAU * ph * 0.5) * e if sub > 0.0 else 0.0
+	var vowels: Array = vc.vowels
+	var vw: Array = vowels[rng.randi() % vowels.size()]
+	var f1: float = vw[0] * rng.randf_range(0.9, 1.12) * sqrt(mul)
+	var f2: float = vw[1] * rng.randf_range(0.9, 1.1) * sqrt(mul)
+	var a := Synth.resonate(src, f1, f1 * float(vc.f1_glide), 90.0)
 	var b := Synth.resonate(src, f2, f2 * 1.15, 160.0)
+	var nas := Synth.resonate(src, 260.0, 280.0, 60.0) if float(vc.nasal) > 0.0 else PackedFloat32Array()
 	var out := PackedFloat32Array()
 	out.resize(n + int(0.03 * R))
 	for i in n:
-		out[i] = a[i] * 1.0 + b[i] * 0.7 + src[i] * 0.04
+		out[i] = a[i] * (1.0 - 0.5 * float(vc.nasal)) + b[i] * 0.7 * float(vc.f2_gain) + src[i] * 0.04
+		if nas.size() > 0:
+			out[i] += nas[i] * float(vc.nasal) * 0.8
+		out[i] += sub_v[i] * sub * 0.03
 	# normalise voiced part before adding clicks so click level is predictable
 	Synth.normalize(out, 0.8)
 	# glottal onset click
 	for i in int(0.004 * R):
 		out[i] += rng.randf_range(-1.0, 1.0) * exp(-float(i) / (0.0012 * R)) * 0.7
 	out[0] += 0.6
-	# little "k" click right after the stop
+	# consonant click right after the stop: "c"/"p"/"k" (brightness + length per voice)
 	var kpos := int(stop_at * dur * R + 0.004 * R)
 	var lp := 0.0
-	for i in int(0.012 * R):
+	var cut: float = vc.click_cut
+	var klen: float = vc.click_len
+	for i in int(klen * 4.0 * R):
 		if kpos + i < out.size():
 			var w := rng.randf_range(-1.0, 1.0)
-			lp += (w - lp) * 0.3
-			out[kpos + i] += (w - lp) * exp(-float(i) / (0.003 * R)) * 0.45
+			lp += (w - lp) * cut
+			var x := (w - lp) if cut > 0.2 else lp * 3.0
+			out[kpos + i] += x * exp(-float(i) / (klen * R)) * float(vc.click)
 	return out
 
 
@@ -753,15 +805,23 @@ func _gen_overheat(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		hiss[i] = x - prev
 		prev = x
 	Synth.mix_into(b, hiss, 0, 0.6)
-	if v < 2:
-		Synth.mix_into(b, Synth.sweep(0.3, rng.randf_range(1600.0, 1900.0), rng.randf_range(2400.0, 2800.0), 0, 0.03, 0.15), int(0.08 * R), 0.35)
+	var p := (v / 2) % PLAYER_VOICES.size()
+	var vc: Dictionary = PLAYER_VOICES[p]
+	var wm: float = vc.whistle   # player colour: whistle pitch + timbre
+	var wave := 2 if vc.sub > 0.0 else (1 if vc.rasp > 0.0 else 0)
+	if v % 2 == 0:
+		Synth.mix_into(b, Synth.sweep(0.3, rng.randf_range(1600.0, 1900.0) * wm, rng.randf_range(2400.0, 2800.0) * wm, wave, 0.03, 0.15, 0.3), int(0.08 * R), 0.35 if wave == 0 else 0.25)
 	else:
-		var f := rng.randf_range(2300.0, 2600.0)
+		var f := rng.randf_range(2300.0, 2600.0) * wm
 		var wh := PackedFloat32Array()
 		wh.resize(int(0.55 * R))
 		for i in wh.size():
 			var t := float(i) / R
-			wh[i] = (sin(TAU * f * t * (1.0 + 0.01 * sin(TAU * 7.0 * t))) + 0.5 * sin(TAU * f * 1.012 * t)) * minf(t / 0.05, 1.0) * minf((0.55 - t) / 0.05, 1.0)
+			var vib: float = 0.01 + 0.02 * float(vc.vib[1]) / 0.07
+			var w0 := sin(TAU * f * t * (1.0 + vib * sin(TAU * float(vc.vib_rate[0]) * 0.3 * t)))
+			if wave == 1:
+				w0 = signf(w0) * 0.6 + w0 * 0.4   # raspy
+			wh[i] = (w0 + 0.5 * sin(TAU * f * 1.012 * t)) * minf(t / 0.05, 1.0) * minf((0.55 - t) / 0.05, 1.0)
 		Synth.mix_into(b, wh, 0, 0.25)
 		for k in 3:
 			Synth.mix_into(b, _chip_note(1050.0, int(0.07 * R), 1, 0.5, false), int((0.05 + k * 0.15) * R), 0.35)
