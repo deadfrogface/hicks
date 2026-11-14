@@ -689,6 +689,59 @@ func chain_lightning(a, b, pid_a: int = 0, pid_b: int = 1, col: Color = Color.WH
 	ring(pa, ca, 1.4)
 	ring(pb, cb, 1.4)
 	shake(0.18)
+	_spawn_bolt(pa, pb, ca, cb)
+
+## Core-Hook 3er/4er-Kette: pts = Array von Vector3/Node3D (Spieler), geschlossener Dreieck/Viereck-Blitz
+## + leuchtende Flaeche, Ringe an allen Ecken, Mitte-Explosion. Fx.chain_poly(pts, col)
+func chain_poly(pts: Array, col: Color = Color.WHITE) -> void:
+	var ps: Array[Vector3] = []
+	for p in pts:
+		if p is Node3D and is_instance_valid(p):
+			ps.append((p as Node3D).global_position + Vector3.UP * 0.9)
+		elif p is Vector3:
+			ps.append(p as Vector3)
+	var n := ps.size()
+	if n < 2:
+		return
+	var c := Vector3.ZERO
+	for p: Vector3 in ps:
+		c += p
+		ring(p, col, 1.6)
+		burst(p, col.lightened(0.4), 8)
+	c /= float(n)
+	burst(c, col.lightened(0.5), 14 + n * 4)
+	ring(c, col.lightened(0.3), 2.0 + n)
+	shake(0.2 + 0.06 * n)
+	for i in n:
+		if n == 2 and i == 1:
+			break
+		_spawn_bolt(ps[i], ps[(i + 1) % n], col, col.lightened(0.2))
+	if FxModels._HL or n < 3:
+		return
+	var fill := MeshInstance3D.new()
+	fill.name = "ChainFill"
+	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in n:
+		for v: Vector3 in [c, ps[i], ps[(i + 1) % n]]:
+			im.surface_set_color(Color(col.r, col.g, col.b, 0.35))
+			im.surface_add_vertex(Vector3(v.x, 0.08, v.z))
+	im.surface_end()
+	fill.mesh = im
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fill.material_override = m
+	_fx_parent().add_child(fill)
+	var tw := fill.create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.45).from(1.0)
+	tw.tween_callback(fill.queue_free)
+
+func _spawn_bolt(pa: Vector3, pb: Vector3, ca: Color, cb: Color) -> void:
 	if FxModels._HL:
 		return
 	var holder := Node3D.new()

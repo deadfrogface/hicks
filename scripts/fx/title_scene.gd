@@ -10,6 +10,9 @@ var _next_hop: Array[float] = [0.8, 1.6, 2.3, 3.1]
 var _spots: Array[OmniLight3D] = []
 var _t := 0.0
 var _last_beat := -1
+var _beat_n := 0
+var _bar_kick := 0.0
+var _sx: Node
 
 func _ready() -> void:
 	var cam := Camera3D.new()
@@ -55,6 +58,26 @@ func _ready() -> void:
 		sp.position = Vector3(-4.0 + i * 4.0, 2.5, 2.0)
 		add_child(sp)
 		_spots.append(sp)
+	_sx = get_node_or_null("/root/Sfx")
+	if _sx and _sx.has_signal("bar"):
+		_sx.connect("bar", _on_bar)
+	if _sx and _sx.has_signal("beat"):
+		_sx.connect("beat", func(n: int) -> void: _beat_n = n)
+
+## Sfx-Bar-Hook: jeder 4. Takt = Gruppen-Hicks (alle hopsen gleichzeitig), sonst Licht-Flash
+func _on_bar(n: int) -> void:
+	_bar_kick = 1.0
+	if n % 4 == 3:
+		for i in _figs.size():
+			_hop[i] = 1.0
+			_next_hop[i] = randf_range(2.0, 4.0)
+			Fx._hicks_bubbles(_figs[i].global_position + Vector3.UP * 1.3, Fx.player_color(i))
+
+## Beat-Zaehler + Phase: bevorzugt Sfx-Beatclock (folgt Tempo/Loop), sonst Musikposition / eigene Uhr
+func _beat_pos() -> float:
+	if _sx and _sx.has_method("get_bpm") and float(_sx.call("get_bpm")) > 0.0:
+		return float(_beat_n) + float(_sx.call("get_beat_phase"))
+	return _beat_time() / BEAT
 
 func _beat_time() -> float:
 	var sx := get_node_or_null("/root/Sfx")
@@ -66,7 +89,8 @@ func _beat_time() -> float:
 
 func _process(d: float) -> void:
 	_t += d
-	var bt := _beat_time() / BEAT
+	var bt := _beat_pos()
+	_bar_kick = maxf(0.0, _bar_kick - d * 2.5)
 	var ph := fmod(bt, 1.0)
 	var b := int(bt)
 	var kick := pow(1.0 - ph, 3.0)
@@ -91,5 +115,5 @@ func _process(d: float) -> void:
 			_spots[k].light_color = cols[(b + k) % cols.size()]
 	for k in _spots.size():
 		var sp := _spots[k]
-		sp.light_energy = 0.4 + kick * 1.4
+		sp.light_energy = 0.4 + kick * 1.4 + _bar_kick * 1.2
 		sp.position.x = -4.0 + k * 4.0 + sin(_t * 0.9 + k * 2.1) * 1.5
