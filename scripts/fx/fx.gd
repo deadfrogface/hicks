@@ -570,6 +570,52 @@ func build_popcorn_korn() -> Node3D: return _self_anim(FxModels.outline(FxModels
 func build_rutsch_kugel() -> Node3D: return FxModels.outline(FxModels.rutsch_kugel(), 0.045, Color(0.05, 0.08, 0.25))
 func animate_rutsch_kugel(model: Node3D, state: int = 0, spin: float = 0.0) -> void:
 	FxModels.animate_rutsch_kugel(model, state, spin, _time)
+	if state != 2 or FxModels._HL or not model.is_inside_tree(): return
+	var p := model.global_position
+	var lp = model.get_meta("fx_lp", null)
+	if lp == null or not (lp is Vector3): model.set_meta("fx_lp", p); return
+	var d: Vector3 = p - (lp as Vector3); d.y = 0
+	if d.length() < 0.7: return
+	model.set_meta("fx_lp", p)
+	if d.length() > 4.0: return
+	_ice_trail((lp as Vector3) + d * 0.5, d)
+
+var _trail: Array = []
+var _trail_i := 0
+var _trail_mat: StandardMaterial3D
+func _ice_trail(pos: Vector3, d: Vector3) -> void:
+	var mi: MeshInstance3D
+	if _trail.size() < 40:
+		if _trail_mat == null:
+			_trail_mat = StandardMaterial3D.new()
+			_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_trail_mat.vertex_color_use_as_albedo = true
+		mi = MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(1, 0.01, 1)
+		mi.mesh = bm
+		mi.material_override = _trail_mat.duplicate()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fx_parent().add_child(mi)
+		_trail.append(mi)
+	else:
+		var v = _trail[_trail_i % 40]
+		_trail_i += 1
+		if not is_instance_valid(v):
+			_trail.clear(); _trail_i = 0
+			return
+		mi = v
+	var m := mi.material_override as StandardMaterial3D
+	m.albedo_color = Color(1, 1, 1, 0.85)
+	mi.global_position = Vector3(pos.x, 0.02, pos.z)
+	mi.rotation = Vector3(0, atan2(d.x, d.z), 0)
+	mi.scale = Vector3(0.9, 1, d.length() + 0.15)
+	mi.visible = true
+	var tw := mi.create_tween()
+	tw.tween_property(m, "albedo_color", Color(0.92, 0.98, 1.0, 0.7), 0.25)
+	tw.tween_interval(2.2)
+	tw.tween_property(m, "albedo_color:a", 0.0, 1.2)
+	tw.parallel().tween_property(mi, "scale:x", 0.4, 1.2)
 func build_zausel(tier: int = 2) -> Node3D: return FxModels.outline(FxModels.zausel(tier), 0.03)
 func animate_zausel(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_zausel(model, state, rage, _time)
