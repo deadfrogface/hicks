@@ -29,6 +29,9 @@ const PERKS := {
 	"hicks": {"name": "HICKS-RATE", "desc": "+12% schneller hicksen"},
 	"chili": {"name": "CHILI-DAUER", "desc": "Chili-Tempo haelt 35% laenger"},
 	"revive": {"name": "REVIVE-SPEED", "desc": "+35% schneller wiederbeleben"},
+	"range": {"name": "KETTEN-REICHWEITE", "desc": "+25% Hicks-Ketten-Reichweite"},
+	"water": {"name": "WASSER-KUEHLUNG", "desc": "Wasser kuehlt 30% mehr"},
+	"hp": {"name": "MAX-HP", "desc": "+20 max. HP"},
 }
 var _perk_wave := -1
 var perk_pending := {}   # pid -> ids offered
@@ -316,13 +319,27 @@ func _on_player_joined(pid: int) -> void:
 		if waves and waves.has_method("start"):
 			waves.start()
 
+static func _perk_of(p: Node, id: String) -> int:
+	return p.perk(id) if p.has_method("perk") else 0
+
+## Run stats per player (also emitted as run_stats_ready right before game_over).
+## Array of {pid, kills, hicks, revives, score, perks}
+signal run_stats_ready(stats: Array)
+func run_stats() -> Array:
+	var out := []
+	for pid in players.keys():
+		var p = players.get(pid)
+		if not is_instance_valid(p): continue
+		out.append({"pid": pid, "kills": int(p.get("kills")), "hicks": int(p.get("hicks_n")), "revives": int(p.get("revives_n")), "score": int(p.get("score")), "perks": (p.get("perks") as Dictionary).duplicate()})
+	return out
+
 func _on_hiccup(p: Node) -> void:
 	if not is_instance_valid(p) or not p.alive: return
 	var now := Time.get_ticks_msec() / 1000.0
 	var grp: Array = []
 	for o in get_tree().get_nodes_in_group("players"):
 		if o == p or not o.alive: continue
-		if now - float(_last_hick.get(o.pid, -9.0)) <= CHAIN_WINDOW and dist_xz(o.global_position, p.global_position) <= CHAIN_RANGE:
+		if now - float(_last_hick.get(o.pid, -9.0)) <= CHAIN_WINDOW and dist_xz(o.global_position, p.global_position) <= CHAIN_RANGE * (1.0 + 0.25 * maxi(_perk_of(o, "range"), _perk_of(p, "range"))):
 			grp.append(o)
 	_last_hick[p.pid] = now
 	if grp.is_empty(): return
@@ -602,6 +619,7 @@ func offer_perks() -> void:
 		if not is_instance_valid(p): continue
 		var ids: Array = PERKS.keys()
 		ids.shuffle()
+		ids = ids.slice(0, 3)   # 1 aus 3
 		perk_pending[pid] = ids
 		perk_offer.emit(pid, ids)
 		get_tree().create_timer(PERK_TIMEOUT, false).timeout.connect(_perk_timeout.bind(pid, ids))
@@ -666,6 +684,7 @@ func combo_left() -> float:
 func _record_highscore() -> void:
 	if _hs_recorded or not started: return
 	_hs_recorded = true
+	run_stats_ready.emit(run_stats())
 	var w: int = int(waves.get("wave")) if waves and waves.get("wave") != null else 0
 	HighscoreScript.record(mode_name(), total_score(), w, best_combo, players.size())
 

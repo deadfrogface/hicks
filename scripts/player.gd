@@ -43,6 +43,9 @@ var invuln := 0.0
 var visual: Node3D
 var score := 0
 var kills := 0
+## Run stats (game.run_stats()): hiccup shots fired, teammates revived.
+var hicks_n := 0
+var revives_n := 0
 var _streak := 0
 var _streak_t := 0.0
 ## Combo-Hicks: 3 hiccups within MEGA_WINDOW -> next salvo is a MEGA-HICKS (piercing, big)
@@ -77,10 +80,14 @@ const REVIVE_STEP := 0.75
 const REVIVE_MAX := 4.25
 var downs := 0
 ## Perks (game.choose_perk): level per id. hicks: hiccup rate, chili: tempo decay slower, revive: helping speed.
-var perks := {"hicks": 0, "chili": 0, "revive": 0}
+var perks := {"hicks": 0, "chili": 0, "revive": 0, "range": 0, "water": 0, "hp": 0}
 func add_perk(id: String) -> int:
 	perks[id] = int(perks.get(id, 0)) + 1
+	if id == "hp":
+		max_hp += HP_PERK
+		hp = minf(hp + HP_PERK, max_hp)
 	return perks[id]
+const HP_PERK := 20.0
 func perk(id: String) -> int:
 	return int(perks.get(id, 0))
 
@@ -243,7 +250,7 @@ func eat_chili() -> void:
 func drink_water() -> void:
 	_rum("water")
 	waters -= 1
-	heat = maxf(0.0, heat - 40.0)
+	heat = maxf(0.0, heat - 40.0 * (1.0 + 0.3 * perk("water")))
 	tempo = maxf(tempo - 0.5, 0.45)
 	Sfx.play("water", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("40a0ff"), 10])
@@ -316,6 +323,7 @@ func do_hiccup() -> void:
 		get_parent().add_child(b)
 	if mega: _mega_shot()
 	vel -= aim * (9.0 if mega else 5.5)
+	hicks_n += 1
 	hiccup.emit(self)
 	Sfx.play("hicks", self, pid)
 	Sfx.play("shot", self, pid)
@@ -425,6 +433,7 @@ func _hicking_at_me(q: Node) -> bool:
 	var ht: Array = q.get("_hick_times")
 	return ht != null and not ht.is_empty() and float(q.get("_now")) - float(ht[-1]) < 1.0
 
+var _reviver: Node
 func _downed(dt: float) -> void:
 	var helper := false
 	var ranged := false
@@ -433,14 +442,17 @@ func _downed(dt: float) -> void:
 	for q in get_tree().get_nodes_in_group("players"):
 		if G.dist_xz(q.global_position, global_position) < REVIVE_RANGE:
 			helper = true
+			_reviver = q
 			if q.has_method("perk"): rate = maxf(rate, 1.0 + 0.35 * q.perk("revive"))
 		elif game and game.has_method("hick_revive_ready") and game.hick_revive_ready() and _hicking_at_me(q):
 			ranged = true
+			if not helper: _reviver = q
 	if (helper or ranged) and not (game and game.over):
 		revive_t += dt * rate
 		_hick_revive = ranged and not helper
 		if revive_t >= (revive_time() if helper else HICK_REVIVE_TIME):
 			if _hick_revive and game and game.has_method("use_hick_revive"): game.use_hick_revive(self)
+			if is_instance_valid(_reviver) and _reviver != self: _reviver.revives_n += 1
 			revive()
 	else:
 		revive_t = maxf(0.0, revive_t - dt)
