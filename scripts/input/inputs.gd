@@ -1225,6 +1225,14 @@ func _bot_think(pid: int) -> void:
 	var pk = _nearest("pickups", pos, 12.0)
 	if pk:
 		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * 0.8
+	# Koop-Revive: umgefallenen Mitspieler (Gruppe downed) bis ~5 m anlaufen und anhicksen (zielen)
+	var dn = _nearest("downed", pos, 22.0)
+	if dn and dn != n:
+		var tv := Vector2(dn.global_position.x - pos.x, dn.global_position.z - pos.z)
+		var td := tv.length()
+		if td > 0.05:
+			b["aim"] = tv / td
+			mv = tv / td * (1.0 if td > 5.0 else 0.15) + mv * 0.2
 	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
 	# Menschlich: Reaktionszeit + nicht jede Gefahr wird bemerkt (HICKS_BOT_SKILL 0..1, Std 0.7)
 	var dl := _dangers()
