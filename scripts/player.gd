@@ -70,6 +70,14 @@ const REVIVE_RANGE := 1.8
 const REVIVE_STEP := 0.75
 const REVIVE_MAX := 4.25
 var downs := 0
+## Perks (game.choose_perk): level per id. hicks: hiccup rate, chili: tempo decay slower, revive: helping speed.
+var perks := {"hicks": 0, "chili": 0, "revive": 0}
+func add_perk(id: String) -> int:
+	perks[id] = int(perks.get(id, 0)) + 1
+	return perks[id]
+func perk(id: String) -> int:
+	return int(perks.get(id, 0))
+
 func revive_time() -> float:
 	return minf(REVIVE_MAX, REVIVE_TIME + REVIVE_STEP * maxi(0, downs - 1))
 
@@ -120,7 +128,7 @@ func _fallback_visual() -> Node3D:
 	return v
 
 func _next_hiccup() -> void:
-	hick_interval = randf_range(HICK_MIN, HICK_MAX) / tempo / (2.0 if sour_t > 0.0 else 1.0)
+	hick_interval = randf_range(HICK_MIN, HICK_MAX) / tempo / (2.0 if sour_t > 0.0 else 1.0) / (1.0 + 0.12 * perk("hicks"))
 	hick_timer = hick_interval
 
 func hick_progress() -> float:
@@ -186,7 +194,7 @@ func _physics_process(dt: float) -> void:
 	hick_timer -= dt
 	if hick_timer <= 0.0:
 		do_hiccup()
-	tempo = move_toward(tempo, 1.0, dt * 0.08)
+	tempo = move_toward(tempo, 1.0, dt * 0.08 / (1.0 + 0.35 * perk("chili")))
 	heat = maxf(0.0, heat - dt * (1.5 if tempo <= 1.0 else 0.0))
 	heat += dt * maxf(0.0, tempo - 1.0) * 4.0
 	if heat >= 100.0:
@@ -413,14 +421,16 @@ func _hicking_at_me(q: Node) -> bool:
 func _downed(dt: float) -> void:
 	var helper := false
 	var ranged := false
+	var rate := 1.0
 	var game := get_tree().get_first_node_in_group("game")
 	for q in get_tree().get_nodes_in_group("players"):
 		if G.dist_xz(q.global_position, global_position) < REVIVE_RANGE:
 			helper = true
+			if q.has_method("perk"): rate = maxf(rate, 1.0 + 0.35 * q.perk("revive"))
 		elif game and game.has_method("hick_revive_ready") and game.hick_revive_ready() and _hicking_at_me(q):
 			ranged = true
 	if (helper or ranged) and not (game and game.over):
-		revive_t += dt
+		revive_t += dt * rate
 		_hick_revive = ranged and not helper
 		if revive_t >= (revive_time() if helper else HICK_REVIVE_TIME):
 			if _hick_revive and game and game.has_method("use_hick_revive"): game.use_hick_revive(self)

@@ -19,6 +19,18 @@ signal sour_changed(pid: int, on: bool)
 signal hicks_chain(a: Node, b: Node, hits: int)
 ## Any revive (touch, Hicks-Revive from range, wave clear). Hicks-Revive: max 1x per wave, team-wide.
 signal player_revived(pid: int)
+## Perks every PERK_EVERY cleared waves: perk_offer(pid, ids) -> UI/bot calls choose_perk(pid, id).
+## Not chosen within PERK_TIMEOUT s -> random auto-pick. perk_chosen(pid, id, level).
+signal perk_offer(pid: int, ids: Array)
+signal perk_chosen(pid: int, id: String, level: int)
+const PERK_EVERY := 3
+const PERK_TIMEOUT := 8.0
+const PERKS := {
+	"hicks": {"name": "HICKS-RATE", "desc": "+12% schneller hicksen"},
+	"chili": {"name": "CHILI-DAUER", "desc": "Chili-Tempo haelt 35% laenger"},
+	"revive": {"name": "REVIVE-SPEED", "desc": "+35% schneller wiederbeleben"},
+}
+var perk_pending := {}   # pid -> ids offered
 signal hick_revive_used(pid: int)
 var hick_revive_left := 1
 ## Every chain incl. 3er/4er: players in ring order, total hits. size() = 2..4.
@@ -566,6 +578,7 @@ func use_hick_revive(p: Node) -> void:
 
 func _on_wave_cleared(_n: int = 0) -> void:
 	hick_revive_left = 1
+	if _n > 0 and _n % PERK_EVERY == 0: offer_perks()
 	for p in get_tree().get_nodes_in_group("downed"):
 		if is_instance_valid(p) and not p.alive and p.has_method("revive"):
 			p.revive()
@@ -573,6 +586,29 @@ func _on_wave_cleared(_n: int = 0) -> void:
 	for p in players.values():
 		if is_instance_valid(p): p.set("downs", 0)
 
+
+func offer_perks() -> void:
+	for pid in players.keys():
+		var p = players.get(pid)
+		if not is_instance_valid(p): continue
+		var ids: Array = PERKS.keys()
+		ids.shuffle()
+		perk_pending[pid] = ids
+		perk_offer.emit(pid, ids)
+		get_tree().create_timer(PERK_TIMEOUT, false).timeout.connect(_perk_timeout.bind(pid, ids))
+
+func _perk_timeout(pid: int, ids: Array) -> void:
+	if perk_pending.get(pid) == ids: choose_perk(pid, ids[randi() % ids.size()])
+
+func choose_perk(pid: int, id: String) -> bool:
+	if not perk_pending.has(pid) or not PERKS.has(id): return false
+	perk_pending.erase(pid)
+	var p = players.get(pid)
+	if not is_instance_valid(p) or not p.has_method("add_perk"): return false
+	var lvl: int = p.add_perk(id)
+	fx("pop_text", [p.global_position + Vector3.UP * 2.6, PERKS[id].name + (" " + str(lvl) if lvl > 1 else "") + "!", color_of(pid)])
+	perk_chosen.emit(pid, id, lvl)
+	return true
 
 ## Death/respawn feedback: FOV zoom on that player's split view (real-time tween).
 func cam_zoom(pid: int, fov: float, hold: float = 0.8) -> void:
