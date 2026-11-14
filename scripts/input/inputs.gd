@@ -114,6 +114,7 @@ func _process(d: float) -> void:
 	_grillmeister_tick()
 	_revive_hint_tick()
 	_ice_tick(d)
+	_lightbar_tick(d)
 	_whale_suck_tick()
 	if not get_tree().paused:
 		for pid in joined_pids():
@@ -515,6 +516,32 @@ func _join(dev: int) -> int:
 ## DS4/DualSense-Lightbar in Spielerfarbe (wie HUD). Godot 4.3 hat keine API -> no-op; ab Godot mit
 ## Input.set_joy_light (SDL-Backend) automatisch aktiv.
 const PLAYER_COLORS := [Color("ff4d4d"), Color("4dc3ff"), Color("ffd94d"), Color("7dff6b")]
+## Spielerfarbe wie im Spiel (game.color_of -> Fx.player_color), sonst PLAYER_COLORS.
+func _pcol(pid: int) -> Color:
+	var g := _game_node()
+	if g and g.has_method("color_of"): return g.color_of(pid)
+	return PLAYER_COLORS[pid % 4]
+
+## Lightbar (falls die Engine sie kann): Umgefallen = blinkt dunkel/Farbe, sonst Spielerfarbe.
+var _lb_acc := 0.0
+var _lb_down := {}
+func _lightbar_tick(d: float) -> void:
+	if not Input.has_method("set_joy_light"): return
+	_lb_acc += d
+	if _lb_acc < 0.25: return
+	_lb_acc = 0.0
+	var blink := int(Time.get_ticks_msec() / 250) % 2 == 0
+	for pid in joined_pids():
+		var dev = slots[pid]
+		if dev == null or dev == KEYBOARD or dev >= 100: continue
+		var n = _player_node(pid)
+		var down: bool = n is Node and n.is_in_group("downed")
+		if down:
+			Input.call("set_joy_light", dev, _pcol(pid) if blink else _pcol(pid).darkened(0.85))
+		elif _lb_down.get(pid, false):
+			Input.call("set_joy_light", dev, _pcol(pid))
+		_lb_down[pid] = down
+
 func _light(pid: int) -> void:
 	var dev = slots[pid]
 	if dev != null and dev != KEYBOARD and pad_profiles.has(pad_guid(dev)):
@@ -523,7 +550,7 @@ func _light(pid: int) -> void:
 		return
 	if Input.has_method("has_joy_light") and not Input.call("has_joy_light", dev):
 		return
-	Input.call("set_joy_light", dev, PLAYER_COLORS[pid])
+	Input.call("set_joy_light", dev, _pcol(pid))
 
 ## Manuell beitreten (z.B. Tests/Solo-Start). dev = -1 Tastatur.
 func join_device(dev: int) -> int:
@@ -994,6 +1021,10 @@ func _frost_hook() -> void:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain):
 			g.connect(sig, _on_chain)
 	_revive_hint_shown = false
+	if g.get_node_or_null("MateArrows") == null:
+		var ma = preload("res://scripts/input/mate_arrows.gd").new()
+		ma.name = "MateArrows"; ma.game = g
+		g.add_child(ma)
 	_ice_hint_shown = false
 	if g.has_signal("player_revived") and not g.is_connected("player_revived", _on_revived):
 		g.connect("player_revived", _on_revived)
