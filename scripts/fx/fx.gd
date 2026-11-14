@@ -1139,6 +1139,22 @@ func _on_hiccup(p: Node) -> void:
 	_recoil(p.get("visual") as Node3D, aim)
 	_muzzle_cone(p3.global_position + aim * 0.9 + Vector3.UP * 0.9, aim, col)
 
+## Mini-Boss-Wut (Gegner ruft Fx.rage(enemy) unter 40 % HP): roter Rand, Dampfring, Ruck
+func rage(e: Node) -> void:
+	if not (e is Node3D) or not is_instance_valid(e):
+		return
+	var e3 := e as Node3D
+	var em = e.get("model")
+	if em is Node3D and not e.has_meta("fx_rage"):
+		e.set_meta("fx_rage", true)
+		FxModels.outline(em, 0.07, Color(1, 0.15, 0.1), true)
+		var m3 := em as Node3D
+		var s0 := m3.scale
+		m3.scale = s0 * 1.25
+		m3.create_tween().tween_property(m3, "scale", s0, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_fx_parent().add_child(FxBurst3D.ring(e3.global_position + Vector3.UP * 0.1, Color(1, 0.25, 0.1, 0.9), 5.0, 0.4))
+	screen_flash(Color(1, 0.1, 0.05), 0.25, 0.25)
+
 ## Rueckstoss: Modell kickt entgegen der Zielrichtung, federt zurueck (nur x/z, y gehoert Core)
 func _recoil(v: Node3D, aim: Vector3) -> void:
 	if v == null or not is_instance_valid(v):
