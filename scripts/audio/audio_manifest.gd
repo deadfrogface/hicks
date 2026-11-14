@@ -5,7 +5,7 @@ const DIR_SFX := "res://audio/sfx/"
 const DIR_MUSIC := "res://audio/music/"
 ## track -> loop end in samples (16-bit mono, 22050 Hz)
 const MUSIC_LOOP_END := {
-	"title": 307200,
+	"title": 640000,
 	"fight": 256000,
 	"fight_base": 256000,
 	"fight_lead": 256000,
@@ -168,4 +168,19 @@ const SFX_KEYS := [
 	"announce_revive_v2",
 	"announce_revive_v3",
 	"announce_revive_v4",
+	"highscore_v0",
+	"barrel_hit_v0",
+	"barrel_hit_v1",
+	"barrel_hit_v2",
+	"barrel_break_v0",
+	"barrel_break_v1",
+	"barrel_break_v2",
+	"crate_hit_v0",
+	"crate_hit_v1",
+	"crate_hit_v2",
+	"crate_break_v0",
+	"crate_break_v1",
+	"crate_break_v2",
+	"combo_tick_v0",
+	"combo_tick_v1",
 ]

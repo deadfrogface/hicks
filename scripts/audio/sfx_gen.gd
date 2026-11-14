@@ -12,7 +12,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_unpause",
 	"mega_hicks", "overheat",
 	"mole_dig", "mole_emerge", "mole_warn", "mole_burp",
-	"announce_wave", "announce_boss", "announce_last_player", "announce_revive"]
+	"announce_wave", "announce_boss", "announce_last_player", "announce_revive",
+	"highscore", "barrel_hit", "barrel_break", "crate_hit", "crate_break", "combo_tick"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -52,7 +53,8 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"announce_wave": 8,          # v = wave-1 (key/intensity rise), beyond 8: pitch_scale
 	"announce_boss": 1,
 	"announce_last_player": 5,   # v = player (hicks colour), 4 = neutral
-	"announce_revive": 5}     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
+	"announce_revive": 5,
+	"highscore": 1, "combo_tick": 2}   # combo_tick: v0 plain, v1 glitter (pitch per level at runtime)     # 0,1 = warning (>=70 %), 2,3 = urgent (>=90 %)
 ## Loudness targets (dBFS, short-term max RMS over 50 ms windows; peaks soft-limited to -0.45 dBFS).
 ## Music is measured as whole-loop RMS and sits below SFX (runtime music_volume_db adds more).
 const LOUDNESS_DB := {
@@ -76,6 +78,8 @@ const CATEGORY := {
 	"llama_spit": "voice", "puddle_splat": "impact", "puddle_step": "ambient",
 	"elite_spawn": "jingle", "elite_hit": "impact", "elite_die": "impact",
 	"mega_hicks": "impact", "overheat": "ambient",
+	"highscore": "jingle", "barrel_hit": "impact", "barrel_break": "impact", "crate_hit": "impact",
+	"crate_break": "impact", "combo_tick": "ui",
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
@@ -86,7 +90,7 @@ const PEAK_CEILING := 0.95
 ## (title ~138 BPM, fight ~165 BPM, boss phases ~150/170/189/210 BPM).
 const MUSIC_STEPS := 128
 const MUSIC_TRACKS := {
-	"title": 2400, "fight": 2000,
+	"title": 5000, "fight": 2000,   # title: STEP = one 8th @ ~132 BPM -> 16 bars
 	"fight_base": 2000, "fight_lead": 2000, "fight_extra": 2000, "fight_gag": 2000,
 	"fight_heat": 2000,  # heat layer: latin/chili percussion + mariachi chip trumpets
 	"boss_p1": 2200, "boss_p2": 1950, "boss_p3": 1750, "boss_p4": 1575,
@@ -1148,6 +1152,122 @@ func _gen_announce_revive(rng: RandomNumberGenerator, v: int) -> PackedFloat32Ar
 	return b
 
 
+## Highscore: triumphant-silly fanfare (~3.5 s): drum roll, brass march in C, kazoo-ish
+## hiccup gags, cymbal and a big final chord with a happy hic on top.
+func _gen_highscore(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(3.6)
+	var q := 0.2   # 8th at 150 BPM
+	for k in 10:   # snare roll crescendo
+		Synth.mix_into(b, _snare(rng), int(k * 0.04 * R), 0.08 + 0.025 * k)
+	var t0 := 0.42
+	Synth.mix_into(b, _kick(), int(t0 * R), 0.9)
+	Synth.mix_into(b, Synth.noise(1.0, 0.002, 0.4, 0.9, rng), int(t0 * R), 0.15)
+	# melody: G C E G | E G C' (hold) – ta-ta-ta-TAAA, ta-ta-TAAAA
+	var mel := [[0, 67, 1], [1, 72, 1], [2, 76, 1], [3, 79, 2], [5, 76, 1], [6, 79, 1], [7, 84, 4]]
+	for m in mel:
+		var at := int((t0 + float(m[0]) * q) * R)
+		var len := int(float(m[2]) * q * R) - 200
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(float(m[1])), len, int(m[2]) >= 2), at, 0.2)
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(float(m[1]) - 4.0 if int(m[1]) != 67 else 64.0), len), at, 0.11)
+		Synth.mix_into(b, _snare(rng), at, 0.12)
+	# oom-pah under it
+	for k in 6:
+		var at := int((t0 + k * 2 * q) * R)
+		Synth.mix_into(b, _chip_note(Synth.midi_hz(36.0 if k % 2 == 0 else 43.0), int(q * R), 2, 0.5, false), at, 0.4)
+	# hiccup gags answering
+	_hic_gag(b, int((t0 + 4.0 * q) * R), 0.3)
+	_hic_gag(b, int((t0 + 4.5 * q) * R), 0.25)
+	# final: chord C major + cymbal + happy hic
+	var tf := t0 + 7.0 * q
+	for iv in [48.0, 60.0, 64.0, 67.0, 72.0]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(iv), int(1.3 * R), true), int(tf * R), 0.08)
+	Synth.mix_into(b, Synth.noise(1.4, 0.002, 0.6, 0.95, rng), int(tf * R), 0.18)
+	Synth.mix_into(b, _kick(), int(tf * R), 0.9)
+	var hic := _hicks_once(rng, 1.25, 1, 0.16)
+	Synth.normalize(hic, 0.6)
+	Synth.mix_into(b, hic, int((tf + 1.05) * R), 0.8)
+	for k in 6:   # sparkle
+		Synth.mix_into(b, Synth.sweep(0.05, rng.randf_range(3000.0, 4000.0), 5000.0, 0, 0.002, 0.03), int((tf + rng.randf_range(0.0, 1.0)) * R), 0.07)
+	return b
+
+
+func _bandnoise(dur: float, f0: float, f1: float, bw: float, attack: float, decay: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	return Synth.resonate(Synth.noise(dur, attack, decay, 1.0, rng), f0, f1, bw)
+
+
+## Water barrel hit: hollow plastic/wood "bonk" + water sloshing inside.
+func _gen_barrel_hit(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.5)
+	var f := rng.randf_range(150.0, 190.0)
+	Synth.mix_into(b, Synth.sweep(0.25, f, f * 0.8, 0, 0.001, 0.08), 0, 0.9)
+	var knock := Synth.noise(0.12, 0.0005, 0.02, 0.8, rng)
+	Synth.mix_into(b, Synth.resonate(knock, rng.randf_range(380.0, 460.0), 360.0, 60.0), 0, 6.0)
+	Synth.mix_into(b, Synth.resonate(knock, rng.randf_range(850.0, 1000.0), 820.0, 90.0), 0, 3.0)
+	# slosh: band noise with 7 Hz wobble
+	var sl := _bandnoise(0.45, 700.0, 450.0, 300.0, 0.03, 0.15, rng)
+	for i in sl.size():
+		sl[i] *= 0.5 + 0.5 * sin(TAU * rng.randf_range(6.5, 7.5) * float(i) / R)
+	Synth.mix_into(b, sl, int(0.04 * R), 2.0)
+	return b
+
+
+## Water barrel break: crack + gush of water + splash.
+func _gen_barrel_break(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.2)
+	Synth.mix_into(b, Synth.noise(0.15, 0.0005, 0.04, 0.6, rng), 0, 0.8)                     # crack
+	Synth.mix_into(b, Synth.sweep(0.3, 120.0, 55.0, 0, 0.002, 0.1), 0, 0.8)                 # body thump
+	for k in 6:   # splinters
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.0005, 0.008, 0.9, rng), rng.randf_range(1200.0, 2500.0), 1000.0, 200.0), int(rng.randf_range(0.0, 0.12) * R), 4.0)
+	var gush := _bandnoise(1.0, 1600.0, 380.0, 500.0, 0.03, 0.35, rng)                        # gush
+	Synth.mix_into(b, gush, int(0.05 * R), 2.5)
+	Synth.mix_into(b, Synth.noise(0.35, 0.003, 0.12, 0.25, rng), int(0.3 * R), 0.9)          # splash
+	for k in 10:   # bubbles / droplets
+		var fb := rng.randf_range(500.0, 1100.0)
+		Synth.mix_into(b, Synth.sweep(0.04, fb, fb * 1.8, 0, 0.002, 0.02), int(rng.randf_range(0.25, 1.05) * R), 0.18)
+	return b
+
+
+## Chili crate hit: dry wooden knock.
+func _gen_crate_hit(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.22)
+	var knock := Synth.noise(0.1, 0.0003, 0.012, 0.9, rng)
+	Synth.mix_into(b, Synth.resonate(knock, rng.randf_range(550.0, 680.0), 520.0, 70.0), 0, 6.0)
+	Synth.mix_into(b, Synth.resonate(knock, rng.randf_range(1150.0, 1400.0), 1100.0, 120.0), 0, 3.5)
+	Synth.mix_into(b, Synth.sweep(0.08, 230.0, 160.0, 0, 0.001, 0.03), 0, 0.5)
+	return b
+
+
+## Chili crate break: splintering wood + rustling chilies + sharp "tsss" fire puff.
+func _gen_crate_break(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.95)
+	Synth.mix_into(b, Synth.noise(0.12, 0.0005, 0.03, 0.7, rng), 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.18, 160.0, 80.0, 0, 0.002, 0.06), 0, 0.6)
+	for k in 12:   # splinters
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.025, 0.0003, 0.007, 0.9, rng), rng.randf_range(700.0, 2200.0), 600.0, 120.0), int(rng.randf_range(0.0, 0.25) * R), 4.0)
+	for k in 16:   # chili rustle: tiny dry grains
+		Synth.mix_into(b, _hat(rng, 0.006), int(rng.randf_range(0.08, 0.6) * R), 0.25)
+	# fire puff: swelling hiss + low whoomp
+	var puff := _bandnoise(0.45, 2600.0, 3600.0, 1400.0, 0.05, 0.15, rng)
+	Synth.mix_into(b, puff, int(0.18 * R), 3.0)
+	Synth.mix_into(b, Synth.noise(0.3, 0.02, 0.1, 0.12, rng), int(0.18 * R), 0.7)
+	return b
+
+
+## Combo tick: very short soft blip (pitch set at runtime per level); v1 = glitter for high levels.
+func _gen_combo_tick(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := Synth.buf(0.12)
+	Synth.mix_into(b, Synth.sweep(0.06, Synth.midi_hz(84.0), Synth.midi_hz(84.0), 2, 0.001, 0.02), 0, 0.8)
+	Synth.mix_into(b, Synth.sweep(0.03, Synth.midi_hz(84.0), Synth.midi_hz(84.0), 1, 0.001, 0.01, 0.25), 0, 0.2)
+	if v == 1:
+		for k in 3:
+			Synth.mix_into(b, Synth.sweep(0.03, Synth.midi_hz(96.0 + 4.0 * k), Synth.midi_hz(100.0 + 4.0 * k), 0, 0.001, 0.012), int((0.015 + k * 0.022) * Synth.RATE), 0.25)
+	return b
+
+
 # ---------------------------------------------------------------- music
 
 ## Renders a music track to PCM16 bytes (thread-safe; no Resources here).
@@ -1211,47 +1331,72 @@ func _hic_gag(out: PackedFloat32Array, at: int, gain: float = 0.25) -> void:
 	Synth.mix_wrap(out, Synth.sweep(0.07, 500.0, 1300.0, 1, 0.002, 0.03, 0.3), at, gain)
 
 
-## Title: bouncy C-major tune, ~138 BPM.
+## Title: own silly-happy theme in C, ~132 BPM, 16 bars of 8ths (STEP = one 8th, 128 steps).
+## Hook: "da-da-HIC!" – two pickup notes and an up-leap that starts with a hiccup blip, answered
+## by a falling run. Form A A' B A'' (bar 12 = triple hic gag, bar 16 = drum fill into the loop).
+## Oom-pah: triangle bass on 1/3, square chord "pah" on 2/4, kick/snare/shaker-hats.
 func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator) -> void:
-	# chords: C Am F G C Am F G
-	var roots := [36, 33, 41, 43, 36, 33, 41, 43]
-	var lead := [
-		[72, 76, 79, 76, 84, 0, 79, 0],
-		[81, 79, 76, 72, 74, 76, 72, 0],
-		[77, 81, 84, 81, 77, 0, 76, 77],
-		[79, 0, 79, 81, 83, 81, 79, 74],
-		[72, 72, 79, 79, 81, 81, 79, 0],
-		[77, 77, 76, 76, 74, 74, 72, 0],
-		[77, 81, 84, 89, 88, 84, 81, 77],
-		[79, 83, 86, 83, 79, 0, 67, 71],
+	# 0 = rest, -1 = hold previous; notes with a "hic" blip are listed in HIC
+	var mel := [
+		[67, 67, 72, 0, 76, 74, 72, 0],     # C   hook
+		[71, 0, 74, 0, 79, 77, 74, 0],      # G
+		[72, 72, 76, 0, 81, 79, 76, 74],    # Am
+		[72, 0, 69, 71, 72, 74, 0, 0],      # F (G)
+		[67, 67, 72, 0, 76, 74, 72, 0],     # C   hook again
+		[71, 0, 74, 0, 79, 77, 74, 0],      # G
+		[77, 76, 74, 72, 74, 76, 77, 0],    # F
+		[79, 0, 74, 0, 71, 0, 67, 0],       # G
+		[81, -1, 79, 77, 76, -1, 77, 0],    # F   B part
+		[76, -1, 72, 74, 76, 0, 72, 0],     # C
+		[74, -1, 77, 81, 79, 77, 76, 74],   # Dm
+		[79, 0, 79, 0, 79, 0, 83, 0],       # G   hic hic hic!
+		[67, 67, 72, 0, 76, 74, 72, 0],     # C   hook
+		[69, 72, 76, 0, 81, 79, 76, 0],     # Am
+		[77, 76, 74, 72, 71, 72, 74, 0],    # F
+		[74, -1, 71, 74, 79, 0, 0, 0],      # G   turnaround
 	]
-	for bar in 8:
-		var bar_off: int = bar * 16 * STEP
-		# lead (square, 8ths) – every note starts with a tiny "hic" pitch blip
+	var hic := {0: [2], 1: [2], 2: [2], 3: [5], 4: [2], 5: [2], 6: [6], 7: [6], 9: [6],
+		11: [0, 2, 4], 12: [2], 13: [2], 14: [2], 15: [4]}
+	var roots := [36, 43, 45, 41, 36, 43, 41, 43, 41, 36, 38, 43, 36, 45, 41, 43]
+	var minor := [false, false, true, false, false, false, false, false, false, false, true, false, false, true, false, false]
+	for bar in 16:
+		var bar_off: int = bar * 8 * STEP
+		var r: int = roots[bar]
+		# lead: square 25 %, hold (-1) extends the previous note
 		for e in 8:
-			var note: int = lead[bar][e]
-			if note > 0:
-				var duty := 0.25 if bar < 4 else 0.125
-				var tone := _chip_note(Synth.midi_hz(note), STEP * 2 - 200, 1, duty, true)
-				Synth.mix_wrap(out, tone, bar_off + e * 2 * STEP, 0.22)
-		# bass (triangle, 8ths, octave bounce)
-		for e in 8:
-			var bn: int = roots[bar] + (12 if e % 2 == 1 else 0)
-			var bt := _chip_note(Synth.midi_hz(bn), STEP * 2 - 300, 2, 0.5, false)
-			Synth.mix_wrap(out, bt, bar_off + e * 2 * STEP, 0.38)
-		# drums
-		for s in 16:
-			var at: int = bar_off + s * STEP
-			if s == 0 or s == 8 or (s == 10 and bar % 2 == 1):
-				Synth.mix_wrap(out, _kick(), at, 0.6)
-			if s == 4 or s == 12 or (bar == 7 and s >= 13):
-				Synth.mix_wrap(out, _snare(rng), at, 0.3)
-			if s % 2 == 0:
-				Synth.mix_wrap(out, _hat(rng, 0.012), at, 0.12)
-			elif s % 4 == 3:
-				Synth.mix_wrap(out, _hat(rng, 0.03), at, 0.08)
-		if bar == 3 or bar == 7:
-			_hic_gag(out, bar_off + 14 * STEP)
+			var note: int = mel[bar][e]
+			if note <= 0:
+				continue
+			var len := 1
+			while e + len < 8 and mel[bar][e + len] == -1:
+				len += 1
+			var is_hic: bool = hic.has(bar) and e in hic[bar]
+			var tone := _chip_note(Synth.midi_hz(note), STEP * len - 300, 1, 0.25, is_hic)
+			Synth.mix_wrap(out, tone, bar_off + e * STEP, 0.24)
+			if bar >= 8 and bar < 12:   # B part: harmony a third/sixth below (triangle)
+				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(note - (3 if minor[bar] else 4)), STEP * len - 300, 2, 0.5, false), bar_off + e * STEP, 0.12)
+			if is_hic:
+				_hic_gag(out, bar_off + e * STEP, 0.12)
+		# oom-pah: bass on 1/3 (bar 3 + 15: second half moves to the fifth), chord on 2/4
+		var third := 3 if minor[bar] else 4
+		for beat in 4:
+			var at: int = bar_off + beat * 2 * STEP
+			if beat % 2 == 0:
+				var bn: int = r + (7 if beat == 2 and (bar == 3 or bar == 15) else 0)
+				Synth.mix_wrap(out, _chip_note(Synth.midi_hz(bn), STEP * 2 - 400, 2, 0.5, false), at, 0.42)
+			else:
+				for iv in [12, 12 + third, 19]:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r + iv), STEP - 600, 1, 0.5, false), at, 0.06)
+			# drums
+			if beat % 2 == 0:
+				Synth.mix_wrap(out, _kick(), at, 0.55)
+			else:
+				Synth.mix_wrap(out, _snare(rng), at, 0.24)
+			Synth.mix_wrap(out, _hat(rng, 0.012), at, 0.1)
+			Synth.mix_wrap(out, _hat(rng, 0.03), at + STEP, 0.07)
+		if bar == 15:   # snare fill back into the hook
+			for k in 4:
+				Synth.mix_wrap(out, _snare(rng), bar_off + 6 * STEP + k * STEP / 2, 0.15 + 0.04 * k)
 
 
 ## Fight: driving A-minor arpeggios, four-on-the-floor, ~165 BPM.
