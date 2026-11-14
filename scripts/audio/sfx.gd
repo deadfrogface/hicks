@@ -252,6 +252,7 @@ const GAIN_DB := {
 	"zuckerwatte_intro": 0.0, "zuckerwatte_tell": -1.0, "zuckerwatte_puff": -2.0, "zuckerwatte_hit": -5.0,
 	"zuckerwatte_split": -1.0, "zuckerwatte_die": 0.0, "zuckerwatte_flock_die": -6.0,
 	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
+	"versus_round_start": -2.0, "versus_round_win": -1.0, "versus_round_draw": -2.0, "versus_match_win": 0.0,
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"laternengeist_spawn": -4.0, "laternengeist_blink": -2.0, "laternengeist_tell": -4.0, "laternengeist_shot": -3.0, "laternengeist_hit": -5.0, "laternengeist_die": -2.0, "laternengeist_ember_hit": -6.0,
 	"revive": -1.0, "arena_kueche": -2.0, "arena_nachtmarkt": -2.0, "arena_eisdiele": -2.0, "chain_zap": -3.0, "chain_chord": 1.0, "tutorial_prompt": -2.0, "tutorial_done": -2.0,
@@ -272,6 +273,9 @@ const ALIASES := {
 	"grill_boss_sizzle": "grillmeister_sizzle", "grill_boss_die": "grillmeister_die", "grill_boss_hit": "grillmeister_hit",
 	"perk_tick": "perk_timeout", "perk_countdown": "perk_timeout", "perk_choose": "perk_pick", "perk_chosen": "perk_pick",
 	"perk_select": "perk_pick", "perk_offered": "perk_offer",
+	"vs_round_start": "versus_round_start", "round_start": "versus_round_start", "vs_countdown": "versus_round_start",
+	"vs_round_won": "versus_round_win", "round_win": "versus_round_win", "vs_match_won": "versus_match_win",
+	"match_win": "versus_match_win", "vs_round_draw": "versus_round_draw", "round_draw": "versus_round_draw",
 	"count_tick": "stats_tick", "score_tick": "stats_tick", "stat_tick": "stats_tick", "stats_count": "stats_tick",
 	"count_done": "stats_done", "stats_finish": "stats_done", "stats_complete": "stats_done",
 	"lantern_spawn": "laternengeist_spawn", "lantern_blink": "laternengeist_blink", "lantern_tell": "laternengeist_tell", "lantern_shot": "laternengeist_shot",
@@ -367,6 +371,7 @@ const VOICE_LIMIT := {
 	"zuckerwatte_intro": 1, "zuckerwatte_tell": 2, "zuckerwatte_puff": 2, "zuckerwatte_hit": 3, "zuckerwatte_split": 2,
 	"zuckerwatte_die": 1, "zuckerwatte_flock_die": 3,
 	"perk_offer": 1, "perk_pick": 4, "perk_timeout": 1,
+	"versus_round_start": 2, "versus_round_win": 1, "versus_round_draw": 1, "versus_match_win": 1,
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"laternengeist_spawn": 2, "laternengeist_blink": 3, "laternengeist_tell": 2, "laternengeist_shot": 3, "laternengeist_hit": 3, "laternengeist_die": 3, "laternengeist_ember_hit": 2,
 	"eiskoenig_intro": 1, "eiskoenig_frost_tell": 2, "eiskoenig_frost": 2, "eiskoenig_throw": 2, "eiskoenig_hit": 3, "eiskoenig_die": 1,
@@ -385,12 +390,12 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "stats_tick": 0.03, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "stats_done", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win", "stats_done", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -434,6 +439,16 @@ var _mb_seen := {}                  # instance id -> [first seen time, kind]
 var _mb_scan_acc := 0.0
 var _mb_applied := -1.0
 var _mb_rage_on := false
+## Versus (game.vs_round_started / vs_round_won / vs_match_won, auto-connected): countdown "3-2-1"
+## spaced on the music beat (2 beats, capped by the round gap) so "LOS!" (versus_round_start v3, on
+## vs_round_started) lands on the grid; versus_round_win in the winner's voice colour (pid, draw = v4,
+## draw -> versus_round_draw "hm?", music duck); versus_match_win = big fanfare jingle (Music bus). Fight stems follow the leader's wins
+## (0 -> 2 layers, 1 -> 4, match point -> all + boost).
+var _vs_t := 0.0                      # game time (pauses with the tree, follows time_scale)
+var _vs_cd_at := -1.0                 # expected round start (game time); -1 = no countdown pending
+var _vs_cd_next := 0                  # next count index 0..2
+var _vs_cd_step := 0.7
+var _vs_seen_pending := false
 ## Laternen-Geist (lantern_ghost.gd): lg_spawn, lg_blink (glassy out/in teleport), lg_tell, lg_shot
 ## (+ hum loop "laternengeist_irrlicht" auto-attached to the new lantern_ember orb), lg_ember_hit, lg_hit, lg_die.
 ## Mini-boss rage (enemy_base.check_rage -> Sfx "miniboss_rage"): growl + brass stab (music duck -3 dB);
@@ -829,6 +844,7 @@ func _process(delta: float) -> void:
 	_update_perks()
 	_update_mb(delta)
 	_update_stats(delta)
+	_update_versus(delta)
 	_update_highscore()
 	_update_pause(delta)
 	if _save_due > 0.0 and Time.get_ticks_msec() / 1000.0 >= _save_due:
@@ -1106,6 +1122,26 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		extra_db = -3.0 * minf(float(_elite_burst), 3.0)
 		stream = arr[_rng.randi() % arr.size()]
 		pitch = _rng.randf_range(0.97, 1.03)
+	elif key == "versus_round_start" and _bank.has(key):
+		var arr: Array = _bank[key]   # player_id = 0..2 count, 3 (or -1) = "LOS!"
+		var vi := clampi(player_id if player_id >= 0 else 3, 0, arr.size() - 1)
+		stream = arr[vi]
+		pos = null
+		player_id = -1
+		if vi == arr.size() - 1:
+			_duck(stream, CHAIN_DUCK_DB)
+	elif key == "versus_round_win" and _bank.has(key):
+		var arr: Array = _bank[key]   # player_id = winner pid (-1 = draw -> versus_round_draw)
+		if player_id < 0 and _bank.has("versus_round_draw"):
+			arr = _bank["versus_round_draw"]
+			key = "versus_round_draw"
+		stream = arr[_rng.randi() % arr.size()] if player_id < 0 else arr[player_id % arr.size()]
+		pos = null
+		player_id = -1
+		_duck(stream, PERK_DUCK_DB - 2.0)
+	elif key == "versus_match_win":
+		music_versus_match_win(player_id)
+		return
 	elif key == "stats_tick" and _bank.has(key):
 		var arr: Array = _bank[key]
 		var now := Time.get_ticks_msec() / 1000.0
@@ -1507,13 +1543,13 @@ func music_victory() -> void:
 	_play_jingle("victory")
 
 
-func _play_jingle(key: String) -> void:
+func _play_jingle(key: String, vi: int = 0) -> void:
 	music(false)
 	_boss_phase = 0
 	_boss_variant = ""
 	if not _bank.has(key) or _jingle_player == null:
 		return
-	_jingle_player.stream = _bank[key][0]
+	_jingle_player.stream = _bank[key][clampi(vi, 0, _bank[key].size() - 1)]
 	_jingle_player.set_meta("key", key)
 	_jingle_player.volume_db = music_volume_db + 4.0 + GAIN_DB.get(key, 0.0) + linear_to_db(maxf(get_category_volume("jingle"), 0.0001))
 	_jingle_player.play()
@@ -2163,6 +2199,83 @@ func _update_mb(delta: float) -> void:
 		_mb_cur = ""
 
 
+## ---- Versus ----------------------------------------------------------------------------------
+func _vs_const(g: Object, cname: String, def: float) -> float:
+	var sc = g.get_script() if g else null
+	if sc is Script:
+		var m: Dictionary = (sc as Script).get_script_constant_map()
+		if m.has(cname) and (m[cname] is float or m[cname] is int):
+			return float(m[cname])
+	return def
+
+
+func _vs_arm(after: float) -> void:
+	var bl := _beat_len(_cur_key) * 2.0 if _beat_ok() else 0.7
+	_vs_cd_step = clampf(bl, 0.3, maxf((after - 0.2) / 3.0, 0.3))
+	_vs_cd_at = _vs_t + after
+	_vs_cd_next = 0
+	while _vs_cd_next < 3 and _vs_cd_at - float(3 - _vs_cd_next) * _vs_cd_step < _vs_t:
+		_vs_cd_next += 1   # too late for "3" (short gap): start at "2"
+
+
+func _update_versus(delta: float) -> void:
+	var g = _game_ref.get_ref() if _game_ref else null
+	if g == null or g.get("versus") != true:
+		_vs_cd_at = -1.0
+		_vs_seen_pending = false
+		return
+	if not get_tree().paused:
+		_vs_t += delta
+	# first round: game waits VS_START_DELAY after the 2nd player (no signal) -> arm on _vs_pending
+	var vr = g.get("vs_round")
+	var pend: bool = g.get("_vs_pending") == true and (vr is int and vr == 0)
+	if pend and not _vs_seen_pending:
+		_vs_arm(_vs_const(g, "VS_START_DELAY", 2.0) - 0.3)   # its timer started a bit before we see it
+	_vs_seen_pending = pend
+	if _vs_cd_at >= 0.0 and _vs_cd_next < 3 and _vs_t >= _vs_cd_at - float(3 - _vs_cd_next) * _vs_cd_step:
+		play("versus_round_start", null, _vs_cd_next)
+		_vs_cd_next += 1
+
+
+func _vs_music(wins) -> void:
+	var lead := 0
+	if wins is Dictionary:
+		for k in wins:
+			lead = maxi(lead, int(wins[k]))
+	var g = _game_ref.get_ref() if _game_ref else null
+	var need := int(_vs_const(g, "VS_WIN", 3.0))
+	music_wave(8 if lead >= need - 1 else (4 if lead >= 1 else 2))
+
+
+func _on_vs_round_started(_round = 0) -> void:
+	_vs_cd_at = -1.0
+	play("versus_round_start", null, 3)
+	var g = _game_ref.get_ref() if _game_ref else null
+	_vs_music(g.get("vs_wins") if g else {})
+
+
+func _on_vs_round_won(pid = -1, wins = {}) -> void:
+	var g = _game_ref.get_ref() if _game_ref else null
+	var p: int = pid if pid is int else -1
+	var need := int(_vs_const(g, "VS_WIN", 3.0))
+	if p >= 0 and wins is Dictionary and int(wins.get(p, 0)) >= need:
+		return   # match won: vs_match_won follows with the fanfare
+	play("versus_round_win", null, p)
+	_vs_arm(_vs_const(g, "VS_ROUND_GAP", 3.0))
+
+
+func _on_vs_match_won(pid = -1, _wins = {}) -> void:
+	_vs_cd_at = -1.0
+	music_versus_match_win(pid if pid is int else 0)
+
+
+## Versus match fanfare (Music bus jingle, music off); v = winner pid.
+func music_versus_match_win(pid: int = 0) -> void:
+	if _jingle_player and _jingle_player.playing and _jingle_player.get_meta("key", "") == "versus_match_win":
+		return   # no double (signal + direct call)
+	_play_jingle("versus_match_win", maxi(pid, 0) % 4)
+
+
 ## ---- Laternen-Geist ----------------------------------------------------------------------------
 ## Orb (lantern_ember.gd) gets a positional hum loop bound to the node (freed-safe via loop_start).
 func _lg_attach(pos = null) -> void:
@@ -2714,6 +2827,10 @@ func _update_game_hooks(delta: float) -> void:
 		g.connect("pickup", _on_pickup)
 	if g.has_signal("sour_changed") and not g.is_connected("sour_changed", _on_sour):
 		g.connect("sour_changed", _on_sour)
+	for sn in ["vs_round_started", "vs_round_won", "vs_match_won"]:
+		var cb := Callable(self, "_on_" + sn)
+		if g.has_signal(sn) and not g.is_connected(sn, cb):
+			g.connect(sn, cb)
 	if g.has_signal("run_stats_ready") and not g.is_connected("run_stats_ready", _on_run_stats_ready):
 		g.connect("run_stats_ready", _on_run_stats_ready)
 

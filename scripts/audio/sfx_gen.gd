@@ -33,6 +33,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"zuckerwatte_die", "zuckerwatte_flock_die",
 	"perk_offer", "perk_pick", "perk_timeout",
 	"stats_tick", "stats_done", "miniboss_rage",
+	"versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
@@ -76,7 +77,10 @@ const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory"
 	"announce_last_player": 5,   # v = player (hicks colour), 4 = neutral
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
-	"stats_done": 2,   # v0 normal, v1 "big" (record run)
+	"stats_done": 2,
+	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
+	"versus_round_win": 4,     # v = winner pid (voice colour)
+	"versus_match_win": 4,     # v = winner pid   # v0 normal, v1 "big" (record run)
 	"emote": 12,
 	"whale_stinger": 4,
 	"pickle_pickup": 8,
@@ -143,6 +147,7 @@ const CATEGORY := {
 	"zuckerwatte_hit": "impact", "zuckerwatte_split": "impact", "zuckerwatte_die": "impact",
 	"zuckerwatte_flock_die": "ui",
 	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
+	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"laternengeist_spawn": "voice", "laternengeist_blink": "voice", "laternengeist_tell": "ambient", "laternengeist_shot": "impact", "laternengeist_hit": "impact",
 	"laternengeist_die": "impact", "laternengeist_ember_hit": "impact",
@@ -4112,3 +4117,85 @@ func _irrlicht_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 		out[i] += hum * (0.75 + 0.25 * sin(TAU * wob * t)) * 0.5 + lp * 0.5
 	for c in 14:
 		Synth.mix_wrap(out, Synth.sweep(0.01, 3000.0, 2500.0, 0, 0.0005, 0.004), rng.randi_range(0, n - 1), 0.12)
+
+
+## ---- Versus (2-4P hicks duel) -----------------------------------------------------------------
+## Round start: v0..v2 = count "3", "2", "1" (woodblock + bell, rising), v3 = "LOS!" (brass stab + crash).
+func _gen_versus_round_start(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	if v < 3:
+		var b := Synth.buf(0.35)
+		Synth.mix_into(b, _woodblock(v == 2), 0, 0.6)
+		Synth.mix_into(b, _bell(Synth.midi_hz(76 + [0, 2, 4][v]), 0.3, 0.12), 0, 0.3 + 0.05 * v)
+		Synth.mix_into(b, Synth.sweep(0.1, 140.0, 60.0, 0, 0.001, 0.04), 0, 0.35)
+		return Synth.fade_tail(b, 0.02)
+	var b := Synth.buf(0.9)
+	for n in [69, 73, 76, 81]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(n), int(0.42 * R), true), 0, 0.16)
+	Synth.mix_into(b, Synth.sweep(0.25, 130.0, 40.0, 0, 0.002, 0.1), 0, 0.7)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.8, 0.002, 0.35, 1.0, rng), 7000.0, 5000.0, 4000.0), 0, 0.3)
+	return Synth.fade_tail(b, 0.05)
+
+
+## Round win (~1.0 s): "ta-daa!" in the winner's voice colour (v = pid: motif + register follow
+## HICKS_PITCH, P2 high/squeaky, P3 low/tuba-ish), proud hiccup at the end. v4 = draw ("womp").
+func _gen_versus_round_win(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.05)
+	var hp: float = HICKS_PITCH[v % HICKS_PITCH.size()]
+	var tr := int(round(12.0 * log(hp) / log(2.0)))
+	var mot: Array = [[0, 7, 12], [0, 4, 7, 12], [0, 12], [0, 5, 9, 12]][v % 4]
+	var at := 0.0
+	for i in mot.size():
+		var last: bool = i == mot.size() - 1
+		var ln := 0.5 if last else 0.11
+		var f := Synth.midi_hz(67 + tr + int(mot[i]))
+		if v == 2:
+			Synth.mix_into(b, _tuba(f, int(ln * R)), int(at * R), 0.45)
+		else:
+			Synth.mix_into(b, _trumpet(f, int(ln * R), last), int(at * R), 0.32)
+		at += ln if not last else 0.0
+		if not last:
+			at += 0.0
+	Synth.mix_into(b, Synth.sweep(0.12, 150.0, 50.0, 0, 0.001, 0.05), int(at * R), 0.5)
+	Synth.mix_into(b, Synth.sweep(0.08, 500.0 * hp, 1300.0 * hp, 1, 0.002, 0.03, 0.3), int((at + 0.55) * R), 0.4)   # hiccup
+	return Synth.fade_tail(b, 0.04)
+
+
+## Round draw (~0.9 s): questioning two-note "hm?" (rising fourth on a bassoon-ish tone, second
+## note bends up at the end) + tiny shrug tick. v = register.
+func _gen_versus_round_draw(_rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.9)
+	var r: int = 55 + [0, 2, -2][v % 3]
+	Synth.mix_into(b, _bassoon(Synth.midi_hz(r), int(0.22 * R)), 0, 0.5)
+	var q := _bassoon(Synth.midi_hz(r + 5), int(0.5 * R))
+	var bend := Synth.sweep(0.5, Synth.midi_hz(r + 17), Synth.midi_hz(r + 19), 2, 0.05, 0.3)
+	Synth.mix_into(b, q, int(0.26 * R), 0.5)
+	Synth.mix_into(b, bend, int(0.26 * R), 0.12)
+	Synth.mix_into(b, _woodblock(false), int(0.8 * R), 0.2)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Match win (~3.4 s): big fanfare – drum roll, brass arpeggio up to a held major chord, cymbal,
+## timpani hits, winner's hiccup on top (v = pid -> key/register like the round win).
+func _gen_versus_match_win(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(3.5)
+	var hp: float = HICKS_PITCH[v % HICKS_PITCH.size()]
+	var tr := clampi(int(round(6.0 * log(hp) / log(2.0))), -5, 5)
+	for i in 14:   # snare roll, crescendo
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.05, 0.001, 0.02, 1.0, rng), 2500.0, 2000.0, 2500.0), int(i * 0.045 * R), 0.12 + 0.02 * i)
+	var t0 := 0.66
+	var arp := [60, 64, 67, 72]
+	for i in arp.size():
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(arp[i] + tr), int(0.16 * R)), int((t0 + i * 0.15) * R), 0.3)
+	var c0 := t0 + 0.62
+	for n in [60, 64, 67, 72, 76]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(n + tr), int(1.7 * R), true), int(c0 * R), 0.11)
+	Synth.mix_into(b, Synth.sweep(1.8, Synth.midi_hz(36 + tr), Synth.midi_hz(36 + tr), 2, 0.01, 0.8), int(c0 * R), 0.45)
+	for k in 3:   # timpani
+		Synth.mix_into(b, Synth.sweep(0.4, Synth.midi_hz(43 + tr) * 1.05, Synth.midi_hz(43 + tr), 0, 0.002, 0.2), int((c0 + k * 0.18 if k < 2 else c0 + 1.6) * R), 0.4)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(1.6, 0.002, 0.8, 1.0, rng), 8000.0, 6000.0, 5000.0), int(c0 * R), 0.25)
+	Synth.mix_into(b, Synth.sweep(0.09, 520.0 * hp, 1400.0 * hp, 1, 0.002, 0.03, 0.3), int((c0 + 1.85) * R), 0.45)
+	return Synth.fade_tail(b, 0.1)
