@@ -8,7 +8,11 @@
 ##   Sfx.play(sfx_name: String, pos = null, player_id: int = -1) -> void
 ##       sfx_name: "hicks", "shot", "hit", "chili", "water", "burp", "explode", "enemy_die",
 ##                 "boss", "igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap",
-##                 "combo", "life_lost"  (aliases: "hick", "hiccup"; unknown -> push_warning)
+##                 "combo", "life_lost", "boss_stinger", "game_over", "victory",
+##                 "llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit",
+##                 "elite_die", "ui_move", "ui_select", "ui_back", "ui_error", "ui_pause",
+##                 "ui_unpause"  (aliases: "hick", "hiccup" + ALIASES below; unknown -> push_warning)
+##                 ui_* sounds always play globally (pos ignored).
 ##       pos:      Vector3 or Node3D -> positional AudioStreamPlayer3D (pooled)   [default for 3D]
 ##                 null / Vector2 / Node2D / anything else -> global AudioStreamPlayer (pooled)
 ##                 If pos is a Node with a `pid` property and player_id == -1, pid is used.
@@ -68,11 +72,28 @@ const GAIN_DB := {
 	"igel_fart": -1.0, "igel_roll": -5.0, "frog_yawn": -2.0, "frog_suck": -3.0,
 	"frog_snap": -2.0, "combo": -3.0, "life_lost": 0.0, "boss_stinger": 0.0,
 	"game_over": 0.0, "victory": 0.0,
+	"llama_spit": -1.0, "puddle_splat": -2.0, "puddle_step": -5.0,
+	"elite_spawn": 0.0, "elite_hit": -2.0, "elite_die": 0.0,
+	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
+	"ui_pause": -2.0, "ui_unpause": -2.0,
+}
+## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
+const ALIASES := {
+	"spit": "llama_spit", "lama_spit": "llama_spit", "llama": "llama_spit",
+	"puddle": "puddle_splat", "splat": "puddle_splat", "spit_land": "puddle_splat",
+	"puddle_sizzle": "puddle_step", "puddle_bubble": "puddle_step",
+	"elite": "elite_spawn", "elite_death": "elite_die",
+	"ui_click": "ui_select", "ui_confirm": "ui_select", "ui_accept": "ui_select", "menu_select": "ui_select",
+	"ui_cancel": "ui_back", "menu_back": "ui_back",
+	"ui_focus": "ui_move", "ui_tick": "ui_move", "menu_move": "ui_move",
+	"ui_deny": "ui_error",
 }
 ## Max simultaneous voices per sound name (oldest same-name voice is stolen beyond that).
 const VOICE_LIMIT := {
 	"hicks": 8, "shot": 8, "hit": 6, "explode": 4, "enemy_die": 5, "burp": 4,
 	"igel_roll": 3, "igel_fart": 3, "combo": 2, "boss_stinger": 1, "game_over": 1, "victory": 1,
+	"puddle_step": 2, "elite_spawn": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
+	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 }
 const VOICE_LIMIT_DEFAULT := 4
 ## Density ducking: each doubling of already-playing same-name voices lowers a new one by this.
@@ -228,7 +249,10 @@ func _exit_tree() -> void:
 # ---------------------------------------------------------------- public API
 
 func play(sfx_name: String, pos = null, player_id: int = -1) -> void:
-	var key := sfx_name.to_lower()
+	var key: String = sfx_name.to_lower()
+	key = ALIASES.get(key, key)
+	if key.begins_with("ui_"):
+		pos = null   # menu sounds are always global
 	if player_id < 0 and pos is Node and is_instance_valid(pos) and "pid" in pos:
 		var pv = pos.get("pid")
 		if pv is int:
