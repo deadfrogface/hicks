@@ -266,6 +266,7 @@ const GAIN_DB := {
 	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
 	"versus_round_start": -2.0, "versus_round_win": -1.0, "versus_round_draw": -2.0, "versus_match_win": 0.0,
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
+	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
@@ -298,6 +299,9 @@ const ALIASES := {
 	"match_win": "versus_match_win", "vs_round_draw": "versus_round_draw", "round_draw": "versus_round_draw",
 	"count_tick": "stats_tick", "score_tick": "stats_tick", "stat_tick": "stats_tick", "stats_count": "stats_tick",
 	"count_done": "stats_done", "stats_finish": "stats_done", "stats_complete": "stats_done",
+	"new_record": "go_record", "neuer_rekord": "go_record", "record": "go_record", "mvp": "go_mvp", "mvp_crown": "go_mvp", "crown": "go_mvp",
+	"vs_draw": "versus_match_draw", "match_draw": "versus_match_draw", "podium": "vs_podium", "podest": "vs_podium",
+	"telegraph": "boss_tell", "boss_telegraph": "boss_tell", "target_lock": "boss_lock", "boss_target": "boss_lock",
 	"lantern_spawn": "laternengeist_spawn", "lantern_blink": "laternengeist_blink", "lantern_tell": "laternengeist_tell", "lantern_shot": "laternengeist_shot",
 	"lantern_hit": "laternengeist_hit", "lantern_die": "laternengeist_die", "laternen_geist_blink": "laternengeist_blink", "blink": "laternengeist_blink",
 	"irrlicht": "laternengeist_shot", "irrlicht_shot": "laternengeist_shot", "irrlicht_hit": "laternengeist_ember_hit", "ember_hit": "laternengeist_ember_hit",
@@ -402,6 +406,7 @@ const VOICE_LIMIT := {
 	"perk_offer": 1, "perk_pick": 4, "perk_timeout": 1,
 	"versus_round_start": 2, "versus_round_win": 1, "versus_round_draw": 1, "versus_match_win": 1,
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
+	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
@@ -424,14 +429,14 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
 	"softserve_tell": 0.2, "grillmeister_throw": 0.1, "grillmeister_tell": 0.3,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win", "stats_done", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win", "stats_done", "go_record", "go_mvp", "vs_podium", "boss_tell", "boss_lock", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -941,6 +946,8 @@ func _process(delta: float) -> void:
 	_update_mb(delta)
 	_update_stats(delta)
 	_update_versus(delta)
+	_update_sched()
+	_update_boss_tell()
 	_update_mod()
 	_update_highscore()
 	_update_pause(delta)
@@ -988,6 +995,9 @@ func _exit_tree() -> void:
 	if _jingle_player:
 		_jingle_player.stop()
 		_jingle_player.stream = null
+	if _stats_player:
+		_stats_player.stop()
+		_stats_player.stream = null
 	if _ambient_player:
 		_ambient_player.stop()
 		_ambient_player.stream = null
@@ -1272,9 +1282,18 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		player_id = -1
 	elif key == "stats_done" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[mini(1 if (player_id == 1 or _go_record) else 0, arr.size() - 1)]
+		var rec := player_id == 1 or _go_record
+		stream = arr[mini(1 if rec else 0, arr.size() - 1)]
+		_go_extras(rec)
 		_stats_tick_n = 0
 		pos = null
+		player_id = -1
+	elif (key == "go_mvp" or key == "vs_podium" or key == "boss_tell" or key == "boss_lock") and _bank.has(key):
+		var arr: Array = _bank[key]   # player_id = variant (go_mvp: pid voice, vs_podium: 0 low/1 2nd/2 winner, boss_*: kind)
+		stream = arr[(player_id if player_id >= 0 else _rng.randi()) % arr.size()]
+		pitch = _rng.randf_range(0.98, 1.02)
+		if key.begins_with("go_") or key == "vs_podium":
+			pos = null
 		player_id = -1
 	elif key == "miniboss_rage" and _bank.has(key):
 		var arr: Array = _bank[key]
@@ -2730,9 +2749,128 @@ func _on_vs_round_won(pid = -1, wins = {}) -> void:
 	_vs_arm(_vs_const(g, "VS_ROUND_GAP", 3.0))
 
 
-func _on_vs_match_won(pid = -1, _wins = {}) -> void:
+func _on_vs_match_won(pid = -1, wins = {}) -> void:
 	_vs_cd_at = -1.0
-	music_versus_match_win(pid if pid is int else 0)
+	var p: int = int(pid) if (pid is int or pid is float) else -1
+	if p < 0:
+		_play_jingle("versus_match_draw")   # UNENTSCHIEDEN: no winner fanfare
+	else:
+		music_versus_match_win(p)
+	_vs_podium_schedule(p, wins if wins is Dictionary else {})
+
+
+## Versus end screen (versus.gd _draw_winner, t = 0 at vs_match_won): podium blocks fly in, last places
+## first (enter = 0.5 + (n-1-i)*0.22 s, ~0.3 s to land), winner last + crown (not on a draw).
+const VS_PODIUM_LAND := 0.3
+func _vs_podium_schedule(winner: int, wins: Dictionary) -> void:
+	var ids: Array = wins.keys()
+	var n := ids.size()
+	if n == 0:
+		return
+	ids.sort_custom(func(a, b):
+		var wa := int(wins.get(a, 0))
+		var wb := int(wins.get(b, 0))
+		if wa != wb: return wa > wb
+		return int(a) == winner)
+	for i in n:
+		var land := 0.5 + (n - 1 - i) * 0.22 + VS_PODIUM_LAND
+		var v := 2 if (i == 0 and winner >= 0) else (1 if i <= 1 else 0)
+		_sched_add(land, "vs_podium", v)
+	if winner >= 0:
+		_sched_add(0.5 + (n - 1) * 0.22 + VS_PODIUM_LAND + 0.15, "go_mvp", winner)
+
+
+## ---- delayed one-shots (real time, keeps running while paused) ------------------------------
+var _sched: Array = []   # [due (s), name, v]
+func _sched_add(delay: float, sname: String, v: int = -1) -> void:
+	_sched.append([Time.get_ticks_msec() / 1000.0 + delay, sname, v])
+
+
+func _update_sched() -> void:
+	if _sched.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var keep: Array = []
+	for e in _sched:
+		if now >= float(e[0]):
+			play(String(e[1]), null, int(e[2]))
+		else:
+			keep.append(e)
+	_sched = keep
+
+
+## ---- boss telegraph (diaphragm_boss / wasabi_whale, group "bosses", polled – no hook needed) ------
+## phase -> TELL (TELL_TIME 0.85 s): boss_tell at the boss, v by tell_next (SLAM 1, INHALE/SUCK 2, else 0);
+## diaphragm SLAM start (target disc locked, boss jumps): boss_lock v0 at slam_to; whale DIVE last
+## 0.55 s (target fixed): boss_lock v1 at dive_to. Untyped + is_instance_valid (bosses get freed).
+var _boss_tell_state := {}   # instance id -> [last phase, dive locked]
+func _update_boss_tell() -> void:
+	if not is_inside_tree():
+		return
+	var bosses := get_tree().get_nodes_in_group("bosses")
+	if bosses.is_empty():
+		if not _boss_tell_state.is_empty():
+			_boss_tell_state.clear()
+		return
+	for b in bosses:
+		if not is_instance_valid(b) or not (b is Node3D) or b.is_queued_for_deletion():
+			continue
+		var ph = b.get("phase")
+		if not ph is int:
+			continue
+		var pm = _boss_phase_enum(b)
+		if pm.is_empty():
+			continue
+		var id: int = b.get_instance_id()
+		var st: Array = _boss_tell_state.get(id, [-1, false])
+		var tell_i := int(pm.get("TELL", -99))
+		if ph != st[0]:
+			if ph == tell_i:
+				var nx = b.get("tell_next")
+				var v := 0
+				if nx is int and nx == int(pm.get("SLAM", -99)): v = 1
+				elif nx is int and (nx == int(pm.get("INHALE", -99)) or nx == int(pm.get("SUCK", -99))): v = 2
+				play("boss_tell", b, v)
+			elif ph == int(pm.get("SLAM", -99)):
+				var to = b.get("slam_to")
+				play("boss_lock", to if to is Vector3 else b, 0)
+			st[1] = false
+			st[0] = ph
+		if ph == int(pm.get("DIVE", -99)) and not st[1]:
+			var pt = b.get("ptimer")
+			if pt is float and pt <= 0.55:
+				st[1] = true
+				var dt = b.get("dive_to")
+				play("boss_lock", dt if dt is Vector3 else b, 1)
+		_boss_tell_state[id] = st
+
+
+var _boss_enum_cache := {}   # script path -> phase enum dict
+func _boss_phase_enum(b) -> Dictionary:
+	var sc = b.get_script()
+	if sc == null:
+		return {}
+	var k: String = sc.resource_path
+	if not _boss_enum_cache.has(k):
+		var m: Dictionary = sc.get_script_constant_map()
+		_boss_enum_cache[k] = m.get("P", {}) if m.get("P") is Dictionary else {}
+	return _boss_enum_cache[k]
+
+
+## Game over screen (game_over.gd: stats_done when the numbers finish): "NEUER REKORD!" stamp on a
+## record, MVP crown pling (coop, highest score, same pick as the screen) in the MVP's voice.
+func _go_extras(rec: bool) -> void:
+	if rec:
+		_sched_add(0.12, "go_record")
+	if _run_stats.size() > 1:
+		var best := -1
+		var mvp := -1
+		for e in _run_stats:
+			if e is Dictionary and int(e.get("score", 0)) > best:
+				best = int(e.get("score", 0))
+				mvp = int(e.get("pid", 0))
+		if mvp >= 0:
+			_sched_add(0.55 if rec else 0.3, "go_mvp", mvp)
 
 
 ## Versus match fanfare (Music bus jingle, music off); v = winner pid.

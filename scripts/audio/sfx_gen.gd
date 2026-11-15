@@ -40,7 +40,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"powerup_turbo", "powerup_schild", "shield_break",
 	"zapfenmoewe_spawn", "zapfenmoewe_tell", "zapfenmoewe_hit", "zapfenmoewe_die", "eiszapfen_tell", "eiszapfen_impact",
 	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
-	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit"]
+	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
+	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -84,6 +85,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
+	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
 	"versus_round_win": 4,     # v = winner pid (voice colour)
@@ -158,6 +160,7 @@ const CATEGORY := {
 	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
 	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
+	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
 	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
@@ -4953,3 +4956,113 @@ func _gen_tutorial_hint(_rng: RandomNumberGenerator, v: int) -> PackedFloat32Arr
 		Synth.mix_into(b, Synth.sweep(0.12, f * 0.97, f, 2, 0.004, 0.035), at, 0.12)
 	Synth.mix_into(b, _bell(Synth.midi_hz(float(pr[1]) + 12.0), 0.18, 0.05), int(0.08 * R), 0.07)
 	return Synth.fade_tail(b, 0.03)
+
+
+## ---- Game over extras / versus end screen / boss telegraph -------------------------------------
+## "NEUER REKORD!" (~1.6 s, layered on stats_done v1): rubber-stamp thump, cymbal swell, trumpet
+## triad up to a held major chord, music-box glitter run. C major like stats_done (E/A dings).
+func _gen_go_record(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.7)
+	Synth.mix_into(b, Synth.sweep(0.25, 110.0, 45.0, 0, 0.002, 0.08), 0, 0.7)   # stamp body
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.08, 0.0005, 0.02, 1.0, rng), 1800.0, 900.0, 1200.0), 0, 0.45)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.5, 0.35, 0.12, 1.0, rng), 6000.0, 9000.0, 5000.0), 0, 0.18)   # swell
+	var arp := [72, 76, 79]
+	for i in arp.size():
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(arp[i]), int(0.12 * R)), int((0.08 + 0.1 * i) * R), 0.26)
+	for n in [72, 76, 79, 84]:
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(n), int(1.0 * R), true), int(0.38 * R), 0.09)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(1.1, 0.002, 0.5, 1.0, rng), 8000.0, 6000.0, 5000.0), int(0.38 * R), 0.16)
+	for i in 6:
+		Synth.mix_into(b, _musicbox(Synth.midi_hz([84, 88, 91, 96, 100, 103][i]), 0.35), int((0.42 + 0.055 * i) * R), 0.16)
+	return Synth.fade_tail(b, 0.08)
+
+
+## MVP crown / podium crown (~0.9 s): glassy "pling-pling" up a fifth + shimmer, register follows the
+## player's hiccup voice (v = pid).
+func _gen_go_mvp(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.95)
+	var hp: float = HICKS_PITCH[v % HICKS_PITCH.size()]
+	var tr := clampi(int(round(6.0 * log(hp) / log(2.0))), -5, 5)
+	Synth.mix_into(b, _bell(Synth.midi_hz(84 + tr), 0.7, 0.35), 0, 0.35)
+	Synth.mix_into(b, _bell(Synth.midi_hz(91 + tr), 0.8, 0.4), int(0.09 * R), 0.4)
+	Synth.mix_into(b, _celesta(Synth.midi_hz(96 + tr), 0.5), int(0.16 * R), 0.18)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.05, 0.25, 1.0, rng), 9000.0, 7000.0, 4000.0), int(0.08 * R), 0.1)
+	return Synth.fade_tail(b, 0.06)
+
+
+## Versus draw end screen (~2.3 s, Music bus instead of the winner fanfare): short drum roll that
+## fizzles, two deflated tuba/bassoon "wah-wah" steps down, then a hopeful "nochmal?" question up
+## (A minor like the versus music), woodblock button.
+func _gen_versus_match_draw(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.4)
+	for i in 9:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.05, 0.001, 0.02, 1.0, rng), 2500.0, 2000.0, 2500.0), int(i * 0.05 * R), 0.2 - 0.012 * i)
+	Synth.mix_into(b, _tuba(Synth.midi_hz(45), int(0.38 * R)), int(0.5 * R), 0.4)
+	Synth.mix_into(b, _bassoon(Synth.midi_hz(57), int(0.38 * R)), int(0.5 * R), 0.25)
+	Synth.mix_into(b, _tuba(Synth.midi_hz(44), int(0.6 * R)), int(0.92 * R), 0.4)
+	Synth.mix_into(b, _bassoon(Synth.midi_hz(56), int(0.6 * R)), int(0.92 * R), 0.25)
+	Synth.mix_into(b, Synth.sweep(0.5, Synth.midi_hz(56), Synth.midi_hz(54), 2, 0.05, 0.3), int(0.92 * R), 0.1)
+	for i in 3:   # "noch-mal?" rising
+		Synth.mix_into(b, _marimba(Synth.midi_hz([69, 72, 76][i]), int(0.3 * R)), int((1.6 + 0.13 * i) * R), 0.4)
+	Synth.mix_into(b, _musicbox(Synth.midi_hz(83), 0.5), int(1.99 * R), 0.25)
+	Synth.mix_into(b, _woodblock(true), int(2.15 * R), 0.25)
+	return Synth.fade_tail(b, 0.06)
+
+
+## Podium block lands (~0.45 s): short whoosh into a wooden stage thump; v0 last places (low, dry),
+## v1 2nd place, v2 winner (bigger, + low boom).
+func _gen_vs_podium(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.14, 0.11, 0.02, 1.0, rng), 700.0, 2400.0 + 400.0 * v, 900.0), 0, 0.3)
+	var at := int(0.12 * R)
+	var f: float = [140.0, 175.0, 210.0][v % 3]
+	Synth.mix_into(b, Synth.sweep(0.2, f * 1.4, f * 0.6, 0, 0.001, 0.06), at, 0.7)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.09, 0.0005, 0.03, 1.0, rng), 1100.0, 700.0, 600.0), at, 0.5)
+	Synth.mix_into(b, _woodblock(v == 2), at, 0.25)
+	if v == 2:
+		Synth.mix_into(b, Synth.sweep(0.35, 80.0, 40.0, 0, 0.002, 0.15), at, 0.6)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Boss attack telegraph (~0.85 s = TELL_TIME, ends where the attack starts): warning riser + pulsing
+## alarm that accelerates. v0 generic (spasm/spout/steam), v1 slam (heavy sub-riser + target-lock
+## clicks), v2 inhale/suck (air sucked inward, falling noise).
+func _gen_boss_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.9)
+	var base: float = [220.0, 110.0, 330.0][v % 3]
+	Synth.mix_into(b, Synth.sweep(0.85, base, base * 2.0, 3, 0.25, 0.6), 0, 0.22)
+	var t := 0.0
+	var gap := 0.2
+	while t < 0.78:   # accelerating alarm pips
+		Synth.mix_into(b, Synth.sweep(0.05, base * 4.0, base * 4.2, 1, 0.002, 0.02, 0.3), int(t * R), 0.22)
+		t += gap
+		gap = maxf(gap * 0.72, 0.05)
+	if v == 1:
+		Synth.mix_into(b, Synth.sweep(0.85, 40.0, 75.0, 0, 0.3, 0.6), 0, 0.6)
+		for k in 3:
+			Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.0005, 0.006, 1.0, rng), 3200.0, 3200.0, 900.0), int((0.05 + 0.06 * k) * R), 0.5)
+	elif v == 2:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.85, 0.5, 0.2, 1.0, rng), 4000.0, 600.0, 1500.0), 0, 0.45)
+	else:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.85, 0.6, 0.15, 1.0, rng), 900.0, 3500.0, 1500.0), 0, 0.3)
+	return Synth.fade_tail(b, 0.02)
+
+
+## Target lock (~0.45 s): metallic "klack" + two short beeps; v0 slam launch (target fixed),
+## v1 whale dive lock (watery, lower).
+func _gen_boss_lock(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.45)
+	var f: float = 1800.0 if v == 0 else 1100.0
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.01, 1.0, rng), f * 1.6, f * 1.2, 700.0), 0, 0.6)
+	Synth.mix_into(b, _bell(f * 0.5, 0.3, 0.08), 0, 0.2)
+	for k in 2:
+		Synth.mix_into(b, Synth.sweep(0.06, f, f, 1, 0.002, 0.03, 0.4), int((0.1 + 0.11 * k) * R), 0.25)
+	if v == 1:
+		Synth.mix_into(b, Synth.sweep(0.3, 300.0, 120.0, 0, 0.01, 0.1), int(0.05 * R), 0.35)   # bloop
+	return Synth.fade_tail(b, 0.02)
