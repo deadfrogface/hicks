@@ -275,7 +275,7 @@ func _edge_point() -> Vector3:
 		var c := Vector3(v.x, 0.0, v.y)
 		var md := INF
 		for p in get_tree().get_nodes_in_group("players"):
-			if p is Node3D:
+			if p is Node3D and is_instance_valid(p) and p.get("alive") != false:
 				md = minf(md, Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length())
 		if md >= 7.0: return c
 		if md > best_d:

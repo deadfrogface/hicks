@@ -125,15 +125,50 @@ func alive_players() -> Array:
 		out.append(p)
 	return out
 
+## Ziel-Verteilung (Coop): statt alle auf den naechsten Spieler gehen Gegner verteilt.
+## Score = Distanz * (1 + 0.35 * Anzahl anderer Gegner auf dem Spieler); Ziel bleibt 1,5-2,5 s,
+## Wechsel nur bei 25 % besserem Score. Unter 3 m zaehlt immer der wirklich naechste Spieler.
+var _tgt: Node3D = null
+var _tgt_t := 0.0
 func nearest_player() -> Node3D:
+	var ps := alive_players()
+	if ps.is_empty():
+		_tgt = null
+		return null
 	var best: Node3D = null
 	var bd := INF
-	for p in alive_players():
+	for p in ps:
 		var d := flat(p.global_position - global_position).length_squared()
 		if d < bd:
 			bd = d
 			best = p
-	return best
+	if ps.size() == 1 or bd < 9.0:
+		_set_tgt(best)
+		return best
+	if is_instance_valid(_tgt) and _tgt in ps and t < _tgt_t:
+		return _tgt
+	_tgt_t = t + randf_range(1.5, 2.5)
+	var aggro := {}
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e == self or not is_instance_valid(e): continue
+		var id = e.get_meta("tgt_id", 0)
+		if id: aggro[id] = int(aggro.get(id, 0)) + 1
+	var pick: Node3D = null
+	var ps_best := INF
+	var cur := INF
+	for p in ps:
+		var sc := sqrt(flat(p.global_position - global_position).length_squared()) * (1.0 + 0.35 * int(aggro.get(p.get_instance_id(), 0)))
+		if p == _tgt: cur = sc
+		if sc < ps_best:
+			ps_best = sc
+			pick = p
+	if cur < INF and ps_best > cur * 0.75: pick = _tgt
+	_set_tgt(pick)
+	return pick
+
+func _set_tgt(p: Node3D) -> void:
+	_tgt = p
+	set_meta("tgt_id", p.get_instance_id() if p else 0)
 
 func to_player(p: Node3D) -> Vector3:
 	return flat(p.global_position - global_position)
