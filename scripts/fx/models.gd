@@ -3694,3 +3694,137 @@ static func animate_doener_spiess(model: Node3D, k: float, live: bool, t: float)
 				ch.light_color = Color(1.0, 0.4, 0.08) if live else Color(1.0, 0.75, 0.2)
 			if ch is CPUParticles3D:
 				ch.emitting = live
+
+## Plattform-/Rampen-Look (Core setzt Collision). Origin = Bodenmitte (Plattform) bzw. steile Kante x=0, faellt nach +X (Rampe).
+static func _plat_cols(theme: String) -> Dictionary:
+	var t := theme
+	if t == "cantine" or t == "":
+		t = "kueche"
+	if t == "nachtmarkt":
+		return {"body": Color(0.38, 0.22, 0.13), "top": Color(0.52, 0.34, 0.18), "edge": Color(1.0, 0.72, 0.22), "band": Color(0.22, 0.12, 0.08), "ice": 0.0}
+	if t == "eisdiele":
+		return {"body": Color(0.68, 0.82, 0.9), "top": Color(0.86, 0.93, 0.98), "edge": Color(0.95, 0.55, 0.72), "band": Color(0.5, 0.7, 0.82), "ice": 1.0}
+	return {"body": Color(0.52, 0.4, 0.3), "top": Color(0.66, 0.6, 0.5), "edge": Color(0.95, 0.55, 0.3), "band": Color(0.32, 0.22, 0.16), "ice": 0.0}
+
+static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
+	var root := Node3D.new()
+	root.name = "PlatformLook"
+	var col: Dictionary = _plat_cols(theme)
+	var h := size.y
+	var body_m: Material = toon(col["body"])
+	if float(col["ice"]) > 0.5:
+		var icy := mat(col["body"], 0.25, 0.15)
+		icy.metallic = 0.15
+		body_m = icy
+	box(root, "Body", size, Vector3(0, h * 0.5, 0), body_m)
+	var top_m: Material = toon(col["top"]) if float(col["ice"]) < 0.5 else mat(col["top"], 0.2, 0.25)
+	box(root, "Top", Vector3(size.x + 0.1, 0.09, size.z + 0.1), Vector3(0, h + 0.02, 0), top_m)
+	var em := mat(col["edge"], 0.35, 0.7)
+	var ew := 0.09
+	box(root, "EdgeN", Vector3(size.x + 0.14, 0.07, ew), Vector3(0, h + 0.06, size.z * 0.5 + 0.02), em)
+	box(root, "EdgeS", Vector3(size.x + 0.14, 0.07, ew), Vector3(0, h + 0.06, -size.z * 0.5 - 0.02), em)
+	box(root, "EdgeE", Vector3(ew, 0.07, size.z + 0.14), Vector3(size.x * 0.5 + 0.02, h + 0.06, 0), em)
+	box(root, "EdgeW", Vector3(ew, 0.07, size.z + 0.14), Vector3(-size.x * 0.5 - 0.02, h + 0.06, 0), em)
+	box(root, "Band", Vector3(size.x + 0.05, 0.1, size.z + 0.05), Vector3(0, h * 0.38, 0), toon(col["band"]))
+	var bm := toon(col["band"])
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			box(root, "Foot", Vector3(0.28, 0.14, 0.28), Vector3(sx * (size.x * 0.5 - 0.18), 0.07, sz * (size.z * 0.5 - 0.18)), bm)
+	outline(root, OL_PROP)
+	return root
+
+static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
+	var root := Node3D.new()
+	root.name = "RampLook"
+	var col: Dictionary = _plat_cols(theme)
+	var run := size.x
+	var h := size.y
+	var w := size.z
+	var mi := MeshInstance3D.new()
+	mi.name = "Wedge"
+	if not _HL:
+		mi.mesh = _wedge_mesh(run, h, w)
+	mi.material_override = toon(col["body"])
+	root.add_child(mi)
+	var hyp := sqrt(run * run + h * h)
+	var ang := -atan2(h, run)
+	var strip := box(root, "Rail", Vector3(hyp, 0.05, 0.07), Vector3(run * 0.5, h * 0.5 + 0.03, w * 0.5 + 0.02), mat(col["edge"], 0.35, 0.55))
+	strip.rotation.z = ang
+	var strip2 := box(root, "Rail2", Vector3(hyp, 0.05, 0.07), Vector3(run * 0.5, h * 0.5 + 0.03, -w * 0.5 - 0.02), mat(col["edge"], 0.35, 0.55))
+	strip2.rotation.z = ang
+	outline(root, OL_PROP)
+	return root
+
+## Keil: steile Seite bei x=0 (Hoehe h), faellt nach +X auf 0 ab, Breite z=width.
+static func _wedge_mesh(run: float, h: float, w: float) -> ArrayMesh:
+	var vs: Array = []
+	var ns: Array = []
+	var hw := w * 0.5
+	_push_quad(vs, ns, Vector3(0, 0, -hw), Vector3(0, h, -hw), Vector3(0, h, hw), Vector3(0, 0, hw), Vector3(-1, 0, 0))
+	_push_quad(vs, ns, Vector3(0, 0, hw), Vector3(run, 0, hw), Vector3(run, 0, -hw), Vector3(0, 0, -hw), Vector3(0, -1, 0))
+	var sn := Vector3(h, run, 0).normalized()
+	_push_quad(vs, ns, Vector3(0, h, -hw), Vector3(run, 0, -hw), Vector3(run, 0, hw), Vector3(0, h, hw), sn)
+	_push_tri(vs, ns, Vector3(0, 0, -hw), Vector3(run, 0, -hw), Vector3(0, h, -hw), Vector3(0, 0, -1))
+	_push_tri(vs, ns, Vector3(0, 0, hw), Vector3(0, h, hw), Vector3(run, 0, hw), Vector3(0, 0, 1))
+	var verts := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in vs.size():
+		verts.append(vs[i])
+		nrm.append(ns[i])
+		idx.append(i)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return am
+
+static func _push_quad(vs: Array, ns: Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
+	_push_tri(vs, ns, a, b, c, n)
+	_push_tri(vs, ns, a, c, d, n)
+
+static func _push_tri(vs: Array, ns: Array, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+	vs.append(a)
+	vs.append(b)
+	vs.append(c)
+	ns.append(n)
+	ns.append(n)
+	ns.append(n)
+
+static func stairs_look(run: float, h: float, width: float, theme: String = "kueche") -> Node3D:
+	var root := Node3D.new()
+	root.name = "StairsLook"
+	var col: Dictionary = _plat_cols(theme)
+	var steps := maxi(2, int(ceil(h / 0.22)))
+	var rise := h / float(steps)
+	var step_run := run / float(steps)
+	var tm := toon(col["top"])
+	var bm := toon(col["body"])
+	var em := mat(col["edge"], 0.35, 0.5)
+	for i in steps:
+		var y := rise * float(i + 1)
+		var x := step_run * (float(i) + 0.5)
+		box(root, "Step%d" % i, Vector3(step_run, y, width), Vector3(x, y * 0.5, 0), bm)
+		box(root, "Tread%d" % i, Vector3(step_run + 0.02, 0.05, width + 0.04), Vector3(x, y + 0.02, 0), tm)
+		box(root, "Nose%d" % i, Vector3(0.05, 0.05, width + 0.06), Vector3(x + step_run * 0.5, y + 0.04, 0), em)
+	outline(root, OL_PROP)
+	return root
+
+static func bridge_look(length: float, h: float, width: float, thick: float, theme: String = "kueche") -> Node3D:
+	var root := Node3D.new()
+	root.name = "BridgeLook"
+	var col: Dictionary = _plat_cols(theme)
+	# origin: Bodenmitte, Span in +X, Oberkante bei y=h
+	box(root, "Deck", Vector3(length, thick, width), Vector3(0, h - thick * 0.5, 0), toon(col["top"]))
+	var em := mat(col["edge"], 0.35, 0.55)
+	box(root, "RailL", Vector3(length + 0.05, 0.12, 0.08), Vector3(0, h + 0.22, width * 0.5 - 0.04), em)
+	box(root, "RailR", Vector3(length + 0.05, 0.12, 0.08), Vector3(0, h + 0.22, -width * 0.5 + 0.04), em)
+	var post := toon(col["band"])
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			box(root, "Post", Vector3(0.16, h, 0.16), Vector3(sx * (length * 0.5 - 0.15), h * 0.5, sz * (width * 0.5 - 0.1)), post)
+	outline(root, OL_PROP)
+	return root

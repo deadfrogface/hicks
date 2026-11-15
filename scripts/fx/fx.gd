@@ -913,6 +913,138 @@ func build_doener_spiess(len: float = 11.0, arms: int = 2) -> Node3D:
 func animate_doener_spiess(m, k: float = 0.0, live: bool = false) -> void:
 	if is_instance_valid(m) and m is Node3D:
 		FxModels.animate_doener_spiess(m, k, live, _time)
+func build_platform(size: Vector3, theme: String = "kueche") -> Node3D:
+	return FxModels.platform(size, theme)
+func build_ramp(size: Vector3, theme: String = "kueche") -> Node3D:
+	return FxModels.ramp(size, theme)
+func build_stairs(run: float, h: float, width: float, theme: String = "kueche") -> Node3D:
+	return FxModels.stairs_look(run, h, width, theme)
+func build_bridge(length: float, h: float, width: float, theme: String = "kueche") -> Node3D:
+	return FxModels.bridge_look(length, h, width, 0.3, theme)
+
+## Oberflaechenhoehe unter xz (Plattform/Rampe/Treppe/Bruecke), sonst 0 (Boden).
+static func height_at(xz: Vector2) -> float:
+	var loop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return 0.0
+	var tree := loop as SceneTree
+	var gm = tree.get_first_node_in_group("game")
+	if is_instance_valid(gm) and gm.has_method("ground_height"):
+		# Core kennt eigene Inseln; Art-Treppen/Bruecken liegen in Gruppe "platforms" + meta.
+		var h := float(gm.ground_height(xz))
+		return maxf(h, _height_from_group(tree, xz))
+	return _height_from_group(tree, xz)
+
+static func _height_from_group(tree: SceneTree, xz: Vector2) -> float:
+	var best := 0.0
+	for n in tree.get_nodes_in_group("platforms"):
+		if not is_instance_valid(n) or not (n is Node3D):
+			continue
+		best = maxf(best, _plat_height(n, xz))
+	return best
+
+static func _plat_height(n, xz: Vector2) -> float:
+	if n.has_meta("fx_kind"):
+		var kind := str(n.get_meta("fx_kind"))
+		if kind == "span" and n.has_meta("fx_rect") and n.has_meta("fx_top"):
+			var r: Rect2 = n.get_meta("fx_rect")
+			if r.has_point(xz):
+				return float(n.get_meta("fx_top"))
+		elif kind == "stairs" and n.has_meta("fx_edge"):
+			var rr: Rect2 = n.get_meta("fx_rect")
+			if rr.has_point(xz):
+				var edge: Vector2 = n.get_meta("fx_edge")
+				var axis: Vector2 = n.get_meta("fx_axis")
+				var run := float(n.get_meta("fx_run"))
+				var top := float(n.get_meta("fx_top"))
+				var d := absf((xz - edge).dot(axis))
+				return top * clampf(1.0 - d / maxf(run, 0.001), 0.0, 1.0)
+	if n.has_meta("size") and n.has_meta("top") and n is Node3D:
+		var size: Vector3 = n.get_meta("size")
+		var c := Vector2(n.global_position.x, n.global_position.z)
+		var pr := Rect2(c - Vector2(size.x, size.z) * 0.5, Vector2(size.x, size.z))
+		if pr.has_point(xz):
+			return float(n.get_meta("top"))
+		if n.has_meta("ramp"):
+			var rp = n.get_meta("ramp")
+			if rp is Dictionary and rp.has("dir"):
+				# ohne welt-rect hier nicht zuverlaessig; Core.ground_height deckt das ab
+				pass
+	return 0.0
+
+func jump_dust(pos: Vector3) -> void:
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 10, 0.7, true))
+	par.add_child(FxBurst3D.ring(pos, Color(0.85, 0.75, 0.55, 0.7), 1.3, 0.22))
+
+func land_dust(pos: Vector3, strength: float = 1.0) -> void:
+	var s := clampf(strength, 0.35, 2.0)
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.7, 0.58, 0.42), int(12.0 * s), 0.55 + 0.4 * s, true))
+	par.add_child(FxBurst3D.ring(pos, Color(0.8, 0.7, 0.5, 0.75), 1.1 + 1.2 * s, 0.2 + 0.1 * s))
+	if s > 1.15:
+		shake(0.12 * s)
+
+var _blobs: Array = []
+
+func blob_shadow(parent: Node3D) -> Node3D:
+	if not is_instance_valid(parent):
+		return null
+	var old = parent.get_node_or_null("FxBlob")
+	if is_instance_valid(old) and old is Node3D:
+		return old
+	var sh := MeshInstance3D.new()
+	sh.name = "FxBlob"
+	sh.top_level = true
+	var q := CylinderMesh.new()
+	q.top_radius = 0.55
+	q.bottom_radius = 0.55
+	q.height = 0.03
+	q.radial_segments = 14
+	q.rings = 1
+	if not FxModels._HL:
+		sh.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0, 0, 0, 0.4)
+	m.disable_receive_shadows = true
+	sh.material_override = m
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sh.position = parent.global_position + Vector3(0, 0.03, 0)
+	parent.add_child(sh)
+	_blobs.append([parent, sh])
+	return sh
+
+func _blob_tick() -> void:
+	var i := 0
+	while i < _blobs.size():
+		var pair = _blobs[i]
+		var p = pair[0]
+		var sh = pair[1]
+		if not is_instance_valid(p) or not is_instance_valid(sh):
+			if is_instance_valid(sh):
+				sh.queue_free()
+			_blobs.remove_at(i)
+			continue
+		var gp: Vector3 = p.global_position
+		var gh := height_at(Vector2(gp.x, gp.z))
+		sh.global_position = Vector3(gp.x, gh + 0.035, gp.z)
+		var air := maxf(0.0, gp.y - gh)
+		var sc := 1.0 + air * 0.35
+		sh.scale = Vector3(sc, 1.0, sc)
+		var mat = sh.material_override
+		if mat:
+			mat.albedo_color.a = clampf(0.45 - air * 0.08, 0.12, 0.45)
+		i += 1
+
+func _on_player_jumped(p) -> void:
+	if is_instance_valid(p) and p is Node3D:
+		jump_dust((p as Node3D).global_position)
+
+func _on_player_landed(p, fall_speed = 0.0) -> void:
+	if is_instance_valid(p) and p is Node3D:
+		land_dust((p as Node3D).global_position, clampf(absf(float(fall_speed)) / 12.0, 0.4, 1.8))
 func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), FxModels.OL_PICK)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
@@ -920,16 +1052,21 @@ func build_bullet(pid: int) -> Node3D:
 	return m
 var _bullet_mega_script: Script = load("res://scripts/fx/bullet_mega.gd")
 ## Arena inkl. Licht + WorldEnvironment, size in Metern (x, z), zentriert um den Ursprung
-func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D: return FxModels.arena(size)
+func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D:
+	var a := FxModels.arena(size)
+	_place_art_levels(a, size, "kueche")
+	return a
 ## Ab W11 (Core tauscht die Arena): gleiche Banden/Boden, Nachtmarkt-Deko + Nachtlicht
 func build_arena_nachtmarkt(size: Vector2 = Vector2(32, 18)) -> Node3D:
 	var a := FxModels.arena(size)
 	a.call("set_theme", "nachtmarkt", true)
+	_place_art_levels(a, size, "nachtmarkt")
 	return a
 ## Ab W21: Eisdiele (Frost-Boden, Theke, Softeis-Maschinen, Schnee)
 func build_arena_eisdiele(size: Vector2 = Vector2(32, 18)) -> Node3D:
 	var a := FxModels.arena(size)
 	a.call("set_theme", "eisdiele", true)
+	_place_art_levels(a, size, "eisdiele")
 	return a
 ## Eisdiele-Gegner/Hazards (Gegner bindet an): Kugel-Kumpel rollt (r, flavor), Kanone (Kopf "Spin" drehen), Eisflaeche
 func build_kugel_kumpel(r: float = 0.6, flavor: int = -1) -> Node3D:
@@ -1269,6 +1406,7 @@ var _hicks_count := {}
 
 func _physics_process(delta: float) -> void:
 	_boss_arena(delta)
+	_blob_tick()
 	_burp_watch()
 	_frost_tick(delta)
 	_sprint_tick()
@@ -1291,6 +1429,13 @@ func _physics_process(delta: float) -> void:
 				p.connect("powerup_changed", _on_powerup.bind(p))
 			if p.has_signal("died"):
 				p.connect("died", _on_player_died)
+		if p is Node3D and p.has_signal("jumped") and not p.is_connected("jumped", _on_player_jumped):
+			p.connect("jumped", _on_player_jumped)
+		if p is Node3D and p.has_signal("landed") and not p.is_connected("landed", _on_player_landed):
+			p.connect("landed", _on_player_landed)
+		if p is Node3D and p.get_node_or_null("FxBlob") == null:
+			blob_shadow(p)
+	_ensure_plat_reg()
 	var gm := get_tree().get_first_node_in_group("game")
 	if gm and gm.has_signal("perk_chosen") and not gm.is_connected("perk_chosen", _on_perk_chosen):
 		gm.connect("perk_chosen", _on_perk_chosen)
@@ -2948,3 +3093,158 @@ func _rage_steam() -> CPUParticles3D:
 	p.scale_amount_curve = cv
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
+
+## Extra-Ebenen (Treppe + Bruecke) mit Collision layer 1, Gruppe "platforms".
+## Core baut die Inseln+Rampen; Art ergaenzt begehbare Wege an den Raendern (Mitte bleibt frei).
+func _place_art_levels(arena: Node3D, size: Vector2, theme: String) -> void:
+	if OS.get_environment("HICKS_VERSUS") == "1" or OS.get_environment("HICKS_NO_LEVELS") == "1":
+		return
+	var loop = Engine.get_main_loop()
+	if loop is SceneTree:
+		var gm = (loop as SceneTree).get_first_node_in_group("game")
+		if is_instance_valid(gm) and gm.get("versus"):
+			return
+	var old = arena.get_node_or_null("ArtLevels")
+	if is_instance_valid(old):
+		old.queue_free()
+	var root := Node3D.new()
+	root.name = "ArtLevels"
+	arena.add_child(root)
+	# H=1.7, Steigung ~28 Grad (tan 28 ~ 0.53) -> run >= 3.2
+	var h := 1.7
+	var width := 2.4
+	var span := 12.0
+	var stair_run := 3.4
+	var thick := 0.3
+	if theme == "nachtmarkt":
+		# Sued-Bruecke, Treppen nach +Z (zur Mitte)
+		var z := -size.y * 0.5 + 3.2
+		_add_bridge_span(root, Vector3(0, 0, z), span, h, width, thick, theme, 0.0)
+		_add_stairs_body(root, Vector3(-span * 0.5, 0, z), stair_run, h, width, theme, Vector2(0, 1))
+		_add_stairs_body(root, Vector3(span * 0.5, 0, z), stair_run, h, width, theme, Vector2(0, 1))
+	elif theme == "eisdiele":
+		# Ost-Steg, Treppen nach -X (zur Mitte)
+		var x := size.x * 0.5 - 3.4
+		_add_bridge_span(root, Vector3(x, 0, 0), span, h, width, thick, theme, PI / 2.0)
+		_add_stairs_body(root, Vector3(x, 0, -span * 0.5), stair_run, h, width, theme, Vector2(-1, 0))
+		_add_stairs_body(root, Vector3(x, 0, span * 0.5), stair_run, h, width, theme, Vector2(-1, 0))
+	else:
+		# Kueche: Nord-Bruecke, Treppen nach -Z (zur Mitte)
+		var z := size.y * 0.5 - 3.2
+		_add_bridge_span(root, Vector3(0, 0, z), span, h, width, thick, theme, 0.0)
+		_add_stairs_body(root, Vector3(-span * 0.5, 0, z), stair_run, h, width, theme, Vector2(0, -1))
+		_add_stairs_body(root, Vector3(span * 0.5, 0, z), stair_run, h, width, theme, Vector2(0, -1))
+
+func _add_bridge_span(root: Node3D, pos: Vector3, length: float, h: float, width: float, thick: float, theme: String, yaw: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = "ArtBridge"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = pos
+	body.rotation.y = yaw
+	body.add_to_group("platforms")
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(length, thick, width)
+	cs.shape = bs
+	cs.position.y = h - thick * 0.5
+	body.add_child(cs)
+	var vis := FxModels.bridge_look(length, h, width, thick, theme)
+	body.add_child(vis)
+	var hx := length * 0.5
+	var hz := width * 0.5
+	var c := Vector2(pos.x, pos.z)
+	# yaw 0: span along X; yaw 90: along Z
+	var rect := Rect2(c - Vector2(hx if absf(yaw) < 0.1 else hz, hz if absf(yaw) < 0.1 else hx), Vector2(length if absf(yaw) < 0.1 else width, width if absf(yaw) < 0.1 else length))
+	body.set_meta("fx_kind", "span")
+	body.set_meta("fx_rect", rect)
+	body.set_meta("fx_top", h)
+	body.set_meta("size", Vector3(rect.size.x, h, rect.size.y))
+	body.set_meta("top", h)
+	root.add_child(body)
+	_register_plat(rect, h, Rect2(), Vector2.ZERO, Vector2.ZERO, 0.0, body)
+
+func _add_stairs_body(root: Node3D, top_pos: Vector3, run: float, h: float, width: float, theme: String, inward: Vector2) -> void:
+	# top_pos = Anschluss an die Bruecke; inward zeigt zur Arena-Mitte (Treppe steigt entgegen inward? 
+	# Treppe geht von Boden (top_pos + inward * run) hoch zur Bruecke (top_pos).
+	# Local +X = bergab? stairs_look: x=0 am unteren Ende? 
+	# stairs_look steps start at x=step_run/2 (first step), growing +X. So local +X is up toward the top? 
+	# First step is lowest at small x, last step at x near run is highest. So +X is uphill, x=0 is bottom.
+	# We want x=run at the bridge (top_pos), x=0 at the bottom toward the center (inward).
+	# So body origin at BOTTOM = top_pos + inward.normalized() * run, rotation so local +X points back to the bridge ( -inward ).
+	var dir := inward.normalized()
+	var bottom := Vector3(top_pos.x + dir.x * run, 0, top_pos.z + dir.y * run)
+	var yaw := atan2(-dir.x, -dir.y)  # local +X = -inward (towards bridge). rotation.y: local -Z is forward; we need local +X in world.
+	# Node3D.rotation.y: local +X world = (cos y, 0, -sin y)? Godot Y rotation: +X goes to (cos y, 0, -sin y).
+	# We want local +X = -inward = (-dir.x, 0, -dir.y).
+	# cos y = -dir.x, -sin y = -dir.y => sin y = dir.y, yaw = atan2(dir.y, -dir.x)
+	yaw = atan2(dir.y, -dir.x)
+	var body := StaticBody3D.new()
+	body.name = "ArtStairs"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = bottom
+	body.rotation.y = yaw
+	body.add_to_group("platforms")
+	var steps := maxi(2, int(ceil(h / 0.22)))
+	var rise := h / float(steps)
+	var step_run := run / float(steps)
+	for i in steps:
+		var y := rise * float(i + 1)
+		var x := step_run * (float(i) + 0.5)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(step_run, y, width)
+		cs.shape = bs
+		cs.position = Vector3(x, y * 0.5, 0)
+		body.add_child(cs)
+	var vis := FxModels.stairs_look(run, h, width, theme)
+	body.add_child(vis)
+	# height meta: edge = TOP (bridge), axis = inward (down the stairs), run, top
+	var edge := Vector2(top_pos.x, top_pos.z)
+	var axis := dir
+	# bounding rect of stairs footprint
+	var a := Vector2(bottom.x, bottom.z)
+	var b := edge
+	var perp := Vector2(-axis.y, axis.x) * (width * 0.5)
+	var rect := Rect2(a, Vector2.ZERO).expand(b)
+	rect = Rect2(rect.position, rect.size).grow(0.05)
+	# expand by width
+	rect = Rect2(a - perp, Vector2.ZERO).expand(a + perp).expand(b - perp).expand(b + perp)
+	body.set_meta("fx_kind", "stairs")
+	body.set_meta("fx_rect", rect)
+	body.set_meta("fx_edge", edge)
+	body.set_meta("fx_axis", axis)
+	body.set_meta("fx_run", run)
+	body.set_meta("fx_top", h)
+	body.set_meta("top", h)
+	root.add_child(body)
+	_register_plat(rect, h, rect, edge, axis, run, body)
+
+func _ensure_plat_reg() -> void:
+	var loop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var tree := loop as SceneTree
+	for n in tree.get_nodes_in_group("platforms"):
+		if not is_instance_valid(n) or not n.has_meta("fx_kind") or n.get_meta("fx_reg", false):
+			continue
+		n.set_meta("fx_reg", true)
+		var rect: Rect2 = n.get_meta("fx_rect") if n.has_meta("fx_rect") else Rect2()
+		var top := float(n.get_meta("fx_top", 0.0))
+		var edge: Vector2 = n.get_meta("fx_edge") if n.has_meta("fx_edge") else Vector2.ZERO
+		var axis: Vector2 = n.get_meta("fx_axis") if n.has_meta("fx_axis") else Vector2.ZERO
+		var run := float(n.get_meta("fx_run", 0.0))
+		var ramp := rect if str(n.get_meta("fx_kind")) == "stairs" else Rect2()
+		_register_plat(rect, top, ramp, edge, axis, run, n)
+
+func _register_plat(rect: Rect2, top: float, ramp: Rect2, edge: Vector2, axis: Vector2, run: float, node: Node) -> void:
+	var loop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var gm = (loop as SceneTree).get_first_node_in_group("game")
+	if not is_instance_valid(gm) or not ("platforms" in gm):
+		return
+	var arr = gm.get("platforms")
+	if arr is Array:
+		arr.append({"rect": rect, "top": top, "ramp": ramp, "edge": edge, "axis": axis, "run": run, "node": node})
