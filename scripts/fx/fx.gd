@@ -627,6 +627,21 @@ func animate_rutsch_kugel(model: Node3D, state: int = 0, spin: float = 0.0) -> v
 	if d.length() > 4.0: return
 	_ice_trail((lp as Vector3) + d * 0.5, d)
 
+## Zapfen-Moewe (Eisdiele): animate state 0 fliegen | 1 tell, flap 0..1; Eiszapfen (Spitze unten); Einschlag mit Frost-Ring r
+func build_zapfen_moewe() -> Node3D: return FxModels.outline(FxModels.zapfen_moewe(), 0.035, Color(0.05, 0.08, 0.22))
+func animate_zapfen_moewe(model: Node3D, state: int = 0, flap: float = 0.5) -> void:
+	FxModels.animate_zapfen_moewe(model, state, flap, _time)
+func build_eiszapfen() -> Node3D: return FxModels.outline(FxModels.eiszapfen(), 0.03, Color(0.05, 0.08, 0.25))
+func zapfen_impact(pos: Vector3, r: float = 1.2) -> void:
+	var par := _fx_parent()
+	var gp := pos + Vector3.UP * 0.05
+	par.add_child(FxBurst3D.ring(gp, Color(0.7, 0.92, 1.0, 0.95), r, 0.35))
+	par.add_child(FxBurst3D.ring(gp, Color(1, 1, 1, 0.7), r * 0.55, 0.22))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.35, Color(0.75, 0.93, 1.0), 16, maxf(r * 0.7, 0.6), false))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(0.95, 0.98, 1.0, 0.7), 6, maxf(r * 0.4, 0.4), true))
+	par.add_child(FxBurst3D.flash_light(pos + Vector3.UP * 0.6, Color(0.6, 0.85, 1.0), 3.0 + r))
+	shake(0.12)
+
 var _trail: Array = []
 var _trail_i := 0
 var _trail_mat: StandardMaterial3D

@@ -2461,6 +2461,117 @@ static func animate_rutsch_kugel(model: Node3D, state: int, spin: float, t: floa
 	var st := model.get_node_or_null("Streak") as Node3D
 	if st: st.visible = state == 2
 
+## Zapfen-Moewe (Eisdiele): weisse Moewe, graue Fluegel-Pivots "WingL"/"WingR", gelber Schnabel (Unterkiefer "BeakLow"),
+## traegt einen Eiszapfen "Zapfen" in den Fuessen, "Glint" blitzt beim Tell. Schaut nach -Z, Ursprung = Koerpermitte.
+static func zapfen_moewe() -> Node3D:
+	var root := Node3D.new()
+	root.name = "ZapfenMoewe"
+	var white := toon(Color(0.97, 0.97, 1.0))
+	var grey := toon(Color(0.62, 0.68, 0.78))
+	var tip := toon(Color(0.14, 0.15, 0.2))
+	var yellow := toon(Color(1.0, 0.8, 0.15))
+	var orange := toon(Color(1.0, 0.55, 0.15))
+	sphere(root, "Body", 0.4, Vector3.ZERO, white, Vector3(1, 0.8, 1.35))
+	sphere(root, "Back", 0.3, Vector3(0, 0.16, 0.12), grey, Vector3(1.05, 0.5, 1.4))
+	var tail := box(root, "Tail", Vector3(0.36, 0.05, 0.3), Vector3(0, 0.08, 0.62), grey)
+	tail.rotation.x = -0.25
+	box(root, "TailTip", Vector3(0.36, 0.05, 0.08), Vector3(0, 0.12, 0.78), tip)
+	var head := Node3D.new(); head.name = "Head"; head.position = Vector3(0, 0.28, -0.48); root.add_child(head)
+	sphere(head, "Skull", 0.27, Vector3.ZERO, white)
+	_eyes(head, 0.06, -0.2, 0.11, 0.075)
+	var dark := toon(Color(0.12, 0.1, 0.15))
+	for s: float in [-1.0, 1.0]:
+		var br := box(head, "Brow%d" % int(s), Vector3(0.14, 0.035, 0.04), Vector3(s * 0.11, 0.16, -0.23), dark)
+		br.rotation.z = -s * 0.35
+	var beak := cyl(head, "Beak", 0.0, 0.085, 0.3, Vector3(0, -0.02, -0.36), yellow)
+	beak.rotation.x = -PI / 2
+	sphere(head, "BeakDot", 0.03, Vector3(0, -0.06, -0.42), toon(Color(0.9, 0.2, 0.15)))
+	var low := Node3D.new(); low.name = "BeakLow"; low.position = Vector3(0, -0.07, -0.22); head.add_child(low)
+	var lb := cyl(low, "Jaw", 0.0, 0.06, 0.22, Vector3(0, 0, -0.11), yellow)
+	lb.rotation.x = -PI / 2
+	for s: float in [-1.0, 1.0]:
+		var w := Node3D.new(); w.name = "WingL" if s < 0 else "WingR"; w.position = Vector3(s * 0.3, 0.14, 0.02); root.add_child(w)
+		sphere(w, "Arm", 0.3, Vector3(s * 0.3, 0, 0.02), grey, Vector3(1.15, 0.22, 1.0))
+		sphere(w, "Hand", 0.26, Vector3(s * 0.72, 0, 0.1), grey, Vector3(1.15, 0.18, 0.85))
+		sphere(w, "Tip", 0.17, Vector3(s * 0.98, 0, 0.18), tip, Vector3(1.2, 0.15, 0.7))
+		sphere(root, "Foot%d" % int(s), 0.07, Vector3(s * 0.1, -0.33, 0.0), orange, Vector3(1, 0.6, 1.3))
+	var z := Node3D.new(); z.name = "Zapfen"; z.position = Vector3(0, -0.5, 0); root.add_child(z)
+	_icicle(z, 0.7)
+	var gl := Node3D.new(); gl.name = "Glint"; gl.position = Vector3(0.05, -0.05, -0.14); gl.visible = false; z.add_child(gl)
+	var gm := mat(Color(1, 1, 1), 0.2, 3.0)
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var g0 := box(gl, "G0", Vector3(0.36, 0.05, 0.02), Vector3.ZERO, gm)
+	g0.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var g1 := box(gl, "G1", Vector3(0.05, 0.36, 0.02), Vector3.ZERO, gm)
+	g1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+## Eiszapfen-Geometrie: opaker Eiskern (Spitze nach unten), Frost-Kragen oben, transluzente Huelle; Ursprung = Mitte
+static func _icicle(parent: Node3D, h: float) -> void:
+	var core := mat(Color(0.62, 0.84, 1.0), 0.15, 0.25)
+	core.metallic = 0.2
+	var frost := toon(Color(0.93, 0.98, 1.0))
+	cyl(parent, "Core", h * 0.2, 0.0, h, Vector3.ZERO, core)
+	cyl(parent, "Spur", h * 0.09, 0.0, h * 0.45, Vector3(h * 0.13, h * 0.12, 0.02), core)
+	sphere(parent, "Cap", h * 0.24, Vector3(0, h * 0.5, 0), frost, Vector3(1.1, 0.45, 1.1))
+	var shell := cyl(parent, "Shell", h * 0.27, 0.0, h * 1.12, Vector3(0, -h * 0.02, 0), _alpha(Color(0.8, 0.95, 1.0, 0.28), false))
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hl := box(parent, "Shine", Vector3(h * 0.04, h * 0.6, h * 0.02), Vector3(-h * 0.05, h * 0.12, -h * 0.13), _alpha(Color(1, 1, 1, 0.7)))
+	hl.rotation.z = -0.17
+	hl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Fallender Eiszapfen (icicle.gd / Versus-Hazard): ~1.1 m, Spitze bei y=-0.55
+static func eiszapfen() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Eiszapfen"
+	_icicle(root, 1.1)
+	return root
+
+## state 0 fliegen (Fluegelschlag nach flap 0..1), 1 tell (wackeln, Schnabel auf, Zapfen zittert + blitzt).
+## Nach dem Tell waechst der getragene Zapfen in ~1 s nach.
+static func animate_zapfen_moewe(model: Node3D, state: int, flap: float, t: float) -> void:
+	if not is_instance_valid(model): return
+	var f := clampf(flap, 0.0, 1.0)
+	var tell := state == 1
+	var amp := 1.25 if tell else 1.0
+	var wl := model.get_node_or_null("WingL") as Node3D
+	var wr := model.get_node_or_null("WingR") as Node3D
+	var a := (f - 0.45) * amp
+	if wl: wl.rotation.z = -a
+	if wr: wr.rotation.z = a
+	var body := model.get_node_or_null("Body") as Node3D
+	var bob := (0.5 - f) * 0.08
+	model.rotation.x = 0.12 if tell else 0.0
+	model.rotation.z = sin(t * 38.0) * 0.12 if tell else sin(t * 2.3) * 0.06
+	if body: body.position.y = bob * 0.3
+	var h := model.get_node_or_null("Head") as Node3D
+	if h:
+		h.position.y = 0.28 + bob * 0.5
+		h.rotation.x = -0.25 if tell else 0.0
+		var low := h.get_node_or_null("BeakLow") as Node3D
+		if low: low.rotation.x = lerpf(low.rotation.x, 0.55 if tell else 0.0, 0.4)
+	var z := model.get_node_or_null("Zapfen") as Node3D
+	if z == null: return
+	var prev: int = model.get_meta("zm_state", 0)
+	var lt: float = model.get_meta("zm_t", t)
+	var dt := clampf(t - lt, 0.0, 0.1)
+	var grow: float = model.get_meta("zm_grow", 1.0)
+	if prev == 1 and not tell: grow = 0.0  # Zapfen ist gefallen
+	grow = minf(grow + dt * 1.1, 1.0)
+	model.set_meta("zm_state", state)
+	model.set_meta("zm_t", t)
+	model.set_meta("zm_grow", grow)
+	var gk := grow * grow * (3.0 - 2.0 * grow)
+	z.scale = Vector3.ONE * maxf(gk, 0.01)
+	z.visible = gk > 0.02
+	z.position = Vector3(sin(t * 70.0) * 0.03 if tell else 0.0, -0.5 + bob * 0.4, 0)
+	z.rotation.z = sin(t * 3.1) * 0.08 if not tell else sin(t * 55.0) * 0.1
+	var gl := z.get_node_or_null("Glint") as Node3D
+	if gl:
+		gl.visible = tell and fmod(t, 0.16) < 0.1
+		gl.rotation.z = t * 6.0
+		gl.scale = Vector3.ONE * (0.7 + 0.5 * absf(sin(t * 20.0)))
+
 ## --- Versus-Arena: Kirmes-Zaun, Deckungs-Kisten, Power-ups ---
 static func vs_fence(size: Vector2) -> Node3D:
 	var root := Node3D.new()
