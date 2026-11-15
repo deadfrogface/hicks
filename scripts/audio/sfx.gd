@@ -148,6 +148,12 @@
 ##       70..100 %), < 62 % fades it out (1.5 s). Boss tracks: a mild phaser shimmer on the Music bus.
 ##   Sfx.music_heat(x: float) -> void   # manual heat intensity 0..1; x < 0 = back to automatic
 ##   Sfx.music_heat_level() -> float     # current layer gain 0..1 (debug/tests)
+##   Chili / water rhythm stems (automatic): fight_chili / *_water, sample-locked on every arena,
+##       stage, versus and boss/whale / miniboss stack. Chili = Latin bongo/guiro/shaker while
+##       set_heat >= 18 % (off 12 %); water = drippy pluck/marimba 16ths while sour/pickle or
+##       after play("water")/pickup water (5 s). Intensity by number of affected players
+##       (1..4 → -7.5..0 dB), fade in/out starts on the bar. Mid-high only (bass budget).
+##   Sfx.music_rhythm_level(kind: String) -> float  # "chili" | "water", current gain 0..1
 ##       Hiccups: 7 baked variants / player (round-robin bag, no repeat until the bag is empty),
 ##       player voice colour, random +-11 % pitch, 0..12 ms timing jitter, ~10 % squeaky/deep outliers.
 ##       Shot: 7 transients, same round-robin (per pid), micro pitch + 0..10 ms jitter; aliases shoot/schuss/fire.
@@ -594,6 +600,11 @@ const MHEAT_RISE := 0.25       # smoothing of the hottest player's heat (s)
 const MHEAT_FALL := 0.8
 const MHEAT_PHASER_DEPTH := 0.5   # boss: phaser depth at full heat (0 = off)
 const MHEAT_PHASER_COMP_DB := -4.5  # phaser sums dry+wet -> pull the music down by this at full depth
+const CHILI_ON := 0.18
+const CHILI_OFF := 0.12
+const WATER_HOLD := 5.0
+const RHYTHM_LIN := [0.0, 0.42, 0.68, 0.86, 1.0]   # gain by affected-player count 0..4
+const RHYTHM_FADE := 0.45
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
 const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
 	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die"]
@@ -763,6 +774,16 @@ var _mheat_smooth := 0.0
 var _mheat_on := false
 var _mheat_g := 0.0
 var _mheat_comp_db := 0.0
+var _chili_on_pid := {}        # pid -> hysteresis flag
+var _water_until := {}         # pid -> expiry (drink / wasser pickup)
+var _rhy_chili_n := 0          # counts applied on the bar
+var _rhy_water_n := 0
+var _rhy_chili_want := 0
+var _rhy_water_want := 0
+var _rhy_chili_g := 0.0
+var _rhy_water_g := 0.0
+var _versus_syncs := {}
+var _boss_syncs := {}
 var _fight_sync: AudioStreamSynchronized
 var _stem_tweens := {}
 var _last_hick := {}           # bank index -> last variant index (legacy; RR uses _rr_*)
@@ -910,6 +931,7 @@ func _process(delta: float) -> void:
 	_update_loops(delta)
 	if prof: _pt("loops")
 	_update_music_heat(delta)
+	_update_music_rhythm(delta)
 	if prof: _pt("music_heat")
 	_update_announce()
 	_sweep_arena_loops()
@@ -1013,6 +1035,10 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			_player_nodes[pv] = weakref(pos)
 			if player_id < 0:
 				player_id = pv
+	if key == "water" and player_id >= 0:
+		_water_until[player_id] = Time.get_ticks_msec() / 1000.0 + WATER_HOLD
+	if key == "chili" and player_id >= 0 and float(_heat.get(player_id, 0.0)) < CHILI_ON:
+		_chili_on_pid[player_id] = true   # brief pulse until set_heat catches up
 	if key == "prop_hit" or key == "prop_break":
 		key = ("barrel_" if _is_barrel(pos) else "crate_") + key.substr(5)
 	if key == "highscore":
@@ -1663,6 +1689,10 @@ func music_heat_level() -> float:
 	return _mheat_g
 
 
+func music_rhythm_level(kind: String = "chili") -> float:
+	return _rhy_water_g if kind == "water" else _rhy_chili_g
+
+
 func _update_music_heat(delta: float) -> void:
 	var raw := _mheat_manual
 	if raw < 0.0:
@@ -1707,6 +1737,129 @@ func _set_music_phaser(x: float) -> void:
 				(e as AudioEffectPhaser).depth = maxf(MHEAT_PHASER_DEPTH * x, 0.1)
 			_mheat_comp_db = MHEAT_PHASER_COMP_DB * minf(x * 1.5, 1.0) if on else 0.0
 			return
+
+
+func _scan_rhythm() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var cn := 0
+	var seen := {}
+	for pid in _heat:
+		var h := float(_heat[pid])
+		var on: bool = bool(_chili_on_pid.get(pid, false))
+		if on and h < CHILI_OFF:
+			on = false
+		elif (not on) and h >= CHILI_ON:
+			on = true
+		_chili_on_pid[pid] = on
+		if on:
+			cn += 1
+			seen[pid] = true
+	for pid in _chili_on_pid:
+		if bool(_chili_on_pid[pid]) and not seen.has(pid):
+			cn += 1
+	var wn := 0
+	var wseen := {}
+	var expired: Array = []
+	for pid in _water_until:
+		if now >= float(_water_until[pid]):
+			expired.append(pid)
+			continue
+		wn += 1
+		wseen[pid] = true
+	for pid in expired:
+		_water_until.erase(pid)
+	for pid in _hicks_mode.keys():
+		if hicks_mode(pid) == "pickle" and not wseen.has(pid):
+			wn += 1
+	_rhy_chili_want = clampi(cn, 0, 4)
+	_rhy_water_want = clampi(wn, 0, 4)
+
+
+func _rhythm_on_bar() -> void:
+	_scan_rhythm()
+	_rhy_chili_n = _rhy_chili_want
+	_rhy_water_n = _rhy_water_want
+
+
+func _update_music_rhythm(delta: float) -> void:
+	_scan_rhythm()
+	var ct: float = float(RHYTHM_LIN[clampi(_rhy_chili_n, 0, 4)])
+	var wt: float = float(RHYTHM_LIN[clampi(_rhy_water_n, 0, 4)])
+	if _rhy_chili_g < ct:
+		_rhy_chili_g = minf(_rhy_chili_g + delta / RHYTHM_FADE, ct)
+	elif _rhy_chili_g > ct:
+		_rhy_chili_g = maxf(_rhy_chili_g - delta / RHYTHM_FADE, ct)
+	if _rhy_water_g < wt:
+		_rhy_water_g = minf(_rhy_water_g + delta / RHYTHM_FADE, wt)
+	elif _rhy_water_g > wt:
+		_rhy_water_g = maxf(_rhy_water_g - delta / RHYTHM_FADE, wt)
+	_apply_rhythm_vols()
+
+
+func _rhythm_stem_for(key: String, kind: String) -> String:
+	if key == "fight" or key.begins_with("fight"):
+		return "fight_%s" % kind
+	if key.begins_with("endless_s") or key.begins_with("night_s") or _is_ice_key(key):
+		var st := key.substr(key.length() - 1).to_int()
+		return "endless_s%d_%s" % [st, kind] if st > 0 else "fight_%s" % kind
+	if key.begins_with("versus_s"):
+		return "versus_%s" % kind
+	if key.begins_with("boss_p") or key.begins_with("whale_p"):
+		return "%s_%s" % [key, kind]
+	return ""
+
+
+func _apply_rhythm_vols() -> void:
+	var cd := STEM_OFF_DB if _rhy_chili_g < 0.001 else maxf(linear_to_db(_rhy_chili_g), STEM_OFF_DB)
+	var wd := STEM_OFF_DB if _rhy_water_g < 0.001 else maxf(linear_to_db(_rhy_water_g), STEM_OFF_DB)
+	var arr: Array = [_fight_sync]
+	arr.append_array(_endless_syncs.values())
+	arr.append_array(_versus_syncs.values())
+	arr.append_array(_boss_syncs.values())
+	for sy in arr:
+		if sy == null:
+			continue
+		if sy.has_meta("chili"):
+			sy.set_sync_stream_volume(int(sy.get_meta("chili")), cd)
+		if sy.has_meta("water"):
+			sy.set_sync_stream_volume(int(sy.get_meta("water")), wd)
+
+
+func _add_rhythm_slots(sync: AudioStreamSynchronized, key: String, first: int) -> int:
+	var i := first
+	for kind in ["chili", "water"]:
+		var sk := _rhythm_stem_for(key, kind)
+		if sk == "" or not _music.has(sk):
+			if sk != "" and _render_queue.has(sk):
+				_render_queue.erase(sk)
+				_render_queue.push_front(sk)
+			continue
+		if i >= sync.stream_count:
+			sync.stream_count = i + 1
+		sync.set_sync_stream(i, _music[sk])
+		var g: float = _rhy_water_g if kind == "water" else _rhy_chili_g
+		sync.set_sync_stream_volume(i, STEM_OFF_DB if g < 0.001 else maxf(linear_to_db(g), STEM_OFF_DB))
+		sync.set_meta(kind, i)
+		i += 1
+	return i
+
+
+func _layered_sync(key: String, cache: Dictionary) -> AudioStream:
+	if cache.has(key):
+		return cache[key]
+	if not _music.has(key):
+		return _music.get(key)
+	var chili := _rhythm_stem_for(key, "chili")
+	var water := _rhythm_stem_for(key, "water")
+	var extra := (1 if _music.has(chili) else 0) + (1 if _music.has(water) else 0)
+	if extra == 0:
+		return _music[key]
+	var sync := AudioStreamSynchronized.new()
+	sync.stream_count = 1 + extra
+	sync.set_sync_stream(0, _music[key])
+	_add_rhythm_slots(sync, key, 1)
+	cache[key] = sync
+	return sync
 
 
 ## Fade the music out and play the sad game-over jingle on the Music bus (no loop).
@@ -1872,6 +2025,14 @@ func get_bus_volume(bus: String) -> float:
 
 func stop_all() -> void:
 	_jitter_q.clear()
+	_water_until.clear()
+	_chili_on_pid.clear()
+	_rhy_chili_n = 0
+	_rhy_water_n = 0
+	_rhy_chili_want = 0
+	_rhy_water_want = 0
+	_rhy_chili_g = 0.0
+	_rhy_water_g = 0.0
 	_ann_queue.clear()
 	_ann_busy_until = 0.0
 	_hicks_mode.clear()
@@ -2067,6 +2228,7 @@ func _emit_beat(idx_in_loop: int) -> void:
 	if idx_in_loop % 4 == 0:
 		_bar_n += 1
 		_mb_on_bar()
+		_rhythm_on_bar()
 		bar.emit(_bar_n)
 	_mod_on_beat()
 	beat.emit(_beat_n)
@@ -2138,11 +2300,14 @@ func _endless_sync(key: String) -> AudioStream:
 	var sync := AudioStreamSynchronized.new()
 	var fam := "night" if key.begins_with("night_s") else ("ice" if _is_ice_key(key) else "kueche")
 	var slots := _mb_slot_keys(fam, key.substr(key.length() - 1).to_int())
-	sync.stream_count = 2 + slots.size()
+	sync.stream_count = 2 + 2 + slots.size()   # mix + heat + chili + water + mb (unused rhythm slots dropped below)
 	sync.set_sync_stream(0, _music[key])
 	sync.set_sync_stream(1, _music[hk])
 	sync.set_sync_stream_volume(1, STEM_OFF_DB if _mheat_g < 0.001 else linear_to_db(_mheat_g))
-	_mb_add_slots(sync, slots, 2)
+	var nx := _add_rhythm_slots(sync, key, 2)
+	_mb_add_slots(sync, slots, nx)
+	if sync.stream_count > nx + slots.size():
+		sync.stream_count = nx + slots.size()
 	_endless_syncs[key] = sync
 	return sync
 
@@ -2174,13 +2339,23 @@ func _stream_for(key: String) -> AudioStream:
 		return _fight_sync
 	if (key.begins_with("endless_s") or key.begins_with("night_s") or _is_ice_key(key)) and _music.has(key):
 		return _endless_sync(key)
+	if key.begins_with("versus_s") and _music.has(key):
+		return _layered_sync(key, _versus_syncs)
+	if _is_boss_key(key) and _music.has(key):
+		return _layered_sync(key, _boss_syncs)
 	return _music.get(key)
 
 
 ## Fight stems -> one AudioStreamSynchronized (sample-locked, shared start/seek).
 func _try_build_fight_sync() -> void:
 	if _fight_sync != null:
-		return
+		if _fight_sync.has_meta("chili") or not _music.has("fight_chili"):
+			return
+		_fight_sync = null
+		_stem_tweens.clear()
+		_endless_syncs.clear()
+		_versus_syncs.clear()
+		_boss_syncs.clear()
 	for st in SfxGen.FIGHT_STEMS:
 		if not _music.has("fight_" + st):
 			return
@@ -2192,13 +2367,19 @@ func _try_build_fight_sync() -> void:
 	var slots := _mb_slot_keys("kueche", 0)
 	if not slots.is_empty() and not _music.has(heat_key):
 		slots = []   # keep the heat stem at index n_st
-	sync.stream_count = n_st + (1 if _music.has(heat_key) else 0) + slots.size()
+	var has_heat := _music.has(heat_key)
+	sync.stream_count = n_st + (1 if has_heat else 0) + 2 + slots.size()
 	for i in n_st:
 		sync.set_sync_stream(i, _music["fight_" + SfxGen.FIGHT_STEMS[i]])
-	if _music.has(heat_key):
+	var nx := n_st
+	if has_heat:
 		sync.set_sync_stream(n_st, _music[heat_key])
 		sync.set_sync_stream_volume(n_st, STEM_OFF_DB if _mheat_g < 0.001 else linear_to_db(_mheat_g))
-		_mb_add_slots(sync, slots, n_st + 1)
+		nx = n_st + 1
+	nx = _add_rhythm_slots(sync, "fight", nx)
+	_mb_add_slots(sync, slots, nx)
+	if sync.stream_count > nx + slots.size():
+		sync.stream_count = nx + slots.size()
 	_fight_sync = sync
 	_apply_wave(true)
 	# if the full fight mix is playing, hand over on the next bar
@@ -3473,6 +3654,11 @@ func _on_pickup(pid_in = -1, kind = "") -> void:
 	if k in PICKLE_KINDS:
 		play("pickle_pickup", node, pid)
 		set_hicks_mode(pid, "pickle", PICKLE_TIME)
+	elif k == "water" or k == "wasser":
+		_water_until[pid] = Time.get_ticks_msec() / 1000.0 + WATER_HOLD
+		play("water", node, pid)
+	elif k == "chili" or k == "chilli":
+		play("chili", node, pid)
 	elif _bank.has(k + "_pickup"):
 		play(k + "_pickup", node, pid)
 	else:

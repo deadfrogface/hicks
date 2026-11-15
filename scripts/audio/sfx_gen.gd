@@ -188,7 +188,10 @@ const MUSIC_TRACKS := {
 	"title": 5000, "fight": 2000,   # title: STEP = one 8th @ ~132 BPM -> 16 bars
 	"fight_base": 2000, "fight_lead": 2000, "fight_extra": 2000, "fight_gag": 2000,
 	"fight_heat": 2000,  # heat layer: latin/chili percussion + mariachi chip trumpets
+	"fight_chili": 2000, "fight_water": 2000,  # rhythm stems: chili perc / water pluck, faded by player count
 	"boss_p1": 2200, "boss_p2": 1950, "boss_p3": 1750, "boss_p4": 1575,
+	"boss_p1_chili": 2200, "boss_p2_chili": 1950, "boss_p3_chili": 1750, "boss_p4_chili": 1575,
+	"boss_p1_water": 2200, "boss_p2_water": 1950, "boss_p3_water": 1750, "boss_p4_water": 1575,
 	"ambient": 2100,   # arena ambience loop (~12.2 s), not a music track
 	"steam": 1000,     # overheat hiss loop (~5.8 s), not a music track
 	"kettle": 1000,    # overheat kettle/alarm loop (~5.8 s), not a music track
@@ -198,8 +201,14 @@ const MUSIC_TRACKS := {
 	"endless_s1": 1930, "endless_s2": 1864, "endless_s3": 1803, "endless_s4": 1746, "endless_s5": 1693, "endless_s6": 1642,
 	"endless_s1_heat": 1930, "endless_s2_heat": 1864, "endless_s3_heat": 1803, "endless_s4_heat": 1746,
 	"endless_s5_heat": 1693, "endless_s6_heat": 1642,
+	"endless_s1_chili": 1930, "endless_s2_chili": 1864, "endless_s3_chili": 1803, "endless_s4_chili": 1746,
+	"endless_s5_chili": 1693, "endless_s6_chili": 1642,
+	"endless_s1_water": 1930, "endless_s2_water": 1864, "endless_s3_water": 1803, "endless_s4_water": 1746,
+	"endless_s5_water": 1693, "endless_s6_water": 1642,
 	# wasabi whale boss (wave 15): heavier/slower than boss_p*, D "in" pentatonic, taiko, wobble bass
 	"whale_p1": 2600, "whale_p2": 2400, "whale_p3": 2200, "whale_p4": 2000,
+	"whale_p1_chili": 2600, "whale_p2_chili": 2400, "whale_p3_chili": 2200, "whale_p4_chili": 2000,
+	"whale_p1_water": 2600, "whale_p2_water": 2400, "whale_p3_water": 2200, "whale_p4_water": 2000,
 	"whale_suck_loop": 700,
 	"grill_sizzle_loop": 600,   # grill sizzle loop (~3.5 s)
 	"ambient_night": 2100,      # night market ambience (~12.2 s), replaces "ambient" in arena nachtmarkt
@@ -221,6 +230,7 @@ const MUSIC_TRACKS := {
 	"mb_gm_s0": 2000, "mb_gm_s1": 1930, "mb_gm_s2": 1864, "mb_gm_s3": 1803, "mb_gm_s4": 1746, "mb_gm_s5": 1693, "mb_gm_s6": 1642,
 	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
 	"versus_s0": 1879, "versus_s1": 1879, "versus_s2": 1879,   # versus duel music: 16th @ 176 BPM, s0 neutral / s1 lead / s2 match point
+	"versus_chili": 1879, "versus_water": 1879,
 	"stats_loop": 5600,   # game-over stats screen: STEP = one 8th @ ~118 BPM, 16 bars (~32.5 s), calm
 	"sprint_p0": 300, "sprint_p1": 300, "sprint_p2": 300, "sprint_p3": 300,   # sprint loops (~1.74 s) per voice   # suction loop (~4.1 s), not a music track; pitch rises at runtime # burp mole dazed loop (~2.03 s), not a music track
 }
@@ -231,6 +241,9 @@ const BOSS_TRANSPOSE := [0, 0, 1, 2]
 const FIGHT_STEMS := ["base", "lead", "extra", "gag"]
 ## Extra fight stem, not part of the wave layers / full mix: faded in by player heat (>= 70 %).
 const HEAT_STEM := "heat"
+const CHILI_STEM := "chili"
+const WATER_STEM := "water"
+const RHYTHM_GAIN := 1.15  # chili/water stems stay under the lead, no bass
 const ENDLESS_STAGES := 6
 ## Wasabi whale boss key per phase (semitones over D); same phase count as BOSS_PHASES.
 const WHALE_TRANSPOSE := [0, 0, 1, 3]
@@ -2679,8 +2692,13 @@ var _gain_cache := {}
 ## Gain that brings the (full) track to LOUDNESS_DB.music; stems reuse the full-mix gain.
 func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 	var key := "fight" if track.begins_with("fight") else track
-	if track.begins_with("endless_s") and track.ends_with("_heat"):
-		key = track.trim_suffix("_heat")   # heat stem shares its stage's full-mix gain
+	if track.ends_with("_heat") or track.ends_with("_chili") or track.ends_with("_water"):
+		var parent := track.trim_suffix("_heat").trim_suffix("_chili").trim_suffix("_water")
+		if parent == "versus":
+			key = "versus_s0"
+		elif parent.begins_with("endless_s") or parent.begins_with("boss_p") or parent.begins_with("whale_p"):
+			key = parent
+		# fight_* already mapped to "fight" above
 	if not _gain_cache.has(key):
 		var ref := raw if key == track else _render_raw(key)
 		var target: float = LOUDNESS_DB.music
@@ -2725,6 +2743,9 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 		if key.begins_with("endless_s"):
 			target += 0.25 * float(key.substr(9).to_int())
 		_gain_cache[key] = db_to_linear(target) / maxf(Synth.rms(ref), 0.0001)
+	# chili/water stems: consistent -28 dBFS loop RMS (under music -17, no bass)
+	if track.ends_with("_chili") or track.ends_with("_water"):
+		return db_to_linear(-28.0) / maxf(Synth.rms(raw), 0.0001)
 	return _gain_cache[key]
 
 
@@ -2742,9 +2763,14 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_fight(out, STEP, rng, track.substr(6) if track.length() > 5 else "all")
 	elif track.begins_with("endless_s"):
 		var stage := track.substr(9, 1).to_int()
-		_song_fight(out, STEP, rng, HEAT_STEM if track.ends_with("_heat") else "all", stage, stage)
+		var estem := HEAT_STEM if track.ends_with("_heat") else (CHILI_STEM if track.ends_with("_chili") else (WATER_STEM if track.ends_with("_water") else "all"))
+		_song_fight(out, STEP, rng, estem, stage, stage)
 	elif track == "frost":
 		_frost_bed(out, rng)
+	elif track.begins_with("whale_p") and (track.ends_with("_chili") or track.ends_with("_water")):
+		var wph := track.substr(7, 1).to_int()
+		var wtr: int = WHALE_TRANSPOSE[clampi(wph, 1, 4) - 1]
+		_song_rhythm(out, STEP, rng, WATER_STEM if track.ends_with("_water") else CHILI_STEM, [50, 50, 51, 50, 50, 50, 53, 51], [true, true, false, true, true, true, false, false], wtr)
 	elif track.begins_with("whale_p"):
 		_song_whale(out, STEP, rng, int(track.substr(7)))
 	elif track == "whale_suck_loop":
@@ -2773,6 +2799,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_cloud_bed(out, rng)
 	elif track == "stats_loop":
 		_song_stats(out, STEP, rng)
+	elif track == "versus_chili" or track == "versus_water":
+		_song_rhythm(out, STEP, rng, WATER_STEM if track.ends_with("water") else CHILI_STEM, [45, 45, 41, 43, 45, 45, 41, 40], [true, true, false, false, true, true, false, false])
 	elif track.begins_with("versus_s"):
 		_song_versus(out, STEP, rng, track.substr(8).to_int())
 	elif track.begins_with("mb_"):
@@ -2791,6 +2819,10 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_kettle_bed(out, rng)
 	elif track == "mole_dazed":
 		_dazed_bed(out, rng)
+	elif track.begins_with("boss_p") and (track.ends_with("_chili") or track.ends_with("_water")):
+		var bph := track.substr(6, 1).to_int()
+		var btr: int = BOSS_TRANSPOSE[clampi(bph, 1, 4) - 1]
+		_song_rhythm(out, STEP, rng, WATER_STEM if track.ends_with("_water") else CHILI_STEM, [40, 40, 41, 40, 40, 40, 43, 42], [true, true, false, true, true, true, false, false], btr)
 	else:
 		_song_boss(out, STEP, rng, int(track.substr(6)))
 	return out
@@ -2880,6 +2912,8 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 	var do_extra := all or stem == "extra"
 	var do_gag := all or stem == "gag"
 	var do_heat := stem == HEAT_STEM   # never in the full mix
+	var do_chili := stem == CHILI_STEM
+	var do_water := stem == WATER_STEM
 	var rh := RandomNumberGenerator.new()
 	rh.seed = 303
 	# separate deterministic RNGs per stem so the full mix == sum of stems
@@ -2957,6 +2991,10 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(mel[h]), STEP * 8 - 300, 1, 0.5, true), bar_off + h * 8 * STEP, 0.1)
 		if do_heat:
 			_heat_bar(out, STEP, bar, bar_off, r, third, rh)
+		if do_chili:
+			_chili_bar(out, STEP, bar, bar_off, rh)
+		if do_water:
+			_water_bar(out, STEP, bar, bar_off, r, third, rh)
 		if do_gag:
 			# hiccup blips answering the beat + a burpy low "bwomp" every 2 bars
 			_hic_gag(out, bar_off + 15 * STEP, 0.22)
@@ -3357,6 +3395,106 @@ func _heat_bar(out: PackedFloat32Array, STEP: int, bar: int, bar_off: int, r: in
 			Synth.mix_wrap(out, _trumpet(Synth.midi_hz(hn), STEP - 150), bar_off + st * STEP, (0.07) * HEAT_GAIN)
 		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[5]), STEP * 2 - 100, true), bar_off + 14 * STEP, (0.14) * HEAT_GAIN)
 		Synth.mix_wrap(out, _trumpet(Synth.midi_hz(tones[4]), STEP * 2 - 100, true), bar_off + 14 * STEP, (0.09) * HEAT_GAIN)
+
+
+func _song_rhythm(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, kind: String, roots: Array, minor: Array, tr: int = 0) -> void:
+	var rh := RandomNumberGenerator.new()
+	rh.seed = 404 if kind == CHILI_STEM else 505
+	for bar in 8:
+		var bar_off: int = bar * 16 * STEP
+		var r: int = int(roots[bar]) + tr
+		var third := 3 if bool(minor[bar]) else 4
+		if kind == CHILI_STEM:
+			_chili_bar(out, STEP, bar, bar_off, rh)
+		else:
+			_water_bar(out, STEP, bar, bar_off, r, third, rh)
+
+
+## Chili rhythm (bongo / guiro / shaker). Mid-high only (high-passed ~180 Hz) so it stays in the bass budget
+## next to fight/heat/miniboss layers. Intensity is applied at runtime by player count.
+func _chili_bar(out: PackedFloat32Array, STEP: int, bar: int, bar_off: int, rng: RandomNumberGenerator) -> void:
+	var g := RHYTHM_GAIN
+	for st in 16:
+		var at := bar_off + st * STEP
+		Synth.mix_wrap(out, _shaker(rng), at, (0.05 if st % 4 == 2 else 0.028) * g)
+		if st == 0 or st == 10:
+			Synth.mix_wrap(out, _bongo(false, rng), at, 0.16 * g)
+		if st == 3 or st == 6 or st == 8 or st == 14:
+			Synth.mix_wrap(out, _bongo(true, rng), at, 0.13 * g)
+		if st == 4 or st == 12:
+			Synth.mix_wrap(out, _guiro(st == 12, rng), at, 0.11 * g)
+	if bar == 3 or bar == 7:
+		Synth.mix_wrap(out, _guiro(true, rng), bar_off + 7 * STEP, 0.13 * g)
+
+
+## Water / Gurke rhythm: drippy pluck + marimba 16ths on chord tones at r+24 and above (no bass).
+func _water_bar(out: PackedFloat32Array, STEP: int, bar: int, bar_off: int, r: int, third: int, _rng: RandomNumberGenerator) -> void:
+	var g := RHYTHM_GAIN
+	var degs := [0, third, 7, 12, third + 12, 19]
+	var pat := [0, -1, 2, 0, 1, -1, 4, 2, 0, -1, 3, 1, 2, -1, 5, 3]
+	for st in 16:
+		var at := bar_off + st * STEP
+		var ix: int = int(pat[st])
+		if ix < 0:
+			if st % 4 == 3:
+				Synth.mix_wrap(out, _water_pluck(Synth.midi_hz(float(r + 36 + (7 if st == 15 else 12))), STEP), at, 0.045 * g)
+			continue
+		var n: int = r + 24 + int(degs[ix % degs.size()])
+		if st % 4 == 0:
+			Synth.mix_wrap(out, _marimba(Synth.midi_hz(float(n)), STEP * 2), at, 0.10 * g)
+		else:
+			Synth.mix_wrap(out, _water_pluck(Synth.midi_hz(float(n)), STEP * 2), at, 0.07 * g)
+
+
+func _hp(b: PackedFloat32Array, hz: float) -> PackedFloat32Array:
+	var a := 1.0 - exp(-TAU * hz / float(Synth.RATE))
+	var lp := 0.0
+	for i in b.size():
+		lp += (b[i] - lp) * a
+		b[i] -= lp
+	return b
+
+
+## Open (high) or closed (low) bongo: mid tom + wood click, high-passed so it doesn't eat the bass budget.
+func _bongo(high: bool, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var f0 := 420.0 if high else 270.0
+	var b := Synth.sweep(0.11 if high else 0.14, f0 * rng.randf_range(0.97, 1.04), f0 * 0.72, 0, 0.001, 0.045)
+	Synth.mix_into(b, Synth.noise(0.02, 0.0004, 0.006, 0.55, rng), 0, 0.35)
+	b[0] += 0.4 if high else 0.28
+	return _hp(b, 180.0)
+
+
+## Guiro scrape: amplitude-rippled mid-high noise. `long` = slightly longer rasp.
+func _guiro(long: bool, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var dur := 0.14 if long else 0.08
+	var b := Synth.noise(dur, 0.004, dur * 0.55, 0.75, rng)
+	var rate := 28.0 if long else 36.0
+	for i in b.size():
+		var t := float(i) / float(Synth.RATE)
+		b[i] *= 0.55 + 0.45 * absf(sin(TAU * rate * t))
+	return _hp(b, 400.0)
+
+
+## Soft wooden marimba: fundamental + inharmonic partials, mid register, short decay.
+func _marimba(freq: float, samples: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	samples = maxi(samples, 200)
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var ph := 0.0
+	var ph2 := 0.0
+	var ph3 := 0.0
+	for i in samples:
+		var t := float(i) / R
+		ph = fmod(ph + freq / R, 1.0)
+		ph2 = fmod(ph2 + freq * 3.95 / R, 1.0)
+		ph3 = fmod(ph3 + freq * 9.2 / R, 1.0)
+		var e := minf(t / 0.003, 1.0) * exp(-t / 0.16)
+		var rel := samples - i
+		if rel < 200:
+			e *= float(rel) / 200.0
+		b[i] = (sin(TAU * ph) + 0.28 * sin(TAU * ph2) + 0.1 * sin(TAU * ph3)) * e
+	return _hp(b, 160.0)
 
 
 func _shaker(rng: RandomNumberGenerator) -> PackedFloat32Array:
