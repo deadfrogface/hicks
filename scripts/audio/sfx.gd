@@ -2793,6 +2793,8 @@ func _vs_end_remap(key: String, v: int) -> Array:
 	if Time.get_ticks_msec() / 1000.0 - _vs_end_t > VS_END_WINDOW or not _versus_now():
 		return [key, v]
 	if key == "stats_tick":
+		if _vs_end_winner < 0:   # draw: the tied top blocks (last two entries) share the neutral 2nd-place thump
+			return ["vs_podium", 1 if (v >= 0 and v >= _vs_end_n - 2) else 0]
 		return ["vs_podium", 1 if (v >= 0 and v == _vs_end_n - 2) else 0]
 	if _vs_end_winner >= 0:
 		_sched_add(0.15, "go_mvp", _vs_end_winner)
