@@ -211,7 +211,7 @@ func _process(delta: float) -> void:
 	if _stage == null:
 		return
 	t += delta
-	if not _leaving and (t >= END_T or (t > 0.5 and (UiUtil.any_pressed("confirm") or UiUtil.any_pressed("pause")))):
+	if not _leaving and (t >= END_T or (t > 0.5 and (UiUtil.any_pressed("confirm") or UiUtil.any_pressed("back") or UiUtil.any_pressed("pause")))):
 		_leave()
 	_fade = move_toward(_fade, 1.0 if _leaving else 0.0, delta * (1.8 if _leaving else 1.2))
 	_flash = maxf(0.0, _flash - delta * 3.0)
@@ -413,7 +413,7 @@ func _draw() -> void:
 		var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
 		draw_string_outline(font, Vector2(sz.x / 2 - w / 2, sz.y * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, 18, Color(0.1, 0.02, 0.05, k))
 		draw_string(font, Vector2(sz.x / 2 - w / 2, sz.y * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, Color(1, 0.45, 0.2, k))
-	var hint := "X / Enter: Überspringen"
-	draw_string(font, Vector2(sz.x - font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x - 24, bar - 14), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.5))
+	# Skip-Hinweis mit Glyphen des zuletzt benutzten Geraets (X/O/Options bzw. Enter/Backspace/Esc)
+	UiUtil.draw_prompts(self, Vector2(sz.x - 170, bar - 20), [["confirm", ""], ["back", ""], ["pause", "ÜBERSPRINGEN"]], 24.0, 0.6)
 	if _fade > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, _fade))
