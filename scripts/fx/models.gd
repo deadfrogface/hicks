@@ -974,6 +974,13 @@ static func arena(size: Vector2) -> Node3D:
 	sun.light_color = Color(1.0, 0.92, 0.8)
 	sun.shadow_enabled = true
 	root.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.name = "Fill"
+	fill.rotation_degrees = Vector3(-20, -150, 0)
+	fill.light_energy = 0.28
+	fill.light_color = Color(0.55, 0.62, 0.9)
+	fill.shadow_enabled = false
+	root.add_child(fill)
 	var we := WorldEnvironment.new()
 	we.name = "Env"
 	var env := Environment.new()
@@ -987,6 +994,12 @@ static func arena(size: Vector2) -> Node3D:
 	env.glow_intensity = 0.4
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.2
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.14, 0.1, 0.12)
+	env.fog_density = 0.008
+	env.fog_aerial_perspective = 0.35
+	env.fog_sky_affect = 1.0
+	env.fog_sun_scatter = 0.15
 	we.environment = env
 	root.add_child(we)
 	root.set_script(load("res://scripts/fx/arena_theme.gd"))

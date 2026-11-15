@@ -29,7 +29,13 @@ void fragment() {
 	float spot = step(0.93, h) * (1.0 - smoothstep(0.1, 0.25, length(f - 0.5)));
 	c = mix(c, vec3(0.3, 0.2, 0.32), spot * 0.6);
 	float edge = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
-	c *= 0.7 + 0.3 * smoothstep(0.0, 0.08, edge);
+	c *= 0.52 + 0.48 * smoothstep(0.0, 0.16, edge);
+	// Fake-AO: weiche Flecken + Kachel-Fugen
+	float ao = 0.88 + 0.12 * hash(cell * 0.41);
+	vec2 gf = fract(g);
+	float grout = min(min(gf.x, 1.0 - gf.x), min(gf.y, 1.0 - gf.y));
+	ao *= 0.82 + 0.18 * smoothstep(0.0, 0.06, grout);
+	c *= ao;
 	if (boss > 0.001) {
 		vec2 d = wpos - boss_pos;
 		float dist = length(d);

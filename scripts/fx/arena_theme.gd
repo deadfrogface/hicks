@@ -15,6 +15,12 @@ const T := {
 	"nachtmarkt": [Color(0.42, 0.24, 0.14), Color(0.34, 0.29, 0.26), Color(0.24, 0.2, 0.2), 0.9, 0.0, 0.3, Color(0.65, 0.7, 0.95), Color(0.42, 0.34, 0.5), 0.5, 0.8, "NACHTMARKT!", Color(1, 0.7, 0.2)],
 	"eisdiele": [Color(0.9, 0.55, 0.7), Color(0.62, 0.78, 0.88), Color(0.38, 0.6, 0.78), 1.2, 1.0, 0.7, Color(0.85, 0.93, 1.0), Color(0.55, 0.62, 0.85), 0.4, 0.6, "EISDIELE!", Color(0.5, 0.85, 1.0)],
 }
+# fog_col, fog_density, fill_col, fill_energy
+const FOG := {
+	"cantine": [Color(0.14, 0.1, 0.12), 0.008, Color(0.55, 0.62, 0.9), 0.28],
+	"nachtmarkt": [Color(0.08, 0.06, 0.16), 0.016, Color(0.45, 0.4, 0.75), 0.22],
+	"eisdiele": [Color(0.6, 0.75, 0.88), 0.01, Color(0.7, 0.85, 1.0), 0.32],
+}
 
 func set_theme(name: String, instant := false) -> void:
 	if name == "kueche":
@@ -62,6 +68,15 @@ func set_theme(name: String, instant := false) -> void:
 		props[[we.environment, "ambient_light_color"]] = cfg[7]
 		props[[we.environment, "ambient_light_energy"]] = cfg[8]
 		props[[we.environment, "glow_intensity"]] = cfg[9]
+		if FOG.has(name):
+			var fg: Array = FOG[name]
+			props[[we.environment, "fog_light_color"]] = fg[0]
+			props[[we.environment, "fog_density"]] = fg[1]
+	var fill := get_node_or_null("Fill") as DirectionalLight3D
+	if fill and FOG.has(name):
+		var fg2: Array = FOG[name]
+		props[[fill, "light_color"]] = fg2[2]
+		props[[fill, "light_energy"]] = fg2[3]
 	if instant or not is_inside_tree():
 		for k in props:
 			(k[0] as Object).set(k[1], props[k])
