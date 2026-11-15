@@ -22,13 +22,20 @@ const MIX_TARGETS := [
 	"  Ambient short-term ~ 8..12 LU below music; night bed NIGHT_AMB_DB -1.5 dB below kitchen",
 	"  Ducking: music+ambience only (SFX never); stinger holds (chain -3, flambé -3, intro -6, announce -6,",
 	"    boss stinger -10) attack 60 ms / release 0.8 s, retrigger extends hold; density duck <= 4 dB",
-	"    (attack 150 ms / release 1.2 s), music = min(stinger, density) floor -8 dB; ambience + 1.5 dB sidechain.",
-	"    Pump check: music-gain swings >= 2 dB within 1.5 s <= 3/min (measured 1.2 / 1.2 / 2.9; before 29 / 17 / 13).",
+	"    (attack 220 ms / release 1.8 s), music = min(stinger, density) floor -8 dB; ambience + 1.5 dB sidechain.",
+	"    Pump check: music-gain swings >= 2 dB within 1.5 s < 2/min.",
 	"  Mix pass 2 (4P stress W15 dauerhicks / W23 gurkenregen / W29 glaskanone / Versus, /home/box/audiotest t_mix.gd):",
 	"    tiers 3 hicks+feedback+tells > 2 enemy hits > 1 details; global budget 18 voices (tier 1 dropped from 12),",
-	"    tier 1/2 extra duck 4/3 dB at full budget; hicks density 1.5 dB/doubling; stinger ducks 40 % shallower at full density.",
+	"    tier 1/2 extra duck 4/3 dB at full budget; hicks density 1.5 dB/doubling.",
 	"    measured: peak -3.5/-3.7/-3.5/-3.3 dBFS, pumps 1.3/0/0/0 per min, hicks cross-stolen 25/34/36/2 (before 251/377/471/2),",
 	"    hicks vs. sum of other voices median -16.7/-16.1/-17.4/-11.1 dB (before -21.7/-21.7/-22.6/-10.9), voices p95 19/18/19/12.",
+	"  Musik-RMS-Abstand zu SFX (baked, whole-loop / short-term):",
+	"    music beds -17.0 RMS vs hicks eff -12.0 = -5.0 dB; vs shot eff -17.0 = 0.0 dB.",
+	"    fight_heat stem -25.4 = -13.4 vs hicks; fight_chili/fight_water -28.0 = -16.0 vs hicks, -11.0 vs music.",
+	"  Mix pass 3 (variants + chili/water stems + ducking 220 ms / 1.8 s, stinger 55 % shallower at full density):",
+	"    before this pass (60 s): peak -3.3/-4.0/-3.4/-6.1, pumps 3.2/0/0/0, dd_avg -3.92/-3.97/-3.95/-3.6.",
+	"    after: peak -3.4/-3.5/-3.6/-4.9 dBFS, pumps 0/0/0/0 per min, dd_avg -3.97/-3.97/-3.97/-3.67,",
+	"    music bus peak -6.4/-11.3/-10.8/-12.3 (never inaudible, floor -8 dB duck), SFX peak -4.2/-3.8/-4.0/-5.7.",
 ]
 const DIR_SFX := "res://audio/sfx/"
 const DIR_MUSIC := "res://audio/music/"
@@ -183,6 +190,8 @@ func _mix_table(per_name: Dictionary) -> PackedStringArray:
 		["kettle (overheat)", "kettle", float(c.get("OH_KETTLE_DB", 0.0)), "per player, 90 %+"],
 		["mole_dazed", "mole_dazed", float(loops.get("mole_dazed", {}).get("db", 0.0)), "max 3, -2 dB per doubling"],
 		["fight_heat stem", "fight_heat", 0.0, "music layer, heat 70 %+ (-7..0 dB), Music bus"],
+		["fight_chili stem", "fight_chili", 0.0, "rhythm layer, chili/heat players (1..4 → -7.5..0 dB), mid-high, Music bus"],
+		["fight_water stem", "fight_water", 0.0, "rhythm layer, water/gurke players, mid-high pluck/marimba, Music bus"],
 	]
 	out.append("# loops            rms   play_db    eff  d_hicks  notes")
 	for r in lrows:

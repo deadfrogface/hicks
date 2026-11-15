@@ -203,8 +203,8 @@
 ##   Music AND ambience are ducked (SFX never): stingers/chain/intro/flambé set hold-type
 ##   duck requests (deepest active wins, retriggers only extend the hold -> no re-attack
 ##   pumping; attack DUCK_ATTACK, release DUCK_RELEASE), plus a slow SFX-density duck
-##   (SFX-bus peak follower + voice count, up to DYN_DUCK_MAX_DB, attack 150 ms, release
-##   1.2 s). Music takes min(stinger, density) (not the sum), floor MUSIC_DUCK_FLOOR_DB.
+##   (SFX-bus peak follower + voice count, up to DYN_DUCK_MAX_DB, attack 220 ms, release
+##   1.8 s). Music takes min(stinger, density) (not the sum), floor MUSIC_DUCK_FLOOR_DB.
 ##   Ambience follows the same envelope plus AMB_SIDECHAIN_DB extra from SFX density so
 ##   chatter/sizzle never masks hiccups (targets: audio/loudness.txt "mix targets").
 ##   Tiers (_tier): 3 = hicks, player feedback, tells/intros/boss attacks, jingles, UI; 2 = enemy hits/spawns/
@@ -448,7 +448,7 @@ const EK_DIE_DUCK_DB := -10.0       # eiskoenig_die: short near-silence for the 
 const FLAMBE_DUCK_DB := -3.0       # grillmeister_sizzle (gm_flambe) whoosh
 const DUCK_ATTACK := 0.06          # s, one-pole in dB
 const DUCK_RELEASE := 0.8
-const STINGER_DENSITY_SCALE := 0.4  # at full density duck, stinger ducks are 40 % shallower (fewer pumps)
+const STINGER_DENSITY_SCALE := 0.55  # at full density duck, stinger ducks are 55 % shallower (fewer pumps)
 const AMB_SIDECHAIN_DB := 1.5      # extra ambience duck at full SFX density
 const NIGHT_AMB_DB := -1.5         # night market bed (crowd chatter) sits lower than the kitchen
 var _duck_reqs: Array = []         # [[amount_db, until_s], ...]
@@ -653,8 +653,8 @@ const DENSITY_OVERRIDE := {"shot": 3.5, "hicks": 1.5}   # hicks: 8 voices -> -4.
 const DYN_DUCK_MAX_DB := 4.0
 const DYN_DUCK_START_DB := -20.0   # SFX-bus peak where ducking starts
 const DYN_DUCK_FULL_DB := -8.0     # ... and reaches DYN_DUCK_MAX_DB
-const DYN_DUCK_ATTACK := 0.15
-const DYN_DUCK_RELEASE := 1.2
+const DYN_DUCK_ATTACK := 0.22
+const DYN_DUCK_RELEASE := 1.8
 const MUSIC_DUCK_FLOOR_DB := -8.0
 const CATEGORIES := ["voice", "impact", "ambient", "ui", "jingle", "music", "ambience"]
 const SETTINGS_PATH := "user://audio.cfg"
