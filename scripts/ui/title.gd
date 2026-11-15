@@ -84,61 +84,97 @@ func _draw() -> void:
 		if p.y < 0: p.y += sz.y
 		draw_circle(p, 6 + (i % 5) * 4, Color(1, 0.4, 0.2, 0.08))
 	var font := ThemeDB.fallback_font
-	var fs := 140
+	var bf := UiUtil.bold()
+	var intro := UiUtil.ease_out(t * 1.5)
+	# Logo: fette Buchstaben, Creme-Kontur + Tinte, wippen, springen beim Hicks
+	var fs := 150
 	var title := "HICKS!"
-	var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var base := Vector2(sz.x / 2 - w / 2, sz.y * 0.36)
+	var w := bf.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var base := Vector2(sz.x / 2 - w / 2, sz.y * 0.36 - (1.0 - intro) * 200.0)
 	var jump := Vector2(0, -40 * hic)
+	var lcol := [UiUtil.CHILI, UiUtil.ORANGE, UiUtil.GOLD, UiUtil.HERB, UiUtil.WATER, UiUtil.CHILI]
 	for i in title.length():
 		var ch := title[i]
 		var off := Vector2(0, sin(t * 3 + i) * 8) + jump * (1.0 if i % 2 == 0 else 0.6)
-		var x := font.get_string_size(title.substr(0, i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, base + Vector2(x, 0) + off + Vector2(6, 6), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5))
-		draw_string(font, base + Vector2(x, 0) + off, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiUtil.player_color(i))
+		var x := bf.get_string_size(title.substr(0, i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var p := base + Vector2(x, 0) + off
+		draw_string_outline(bf, p + Vector2(0, 10), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 34, Color(0, 0, 0, 0.35))
+		draw_string_outline(bf, p, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 34, UiUtil.CREAM)
+		draw_string_outline(bf, p, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 18, UiUtil.INK)
+		var lc: Color = lcol[i % lcol.size()]
+		draw_string(bf, p, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, lc)
+		draw_string(bf, p + Vector2(0, -fs * 0.04), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(lc.lightened(0.25), 0.35))
+	# Untertitel-Band
+	var sub := "DER DÖNER-SCHLUCKAUF-SHOOTER"
+	var sw := UiUtil.text_w(sub, 18, bf)
+	var sr := Rect2(Vector2(sz.x / 2 - sw / 2 - 22, sz.y * 0.4), Vector2(sw + 44, 32))
+	UiUtil.pill(self, sr, UiUtil.CHILI, UiUtil.CREAM, intro)
+	UiUtil.text(self, Vector2(sz.x / 2, sr.position.y + 23), sub, 18, Color(UiUtil.CREAM, intro), 1, 3, bf)
 	# Rekord
 	var best := UiUtil.load_best()
 	if best.score > 0:
-		var bt := "* %d   W %d" % [best.score, best.wave]
-		var bw := font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
-		draw_string(font, Vector2(sz.x / 2 - bw / 2, sz.y * 0.48), bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd94d"))
+		var bt := "REKORD %d  ·  WELLE %d" % [best.score, best.wave]
+		var bw := UiUtil.text_w(bt, 18)
+		var br := Rect2(Vector2(sz.x / 2 - bw / 2 - 18, sz.y * 0.4 + 40), Vector2(bw + 36, 26))
+		UiUtil.pill(self, br, UiUtil.PANEL, Color(UiUtil.GOLD, 0.6), intro)
+		UiUtil.text(self, Vector2(sz.x / 2, br.position.y + 19), bt, 18, Color(UiUtil.GOLD, intro), 1, 3)
 	# Chili + Wasser Icons
 	_draw_chili(Vector2(sz.x * 0.05, sz.y * 0.6), 1.0 + hic * 0.3)
 	_draw_drop(Vector2(sz.x * 0.95, sz.y * 0.6), 1.0)
-	# Modus: 1 Figur = Solo, 4 Figuren = Koop
+	# Modus-Karten
+	var descs := ["Allein gegen die Horde", "Bis zu 4 Spieler zusammen", "Tages-Seed mit Modifier", "2-4 Spieler gegeneinander"]
 	for m in N_MODES:
-		var mc := Vector2(sz.x / 2 + (m - (N_MODES - 1) / 2.0) * 240, sz.y * 0.63)
 		var on := m == sel
-		draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), (Color(0.1, 0.05, 0.15, 0.7 if on else 0.45)) if has_3d else Color(1, 1, 1, 0.18 if on else 0.05))
+		var ci := UiUtil.ease_back((t - 0.25 - m * 0.08) * 3.0)
+		if ci <= 0.01: continue
+		var lift := (10.0 + 3.0 * sin(t * 4.0)) if on else 0.0
+		var mc := Vector2(sz.x / 2 + (m - (N_MODES - 1) / 2.0) * 240, sz.y * 0.65 - lift + (1.0 - ci) * 80.0)
+		var cr := Rect2(mc - Vector2(105, 48), Vector2(210, 96))
+		UiUtil.panel(self, cr, UiUtil.PANEL_HI if on else UiUtil.PANEL, 16.0, UiUtil.ORANGE if on else Color(UiUtil.CREAM, 0.3), clampf(ci, 0, 1), 3.0 if on else 2.0, 16.0 if on else 8.0)
 		if on:
-			draw_rect(Rect2(mc - Vector2(110, 40), Vector2(220, 80)), Color.WHITE, false, 4.0)
+			UiUtil.frame(self, cr.grow(6.0), UiUtil.ORANGE, 22.0, 2.0, 0.35 + 0.3 * sin(t * 5.0))
+			UiUtil.grad_rect(self, Rect2(cr.position + Vector2(16, 4), Vector2(cr.size.x - 32, 3)), Color(UiUtil.ORANGE, 0.0), Color(UiUtil.GOLD, 0.9))
+		var ic := mc + Vector2(0, -12 - (8 * hic if on else 0.0))
 		if m == 3:
-			_draw_versus(mc + Vector2(0, -6 - (8 * hic if on else 0.0)))
+			_draw_versus(ic)
 		elif m == 2:
-			_draw_daily(mc + Vector2(0, -6 - (8 * hic if on else 0.0)), font)
+			_draw_daily(ic, font)
 		else:
 			var n := 1 if m == 0 else 4
 			for k in n:
-				var fp := mc + Vector2((k - (n - 1) / 2.0) * 34, -6 - (8 * hic if on else 0.0))
+				var fp := ic + Vector2((k - (n - 1) / 2.0) * 34, 0)
+				draw_circle(fp + Vector2(0, 2), 14, Color(0, 0, 0, 0.35))
 				draw_circle(fp, 13, UiUtil.player_color(k))
+				draw_circle(fp + Vector2(-4, -4), 4, Color(1, 1, 1, 0.35))
 		var lbl: String = ["SOLO", "KOOP", "DAILY", "VERSUS"][m]
-		var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		draw_string(font, mc + Vector2(-lw / 2, 32), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 1.0 if on else 0.5))
-	# Tages-Modifier unter den Karten, wenn DAILY gewaehlt
+		UiUtil.text(self, mc + Vector2(0, 32), lbl, 22, Color(UiUtil.CREAM if on else Color(UiUtil.CREAM, 0.6)), 1, 4, bf)
+	# Beschreibung der Auswahl / Tages-Modifier
+	var my := sz.y * 0.65 + 66
+	var t1: String = descs[sel]
+	var t2 := ""
 	if sel == 2 and mod_name != "":
-		var my := sz.y * 0.63 + 50
-		var t1 := "TAGES-CHALLENGE: " + mod_name
-		var w1 := font.get_string_size(t1, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-		var w2 := font.get_string_size(mod_desc, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		var bw := maxf(w1, w2) + 40
-		draw_rect(Rect2(Vector2(sz.x / 2 - bw / 2, my), Vector2(bw, 58)), Color(0.05, 0.1, 0.2, 0.75))
-		draw_string(font, Vector2(sz.x / 2 - w1 / 2, my + 25), t1, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("7af0ff"))
-		draw_string(font, Vector2(sz.x / 2 - w2 / 2, my + 48), mod_desc, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.85))
-	# Knopf-Hinweis: blaues X
-	var a := 0.5 + 0.5 * sin(t * 5)
-	var c := Vector2(sz.x / 2, sz.y * (0.9 if sel == 2 and mod_name != "" else 0.82))
-	draw_circle(c, 34, Color(0.25, 0.45, 1, 0.4 + 0.6 * a))
-	draw_line(c + Vector2(-14, -14), c + Vector2(14, 14), Color.WHITE, 6)
-	draw_line(c + Vector2(-14, 14), c + Vector2(14, -14), Color.WHITE, 6)
+		t1 = "TAGES-CHALLENGE: " + mod_name
+		t2 = mod_desc
+	var w1 := UiUtil.text_w(t1, 20)
+	var w2 := UiUtil.text_w(t2, 16)
+	var dw := maxf(w1, w2) + 48
+	var dr := Rect2(Vector2(sz.x / 2 - dw / 2, my), Vector2(dw, 58 if t2 != "" else 36))
+	UiUtil.panel(self, dr, UiUtil.PANEL, 14.0, Color("7af0ff", 0.6) if sel == 2 else Color(UiUtil.CREAM, 0.35), intro)
+	UiUtil.text(self, Vector2(sz.x / 2, my + 25), t1, 20, Color("7af0ff") if sel == 2 else UiUtil.CREAM, 1, 3)
+	if t2 != "":
+		UiUtil.text(self, Vector2(sz.x / 2, my + 48), t2, 16, Color(UiUtil.CREAM, 0.85), 1, 3)
+	# Start-Hinweis
+	var a := 0.75 + 0.25 * sin(t * 5)
+	var c := Vector2(sz.x / 2, minf(sz.y - 34, dr.end.y + 44))
+	var inp := UiUtil.autoload("Inputs")
+	if inp and inp.has_method("glyph_code"):
+		var pw := UiUtil.draw_prompts(self, c, [["confirm", "START"]], 34.0, 1.0, -1, true)
+		UiUtil.pill(self, Rect2(c - Vector2(pw * 0.5 + 22, 24), Vector2(pw + 44, 48)), Color(UiUtil.CHILI, a), UiUtil.CREAM, intro)
+		UiUtil.draw_prompts(self, c, [["confirm", "START"]], 34.0, intro)
+	else:
+		draw_circle(c, 30, Color(0.25, 0.45, 1, 0.4 + 0.6 * a))
+		draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 6)
+		draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 6)
 
 func _nav() -> void:
 	var d := 0
