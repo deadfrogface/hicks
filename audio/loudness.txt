@@ -479,6 +479,11 @@ gr_release_v2                -7.6    -12.0    -15.0
 gr_die_v0                    -4.3    -12.0    -16.6
 gr_die_v1                    -5.7    -12.0    -16.0
 gr_die_v2                    -6.6    -12.0    -16.8
+gr_break_v0                  -3.1    -12.0    -17.2
+gr_break_v1                  -3.0    -12.0    -17.4
+gr_break_v2                  -2.6    -12.0    -16.9
+wave_zombies_v0              -8.2    -13.0    -16.0
+wave_geister_v0              -4.7    -13.0    -17.7
 miniboss_rage_v0             -4.2    -12.0    -17.2
 miniboss_rage_v1             -4.1    -12.0    -17.6
 miniboss_rage_v2             -3.8    -12.0    -17.1

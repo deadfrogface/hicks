@@ -42,7 +42,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
 	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock",
-	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die"]
+	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die",
+	"gr_break", "wave_zombies", "wave_geister"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -86,7 +87,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
-	"gr_crack": 2,
+	"gr_crack": 2, "wave_zombies": 1, "wave_geister": 1,
 	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
@@ -162,6 +163,7 @@ const CATEGORY := {
 	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
 	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
+	"gr_break": "impact", "wave_zombies": "jingle", "wave_geister": "jingle",
 	"gr_spawn": "voice", "gr_dig": "impact", "gr_crack": "ambient", "gr_burst": "impact", "gr_grab": "voice", "gr_release": "voice", "gr_die": "impact",
 	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
@@ -5209,3 +5211,61 @@ func _gen_gr_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	Synth.mix_into(b, _zgroan(rng, 0.6, f, f * 0.55, Vector2(650, 1050), Vector2(350, 750), 0.35, 0.5), 0, 0.75)
 	Synth.mix_into(b, _zdirt(rng, 0.5, 12, 0.4), int(0.35 * R), 0.7)
 	return Synth.fade_tail(b, 0.05)
+
+
+## Grabscher: player tears free ("LOSGERISSEN!", ~0.55 s): dirt/cloth rip noise sweeping up, whoosh,
+## bright rising pluck (relief), the zombie's surprised "uh?" underneath.
+func _gen_gr_break(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.16, 0.005, 0.06, 1.0, rng), 900.0, 4200.0, 900.0), 0, 0.8)   # rip
+	for k in 5:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.015, 0.0005, 0.006, 1.0, rng), rng.randf_range(2000.0, 3500.0), 1500.0, 900.0), int(rng.randf_range(0.0, 0.12) * R), 0.4)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.3, 0.06, 0.1, 1.0, rng), 600.0, 2600.0, 1200.0), int(0.05 * R), 0.35)   # whoosh
+	var r: int = 72 + [0, 2, 4][v % 3]
+	for i in 3:
+		Synth.mix_into(b, _marimba(Synth.midi_hz(r + [0, 4, 7][i]), int(0.18 * R)), int((0.08 + 0.06 * i) * R), 0.32)
+	Synth.mix_into(b, _zgroan(rng, 0.2, 120.0, 170.0, Vector2(500, 1300), Vector2(600, 1500), 0.4), int(0.12 * R), 0.3)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Theme wave "ZOMBIE-HORDE!" (~2 s): low brass "dun-dun-DUUN" (A minor, like the wave announcer),
+## a choir of zombie groans swelling in, dirt thump on the hit.
+func _gen_wave_zombies(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.1)
+	var hits := [[0.0, 45, 0.22], [0.25, 45, 0.22], [0.55, 44, 1.1]]
+	for h in hits:
+		var at := int(float(h[0]) * R)
+		var ln := int(float(h[2]) * R)
+		Synth.mix_into(b, _tuba(Synth.midi_hz(int(h[1]) - 12), ln), at, 0.45)
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(int(h[1])), ln, float(h[2]) > 0.5), at, 0.18)
+		Synth.mix_into(b, _trumpet(Synth.midi_hz(int(h[1]) + 3), ln, float(h[2]) > 0.5), at, 0.12)
+	Synth.mix_into(b, Synth.sweep(0.4, 90.0, 38.0, 0, 0.002, 0.18), int(0.55 * R), 0.6)
+	Synth.mix_into(b, _zdirt(rng, 0.6, 10), int(0.55 * R), 0.5)
+	for i in 4:   # groan choir
+		var f: float = [70.0, 84.0, 98.0, 62.0][i]
+		Synth.mix_into(b, _zgroan(rng, 1.3, f, f * 0.85, Vector2(400 + 60 * i, 900), Vector2(520, 1100 - 40 * i), 0.35, 0.4), int((0.5 + 0.08 * i) * R), 0.28)
+	return Synth.fade_tail(b, 0.1)
+
+
+## Theme wave "GEISTERSTUNDE!" (~2.2 s): midnight clock (3 deep bell strikes), theremin "uuuuo" glide
+## above, airy whisper noise.
+func _gen_wave_geister(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(2.3)
+	for i in 3:
+		Synth.mix_into(b, _bell(Synth.midi_hz(57 if i < 2 else 52), 1.4, 0.7), int(i * 0.42 * R), 0.4 if i < 2 else 0.5)
+	var n := int(1.7 * R)
+	var th := PackedFloat32Array()
+	th.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / R
+		var f := Synth.midi_hz(lerpf(76.0, 81.0, smoothstep(0.0, 0.4, k)) - 7.0 * smoothstep(0.55, 1.0, k)) * (1.0 + 0.012 * sin(TAU * 5.5 * t))
+		ph = fmod(ph + f / R, 1.0)
+		th[i] = sin(TAU * ph) * minf(t / 0.3, 1.0) * minf((1.7 - t) / 0.4, 1.0)
+	Synth.mix_into(b, th, int(0.35 * R), 0.22)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(1.6, 0.5, 0.6, 1.0, rng), 2500.0, 5500.0, 1800.0), int(0.3 * R), 0.18)
+	return Synth.fade_tail(b, 0.1)

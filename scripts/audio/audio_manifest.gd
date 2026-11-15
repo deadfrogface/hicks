@@ -713,4 +713,9 @@ const SFX_KEYS := [
 	"gr_die_v0",
 	"gr_die_v1",
 	"gr_die_v2",
+	"gr_break_v0",
+	"gr_break_v1",
+	"gr_break_v2",
+	"wave_zombies_v0",
+	"wave_geister_v0",
 ]
