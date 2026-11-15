@@ -19,6 +19,21 @@ const BURP_RADIUS := 2.2
 const GRAVITY := 24.0
 const BULLET_DMG := 2.5   # enemies take 2-3 hits so hicks can spread
 const HOP_VEL := 5.0
+## Sprung (Inputs-Action "jump", X | Leertaste): ~2.5 m hoch -> Plattformen bis 2 m. Coyote + Puffer je 0.1 s.
+## Kurz tippen = niedriger (held-Check), Fallen mit FALL_MUL schneller. Nicht im Griff. Dash bleibt horizontal.
+signal jumped(player: Node)
+signal landed(player: Node, fall_speed: float)
+const JUMP_VEL := 11.0
+const FALL_MUL := 1.35
+const JUMP_CUT := 2.2      # extra Gravitation wenn jump losgelassen und noch steigend
+const COYOTE := 0.1
+const JUMP_BUF := 0.1
+const FALL_RESPAWN_Y := -5.0
+var _coyote := 0.0
+var _jump_buf := 0.0
+var _air_t := 0.0
+var _has_jump := false
+var jumping := false
 ## Schrotflinte (Coop/Solo): Schrote pro Hicks, Gesamtstreuung (rad), Schaden/Rueckstoss pro Schrot
 const PELLETS := 7
 const PELLET_SPREAD := 0.42
@@ -133,6 +148,21 @@ func _ready() -> void:
 	add_child(visual)
 	_next_hiccup()
 	invuln = 1.0
+	var acts = Inputs.get("ACTIONS")
+	_has_jump = acts is Array and acts.has("jump")
+
+func _jump_pressed() -> bool:
+	return _has_jump and Inputs.pressed(pid, "jump")
+
+func _jump_held() -> bool:
+	return _has_jump and Inputs.has_method("held") and Inputs.held(pid, "jump")
+
+## Hoehe der Oberflaeche unter mir (Plattform/Rampe), 0 = Boden.
+func ground_height() -> float:
+	return _game_ref.ground_height(global_position) if is_instance_valid(_game_ref) and _game_ref.has_method("ground_height") else 0.0
+
+func is_airborne() -> bool:
+	return not is_on_floor()
 
 func _fallback_visual() -> Node3D:
 	var v := Node3D.new()
@@ -140,14 +170,14 @@ func _fallback_visual() -> Node3D:
 	var cap := CapsuleMesh.new()
 	cap.radius = radius
 	cap.height = 1.6
-	body.mesh = cap
+	if not G.HL: body.mesh = cap
 	body.position.y = 0.8
 	body.material_override = G.mat(color)
 	v.add_child(body)
 	var gun := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.2, 0.2, 0.8)
-	gun.mesh = bm
+	if not G.HL: gun.mesh = bm
 	gun.position = Vector3(0, 0.9, -0.7)
 	gun.material_override = G.mat(Color.WHITE)
 	v.add_child(gun)
@@ -156,7 +186,7 @@ func _fallback_visual() -> Node3D:
 		var sm := SphereMesh.new()
 		sm.radius = 0.12
 		sm.height = 0.24
-		eye.mesh = sm
+		if not G.HL: eye.mesh = sm
 		eye.position = Vector3(0.22 * s, 1.25, -0.5)
 		eye.material_override = G.mat(Color.WHITE, 0.5)
 		v.add_child(eye)
@@ -201,6 +231,7 @@ func _physics_process(dt: float) -> void:
 	_update_traction()
 	Sfx.set_heat(pid, heat / max_heat if alive else 0.0)
 	if not alive:
+		_fall_only(dt)
 		_downed(dt)
 		return
 	if has_meta("grabbed_by") and not is_instance_valid(get_meta("grabbed_by")): clear_grab()
@@ -234,14 +265,24 @@ func _physics_process(dt: float) -> void:
 		vel = vel.lerp(mv * SPEED * speed_mul * (FROST_SLOW if frost_t > 0.0 else 1.0) * (STICKY_SLOW if sticky_t > 0.0 else 1.0) * (SPRINT_MUL if sprinting else 1.0) * (TURBO_MUL if turbo_t > 0.0 else 1.0), clampf(dt * 12.0 * traction, 0, 1))
 	velocity.x = vel.x
 	velocity.z = vel.z
-	velocity.y -= GRAVITY * dt
+	var on_floor := is_on_floor()
+	_coyote = COYOTE if on_floor else _coyote - dt
+	_jump_buf = JUMP_BUF if _jump_pressed() else _jump_buf - dt
+	if _jump_buf > 0.0 and _coyote > 0.0 and not grabbed:
+		_do_jump()
+	var gmul := 1.0
+	if velocity.y < 0.0: gmul = FALL_MUL
+	elif jumping and _has_jump and not _jump_held(): gmul = JUMP_CUT
+	velocity.y -= GRAVITY * gmul * dt
+	var vy_before := velocity.y
 	move_and_slide()
-	if position.y < 0.0:
+	if position.y < 0.0 and position.y > FALL_RESPAWN_Y:
 		position.y = 0.0
 		velocity.y = maxf(velocity.y, 0.0)
 	vel.x = velocity.x
 	vel.z = velocity.z
 	if game: position = game.clamp_to_arena(position, radius)
+	_air_tick(dt, vy_before)
 	if not grabbed:   # im Griff: Hicks-Timer pausiert, kein Schuss
 		hick_timer -= dt
 	if hick_timer <= 0.0:
@@ -359,7 +400,7 @@ func do_hiccup() -> void:
 		_hick_times.clear()
 		mega_count += 1
 	squash = 1.0
-	if position.y < 0.05:
+	if is_on_floor():
 		velocity.y = HOP_VEL
 	# Schrotflinte: Schrotgarbe mit Streuung, kurzer Reichweite und Rueckstoss auf Gegner.
 	# Versus behaelt die schmale 3er-Salve (sonst One-Shot).
@@ -369,12 +410,13 @@ func do_hiccup() -> void:
 	var spread := 0.22 if vs else PELLET_SPREAD
 	var base := atan2(aim.x, aim.z)
 	var muzzle := global_position + aim * (radius + 0.45) + Vector3(0, 1.05, 0)
+	var slope := aim_slope(muzzle, vs)
 	for i in n:
 		var b := Node3D.new()
 		b.set_script(BulletScript)
 		var ang := base + (i - (n - 1) / 2.0) * spread / maxf(1.0, n - 1) * 2.0
 		if not vs: ang += randf_range(-0.05, 0.05)
-		b.vel = Vector3(sin(ang), 0, cos(ang)) * (randf_range(20.0, 23.0) if vs else randf_range(19.0, 26.0))
+		b.vel = Vector3(sin(ang), slope, cos(ang)) * (randf_range(20.0, 23.0) if vs else randf_range(19.0, 26.0))
 		b.position = muzzle
 		b.color = color.lightened(0.3)
 		b.shooter = self
@@ -419,7 +461,7 @@ func take_damage(dmg: float, source = null) -> void:
 		push = (global_position - source.global_position) * Vector3(1, 0, 1)
 		push = push.normalized() * KNOCK if push.length() > 0.01 else Vector3.ZERO
 	vel += push.limit_length(KNOCK * 1.5)
-	if position.y < 0.05 and push != Vector3.ZERO:
+	if is_on_floor() and push != Vector3.ZERO:
 		velocity.y = HOP_VEL * 0.6
 	G.fx("hit_flash", [visual])
 	G.fx("shake", [5.0])
@@ -431,8 +473,8 @@ func take_damage(dmg: float, source = null) -> void:
 func _mega_shot() -> void:
 	var b := Node3D.new()
 	b.set_script(BulletScript)
-	b.vel = aim * 26.0
 	b.position = global_position + aim * (radius + 0.4) + Vector3(0, 0.9, 0)
+	b.vel = (aim + Vector3(0, aim_slope(b.position, is_instance_valid(_game_ref) and _game_ref.get("versus") == true), 0)) * 26.0
 	b.color = color.lightened(0.6)
 	b.shooter = self
 	b.dmg = MEGA_DMG
@@ -577,6 +619,65 @@ func clear_grab() -> void:
 		if has_meta("grabbed_by"): remove_meta("grabbed_by")
 	if is_in_group("grabbed"): remove_from_group("grabbed")
 
+func _do_jump() -> void:
+	velocity.y = JUMP_VEL
+	_jump_buf = 0.0
+	_coyote = 0.0
+	jumping = true
+	squash = 0.6
+	jumped.emit(self)
+	_rum("jump")
+	G.fx("burst", [global_position + Vector3.UP * 0.1, Color(1, 1, 1, 0.7), 5])
+
+func _air_tick(dt: float, vy: float) -> void:
+	if is_on_floor():
+		if _air_t > 0.2:
+			landed.emit(self, -vy)
+			squash = clampf(-vy / 14.0, 0.3, 1.0)
+			_rum("land")
+		_air_t = 0.0
+		jumping = false
+	else:
+		_air_t += dt
+	if global_position.y < FALL_RESPAWN_Y: _fall_respawn()
+
+## Aus der Arena gefallen (Bug/Physik-Tunnel): zurueck auf die Oberflaeche, kein Schaden.
+func _fall_respawn() -> void:
+	var p := global_position
+	if is_instance_valid(_game_ref) and _game_ref.has_method("clamp_to_arena"): p = _game_ref.clamp_to_arena(p, radius)
+	p.y = 0.0
+	global_position = p
+	p.y = ground_height() + 0.1
+	global_position = p
+	velocity = Vector3.ZERO
+	vel = Vector3.ZERO
+	_air_t = 0.0
+
+## Downed: nur fallen (z. B. auf Plattform-Kante umgekippt), keine Steuerung.
+func _fall_only(dt: float) -> void:
+	velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
+	move_and_slide()
+	if global_position.y < FALL_RESPAWN_Y: _fall_respawn()
+
+## Hoehen-Zielhilfe: naechstes Ziel im Zielkegel (12 m, ~25 Grad) auf anderer Hoehe -> vy/vxz fuer Schuesse.
+const AIM_CONE := 0.9
+const AIM_RANGE := 12.0
+func aim_slope(from: Vector3, vs := false) -> float:
+	var best := AIM_RANGE
+	var dy := 0.0
+	for e in Inputs._group("players" if vs else "enemies"):
+		if not is_instance_valid(e) or not (e is Node3D) or e == self: continue
+		var d: Vector3 = e.global_position - from
+		var dxz := Vector2(d.x, d.z)
+		var l := dxz.length()
+		if l < 0.5 or l >= best: continue
+		if Vector2(aim.x, aim.z).dot(dxz / l) < AIM_CONE: continue
+		var er = e.get("radius")
+		var cy: float = e.global_position.y + (0.9 if vs else (float(er) if er != null else 0.6))
+		best = l
+		dy = (cy - from.y) / l
+	return clampf(dy, -0.7, 0.7) if absf(dy * best) > 0.6 else 0.0
+
 func reset_hicks() -> void:
 	clear_grab()
 	_hick_times.clear()
@@ -586,6 +687,8 @@ func reset_hicks() -> void:
 	dash_t = 0.0
 	dash_cd = 0.0
 	item_cd = 0.0
+	_jump_buf = 0.0
+	jumping = false
 	_next_hiccup()
 	hick_timer = maxf(hick_timer, 0.8)
 

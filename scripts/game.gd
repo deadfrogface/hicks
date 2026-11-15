@@ -157,6 +157,8 @@ static func color_of(pid: int) -> Color:
 		return f.player_color(pid)
 	return [Color("ff5a3c"), Color("3cc8ff"), Color("ffd23c"), Color("8cff5a")][pid % 4]
 
+## Headless (Dummy-Renderer): keine Fallback-Meshes zuweisen ("m is null" beim Freigeben).
+static var HL := DisplayServer.get_name() == "headless"
 static func mat(c: Color, emissive := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -295,7 +297,7 @@ func _fallback_arena() -> void:
 		var ground := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
 		pm.size = ARENA.size
-		ground.mesh = pm
+		if not HL: ground.mesh = pm
 		ground.material_override = mat(Color(0.22, 0.16, 0.28))
 		ground.position = Vector3(ARENA.get_center().x, 0, ARENA.get_center().y)
 		arena.add_child(ground)
@@ -305,7 +307,7 @@ func _fallback_arena() -> void:
 			var bm := BoxMesh.new()
 			var horiz := side < 2
 			bm.size = Vector3(ARENA.size.x + 1, 1.2, 0.5) if horiz else Vector3(0.5, 1.2, ARENA.size.y + 1)
-			w.mesh = bm
+			if not HL: w.mesh = bm
 			w.material_override = mat(wall_c, 0.6)
 			match side:
 				0: w.position = Vector3(ARENA.get_center().x, 0.6, ARENA.position.y - 0.25)
@@ -331,7 +333,7 @@ func _vs_arena() -> void:
 			var m := MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(VS_RECT.size.x + 0.6, 0.7, 0.3) if horiz else Vector3(0.3, 0.7, VS_RECT.size.y + 0.6)
-			m.mesh = bm
+			if not HL: m.mesh = bm
 			m.material_override = mat(Color("ffd23a"), 0.8)
 			var zz := [VS_RECT.position.y - 0.15, VS_RECT.end.y + 0.15]
 			var xx := [VS_RECT.position.x - 0.15, VS_RECT.end.x + 0.15]
@@ -351,7 +353,7 @@ func _vs_arena() -> void:
 			v = MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = size
-			v.mesh = bm
+			if not HL: v.mesh = bm
 			v.material_override = mat(Color(0.55, 0.3, 0.6))
 			v.position = pos
 		else:
@@ -384,7 +386,8 @@ var _platform_root: Node3D
 func build_levels(arena: String) -> void:
 	if is_instance_valid(_platform_root): _platform_root.queue_free()
 	_platform_root = null
-	platforms.clear()
+	# Art-Treppen/Bruecken (Fx._register_plat) der aktuellen Arena behalten, alles andere raus
+	platforms = platforms.filter(func(pl): return _plat_live(pl) and is_instance_valid(_arena_node) and _arena_node.is_ancestor_of(pl.node))
 	if versus or OS.get_environment("HICKS_NO_LEVELS") == "1": return
 	_platform_root = Node3D.new()
 	_platform_root.name = "Levels"
@@ -415,7 +418,7 @@ func _add_platform(spec: Array, theme: String) -> void:
 		var m := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = size
-		m.mesh = bm
+		if not HL: m.mesh = bm
 		m.position.y = h * 0.5
 		m.material_override = mat(Color(0.42, 0.32, 0.5))
 		vis = m
@@ -448,7 +451,7 @@ func _add_platform(spec: Array, theme: String) -> void:
 		var pm := PrismMesh.new()
 		pm.left_to_right = 0.0
 		pm.size = Vector3(run, h, w)
-		rm.mesh = pm
+		if not HL: rm.mesh = pm
 		rm.position = Vector3(run * 0.5, h * 0.5, 0)
 		rm.material_override = mat(Color(0.5, 0.38, 0.58))
 		rv = rm
@@ -470,21 +473,55 @@ func _lift_bodies() -> void:
 	for grp in ["players", "downed", "enemies", "pickups"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			if n is Node3D and is_instance_valid(n):
-				var gh := ground_height(n.global_position)
-				if gh > 0.0 and n.global_position.y < gh - 0.05:
-					n.global_position.y = gh + 0.05
+				if solid_at(n.global_position + Vector3.UP * 0.05):
+					n.global_position.y = ground_height(n.global_position) + 0.05
 
-## Oberflaechenhoehe (Plattform-Top / Rampe) unter pos (Vector3 oder Vector2 x/z), sonst 0.
+static func _plat_live(pl) -> bool:
+	var n = pl.get("node")
+	return n == null or (is_instance_valid(n) and not n.is_queued_for_deletion() and n.is_inside_tree())
+
+## Hoehe eines Eintrags bei p (Rampe/Treppe interpoliert), -1 = nicht drueber.
+static func _plat_surface(pl, p: Vector2) -> float:
+	var ramp: Rect2 = pl.ramp
+	if ramp.has_area() and ramp.has_point(p) and float(pl.run) > 0.0:
+		var d := absf((p - pl.edge).dot(pl.axis))
+		return float(pl.top) * clampf(1.0 - d / float(pl.run), 0.0, 1.0)
+	if pl.rect.has_point(p): return float(pl.top)
+	return -1.0
+
+static func _is_span(pl) -> bool:
+	var n = pl.get("node")
+	return n != null and is_instance_valid(n) and str(n.get_meta("fx_kind", "")) == "span"
+
+## Oberflaechenhoehe (hoechste Plattform / Rampe / Treppe / Bruecke) unter pos (Vector3 oder Vector2 x/z), sonst 0.
+## Deckt Core-Inseln + Art-Eintraege (Fx._register_plat) in game.platforms ab.
 func ground_height(pos) -> float:
 	var p: Vector2 = Vector2(pos.x, pos.z) if pos is Vector3 else Vector2(pos)
 	var best := 0.0
 	for pl in platforms:
-		if pl.rect.has_point(p):
-			best = maxf(best, pl.top)
-		elif pl.ramp.has_point(p):
-			var d := absf((p - pl.edge).dot(pl.axis))
-			best = maxf(best, pl.top * clampf(1.0 - d / pl.run, 0.0, 1.0))
+		if _plat_live(pl): best = maxf(best, _plat_surface(pl, p))
 	return best
+
+## Wie ground_height, aber nur Flaechen unterhalb von pos.y (+step): unter einer Bruecke -> Boden.
+func surface_below(pos: Vector3, step := 0.3) -> float:
+	var p := Vector2(pos.x, pos.z)
+	var best := 0.0
+	for pl in platforms:
+		if not _plat_live(pl): continue
+		var h := _plat_surface(pl, p)
+		if h <= pos.y + step: best = maxf(best, h)
+	return best
+
+## Steckt pos in fester Geometrie (Inselblock, Rampen-/Treppenkeil, Brueckenplatte)? Fuer Schuesse.
+func solid_at(pos: Vector3) -> bool:
+	var p := Vector2(pos.x, pos.z)
+	for pl in platforms:
+		if not _plat_live(pl): continue
+		var h := _plat_surface(pl, p)
+		if h <= 0.0 or pos.y >= h: continue
+		if _is_span(pl) and pos.y < h - 0.35: continue   # unter der Bruecke frei
+		return true
+	return false
 func ground_y(pos) -> float: return ground_height(pos)
 func platform_height_at(pos) -> float: return ground_height(pos)
 
@@ -649,7 +686,7 @@ func _chain_fallback(pa: Vector3, pb: Vector3, col: Color) -> void:
 	var m := MeshInstance3D.new()
 	var bx := BoxMesh.new()
 	bx.size = Vector3(0.12, 0.12, maxf(pa.distance_to(pb), 0.01))
-	m.mesh = bx
+	if not HL: m.mesh = bx
 	var mt := mat(col, 3.0)
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.material_override = mt
@@ -787,7 +824,8 @@ func _physics_process(dt: float) -> void:
 			if r >= 0.05 and r < 0.15 and _team_hurt() and not _has_kind("doener"):
 				spawn_pickup("doener", random_point(2.0))
 				return
-			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), random_point(2.0))
+			# ~35 % oben auf einer Plattform: Springen lohnt sich
+			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), platform_point() if randf() < PICKUP_ON_PLATFORM else random_point(2.0))
 
 ## Doener-Pickup nur, wenn jemand angeschlagen ist (< 70 % HP)
 func _team_hurt() -> bool:
@@ -805,10 +843,12 @@ func _has_gurke() -> bool:
 		if pk.get("kind") == "gurke": return true
 	return false
 
+const PICKUP_ON_PLATFORM := 0.35
 func spawn_pickup(kind: String, pos: Vector3) -> Node:
 	var k := Node3D.new()
 	k.set_script(PickupScript)
 	k.kind = kind
+	if not versus: pos.y = surface_below(pos, 0.6) if pos.y > 0.05 else (ground_height(pos) if solid_at(pos) else 0.0)   # auf Plattform liegen, nicht drin
 	k.position = pos
 	world.add_child(k)
 	return k
@@ -820,7 +860,9 @@ func random_point(margin := 2.0) -> Vector3:
 	var r := play_rect.grow(-margin)
 	for _i in 8:
 		var p := Vector3(randf_range(r.position.x, r.end.x), 0, randf_range(r.position.y, r.end.y))
-		if not cover_hit(p, 0.8): return p
+		if not cover_hit(p, 0.8):
+			p.y = 0.0 if not solid_at(p + Vector3.UP * 0.05) else ground_height(p)
+			return p
 	return Vector3(r.get_center().x, 0, r.end.y - 1.0)
 
 func clamp_to_arena(pos: Vector3, r := 0.0) -> Vector3:
@@ -1014,11 +1056,15 @@ func cam_zoom(pid: int, fov: float, hold: float = 0.8) -> void:
 ## Camera focus: player position clamped into play_rect shrunk by CAM_MARGIN, so edge views show arena
 ## instead of void (player then sits off-center but stays in view). Use for follow-cam targets.
 const CAM_MARGIN := Vector2(7.0, 4.5)
+const CAM_JUMP_FOLLOW := 0.35
 func cam_focus(pos: Vector3) -> Vector3:
 	var r := play_rect.grow_individual(-CAM_MARGIN.x, -CAM_MARGIN.y, -CAM_MARGIN.x, -CAM_MARGIN.y)
 	if r.size.x <= 0.0: r = Rect2(play_rect.get_center().x, r.position.y, 0, r.size.y)
 	if r.size.y <= 0.0: r = Rect2(r.position.x, play_rect.get_center().y, r.size.x, 0)
-	return Vector3(clampf(pos.x, r.position.x, r.end.x), pos.y, clampf(pos.z, r.position.y, r.end.y))
+	# Hoehe: Plattform-Ebene voll, Sprungbogen nur gedaempft (kein Kamera-Hopsen bei jedem Hicks)
+	var gy := surface_below(pos)
+	var y := lerpf(gy, pos.y, CAM_JUMP_FOLLOW) if pos.y >= gy else pos.y
+	return Vector3(clampf(pos.x, r.position.x, r.end.x), y, clampf(pos.z, r.position.y, r.end.y))
 
 func recenter_cam(pid: int) -> void:
 	if not split or not split.views.has(pid): return

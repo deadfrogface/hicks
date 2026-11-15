@@ -18,6 +18,8 @@ var knock := 3.0
 ## Schrot: Schaden faellt mit der Flugzeit auf 45 % ab
 var falloff := false
 var _life0 := 0.0
+## Hoehen-Toleranz fuer Treffer (Ziel-Mitte = y + radius); grosszuegig, Gegner stehen meist auf y 0.
+const V_TOL := 1.1
 
 func _ready() -> void:
 	add_to_group("bullets")
@@ -28,7 +30,7 @@ func _ready() -> void:
 		var s := SphereMesh.new()
 		s.radius = radius
 		s.height = radius * 2
-		m.mesh = s
+		if not G.HL: m.mesh = s
 		m.material_override = G.mat(color, 2.0)
 		v = m
 	if mega and v is Node3D:
@@ -52,6 +54,12 @@ func _physics_process(dt: float) -> void:
 	if life <= 0.0 or (game and not game.play_rect.has_point(Vector2(position.x, position.z))):
 		queue_free()
 		return
+	# Ebenen: Boden / Plattform-Seite trifft den Schuss
+	if position.y < 0.02 or (game and game.has_method("solid_at") and game.solid_at(position)):
+		G.fx("burst", [global_position, color, 3])
+		queue_free()
+		return
+	var py := global_position.y
 	if game and game.versus:
 		if game.cover_hit(position):
 			G.fx("burst", [global_position, color, 3])
@@ -59,7 +67,7 @@ func _physics_process(dt: float) -> void:
 			return
 		for q in Inputs._group("players"):   # VERSUS: hit other players
 			if not is_instance_valid(q) or q.get("pid") == pid or not (q is Node3D): continue
-			if G.dist_xz(q.global_position, global_position) < float(q.get("radius")) + radius:
+			if G.dist_xz(q.global_position, global_position) < float(q.get("radius")) + radius and absf(py - q.global_position.y - 0.9) < 1.1 + radius:
 				q.take_damage(game.VS_HIT_DMG * (2.0 if mega else 1.0), shooter if is_instance_valid(shooter) else global_position - vel.normalized())
 				G.fx("burst", [global_position, color, 6])
 				queue_free()
@@ -73,7 +81,7 @@ func _physics_process(dt: float) -> void:
 		var ep: Vector3 = e.global_position
 		var dx := ep.x - px
 		var dz := ep.z - pz
-		if dx * dx + dz * dz < rr * rr:
+		if dx * dx + dz * dz < rr * rr and absf(py - ep.y - rr) < rr + V_TOL:
 			var d := dmg * (lerpf(0.45, 1.0, clampf(life / maxf(_life0, 0.01), 0.0, 1.0)) if falloff else 1.0)
 			if is_instance_valid(shooter) and shooter.has_method("deal"):
 				shooter.deal(e, d)

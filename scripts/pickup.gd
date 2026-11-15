@@ -5,6 +5,8 @@ var kind := "chili"
 var radius := 0.6
 var t := 0.0
 var visual: Node3D
+## Ebenen: Pickup auf Plattform nur von oben einsammelbar (Spieler-Fuesse +-PICK_DY um Pickup-Hoehe)
+const PICK_DY := 1.0
 
 func _ready() -> void:
 	add_to_group("pickups")
@@ -16,24 +18,24 @@ func _ready() -> void:
 				var o := SphereMesh.new()
 				o.radius = 0.35
 				o.height = 0.7
-				m.mesh = o
+				if not G.HL: m.mesh = o
 			else:
 				var o := PrismMesh.new()
 				o.size = Vector3(0.5, 0.6, 0.2)
-				m.mesh = o
+				if not G.HL: m.mesh = o
 			m.material_override = G.mat(Color("ffe14a") if kind == "turbo" else Color("7af0ff"), 1.5)
 		elif kind == "gurke" or kind == "doener":
 			var j := CylinderMesh.new()
 			j.top_radius = 0.3
 			j.bottom_radius = 0.3
 			j.height = 0.6
-			m.mesh = j
+			if not G.HL: m.mesh = j
 			m.material_override = G.mat(Color("6ad13a"), 0.8)
 		elif kind == "chili":
 			var s := CapsuleMesh.new()
 			s.radius = 0.2
 			s.height = 0.8
-			m.mesh = s
+			if not G.HL: m.mesh = s
 			m.rotation.z = 0.6
 			m.material_override = G.mat(Color("ff3020"), 0.8)
 		else:
@@ -41,7 +43,7 @@ func _ready() -> void:
 			c.top_radius = 0.25
 			c.bottom_radius = 0.25
 			c.height = 0.7
-			m.mesh = c
+			if not G.HL: m.mesh = c
 			m.material_override = G.mat(Color("40a0ff"), 0.8)
 		visual = Node3D.new()
 		visual.add_child(m)
@@ -55,7 +57,7 @@ func _physics_process(dt: float) -> void:
 		visual.position.y = 0.6 + sin(t * 4.0) * 0.15
 		visual.rotation.y = t * 2.0
 	for p in get_tree().get_nodes_in_group("players"):
-		if G.dist_xz(p.global_position, global_position) < radius + p.radius:
+		if G.dist_xz(p.global_position, global_position) < radius + p.radius and absf(p.global_position.y - global_position.y) < PICK_DY:
 			if kind == "gurke":
 				if p.has_method("sour"): p.sour(5.0)
 			elif kind == "doener":
