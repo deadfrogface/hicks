@@ -26,6 +26,7 @@ const SHOT_T := 15.4
 const SHOT2_T := 19.0
 const ZOMBIE_IN := 13.2
 
+var _skip_w := 330.0
 var t := 0.0
 var _leaving := false
 var _stage: Node3D
@@ -47,7 +48,7 @@ var _fade := 1.0
 var _sounds := {}
 
 static func skip_wanted() -> bool:
-	return DisplayServer.get_name() == "headless" or OS.get_environment("HICKS_NO_INTRO") == "1" or Engine.has_meta("hicks_intro_seen")
+	return DisplayServer.get_name() == "headless" or OS.get_environment("HICKS_NO_INTRO") == "1" or ((OS.get_environment("HICKS_BOT") != "" or OS.get_environment("HICKS_QA") != "") and OS.get_environment("HICKS_SHOT_T") == "") or Engine.has_meta("hicks_intro_seen")
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -427,6 +428,10 @@ func _draw() -> void:
 		draw_string_outline(font, Vector2(sz.x / 2 - w / 2, sz.y * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, 18, Color(0.1, 0.02, 0.05, k))
 		draw_string(font, Vector2(sz.x / 2 - w / 2, sz.y * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, Color(1, 0.45, 0.2, k))
 	# Skip-Hinweis mit Glyphen des zuletzt benutzten Geraets (X/O/Options bzw. Enter/Backspace/Esc)
-	UiUtil.draw_prompts(self, Vector2(sz.x - 170, bar - 20), [["confirm", ""], ["back", ""], ["pause", "ÜBERSPRINGEN"]], 24.0, 0.6)
+	var inp := get_node_or_null("/root/Inputs")
+	var kb: bool = inp == null or not inp.has_method("pad_family") or str(inp.pad_family(-1)) == "kb"
+	var parts := [["confirm", ""], ["pause", "ÜBERSPRINGEN"]] if kb else [["confirm", ""], ["back", ""], ["pause", "ÜBERSPRINGEN"]]
+	# rechtsbuendig mit gemessener Breite vom letzten Frame (Tastatur-Kappen sind breiter)
+	_skip_w = UiUtil.draw_prompts(self, Vector2(sz.x - 24.0 - _skip_w * 0.5, bar - 20), parts, 24.0, 0.6)
 	if _fade > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, _fade))
