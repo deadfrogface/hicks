@@ -126,6 +126,7 @@ func _process(d: float) -> void:
 	_grillmeister_tick()
 	_revive_hint_tick()
 	_ice_tick(d)
+	_grab_tick(d)
 	_lightbar_tick(d)
 	_whale_suck_tick()
 	if not get_tree().paused:
@@ -1507,6 +1508,46 @@ func _on_raged(e = null) -> void:
 		if n is Node3D and _xz(n.global_position).distance_to(_xz(e.global_position)) < 20.0:
 			rumble_event(pid, "boss_stomp", 0.7)
 
+## Grabscher-Griff: Losreißen per X/O-Mash oder Stick-Schütteln (Richtungswechsel). GRAB_ESCAPE Rucke -> frei.
+## Bots rütteln mit 4-7 Rucken/s (nach BOT_SKILL).
+const GRAB_ESCAPE := 4.0
+var _gr_pts := [0.0, 0.0, 0.0, 0.0]
+var _gr_stick := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+func _grab_tick(d: float) -> void:
+	if get_tree().paused: return
+	for pid in joined_pids():
+		var n = _player_node(pid)
+		if not (n is Node3D) or not n.is_in_group("grabbed"):
+			_gr_pts[pid] = 0.0
+			_gr_stick[pid] = Vector2.ZERO
+			continue
+		var add := 0.0
+		if bots.has(pid):
+			add = d * (4.0 + 3.0 * clampf(BOT_SKILL, 0.0, 1.0))
+		else:
+			if pressed(pid, "confirm") or pressed(pid, "dash"): add += 1.0
+			var mv := get_move(pid)
+			if mv.length() > 0.6:
+				var last: Vector2 = _gr_stick[pid]
+				if last == Vector2.ZERO:
+					_gr_stick[pid] = mv.normalized()
+				elif absf(mv.angle_to(last)) > 1.9:   # Ruck in Gegenrichtung
+					add += 1.0
+					_gr_stick[pid] = mv.normalized()
+		if add <= 0.0: continue
+		var before := int(_gr_pts[pid])
+		_gr_pts[pid] += add
+		if int(_gr_pts[pid]) > before: rumble_event(pid, "struggle")
+		if _gr_pts[pid] >= GRAB_ESCAPE:
+			_gr_pts[pid] = 0.0
+			for e in _group("enemies"):
+				if is_instance_valid(e) and e.get("victim") == n and e.has_method("_release"):
+					e._release()
+					var fx = get_node_or_null("/root/Fx")
+					if fx and fx.has_method("pop_text"): fx.pop_text(n.global_position + Vector3.UP * 2.0, "LOSGERISSEN!", PLAYER_COLORS[pid])
+					rumble_event(pid, "powerup")
+					break
+
 func _xz(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z)
 
@@ -2013,6 +2054,7 @@ const RUMBLE_PATTERNS := {
 	"chain": [[0.3, 0.9, 0.07, 0.03], [0.6, 0.5, 0.1, 0.0]],
 	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],
 	"sticky": [[0.18, 0.0, 0.14, 0.0]],   # zäh, tief
+	"struggle": [[0.0, 0.55, 0.05, 0.0]],  # Losreißen: kurzer harter Puls pro Ruck
 	"elite_tell": [[0.3, 0.0, 0.08, 0.06], [0.3, 0.0, 0.08, 0.06], [0.1, 0.6, 0.18, 0.0]],   # Gold-Stampfer: tick-tick-WUMM
 	"ek_tell": [[0.0, 0.15, 0.12, 0.08], [0.1, 0.3, 0.12, 0.08], [0.25, 0.5, 0.15, 0.0]],   # Frostkreis knistert unter dir   # Kufen-Surren beim Rutschen
 	"powerup": [[0.2, 0.3, 0.06, 0.03], [0.0, 0.6, 0.12, 0.0]],
@@ -2026,9 +2068,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "shotgun": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "struggle": 2, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "struggle": 0.06, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
