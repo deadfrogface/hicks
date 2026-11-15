@@ -502,7 +502,7 @@ func _flash3d_end(nid: int, meshes: Array) -> void:
 	if nn != null and is_instance_valid(nn): nn.set_meta("fx_flashing", false)
 	for m in meshes:
 		if is_instance_valid(m):
-			(m as MeshInstance3D).material_overlay = null
+			(m as MeshInstance3D).material_overlay = (m as MeshInstance3D).get_meta("fx_ov", null)   # Boss-Wut bleibt
 
 ## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
 ## Outline-Standard: FxModels.OL_CHAR/OL_PICK/OL_PROP/OL_BOSS, Tinte FxModels.INK (Eis: INK_ICE)
@@ -1292,6 +1292,8 @@ func _physics_process(delta: float) -> void:
 	_theme_check_end(wv)
 	if wv and wv.has_signal("boss_spawned") and not wv.is_connected("boss_spawned", _on_boss_spawned):
 		wv.connect("boss_spawned", _on_boss_spawned)
+	if gm and gm.has_signal("boss_phase_changed") and not gm.is_connected("boss_phase_changed", _on_game_boss_phase):
+		gm.connect("boss_phase_changed", _on_game_boss_phase)
 	for b in get_tree().get_nodes_in_group("bosses"):
 		if b is Node3D and b.has_signal("phase_changed") and not b.is_connected("phase_changed", _on_boss_phase):
 			b.connect("phase_changed", _on_boss_phase.bind(b))
@@ -1869,16 +1871,20 @@ func _on_player_died(p: Node) -> void:
 		shake(0.5)
 
 ## Boss-Phasen: Ringwelle + Licht, P2 Saug-Wirbel, P3 Staub von der Decke
-func _on_boss_phase(n: int, b: Node) -> void:
-	if not (b is Node3D) or not is_instance_valid(b):
+## game.boss_phase_changed(boss, n) (Core) - gleiche Wirkung wie boss.phase_changed, pro Boss+Phase nur einmal.
+func _on_game_boss_phase(boss = null, n = 0) -> void:
+	if is_instance_valid(boss):
+		_on_boss_phase(int(n), boss)
+
+func _on_boss_phase(n: int, b) -> void:
+	if not is_instance_valid(b) or not (b is Node3D):
 		return
 	var b3 := b as Node3D
-	var par := _fx_parent()
-	var col := Color(0.6, 0.9, 1.0) if n == 2 else Color(1, 0.35, 0.25)
-	par.add_child(FxBurst3D.ring(b3.global_position, col, 14.0, 0.6))
-	par.add_child(FxBurst3D.flash_light(b3.global_position + Vector3.UP * 3.0, col, 12.0))
-	shake(0.6)
-	if DisplayServer.get_name() == "headless":
+	if int(b3.get_meta("fx_phase", 1)) >= n:
+		return   # schon gezeigt (Boss-Signal UND game-Signal)
+	b3.set_meta("fx_phase", n)
+	_boss_phase_big(b3, n)
+	if FxModels._HL:
 		return
 	if n == 2 and b3.get_node_or_null("FxVortex") == null:
 		b3.add_child(_vortex())
@@ -2828,6 +2834,101 @@ func _theme_particles(zombies: bool, r: Rect2) -> CPUParticles3D:
 	var cv := Curve.new()
 	cv.add_point(Vector2(0, 0.6))
 	cv.add_point(Vector2(1, 1.4 if zombies else 0.4))
+	p.scale_amount_curve = cv
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+## Phasenwechsel-Wumms: Schockwellen-Ringe + Burst, rot/orange Blitzlicht, Bildschirm-Blitz mit Chroma, starker Shake,
+## Boss bleibt fuer den Rest des Kampfes "wuetend" (rotes Rand-Gluehen als material_overlay + Dampf-Ventile).
+func _boss_phase_big(b3: Node3D, n: int) -> void:
+	var par := _fx_parent()
+	var pos := b3.global_position
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.1, Color(1.0, 0.45, 0.15, 0.9), 18.0, 0.8))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.3, Color(1.0, 0.2, 0.1, 0.8), 10.0, 0.5))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 2.0, Color(1.0, 0.4, 0.15), 28, 1.6, false))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 1.0, Color(0.5, 0.45, 0.42), 14, 1.2, true))
+	par.add_child(FxBurst3D.flash_light(pos + Vector3.UP * 4.0, Color(1.0, 0.35, 0.1), 16.0))
+	shake(0.9)
+	if FxModels._HL:
+		return
+	_phase_flash()
+	var m = b3.get("model")
+	var root: Node3D = b3
+	if is_instance_valid(m) and m is Node3D:
+		root = m
+	_boss_enrage(root, n)
+
+func _phase_flash() -> void:
+	var cl := CanvasLayer.new()
+	cl.name = "PhaseFlash"
+	cl.layer = 6
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/phase_flash.gdshader")
+	sm.set_shader_parameter("strength", 1.0)
+	rect.material = sm
+	cl.add_child(rect)
+	_fx_parent().add_child(cl)
+	var tw := cl.create_tween()
+	tw.tween_property(sm, "shader_parameter/strength", 0.0, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(cl.queue_free)
+
+var _rage_mat: ShaderMaterial = null
+
+func _boss_enrage(root: Node3D, n: int) -> void:
+	if _rage_mat == null:
+		_rage_mat = ShaderMaterial.new()
+		_rage_mat.shader = load("res://shaders/boss_rage.gdshader")
+	var mat := _rage_mat.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("intensity", 0.9 if n <= 2 else 1.2)
+	mat.set_shader_parameter("rage_color", Color(1.0, 0.3, 0.06) if n <= 2 else Color(1.0, 0.1, 0.05))
+	mat.set_shader_parameter("speed", 4.0 + float(n) * 1.5)
+	for gi in root.find_children("*", "MeshInstance3D", true, false):
+		(gi as MeshInstance3D).material_overlay = mat
+		(gi as MeshInstance3D).set_meta("fx_ov", mat)
+	if root.get_node_or_null("FxRageSteam") == null:
+		root.add_child(_rage_steam())
+
+func _rage_steam() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "FxRageSteam"
+	p.amount = 36
+	p.lifetime = 1.1
+	p.position = Vector3(0, 2.6, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 1.6
+	p.emission_ring_inner_radius = 1.0
+	p.emission_ring_height = 0.2
+	p.direction = Vector3.UP
+	p.spread = 18.0
+	p.gravity = Vector3(0, 1.5, 0)
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 3.5
+	p.damping_min = 1.0
+	p.damping_max = 2.0
+	var m := SphereMesh.new()
+	m.radius = 0.28
+	m.height = 0.56
+	m.radial_segments = 8
+	m.rings = 4
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.disable_receive_shadows = true
+	m.material = mt
+	p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.5, 0.3, 0.0))
+	g.add_point(0.15, Color(1.0, 0.55, 0.4, 0.55))
+	g.set_color(g.get_point_count() - 1, Color(0.85, 0.8, 0.8, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.4))
+	cv.add_point(Vector2(1, 1.8))
 	p.scale_amount_curve = cv
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
