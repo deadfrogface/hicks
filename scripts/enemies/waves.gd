@@ -227,7 +227,7 @@ func _begin_wave(n: int) -> void:
 		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
 		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
-		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else 1.0)))))
+		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 		# Mini-Bosse je Arena in der 4. Welle des 5er-Blocks (W9 Grillmeister, W14 Eiskoenig, ...)

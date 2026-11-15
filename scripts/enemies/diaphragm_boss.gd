@@ -6,7 +6,7 @@ const Tray := preload("res://scripts/enemies/falling_tray.gd")
 
 signal phase_changed(n: int)
 enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN, SLAM, TELL }
-const TELL_TIME := 0.6
+const TELL_TIME := 0.85
 var tell_next := P.IDLE
 var tell_label: Label3D
 var phase := P.IDLE
@@ -28,6 +28,8 @@ var boss_name := "DER UNTOTE DÖNERMANN"
 var boss_phase := 1        # 1: Krampf, 2: Saug-Phase, 3: Kantinen-Beben
 var quake_cd := 2.0
 var phase_pause := 0.0
+var _mark: Node3D = null   # Slam-Zielmarke am Boden (bleibt bis zum Einschlag)
+var _mark_mat: StandardMaterial3D
 
 func _init() -> void:
 	max_hp = 60.0
@@ -81,6 +83,7 @@ func think(delta: float) -> Vector3:
 	ptimer -= delta
 	pulse = maxf(pulse - delta * 3.0, 0.0)
 	_update_rings(delta)
+	_update_mark()
 	var p := nearest_player()
 	var move := to_player(p).normalized() * speed if p else Vector3.ZERO
 	match phase:
@@ -148,6 +151,7 @@ func think(delta: float) -> Vector3:
 				for pl in alive_players():
 					if to_player(pl).length() < radius + 1.5:
 						hurt_player(pl, (1.5) * dmg_mult, self)
+				_clear_mark()
 				_spawn_ring()
 				if boss_phase >= 3: _spawn_ring_delayed(0.25)
 				_next_phase()
@@ -264,6 +268,53 @@ func _lock_slam_target() -> void:
 	slam_to.x = clampf(slam_to.x, a.position.x, a.end.x)
 	slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)
 	call_al("Fx", "ring", [slam_to + Vector3.UP * 0.1, Color(1, 0.2, 0.3), radius + 1.5])
+	_make_mark()
+
+## Slam-Telegraph: rote Scheibe am Zielpunkt, fuellt sich bis zur Landung, blinkt schneller.
+## Hook (optional): Fx.build_boss_target(r) -> Node3D, Fx.animate_boss_target(m, k 0..1)
+func _make_mark() -> void:
+	_clear_mark()
+	var r := radius + 1.5
+	var f := al("Fx")
+	if f and f.has_method("build_boss_target"):
+		var v = f.build_boss_target(r)
+		if v is Node3D: _mark = v
+	if _mark == null:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new(); cm.top_radius = r; cm.bottom_radius = r; cm.height = 0.02; cm.radial_segments = 32
+		mi.mesh = cm
+		_mark_mat = StandardMaterial3D.new()
+		_mark_mat.albedo_color = Color(1, 0.2, 0.3, 0.3)
+		_mark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.material_override = _mark_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mark = mi
+	_mark.top_level = true
+	add_child(_mark)
+	_mark.global_position = Vector3(slam_to.x, 0.04, slam_to.z)
+
+func _update_mark() -> void:
+	if _mark == null or not is_instance_valid(_mark): return
+	var k := 0.0
+	if phase == P.TELL: k = 0.35 * (1.0 - clampf(ptimer / TELL_TIME, 0.0, 1.0))
+	elif phase == P.SLAM: k = 0.35 + 0.65 * clampf(1.0 - ptimer / SLAM_TIME, 0.0, 1.0)
+	else:
+		_clear_mark()
+		return
+	var sc := 0.25 + 0.75 * k
+	_mark.scale = Vector3(sc, 1.0, sc)
+	if _mark_mat: _mark_mat.albedo_color.a = 0.2 + 0.4 * absf(sin(t * (6.0 + 18.0 * k)))
+	fx_anim_on(_mark, k)
+
+func fx_anim_on(m: Node3D, k: float) -> void:
+	var f := al("Fx")
+	if f and f.has_method("animate_boss_target") and _mark_mat == null: f.animate_boss_target(m, k)
+
+func _clear_mark() -> void:
+	if _mark and is_instance_valid(_mark): _mark.queue_free()
+	_mark = null
+	_mark_mat = null
 
 func _start_phase(ph: int) -> void:
 	phase = ph
@@ -316,6 +367,7 @@ func _update_rings(delta: float) -> void:
 	rings = rings.filter(func(r): return r[0] < 30.0)
 
 func die() -> void:
+	_clear_mark()
 	fx_shake(25.0)
 	for i in 4: fx_burst(Color(1, 0.4, 0.5), 30)
 	call_al("Fx", "explosion", [global_position, 6.0])

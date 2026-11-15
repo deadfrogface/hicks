@@ -8,7 +8,7 @@ extends "res://scripts/enemies/enemy_base.gd"
 const Glob := preload("res://scripts/enemies/spit_glob.gd")
 signal phase_changed(n: int)
 enum P { SWIM, TELL, SUCK, SPOUT, STEAM, DIVE, CRASH }
-const TELL_TIME := 0.6
+const TELL_TIME := 0.85
 var phase := P.SWIM
 var tell_next := P.SWIM
 var ptimer := 1.5
@@ -171,8 +171,11 @@ func think(delta: float) -> Vector3:
 			return Vector3.ZERO
 		P.DIVE:
 			# unter Wasser: Schatten folgt dem Ziel, dann Einschlag
-			if p: dive_to = dive_to.lerp(flat(p.global_position), delta * 2.0)
+			# letzte 0,55 s: Ziel fest (fair ausweichbar), Schatten waechst
+			if p and ptimer > 0.55: dive_to = dive_to.lerp(flat(p.global_position), delta * 2.0)
 			shadow.global_position = dive_to + Vector3.UP * 0.03
+			var sk := 1.0 + 0.35 * clampf(1.0 - ptimer / 0.55, 0.0, 1.0)
+			shadow.scale = Vector3(sk, 1.0, sk)
 			shadow.visible = fmod(ptimer, 0.2) > 0.05 or ptimer > 0.8
 			if ptimer <= 0.0: _crash()
 			return Vector3.ZERO
