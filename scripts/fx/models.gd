@@ -726,28 +726,94 @@ static func animate_diaphragm(model: Node3D, rage: float, t: float) -> void:
 static func chili() -> Node3D:
 	var root := Node3D.new()
 	root.name = "ChiliModel"
-	_shadow(root, 0.3)
+	_shadow(root, 0.5)
 	var spin := Node3D.new()
 	spin.name = "Spin"
-	spin.position.y = 0.5
+	spin.position.y = 0.75
 	root.add_child(spin)
-	var red := mat(Color(0.95, 0.15, 0.1), 0.25, 0.4)
-	var c := cyl(spin, "Pod", 0.15, 0.03, 0.55, Vector3.ZERO, red)
+	var red := mat(Color(1.0, 0.12, 0.04), 0.2, 2.6)
+	var c := cyl(spin, "Pod", 0.28, 0.05, 1.05, Vector3.ZERO, red)
 	c.rotation.z = 0.4
-	cyl(spin, "Stem", 0.03, 0.04, 0.18, Vector3(0.12, 0.3, 0), mat(Color(0.3, 0.8, 0.2)))
+	var tip := sphere(spin, "Tip", 0.06, Vector3(-0.22, -0.42, 0), mat(Color(1.0, 0.45, 0.08), 0.2, 3.0))
+	tip.scale = Vector3(0.8, 1.2, 0.8)
+	cyl(spin, "Stem", 0.045, 0.055, 0.26, Vector3(0.2, 0.55, 0), mat(Color(0.25, 0.85, 0.18), 0.45, 0.5))
+	var leaf := box(spin, "Leaf", Vector3(0.28, 0.045, 0.14), Vector3(0.26, 0.6, 0.06), mat(Color(0.2, 0.8, 0.15), 0.45, 0.4))
+	leaf.rotation = Vector3(0.25, 0.5, 0.55)
+	_pickup_glow(root, Color(1.0, 0.22, 0.04), 1.05)
 	return root
 
 static func water() -> Node3D:
 	var root := Node3D.new()
 	root.name = "WaterModel"
-	_shadow(root, 0.3)
+	_shadow(root, 0.5)
 	var spin := Node3D.new()
 	spin.name = "Spin"
-	spin.position.y = 0.5
+	spin.position.y = 0.75
 	root.add_child(spin)
-	cyl(spin, "Glass", 0.2, 0.16, 0.5, Vector3.ZERO, mat(Color(0.8, 0.9, 1.0, 0.3), 0.05))
-	cyl(spin, "Water", 0.18, 0.15, 0.32, Vector3(0, -0.08, 0), mat(Color(0.3, 0.7, 1.0, 0.85), 0.05, 0.3))
+	cyl(spin, "Glass", 0.34, 0.28, 0.88, Vector3.ZERO, mat(Color(0.75, 0.92, 1.0, 0.28), 0.05, 0.5))
+	cyl(spin, "Water", 0.3, 0.25, 0.58, Vector3(0, -0.08, 0), mat(Color(0.1, 0.6, 1.0, 0.92), 0.05, 2.5))
+	cyl(spin, "Lid", 0.22, 0.22, 0.07, Vector3(0, 0.48, 0), mat(Color(0.85, 0.95, 1.0), 0.25, 0.8))
+	var rip := torus(spin, "Ripple", 0.12, 0.22, Vector3(0, 0.2, 0), mat(Color(0.55, 0.9, 1.0, 0.75), 0.1, 1.8))
+	rip.rotation.x = PI / 2.0
+	_pickup_glow(root, Color(0.15, 0.6, 1.0), 1.05)
 	return root
+
+## Boden-Leuchtring + Lichtsaeule + OmniLight (Chili/Wasser gut sichtbar). Unshaded -> keine Outline.
+static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0) -> void:
+	var glow := MeshInstance3D.new()
+	glow.name = "Glow"
+	var ring := CylinderMesh.new()
+	ring.top_radius = 0.85 * s
+	ring.bottom_radius = 0.85 * s
+	ring.height = 0.045
+	ring.radial_segments = 20
+	ring.rings = 1
+	if not _HL:
+		glow.mesh = ring
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.albedo_color = Color(col.r, col.g, col.b, 0.58)
+	gm.emission_enabled = true
+	gm.emission = col
+	gm.emission_energy_multiplier = 3.2
+	gm.disable_receive_shadows = true
+	glow.material_override = gm
+	glow.position.y = 0.03
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(glow)
+	var pil := MeshInstance3D.new()
+	pil.name = "Pillar"
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.1 * s
+	cy.bottom_radius = 0.26 * s
+	cy.height = 3.4
+	cy.radial_segments = 8
+	cy.rings = 1
+	if not _HL:
+		pil.mesh = cy
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(col.r, col.g, col.b, 0.3)
+	pm.emission_enabled = true
+	pm.emission = col
+	pm.emission_energy_multiplier = 2.4
+	pm.disable_receive_shadows = true
+	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pil.material_override = pm
+	pil.position.y = 1.7
+	pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pil)
+	if not _HL:
+		var l := OmniLight3D.new()
+		l.name = "PickLight"
+		l.light_color = col
+		l.light_energy = 2.4
+		l.omni_range = 6.0
+		l.position.y = 1.15
+		l.shadow_enabled = false
+		root.add_child(l)
 
 static func torus(parent: Node3D, name: String, r_in: float, r_out: float, pos: Vector3, m: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -868,10 +934,26 @@ static func gurke() -> Node3D:
 
 ## Pickups drehen/huepfen lassen
 static func animate_pickup(model: Node3D, t: float) -> void:
-	var s := model.get_node_or_null("Spin") as Node3D
-	if s:
-		s.rotation.y = t * 2.0
-		s.position.y = 0.5 + sin(t * 4.0) * 0.1
+	if not is_instance_valid(model):
+		return
+	var lit := model.get_node_or_null("Glow") != null
+	var s = model.get_node_or_null("Spin")
+	if is_instance_valid(s):
+		s.rotation.y = t * (3.0 if lit else 2.0)
+		var base_y := 0.75 if lit else 0.5
+		s.position.y = base_y + sin(t * (4.4 if lit else 4.0)) * (0.2 if lit else 0.1)
+	if not lit:
+		return
+	var pulse := 0.82 + 0.18 * sin(t * 5.2)
+	var g = model.get_node_or_null("Glow")
+	if is_instance_valid(g):
+		g.scale = Vector3(pulse, 1.0, pulse)
+	var pil = model.get_node_or_null("Pillar")
+	if is_instance_valid(pil):
+		pil.scale = Vector3(pulse, 1.0 + 0.08 * sin(t * 3.2), pulse)
+	var l = model.get_node_or_null("PickLight")
+	if is_instance_valid(l):
+		l.light_energy = 1.7 + 1.0 * pulse
 
 static func bullet(color: Color) -> Node3D:
 	var root := Node3D.new()

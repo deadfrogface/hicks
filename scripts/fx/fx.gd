@@ -561,7 +561,7 @@ func build_ghost() -> Node3D: return _cached("ghost", &"_mk_ghost")   # Polterge
 func _mk_ghost() -> Node3D: return FxModels.spook()
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), FxModels.OL_BOSS)   # Boss: Der untote Doenermann
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
-func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), FxModels.OL_PICK)
+func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.045)
 func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), FxModels.OL_PICK)
 func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), FxModels.OL_CHAR)
 func animate_pretzel(model: Node3D, state: int = 0, rage: int = 0) -> void:
@@ -907,7 +907,7 @@ func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.
 func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.045)
 func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), FxModels.OL_PICK)
 func build_schild() -> Node3D: return FxModels.schild()
-func build_water() -> Node3D: return FxModels.outline(FxModels.water(), FxModels.OL_PICK)
+func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.045)
 func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), FxModels.OL_PICK)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
