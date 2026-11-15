@@ -283,8 +283,24 @@ func die() -> void:
 	dead = true
 	sfx("elite_die" if has_meta("elite") else "enemy_die")
 	fx_burst(color, 14)
+	_drop_loot()
 	died.emit(self)
 	queue_free()
+
+## Kill-Drops (Damiano: mehr Wasser/Chili): normal 5 %, Elite 40 %, Boss 1x Chili + 1x Wasser.
+## Kommt zusaetzlich zum Timer-Spawn in game.gd. Kein Drop im Versus, Deckel ueber Gruppe "pickups".
+func _drop_loot() -> void:
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or not g.has_method("spawn_pickup") or g.get("versus") == true: return
+	var solo := alive_players().size() <= 1
+	if get_tree().get_nodes_in_group("pickups").size() >= (5 if solo else 8): return
+	var pos := Vector3(global_position.x, 0.0, global_position.z)
+	if is_in_group("bosses"):
+		g.spawn_pickup.call_deferred("chili", pos + Vector3(1.5, 0, 0))
+		g.spawn_pickup.call_deferred("water", pos + Vector3(-1.5, 0, 0))
+		return
+	var ch := 0.4 if (has_meta("elite") or has_meta("gold_elite")) else 0.05
+	if randf() < ch: g.spawn_pickup.call_deferred("chili" if randf() < 0.5 else "water", pos)
 
 func _physics_process(delta: float) -> void:
 	if dead: return
