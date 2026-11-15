@@ -69,11 +69,11 @@ const PLAYER_VOICES := [
 ]
 const HICKS_PITCH := [1.0, 1.45, 0.68, 1.15]
 const HICKS_PLAYERS := 4
-const HICKS_VARIANTS := 5
-const PICKLE_VARIANTS := 4
+const HICKS_VARIANTS := 7
+const PICKLE_VARIANTS := 6
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
-const VARIANT_COUNT := {"combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
+const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
 	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 8,   # player p uses variants 2p, 2p+1 (voice pitch per player)
 	"overheat": 8,     # v = 2*player + urgent (0 = >=70 % steam burst, 1 = >=90 % kettle + alarm)
@@ -319,20 +319,26 @@ func make_music_wav(track: String = "title") -> AudioStreamWAV:
 func _gen_hicks(rng: RandomNumberGenerator, mul: float, player: int, variant: int) -> PackedFloat32Array:
 	var vc: Dictionary = PLAYER_VOICES[player % PLAYER_VOICES.size()]
 	var dr: Array = vc.dur
-	var dur := rng.randf_range(dr[0], dr[1])
-	var double := variant == 4 or rng.randf() < float(vc.double)
-	var total := dur * (2.1 if double else 1.0) + 0.05
+	var style := variant % 7
+	# Distinct transients per variant (voice colour stays in PLAYER_VOICES):
+	# 0 short click, 1 soft/long vowel, 2 sharp "ck", 3 scoop, 4 wide double, 5 breathy late k, 6 tight grace-note
+	var dur_mul: float = [1.0, 1.18, 0.82, 1.08, 1.0, 1.12, 0.88][style]
+	var dur: float = rng.randf_range(float(dr[0]), float(dr[1])) * dur_mul
+	var double := style == 4 or style == 6
+	var total: float = dur * (2.15 if style == 4 else (1.45 if style == 6 else 1.0)) + 0.05
 	var out := Synth.buf(total)
-	var one := _hicks_once(rng, mul, player, dur)
+	var one := _hicks_once(rng, mul, player, dur, style)
 	Synth.mix_into(out, one, 0)
 	if double:
-		var two := _hicks_once(rng, mul * float(vc.double_pitch), player, dur * 0.8)
-		Synth.mix_into(out, two, int(dur * float(vc.double_gap) * Synth.RATE), 0.8)
+		var gap: float = 0.028 if style == 6 else float(vc.double_gap) * dur
+		var two := _hicks_once(rng, mul * float(vc.double_pitch) * (1.06 if style == 6 else 1.0), player, dur * (0.55 if style == 6 else 0.8), style)
+		Synth.mix_into(out, two, int(gap * Synth.RATE), 0.72 if style == 6 else 0.8)
 	return Synth.fade_tail(Synth.normalize(out, 0.92), 0.005)
 
 
 ## One hiccup in player `player`'s voice (see PLAYER_VOICES); `mul` = pitch multiplier.
-func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float) -> PackedFloat32Array:
+## `style` 0..6 shapes the transient (onset click, glide, stop, consonant) without changing the voice.
+func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float, style: int = 0) -> PackedFloat32Array:
 	var R := Synth.RATE
 	var vc: Dictionary = PLAYER_VOICES[player % PLAYER_VOICES.size()]
 	var n := int(dur * R)
@@ -349,6 +355,36 @@ func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float
 	var sub: float = vc.sub
 	var attack: float = vc.attack
 	var decay: float = vc.decay
+	var cut: float = vc.click_cut
+	var klen: float = vc.click_len
+	# style-shaped transients (click / glide / stop / breath) – pitch/formants stay with the voice
+	var click_g := 1.0
+	var onset := 0.7
+	var breath := 0.0
+	if style == 1:
+		attack *= 1.8
+		click_g = 0.45
+		onset = 0.35
+		glide *= 0.75
+	elif style == 2:
+		attack *= 0.55
+		click_g = 1.45
+		onset = 1.0
+		stop_at = minf(stop_at, 0.72)
+		cut = minf(cut + 0.15, 0.95)
+	elif style == 3:
+		glide = minf(glide * 1.35, 1.25)
+		attack *= 1.15
+		click_g = 0.8
+	elif style == 5:
+		breath = 0.22
+		click_g = 0.7
+		stop_at = clampf(stop_at + 0.08, 0.55, 0.88)
+		klen *= 1.25
+	elif style == 6:
+		attack *= 0.7
+		click_g = 1.2
+		onset = 0.9
 	var ph := 0.0
 	var sub_v := PackedFloat32Array()
 	sub_v.resize(n)
@@ -372,7 +408,7 @@ func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float
 			e *= maxf(0.0, 1.0 - (t - stop_at * dur) / 0.006)
 		else:
 			e *= 1.0 - decay * k
-		src[i] = s * e
+		src[i] = s * e + (rng.randf_range(-1.0, 1.0) * breath * e * 0.45 if breath > 0.0 else 0.0)
 		sub_v[i] = sin(TAU * ph * 0.5) * e if sub > 0.0 else 0.0
 	var vowels: Array = vc.vowels
 	var vw: Array = vowels[rng.randi() % vowels.size()]
@@ -390,29 +426,60 @@ func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float
 		out[i] += sub_v[i] * sub * 0.03
 	# normalise voiced part before adding clicks so click level is predictable
 	Synth.normalize(out, 0.8)
-	# glottal onset click
+	# glottal onset click (style: soft vs sharp transient)
 	for i in int(0.004 * R):
-		out[i] += rng.randf_range(-1.0, 1.0) * exp(-float(i) / (0.0012 * R)) * 0.7
-	out[0] += 0.6
+		out[i] += rng.randf_range(-1.0, 1.0) * exp(-float(i) / (0.0012 * R)) * 0.7 * onset
+	out[0] += 0.6 * onset
 	# consonant click right after the stop: "c"/"p"/"k" (brightness + length per voice)
 	var kpos := int(stop_at * dur * R + 0.004 * R)
 	var lp := 0.0
-	var cut: float = vc.click_cut
-	var klen: float = vc.click_len
 	for i in int(klen * 4.0 * R):
 		if kpos + i < out.size():
 			var w := rng.randf_range(-1.0, 1.0)
 			lp += (w - lp) * cut
 			var x := (w - lp) if cut > 0.2 else lp * 3.0
-			out[kpos + i] += x * exp(-float(i) / (klen * R)) * float(vc.click)
+			out[kpos + i] += x * exp(-float(i) / (klen * R)) * float(vc.click) * click_g
 	return out
 
 
 func _gen_shot(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
-	var f0 := rng.randf_range(1100.0, 1600.0)
-	var f1 := rng.randf_range(180.0, 320.0)
-	var b := Synth.sweep(0.14, f0, f1, 1, 0.002, 0.05, [0.5, 0.25, 0.125][v % 3])
-	Synth.mix_into(b, Synth.noise(0.04, 0.001, 0.01, 0.8, rng), 0, 0.5)
+	# 7 transients so 4P dauerfeuer doesn't turn into a machine gun. Same ~0.14 s / impact loudness.
+	# 0 tight click+sweep, 1 airy puff, 2 woody thump, 3 bright spit, 4 double-tick, 5 wet pop, 6 thin zip
+	var style := v % 7
+	var b := Synth.buf(0.15)
+	match style:
+		0:
+			Synth.mix_into(b, Synth.sweep(0.13, rng.randf_range(1200.0, 1550.0), rng.randf_range(200.0, 300.0), 1, 0.0015, 0.045, 0.45), 0, 1.0)
+			Synth.mix_into(b, Synth.noise(0.028, 0.0006, 0.008, 0.85, rng), 0, 0.55)
+			b[0] += 0.55
+		1:
+			Synth.mix_into(b, Synth.noise(0.07, 0.002, 0.028, 0.7, rng), 0, 0.85)
+			Synth.mix_into(b, Synth.sweep(0.11, rng.randf_range(900.0, 1200.0), rng.randf_range(160.0, 240.0), 2, 0.003, 0.055, 0.3), 0, 0.45)
+		2:
+			Synth.mix_into(b, Synth.sweep(0.12, rng.randf_range(280.0, 360.0), rng.randf_range(90.0, 140.0), 0, 0.001, 0.05), 0, 0.9)
+			Synth.mix_into(b, Synth.noise(0.035, 0.0008, 0.012, 0.45, rng), 0, 0.4)
+			b[0] += 0.35
+		3:
+			Synth.mix_into(b, Synth.sweep(0.10, rng.randf_range(1700.0, 2200.0), rng.randf_range(400.0, 600.0), 1, 0.001, 0.03, 0.2), 0, 1.0)
+			Synth.mix_into(b, Synth.noise(0.022, 0.0004, 0.006, 0.95, rng), 0, 0.65)
+			b[0] += 0.7
+		4:
+			Synth.mix_into(b, Synth.sweep(0.06, rng.randf_range(1300.0, 1600.0), rng.randf_range(280.0, 400.0), 1, 0.001, 0.02, 0.35), 0, 0.85)
+			Synth.mix_into(b, Synth.noise(0.018, 0.0005, 0.006, 0.8, rng), 0, 0.5)
+			var t2 := int(0.028 * Synth.RATE)
+			Synth.mix_into(b, Synth.sweep(0.07, rng.randf_range(1100.0, 1400.0), rng.randf_range(220.0, 320.0), 1, 0.001, 0.025, 0.3), t2, 0.7)
+			Synth.mix_into(b, Synth.noise(0.016, 0.0005, 0.005, 0.8, rng), t2, 0.4)
+			b[0] += 0.45
+			if t2 < b.size():
+				b[t2] += 0.4
+		5:
+			Synth.mix_into(b, Synth.sweep(0.13, rng.randf_range(700.0, 900.0), rng.randf_range(140.0, 200.0), 0, 0.0015, 0.05), 0, 0.7)
+			var pop := Synth.resonate(Synth.noise(0.05, 0.0005, 0.015, 0.6, rng), 900.0, 500.0, 200.0)
+			Synth.mix_into(b, pop, 0, 0.7)
+			b[0] += 0.5
+		6:
+			Synth.mix_into(b, Synth.sweep(0.11, rng.randf_range(2000.0, 2600.0), rng.randf_range(600.0, 900.0), 3, 0.0008, 0.035, 0.15), 0, 0.85)
+			Synth.mix_into(b, Synth.noise(0.016, 0.0003, 0.005, 1.0, rng), 0, 0.35)
 	return b
 
 
@@ -1876,7 +1943,7 @@ func _gen_hicks_pickle(rng: RandomNumberGenerator, p: int, v: int) -> PackedFloa
 	var mul: float = HICKS_PITCH[p % HICKS_PITCH.size()] * rng.randf_range(1.28, 1.4)
 	var dur: float = rng.randf_range(float(vc.dur[0]), float(vc.dur[1])) * 0.6
 	var b := Synth.buf(dur + 0.16)
-	Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul, p, dur), 0.85), 0)
+	Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul, p, dur, v % 6), 0.85), 0)
 	# sour squeak: narrow, wobbly high glide right after the stop
 	var f0 := float(vc.f0[0]) * mul * rng.randf_range(3.6, 4.2)
 	var n := int(rng.randf_range(0.06, 0.09) * R)

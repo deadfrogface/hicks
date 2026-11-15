@@ -148,8 +148,9 @@
 ##       70..100 %), < 62 % fades it out (1.5 s). Boss tracks: a mild phaser shimmer on the Music bus.
 ##   Sfx.music_heat(x: float) -> void   # manual heat intensity 0..1; x < 0 = back to automatic
 ##   Sfx.music_heat_level() -> float     # current layer gain 0..1 (debug/tests)
-##       Hiccups: player base pitch, random +-11 %, ~10 % squeaky/deep outliers,
-##       never the same variant twice in a row per player.
+##       Hiccups: 7 baked variants / player (round-robin bag, no repeat until the bag is empty),
+##       player voice colour, random +-11 % pitch, 0..12 ms timing jitter, ~10 % squeaky/deep outliers.
+##       Shot: 7 transients, same round-robin (per pid), micro pitch + 0..10 ms jitter; aliases shoot/schuss/fire.
 ##   play("boss_stinger", null, phase)  # phase 1..4 stinger (ducks the music briefly)
 ##   Sfx.stop_all() -> void            # stop all SFX (not music)
 ##
@@ -275,6 +276,8 @@ const GAIN_DB := {
 }
 ## Alternative names -> canonical sound name (hick/hiccup are handled as "hicks").
 const ALIASES := {
+	"shoot": "shot", "schuss": "shot", "fire": "shot", "player_shot": "shot", "hicks_shot": "shot",
+	"player_shoot": "shot", "player_fire": "shot",
 	"gm_spawn": "grillmeister_intro", "gm_intro": "grillmeister_intro", "gm_throw": "grillmeister_throw",
 	"gm_flambe_tell": "grillmeister_tell", "gm_flambe": "grillmeister_sizzle", "gm_sizzle": "grillmeister_sizzle",
 	"gm_die": "grillmeister_die", "gm_hit": "grillmeister_hit", "sausage_land": "grill_burn",
@@ -655,6 +658,9 @@ const BOSS_VARIANTS := ["", "whale"]
 const HICKS_RAND := 0.11          # +- random pitch per hiccup
 const HICKS_OUTLIER_CHANCE := 0.1 # chance of a very high / very low hiccup
 const HICKS_HEAT_PITCH := 0.15    # pitch raise at heat 1.0
+const HICKS_JITTER := 0.012       # s, 0..this delay so 4P fire doesn't phase-lock
+const SHOT_JITTER := 0.010
+const SHOT_RAND := 0.04           # extra +- pitch on top of the 0.35 voice nudge
 const STEM_OFF_DB := -60.0
 const WAVE_FADE := 1.5            # seconds for stem fades
 const DUCK_DB := -10.0
@@ -759,7 +765,10 @@ var _mheat_g := 0.0
 var _mheat_comp_db := 0.0
 var _fight_sync: AudioStreamSynchronized
 var _stem_tweens := {}
-var _last_hick := {}           # bank index -> last variant index
+var _last_hick := {}           # bank index -> last variant index (legacy; RR uses _rr_*)
+var _rr_bag := {}              # bag_key -> remaining variant indices
+var _rr_last := {}             # bag_key -> last index (so a new bag doesn't start with it)
+var _jitter_q: Array = []      # delayed hicks/shot emits: {t, key, stream, pitch, extra_db, pos, p3, pid}
 var _heat := {}                # player id -> 0..1
 
 var _bank := {}            # name -> Array[AudioStream]
@@ -881,6 +890,7 @@ func _process(delta: float) -> void:
 	if prof: _pt("music")
 	_update_beat()
 	if prof: _pt("beat")
+	_flush_jitter()
 	_update_duck(delta)
 	_update_dyn_duck(delta)
 	if prof: _pt("dyn_duck")
@@ -1027,18 +1037,14 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var pickle := player_id >= 0 and hicks_mode(player_id) == "pickle" and _pickle_bank.size() > bank_i
 		if pickle:
 			variants = _pickle_bank[bank_i]
-			var pv := _rng.randi() % variants.size()
-			if variants.size() > 1 and pv == _last_pickle.get(bank_i, -1):
-				pv = (pv + 1 + _rng.randi() % (variants.size() - 1)) % variants.size()
+			var pv := _rr_next(variants.size(), "pickle:%d" % bank_i)
 			_last_pickle[bank_i] = pv
 			stream = variants[pv]
 			pitch = _rng.randf_range(0.97, 1.06) * (1.0 + HICKS_HEAT_PITCH * float(_heat.get(player_id, 0.0)))
 			if player_id >= _hicks_bank.size():
 				pitch *= 1.0 + 0.11 * float(player_id / _hicks_bank.size())
 		else:
-			var vi := _rng.randi() % variants.size()
-			if variants.size() > 1 and vi == _last_hick.get(bank_i, -1):
-				vi = (vi + 1 + _rng.randi() % (variants.size() - 1)) % variants.size()
+			var vi := _rr_next(variants.size(), "hicks:%d" % bank_i)
 			_last_hick[bank_i] = vi
 			stream = variants[vi]
 			pitch = 1.0 + _rng.randf_range(-HICKS_RAND, HICKS_RAND)
@@ -1195,7 +1201,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		player_id = -1
 	elif key == "laternengeist_shot" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.96, 1.04)
 		_lg_attach.call_deferred(pos)   # the orb is added right after this call: give it its hum loop
 	elif key == "elite_spawn" and _bank.has(key):
@@ -1284,8 +1290,12 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		player_id = -1
 	elif _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
-		pitch = _rng.randf_range(0.95, 1.05)
+		var bag := "%s:%d" % [key, player_id] if (key == "shot" or key.ends_with("_shot")) and player_id >= 0 else key
+		stream = arr[_rr_next(arr.size(), bag)]
+		if key == "shot" or key.ends_with("_shot"):
+			pitch = _rng.randf_range(1.0 - SHOT_RAND, 1.0 + SHOT_RAND)
+		else:
+			pitch = _rng.randf_range(0.95, 1.05)
 		if player_id >= 0 and (key == "shot" or key == "burp" or key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break"):
 			pitch *= lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.35)
 	else:
@@ -1293,6 +1303,25 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	if stream == null or not _rate_ok(key) or not _interval_ok(key):
 		return
+	if (key == "hicks" or key == "shot") and (HICKS_JITTER > 0.0 or SHOT_JITTER > 0.0):
+		var jmax: float = HICKS_JITTER if key == "hicks" else SHOT_JITTER
+		if jmax > 0.0:
+			var delay := _rng.randf_range(0.0, jmax)
+			if player_id >= 0:
+				delay += 0.0015 * float(player_id % 4)   # tiny per-pid offset, breaks 4P lock
+			if delay >= 0.001:
+				var p3 = null
+				if pos is Vector3:
+					p3 = pos
+				elif pos is Node3D and is_instance_valid(pos) and (pos as Node3D).is_inside_tree():
+					p3 = (pos as Node3D).global_position
+				_jitter_q.append({"t": Time.get_ticks_msec() / 1000.0 + delay, "key": key,
+					"stream": stream, "pitch": pitch, "extra_db": extra_db, "pos": pos, "p3": p3, "pid": player_id})
+				return
+	_fire_voice(key, stream, pitch, extra_db, pos)
+
+
+func _fire_voice(key: String, stream: AudioStream, pitch: float, extra_db: float, pos) -> void:
 	var cat_lin := get_category_volume(SfxGen.CATEGORY.get(key, "impact"))
 	if cat_lin <= 0.0:
 		return
@@ -1318,7 +1347,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	if tier < 3:
 		vol -= float(TIER_DUCK_DB[tier]) * clampf(float(gv - TIER_DUCK_FROM) / float(GLOBAL_VOICE_LIMIT - TIER_DUCK_FROM), 0.0, 1.0)
 	_last_stream = stream
-	var p3: Variant = null
+	var p3 = null
 	if pos is Vector3:
 		p3 = pos
 	elif pos is Node3D and is_instance_valid(pos) and (pos as Node3D).is_inside_tree():
@@ -1337,7 +1366,6 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		if profile_enabled:
 			_prof["p:" + key] = int(_prof.get("p:" + key, 0)) + 1
 	else:
-		# global (UI, or legacy Vector2/Node2D callers)
 		var pl: AudioStreamPlayer = _acquire(_pool, key, active)
 		if pl == null:
 			if profile_enabled:
@@ -1349,6 +1377,45 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		pl.play()
 		if profile_enabled:
 			_prof["p:" + key] = int(_prof.get("p:" + key, 0)) + 1
+
+
+func _rr_next(n: int, bag_key: String) -> int:
+	if n <= 1:
+		return 0
+	var bag: Array = _rr_bag.get(bag_key, [])
+	if bag.is_empty():
+		for i in n:
+			bag.append(i)
+		for i in range(n - 1, 0, -1):
+			var j: int = _rng.randi() % (i + 1)
+			var tmp: int = bag[i]
+			bag[i] = bag[j]
+			bag[j] = tmp
+		if n > 1 and int(bag[n - 1]) == int(_rr_last.get(bag_key, -1)):
+			var k: int = _rng.randi() % (n - 1)
+			var sw: int = bag[n - 1]
+			bag[n - 1] = bag[k]
+			bag[k] = sw
+	var vi: int = int(bag.pop_back())
+	_rr_bag[bag_key] = bag
+	_rr_last[bag_key] = vi
+	return vi
+
+
+func _flush_jitter() -> void:
+	if _jitter_q.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var keep: Array = []
+	for it in _jitter_q:
+		if now < float(it.t):
+			keep.append(it)
+			continue
+		var pos = it.pos
+		if pos != null and typeof(pos) == TYPE_OBJECT and not is_instance_valid(pos):
+			pos = it.p3
+		_fire_voice(String(it.key), it.stream, float(it.pitch), float(it.extra_db), pos)
+	_jitter_q = keep
 
 
 func play_hicks(player_id: int = 0, pos = null) -> void:
@@ -1804,6 +1871,7 @@ func get_bus_volume(bus: String) -> float:
 
 
 func stop_all() -> void:
+	_jitter_q.clear()
 	_ann_queue.clear()
 	_ann_busy_until = 0.0
 	_hicks_mode.clear()
