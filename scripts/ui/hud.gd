@@ -333,12 +333,18 @@ func _bar(pos: Vector2, size: Vector2, ratio: float, col: Color, a: float) -> vo
 	draw_rect(Rect2(pos, Vector2(size.x * clamp(ratio, 0.0, 1.0), size.y)), Color(col, a))
 	draw_rect(Rect2(pos, size), Color(1, 1, 1, 0.5 * a), false, 2.0)
 
+var _split_ref: WeakRef
 func _split() -> Node:
+	if _split_ref:
+		var r = _split_ref.get_ref()
+		if r != null and is_instance_valid(r) and r.is_inside_tree():
+			return r
 	var cs := get_tree().current_scene
 	if cs == null:
 		return null
 	for n in cs.find_children("*", "Control", true, false):
 		if n is SplitScreen:
+			_split_ref = weakref(n)
 			return n
 	return null
 
@@ -362,7 +368,7 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 	if ph > 0:
 		for k in 3:
 			draw_circle(Vector2(pos.x + w + 22 + k * 18, pos.y + 9), 6, Color("ff4d8a") if k < ph else Color(1, 1, 1, 0.2))
-	var name := "DAS ZWERCHFELL"
+	var name := str(UiUtil.prop(boss, ["boss_name"], "DER UNTOTE DÖNERMANN"))
 	var nw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	draw_string(font, Vector2(sz.x / 2 - nw / 2, pos.y + 40), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.9))
 

@@ -1,5 +1,5 @@
 extends "res://scripts/enemies/enemy_base.gd"
-## Hustenbaer: haelt Abstand, hustet Wolken in Richtung Spieler.
+## Kotz-Zombie (Modell zombie(1)): haelt Abstand, kotzt Wolken in Richtung Spieler.
 const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
 var cd := 2.0
 var cough_anim := 0.0
@@ -9,7 +9,7 @@ func _init() -> void:
 	max_hp = 5.0
 	speed = 2.4
 	radius = 0.9
-	color = Color(0.55, 0.38, 0.22)
+	color = Color(0.55, 0.75, 0.35)
 	score = 15
 
 func build_visual() -> void:

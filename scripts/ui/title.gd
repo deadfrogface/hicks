@@ -1,7 +1,9 @@
 extends Control
-## Titelbild: großes wackelndes HICKS!, X drücken startet.
+## Titelbild: großes wackelndes HICKS!, X drücken startet (beim ersten Mal mit Story-Intro).
 
 const MAIN_SCENE := "res://scenes/main.tscn"
+const INTRO_SCENE := "res://scenes/ui/intro.tscn"
+const IntroScript := preload("res://scripts/ui/intro.gd")
 var t := 0.0
 var hic := 0.0
 var next_hic := 1.0
@@ -65,7 +67,10 @@ func _process(delta: float) -> void:
 		elif Engine.has_meta("hicks_daily"):
 			Engine.remove_meta("hicks_daily")
 		UiUtil.sfx("ui_select")
-		if ResourceLoader.exists(MAIN_SCENE):
+		# Story-Intro beim ersten Start der Session (Doener, Schrotflinte, Zombie, HICKS!)
+		if ResourceLoader.exists(INTRO_SCENE) and not IntroScript.skip_wanted():
+			get_tree().change_scene_to_file(INTRO_SCENE)
+		elif ResourceLoader.exists(MAIN_SCENE):
 			get_tree().change_scene_to_file(MAIN_SCENE)
 	queue_redraw()
 

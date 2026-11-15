@@ -16,6 +16,7 @@ var level := 3
 var player_scale := 1.0
 var dmg_mult := 1.0
 var spawner: Node = null
+var boss_name := "DER WASABI-WAL"
 var boss_phase := 1
 var phase_pause := 0.0
 var tell_label: Label3D

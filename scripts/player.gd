@@ -19,6 +19,13 @@ const BURP_RADIUS := 2.2
 const GRAVITY := 24.0
 const BULLET_DMG := 2.5   # enemies take 2-3 hits so hicks can spread
 const HOP_VEL := 5.0
+## Schrotflinte (Coop/Solo): Schrote pro Hicks, Gesamtstreuung (rad), Schaden/Rueckstoss pro Schrot
+const PELLETS := 7
+const PELLET_SPREAD := 0.42
+const PELLET_DMG := 1.35
+const PELLET_KNOCK := 2.2
+## Doener: heilt, ist aber scharf (Hitze + Tempo)
+const DOENER_HEAL := 35.0
 
 var pid := 0
 var color := Color.WHITE
@@ -276,6 +283,15 @@ func eat_chili() -> void:
 	G.fx("burst", [global_position + Vector3.UP, Color("ff4020"), 10])
 	_rum("chili")
 
+func eat_doener() -> void:
+	hp = minf(max_hp, hp + DOENER_HEAL)
+	heat = minf(heat + 12.0 * heat_mul, 95.0)
+	tempo = minf(tempo + 0.25, 3.5)
+	Sfx.play("chili", self, pid)
+	G.fx("burst", [global_position + Vector3.UP, Color("ffb347"), 14])
+	G.fx("pop_text", [global_position + Vector3.UP * 2.4, "SCHARF DÖNER! +%d" % int(DOENER_HEAL), Color("ffb347")])
+	_rum("chili")
+
 func drink_water() -> void:
 	_rum("water")
 	waters -= 1
@@ -336,20 +352,32 @@ func do_hiccup() -> void:
 	squash = 1.0
 	if position.y < 0.05:
 		velocity.y = HOP_VEL
-	var n := 3 + int(heat / 34.0)
-	var spread := 0.22
+	# Schrotflinte: Schrotgarbe mit Streuung, kurzer Reichweite und Rueckstoss auf Gegner.
+	# Versus behaelt die schmale 3er-Salve (sonst One-Shot).
+	var vs: bool = is_instance_valid(_game_ref) and _game_ref.get("versus") == true
+	var n := (3 + int(heat / 34.0)) if vs else (PELLETS + int(heat / 34.0) * 2)
+	var spread := 0.22 if vs else PELLET_SPREAD
 	var base := atan2(aim.x, aim.z)
+	var muzzle := global_position + aim * (radius + 0.45) + Vector3(0, 1.05, 0)
 	for i in n:
 		var b := Node3D.new()
 		b.set_script(BulletScript)
 		var ang := base + (i - (n - 1) / 2.0) * spread / maxf(1.0, n - 1) * 2.0
-		b.vel = Vector3(sin(ang), 0, cos(ang)) * randf_range(20.0, 23.0)
-		b.position = global_position + aim * (radius + 0.3) + Vector3(0, 0.9, 0)
+		if not vs: ang += randf_range(-0.05, 0.05)
+		b.vel = Vector3(sin(ang), 0, cos(ang)) * (randf_range(20.0, 23.0) if vs else randf_range(19.0, 26.0))
+		b.position = muzzle
 		b.color = color.lightened(0.3)
 		b.shooter = self
-		b.dmg = BULLET_DMG * dmg_mul
+		b.dmg = (BULLET_DMG if vs else PELLET_DMG) * dmg_mul
 		b.pid = pid
+		if not vs:
+			b.life = randf_range(0.42, 0.55)
+			b.radius = 0.24
+			b.knock = PELLET_KNOCK
+			b.falloff = true
 		get_parent().add_child(b)
+	G.fx("burst", [muzzle, Color(1.0, 0.75, 0.3), 6])
+	G.fx("ring", [muzzle - Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.4, 0.8), 1.2])
 	if mega: _mega_shot()
 	if dash_t <= 0.0: vel -= aim * (9.0 if mega else 5.5)   # no recoil mid-dash
 	hicks_n += 1

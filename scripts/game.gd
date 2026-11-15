@@ -218,6 +218,7 @@ static func daily_seed() -> int:
 
 func _ready() -> void:
 	add_to_group("game")
+	if not versus and Fx.has_method("prewarm"): Fx.prewarm()   # Gegner-Templates vorab (kein Ruckler beim 1. Spawn)
 	daily = OS.get_environment("HICKS_DAILY") == "1" or bool(Engine.get_meta("hicks_daily", false))
 	versus = OS.get_environment("HICKS_VERSUS") == "1" or bool(Engine.get_meta("hicks_versus", false))
 	if daily:
@@ -394,8 +395,10 @@ func _tune_shadows() -> void:
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			sun.directional_shadow_max_distance = 45.0
 		else:
+			# 3-4 Views: Echtzeit-Schatten aus (jede View rendert sonst eigene Shadow-Map), Blob-Schatten bleiben
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 			sun.directional_shadow_max_distance = 35.0
+		sun.shadow_enabled = n <= 2
 
 func _on_player_joined(pid: int) -> void:
 	if players.has(pid) or over:
@@ -651,7 +654,21 @@ func _physics_process(dt: float) -> void:
 			if daily_mod == "gurkenregen":
 				spawn_pickup("gurke" if r < 0.3 and not _has_gurke() else "chili", random_point(2.0))
 				return
+			if r >= 0.05 and r < 0.15 and _team_hurt() and not _has_kind("doener"):
+				spawn_pickup("doener", random_point(2.0))
+				return
 			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), random_point(2.0))
+
+## Doener-Pickup nur, wenn jemand angeschlagen ist (< 70 % HP)
+func _team_hurt() -> bool:
+	for p in players.values():
+		if is_instance_valid(p) and p.alive and p.hp < p.max_hp * 0.7: return true
+	return false
+
+func _has_kind(k: String) -> bool:
+	for pk in get_tree().get_nodes_in_group("pickups"):
+		if pk.get("kind") == k: return true
+	return false
 
 func _has_gurke() -> bool:
 	for pk in get_tree().get_nodes_in_group("pickups"):

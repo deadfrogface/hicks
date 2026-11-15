@@ -12,9 +12,16 @@ var ignore: Node = null   # infected enemy does not hit itself
 var pierce := 0           # MEGA-HICKS: passes through this many enemies
 var mega := false
 var _hit: Array = []
+var _aligned := false
+## Schrot-Rueckstoss auf Gegner (m/s), nimmt mit Flugzeit ab
+var knock := 3.0
+## Schrot: Schaden faellt mit der Flugzeit auf 45 % ab
+var falloff := false
+var _life0 := 0.0
 
 func _ready() -> void:
 	add_to_group("bullets")
+	_life0 = life
 	var v = G.fx("build_bullet", [pid])
 	if v == null:
 		var m := MeshInstance3D.new()
@@ -28,35 +35,53 @@ func _ready() -> void:
 		v.scale = Vector3.ONE * 2.6
 	add_child(v)
 
+static var _game: Node
+
+## Perf: Gruppen einmal pro Frame (Inputs-Cache), Game-Ref gecacht, look_at nur einmal (Flugrichtung konstant).
+func _enter_tree() -> void:
+	if not is_instance_valid(_game):
+		_game = get_tree().get_first_node_in_group("game")
+
 func _physics_process(dt: float) -> void:
+	if not _aligned and vel.length_squared() > 0.0001:
+		_aligned = true
+		look_at(global_position + vel, Vector3.UP)
 	position += vel * dt
 	life -= dt
-	var game := get_tree().get_first_node_in_group("game")
+	var game := _game if is_instance_valid(_game) else null
 	if life <= 0.0 or (game and not game.play_rect.has_point(Vector2(position.x, position.z))):
 		queue_free()
 		return
-	if game and game.versus and game.cover_hit(position):
-		G.fx("burst", [global_position, color, 3])
-		queue_free()
-		return
-	if vel.length() > 0.01:
-		look_at(global_position + vel, Vector3.UP)
-	if game and game.get("versus") == true:   # VERSUS: hit other players
-		for q in get_tree().get_nodes_in_group("players"):
-			if q.get("pid") == pid or not (q is Node3D): continue
+	if game and game.versus:
+		if game.cover_hit(position):
+			G.fx("burst", [global_position, color, 3])
+			queue_free()
+			return
+		for q in Inputs._group("players"):   # VERSUS: hit other players
+			if not is_instance_valid(q) or q.get("pid") == pid or not (q is Node3D): continue
 			if G.dist_xz(q.global_position, global_position) < float(q.get("radius")) + radius:
 				q.take_damage(game.VS_HIT_DMG * (2.0 if mega else 1.0), shooter if is_instance_valid(shooter) else global_position - vel.normalized())
 				G.fx("burst", [global_position, color, 6])
 				queue_free()
 				return
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if not (e is Node3D) or e == ignore or _hit.has(e): continue
-		var er: float = e.get("radius") if e.get("radius") != null else 0.6
-		if G.dist_xz(e.global_position, global_position) < er + radius:
+	var px := global_position.x
+	var pz := global_position.z
+	for e in Inputs._group("enemies"):
+		if not is_instance_valid(e) or not (e is Node3D) or e == ignore or _hit.has(e): continue
+		var er = e.get("radius")
+		var rr: float = (float(er) if er != null else 0.6) + radius
+		var ep: Vector3 = e.global_position
+		var dx := ep.x - px
+		var dz := ep.z - pz
+		if dx * dx + dz * dz < rr * rr:
+			var d := dmg * (lerpf(0.45, 1.0, clampf(life / maxf(_life0, 0.01), 0.0, 1.0)) if falloff else 1.0)
 			if is_instance_valid(shooter) and shooter.has_method("deal"):
-				shooter.deal(e, dmg)
+				shooter.deal(e, d)
 			elif e.has_method("take_damage"):
-				e.take_damage(dmg, shooter)
+				e.take_damage(d, shooter)
+			if is_instance_valid(e) and e.get("knockback") is Vector3:
+				var km = e.get("knock_mult")
+				e.knockback += Vector3(vel.x, 0, vel.z).normalized() * knock * (float(km) if km != null else 1.0)
 			G.fx("burst", [global_position, color, 4])
 			Sfx.play("hit", global_position)
 			if pierce > 0:

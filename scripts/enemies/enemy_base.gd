@@ -24,6 +24,7 @@ var arena := Rect2(-18, -12, 36, 24)   # XZ-Rechteck in Metern, setzt waves.gd
 var visual: Node3D
 var _contact_cd := 0.0
 var _mats: Array[StandardMaterial3D] = []
+var _flash_on := false
 var model: Node3D = null   # Art-Modell aus Fx.build_* (schaut nach -Z)
 
 func _ready() -> void:
@@ -95,15 +96,28 @@ static func al(n: String) -> Node:
 	return ml.root.get_node_or_null(n) if ml else null
 
 ## Fx/Sfx tolerant aufrufen: wandelt Vector3 in Vector2(x, z), solange die API noch 2D ist.
+## Perf: Signatur-Info pro (Node, Methode) cachen statt jedes Mal get_method_list() (Fx/Sfx haben hunderte Methoden).
+static var _sig := {}
 static func call_al(node_name: String, method: String, args: Array) -> void:
 	var n := al(node_name)
-	if n == null or not n.has_method(method): return
-	for m in n.get_method_list():
-		if m.name == method:
-			for i in mini(args.size(), m.args.size()):
-				if args[i] is Vector3 and m.args[i].type == TYPE_VECTOR2:
-					args[i] = Vector2(args[i].x, args[i].z)
-			break
+	if n == null: return
+	var key := "%d:%s" % [n.get_instance_id(), method]
+	var v2 = _sig.get(key)
+	if v2 == null:
+		v2 = PackedInt32Array()
+		if not n.has_method(method):
+			v2 = false
+		else:
+			for m in n.get_method_list():
+				if m.name == method:
+					for i in m.args.size():
+						if m.args[i].type == TYPE_VECTOR2: v2.append(i)
+					break
+		_sig[key] = v2
+	if v2 is bool: return
+	for i: int in v2:
+		if i < args.size() and args[i] is Vector3:
+			args[i] = Vector2(args[i].x, args[i].z)
 	n.callv(method, args)
 
 func sfx(n: String) -> void: call_al("Sfx", "play", [n, global_position])
@@ -116,14 +130,24 @@ func face_angle(dir: Vector3) -> float:
 static func flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0, v.z)
 
+## Perf: einmal pro Physik-Tick fuer alle Gegner berechnen statt pro Gegner/Aufruf.
+static var _ap: Array = []
+static var _ap_frame := -1
 func alive_players() -> Array:
-	var out := []
+	var f := Engine.get_physics_frames()
+	if f == _ap_frame:
+		var ok := true
+		for p in _ap:
+			if not is_instance_valid(p): ok = false; break
+		if ok: return _ap
+	_ap_frame = f
+	_ap = []
 	for p in get_tree().get_nodes_in_group("players"):
 		if not (p is Node3D) or not is_instance_valid(p): continue
 		if p.get("dead") == true or p.is_in_group("downed"): continue
 		if p.get("hp") != null and p.hp <= 0: continue
-		out.append(p)
-	return out
+		_ap.append(p)
+	return _ap
 
 ## Ziel-Verteilung (Coop): statt alle auf den naechsten Spieler gehen Gegner verteilt.
 ## Score = Distanz * (1 + 0.35 * Anzahl anderer Gegner auf dem Spieler); Ziel bleibt 1,5-2,5 s,
@@ -287,8 +311,11 @@ func _physics_process(delta: float) -> void:
 	var f := flat(v)
 	if f.length() > 0.1 and visual:
 		visual.rotation.y = lerp_angle(visual.rotation.y, face_angle(f), 10.0 * delta)
-	for m in _mats:
-		m.emission = Color(1, 1, 1) * (2.0 if flash > 0 else 0.0)
+	var fl := flash > 0
+	if fl != _flash_on:
+		_flash_on = fl
+		for m in _mats:
+			m.emission = Color(1, 1, 1) * (2.0 if fl else 0.0)
 	if contact_damage > 0 and _contact_cd <= 0:
 		for p in alive_players():
 			if to_player(p).length() < radius + 0.5:

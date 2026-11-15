@@ -16,7 +16,7 @@ func _init() -> void:
 	max_hp = 5.0
 	speed = 6.5
 	radius = 0.7
-	color = Color(0.45, 0.32, 0.25)
+	color = Color(0.45, 0.55, 0.3)
 	contact_damage = 1.0
 	score = 30
 
@@ -109,7 +109,7 @@ func _pop() -> void:
 			hurt_player(pl, dmg, self)
 			call_al("Inputs", "rumble_event", [pl.get("pid") if pl.get("pid") != null else 0, "spit_hit"])
 	call_al("Fx", "ring", [global_position + Vector3.UP * 0.1, Color(0.6, 0.45, 0.3), blast_r * 40.0])
-	call_al("Fx", "pop_text", [global_position + Vector3.UP * 2.0, "RUELPS!", Color(0.9, 0.7, 0.4)])
+	call_al("Fx", "pop_text", [global_position + Vector3.UP * 2.0, "GRAAH!", Color(0.7, 0.9, 0.4)])
 	fx_burst(Color(0.4, 0.3, 0.2), 10)
 	fx_shake(0.15)
 	sfx("mole_burp")
