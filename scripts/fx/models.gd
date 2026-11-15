@@ -355,11 +355,12 @@ static func _heat_steam() -> CPUParticles3D:
 	p.emission_points = PackedVector3Array([Vector3(-0.42, 0, 0), Vector3(0.42, 0, 0)])
 	p.direction = Vector3.UP
 	p.spread = 35.0
-	p.gravity = Vector3(0, 1.5, 0)
-	p.initial_velocity_min = 0.6
-	p.initial_velocity_max = 1.4
+	p.gravity = Vector3(0, 2.2, 0)
+	p.initial_velocity_min = 0.9
+	p.initial_velocity_max = 1.6
 	p.damping_min = 0.5
 	p.damping_max = 1.0
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m := SphereMesh.new()
 	m.radius = 0.1
 	m.height = 0.2
@@ -372,12 +373,12 @@ static func _heat_steam() -> CPUParticles3D:
 	m.material = mt
 	if not _HL: p.mesh = m
 	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 0.8))
+	g.set_color(0, Color(1, 0.97, 0.94, 0.5))
 	g.set_color(g.get_point_count() - 1, Color(0.85, 0.85, 0.9, 0))
 	p.color_ramp = g
 	var cv := Curve.new()
-	cv.add_point(Vector2(0, 0.6))
-	cv.add_point(Vector2(1, 2.2))
+	cv.add_point(Vector2(0, 0.45))
+	cv.add_point(Vector2(1, 1.7))
 	p.scale_amount_curve = cv
 	return p
 
@@ -2893,6 +2894,14 @@ static func shotgun(s := 1.0) -> Node3D:
 	box(gun, "Pump", Vector3(0.1, 0.07, 0.18) * s, Vector3(0, -0.04 * s, -0.3 * s), wood)
 	var stock := box(gun, "Stock", Vector3(0.08, 0.12, 0.3) * s, Vector3(0, -0.05 * s, 0.2 * s), wood)
 	stock.rotation.x = 0.15
+	# Details: Laufschiene, Messing-Korn, Abzugsbuegel, Laufband
+	var dark := toon(Color(0.16, 0.16, 0.2))
+	box(gun, "Rib", Vector3(0.025, 0.012, 0.58) * s, Vector3(0, 0.03 * s, -0.36 * s), dark)
+	sphere(gun, "Bead", 0.012 * s, Vector3(0, 0.042 * s, -0.64 * s), detail(Color(1.0, 0.8, 0.3), 0.3, 0.6))
+	box(gun, "Guard", Vector3(0.02, 0.05, 0.09) * s, Vector3(0, -0.075 * s, 0.03 * s), dark)
+	var band := cyl(gun, "Band", 0.064 * s, 0.064 * s, 0.03 * s, Vector3(0, 0, -0.55 * s), dark)
+	band.rotation.x = PI / 2
+	band.scale = Vector3(1.0, 1.0, 0.55)
 	var muzzle := Marker3D.new()
 	muzzle.name = "Muzzle"
 	muzzle.position = Vector3(0, 0, -0.68 * s)
@@ -3248,8 +3257,8 @@ static func animate_friend(model: Node3D, base: Color, heat: float, squash: floa
 	var steam := model.get_node_or_null("Steam") as CPUParticles3D
 	if steam == null and h > 0.3 and not _HL:
 		steam = _heat_steam()
-		steam.position = Vector3(0, 1.75, 0)
-		steam.emission_points = PackedVector3Array([Vector3(-0.2, 0, 0), Vector3(0.2, 0, 0)])
+		steam.position = Vector3(0, 1.98, 0.04)   # Scheitel statt Ohren: Dampf steigt hinter/ueber dem Gesicht
+		steam.emission_points = PackedVector3Array([Vector3(-0.12, 0, 0.04), Vector3(0.12, 0, 0.04)])
 		model.add_child(steam)
 	if steam:
 		steam.emitting = alive and h > 0.3

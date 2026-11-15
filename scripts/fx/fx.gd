@@ -1014,7 +1014,6 @@ func _mk_mole() -> Node3D:
 	var m := FxModels.outline(FxModels.zombie(3), FxModels.OL_CHAR)   # Grab-Zombie (kriecht aus dem Boden)
 	m.set_script(load("res://scripts/fx/mole_anim.gd"))
 	return m
-## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
 ## Grabscher (Gegner grabscher.gd): Kriech-Zombie. animate_grabscher(m, 0 kriechen|1 eingraben|2 unten|3 auftauchen|4 halten, k 0..1)
 func build_grabscher() -> Node3D: return _cached("grabscher", &"_mk_grabscher")
 func _mk_grabscher() -> Node3D: return FxModels.outline(FxModels.grabscher(), FxModels.OL_CHAR)
@@ -1076,6 +1075,13 @@ func grab_crack(pos: Vector3, r: float = 1.5) -> void:
 	tw3.tween_property(glow, "albedo_color:a", 0.0, 0.25).set_delay(0.8)
 	tw3.tween_property(clumps, "scale", Vector3(1.0, 0.01, 1.0), 0.25).set_delay(0.8)
 	tw3.chain().tween_callback(root.queue_free)
+## Story-Intro: Raum-Ausstattung (Lampen + Lichtkegel, Neon, Dampf, Staub, Nacht-Strasse hinter der Tuer).
+## intro.gd: _stage.add_child(Fx.build_intro_dressing())
+func build_intro_dressing() -> Node3D:
+	var n := Node3D.new()
+	n.set_script(load("res://scripts/fx/intro_dressing.gd"))
+	return n
+## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
 func build_title_scene() -> Node3D:
 	var n := Node3D.new()
 	n.name = "TitleScene"
