@@ -41,7 +41,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"zapfenmoewe_spawn", "zapfenmoewe_tell", "zapfenmoewe_hit", "zapfenmoewe_die", "eiszapfen_tell", "eiszapfen_impact",
 	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
-	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase",
+	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "boss_spiess", "boss_spiess_hit", "jump", "land", "chili_pickup", "water_pickup",
 	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die",
 	"gr_break", "wave_zombies", "wave_geister"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
@@ -88,7 +88,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
 	"gr_crack": 2, "wave_zombies": 1, "wave_geister": 1,
-	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
+	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 3, "chili_pickup": 3, "water_pickup": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
 	"versus_round_win": 4,     # v = winner pid (voice colour)
@@ -165,7 +165,7 @@ const CATEGORY := {
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"gr_break": "impact", "wave_zombies": "jingle", "wave_geister": "jingle",
 	"gr_spawn": "voice", "gr_dig": "impact", "gr_crack": "ambient", "gr_burst": "impact", "gr_grab": "voice", "gr_release": "voice", "gr_die": "impact",
-	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact",
+	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact", "boss_spiess": "impact", "boss_spiess_hit": "impact", "jump": "ui", "land": "impact", "chili_pickup": "ui", "water_pickup": "ui",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
 	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
@@ -5123,6 +5123,109 @@ func _gen_boss_phase(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var f := Synth.midi_hz(m)
 		Synth.mix_into(b, Synth.sweep(0.5 + 0.1 * ph, f * 0.97, f, 1, 0.004, 0.25, 0.35), int(0.04 * R), 0.09)
 	return Synth.fade_tail(b, 0.05)
+
+
+## ---- Doenermann: Doenerspiess-Rotation (diaphragm_boss P.SPIESS) ----------------------------------
+## boss_spiess (Start der Rotation): Messer-Schliff am Spiess (resonantes Rauschen glissando hoch), schwerer
+## Luftzug, Grillmotor springt an (brummender Saege-Hum, der hochdreht) + zwei Metall-Klacks. v1 = P3 (3 Arme, schneller).
+func _gen_boss_spiess(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var dur := 1.5
+	var b := Synth.buf(dur)
+	var fast := 1.0 + 0.25 * v
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.45, 0.02, 0.2, 0.9, rng), 1800.0, 5200.0 * fast, 600.0), 0, 0.55)   # shhhing
+	Synth.mix_into(b, _metal(rng, 920.0 + 120.0 * v, 0.08), int(0.38 * R), 0.35)                                       # klack
+	Synth.mix_into(b, _metal(rng, 1240.0 + 120.0 * v, 0.06), int(0.5 * R), 0.25)
+	var n := int(0.9 * R)                                                                                              # whoosh
+	var w := PackedFloat32Array()
+	w.resize(n)
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.05, 0.3, sin(PI * k))
+		w[i] = lp * sin(PI * k) * (0.6 + 0.4 * sin(TAU * 5.0 * fast * k))
+	Synth.mix_into(b, w, int(0.3 * R), 0.9)
+	var m := int(1.1 * R)                                                                                              # motor spin-up
+	var mo := PackedFloat32Array()
+	mo.resize(m)
+	var ph := 0.0
+	for i in m:
+		var k := float(i) / m
+		var f := lerpf(38.0, 70.0 * fast, sqrt(k))
+		ph = fmod(ph + f / R, 1.0)
+		mo[i] = (Synth.osc(3, ph) * 0.6 + Synth.osc(1, fmod(ph * 2.0, 1.0)) * 0.2) * minf(k * 6.0, 1.0) * (1.0 - k) * (0.7 + 0.3 * sin(TAU * f * 0.25 * float(i) / R))
+	Synth.mix_into(b, Synth.resonate(mo, 300.0, 520.0, 400.0), int(0.35 * R), 0.4)
+	Synth.mix_into(b, Synth.sweep(0.25, 90.0, 55.0, 0, 0.003, 0.1), int(0.36 * R), 0.4)
+	return Synth.fade_tail(b, 0.08)
+
+
+## boss_spiess_hit: Spiessarm trifft einen Spieler – Fleisch-Klatsch + Metall-Klong + kurzer Wisch zur Seite.
+func _gen_boss_spiess_hit(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.07, 0.001, 0.025, 0.7, rng), 700.0, 420.0, 500.0), 0, 0.9)   # klatsch
+	Synth.mix_into(b, Synth.sweep(0.12, 160.0 + 15.0 * v, 70.0, 0, 0.001, 0.05), 0, 0.6)                        # thump
+	Synth.mix_into(b, _metal(rng, 610.0 + 70.0 * v, 0.07), int(0.004 * R), 0.32)                                # klong
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.2, 0.02, 0.06, 0.6, rng), 2400.0, 900.0, 900.0), int(0.04 * R), 0.35)   # wisch
+	return Synth.fade_tail(b, 0.05)
+
+
+## ---- Springen / Ebenen -------------------------------------------------------------------------
+## jump: kurzes "hupp" – Sohlen-Abdruck (Tick) + federnder Boing-Aufwaertsgleiter + Stoff-Wisch. Leise, 4 Varianten.
+func _gen_jump(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.3)
+	var f: float = 260.0 * pow(2.0, [0, 2, 4, 7][v % 4] / 12.0)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.025, 0.0005, 0.008, 0.8, rng), 1500.0, 1500.0, 900.0), 0, 0.6)
+	Synth.mix_into(b, Synth.sweep(0.18, f, f * 2.3, 2, 0.004, 0.08), int(0.01 * R), 0.45)
+	Synth.mix_into(b, Synth.sweep(0.18, f * 1.5, f * 3.4, 0, 0.004, 0.06), int(0.012 * R), 0.15)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.16, 0.03, 0.05, 0.5, rng), 1200.0, 3500.0, 1400.0), int(0.02 * R), 0.3)
+	return Synth.fade_tail(b, 0.03)
+
+
+## land: v0 leicht (Tapp + Staub), v1 mittel (Plumps + Knie-Federn), v2 schwer (dumpfer Wumms + Staubwolke + Klapper).
+func _gen_land(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.35 + 0.15 * v)
+	var low: float = [150.0, 110.0, 75.0][v]
+	Synth.mix_into(b, Synth.sweep(0.08 + 0.05 * v, low * 1.6, low, 0, 0.001, 0.035 + 0.03 * v), 0, 0.5 + 0.2 * v)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.012, 0.8, rng), 900.0, 600.0, 700.0), 0, 0.55)
+	Synth.mix_into(b, Synth.noise(0.2 + 0.12 * v, 0.01, 0.06 + 0.04 * v, 0.25, rng), int(0.01 * R), 0.25 + 0.1 * v)
+	if v >= 1:
+		Synth.mix_into(b, Synth.sweep(0.1, 300.0, 520.0, 2, 0.005, 0.04), int(0.07 * R), 0.12)   # knee spring
+	if v == 2:
+		for k in 3:
+			Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.0005, 0.006, 0.9, rng), 2600.0 + 400.0 * k, 2400.0, 800.0), int((0.06 + 0.05 * k + rng.randf_range(0.0, 0.02)) * R), 0.18)
+	return Synth.fade_tail(b, 0.05)
+
+
+## chili_pickup (aufheben, nicht essen): Knusper-Knack + Flammen-Fwump + feurige Dur-Pluck-Kaskade hoch (warm, Saege).
+func _gen_chili_pickup(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.45)
+	var root: int = 72 + [0, 2, -1][v % 3]
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.0005, 0.01, 1.0, rng), 3000.0, 2200.0, 1500.0), 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.25, 0.01, 0.08, 0.6, rng), 500.0, 2400.0, 1200.0), int(0.01 * R), 0.45)
+	var notes := [0, 4, 7, 12]
+	for i in notes.size():
+		var f := Synth.midi_hz(root + notes[i])
+		Synth.mix_into(b, Synth.sweep(0.14, f, f, 3, 0.002, 0.05), int((0.02 + 0.045 * i) * R), 0.22)
+		Synth.mix_into(b, Synth.sweep(0.14, f * 2.0, f * 2.0, 0, 0.002, 0.04), int((0.02 + 0.045 * i) * R), 0.12)
+	return Synth.fade_tail(b, 0.04)
+
+
+## water_pickup: Flaschen-Schwapp + zwei Glas-Bloops (aufwaerts) + Tropfen-Plink oben – kuehl, sinusig.
+func _gen_water_pickup(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.45)
+	var f0: float = 520.0 * pow(2.0, [0, 2, -2][v % 3] / 12.0)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.01, 0.04, 0.4, rng), 700.0, 1100.0, 400.0), 0, 0.35)
+	Synth.mix_into(b, Synth.sweep(0.07, f0, f0 * 2.0, 0, 0.002, 0.03), int(0.02 * R), 0.5)
+	Synth.mix_into(b, Synth.sweep(0.08, f0 * 1.5, f0 * 3.0, 0, 0.002, 0.035), int(0.1 * R), 0.45)
+	Synth.mix_into(b, _bell(f0 * 4.0, 0.25, 0.08), int(0.17 * R), 0.25)
+	for k in 3:
+		Synth.mix_into(b, _bubble(rng, 900.0, 1600.0), int((0.05 + 0.06 * k) * R), 0.12)
+	return Synth.fade_tail(b, 0.04)
 
 
 ## ---- Grabscher (Kueche, Kriech-Zombie: buddelt sich ein, Erdriss-Ansage, packt Spieler) ----------
