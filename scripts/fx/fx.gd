@@ -1018,7 +1018,42 @@ func _mk_mole() -> Node3D:
 func build_grabscher() -> Node3D: return _cached("grabscher", &"_mk_grabscher")
 func _mk_grabscher() -> Node3D: return FxModels.outline(FxModels.grabscher(), FxModels.OL_CHAR)
 func animate_grabscher(model: Node3D, state: int = 0, k: float = 0.0) -> void:
+	if model == null:
+		return
 	FxModels.animate_grabscher(model, state, k, _time)
+	# Halten -> loslassen (Losreissen/Treffer/Zeit): Erd-Burst + kleiner Shake
+	var last: int = model.get_meta("gr_last", 0)
+	if last == 4 and state != 4 and model.is_inside_tree():
+		grab_break(model.global_position)
+	model.set_meta("gr_last", state)
+	# Zerr-Feedback beim Losreissen: jeder Ruck (struggle steigt) laesst den Zombie zucken
+	if state == 4 and model.is_inside_tree():
+		var o: Node = model.get_parent()
+		while o and not ("_struggle" in o):
+			o = o.get_parent()
+		if o:
+			var sv: float = float(o.get("_struggle"))
+			var ls: float = model.get_meta("gr_sv", 0.0)
+			var jolt: float = model.get_meta("gr_jolt", 0.0)
+			if sv > ls + 0.01:
+				jolt = 1.0
+				burst(model.global_position + Vector3.UP * 0.2, Color(0.4, 0.3, 0.2), 4)
+			jolt = maxf(0.0, jolt - get_physics_process_delta_time() * 6.0)
+			model.set_meta("gr_sv", sv)
+			model.set_meta("gr_jolt", jolt)
+			var torso := model.get_node_or_null("Rig/Hips/Torso") as Node3D
+			if torso:
+				torso.rotation.x += 0.35 * jolt
+				torso.rotation.z += sin(_time * 40.0) * 0.15 * jolt
+	else:
+		model.set_meta("gr_sv", 0.0)
+## Grabscher laesst los: Erdbrocken fliegen, Staubring, kurzer Shake (auch direkt aufrufbar)
+func grab_break(pos: Vector3) -> void:
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.4, Color(0.42, 0.3, 0.18), 18, 1.0, false))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.3, Color(0.75, 0.65, 0.5), 8, 0.6, true))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.05, Color(0.55, 0.4, 0.25, 0.8), 2.0, 0.35))
+	shake(0.18)
 ## Erdriss-Ansage am Grabscher-Ziel (0.8 s): Risse wachsen aus der Mitte, Erdbrocken am Rand zittern, dann weg.
 var _crack_clump_m: StandardMaterial3D
 func grab_crack(pos: Vector3, r: float = 1.5) -> void:
