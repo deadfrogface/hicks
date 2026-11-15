@@ -238,7 +238,7 @@ func pop_text(pos, text: String, color: Color = Color.WHITE) -> void:
 func hit_flash(node: Node) -> void:
 	hit_squash(node)
 	if node is Node3D and is_instance_valid(node):
-		_flash3d(node as Node3D)
+		_flash3d(node)
 		if node.is_in_group("enemies"):
 			_hit_sparks((node as Node3D).global_position + Vector3.UP * 0.9)
 		return
@@ -476,7 +476,9 @@ func draw_arena(ci: CanvasItem, rect: Rect2, tile: float = 64.0) -> void:
 
 var _flash_mat: StandardMaterial3D
 
-func _flash3d(n: Node3D) -> void:
+func _flash3d(n) -> void:
+	if not is_instance_valid(n) or not (n is Node3D):
+		return
 	if _flash_mat == null:
 		_flash_mat = StandardMaterial3D.new()
 		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -484,7 +486,13 @@ func _flash3d(n: Node3D) -> void:
 		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	# Perf: Mesh-Liste pro Modell cachen (Treffer passieren sehr oft)
 	var meshes: Array = n.get_meta("fx_meshes") if n.has_meta("fx_meshes") else []
-	if meshes.is_empty() or not is_instance_valid(meshes[0]):
+	var stale := meshes.is_empty()
+	if not stale:
+		for m in meshes:
+			if not is_instance_valid(m):
+				stale = true
+				break
+	if stale:
 		meshes = n.find_children("*", "MeshInstance3D", true, false)
 		if n is MeshInstance3D:
 			meshes.append(n)
@@ -492,17 +500,19 @@ func _flash3d(n: Node3D) -> void:
 	if n.get_meta("fx_flashing", false):
 		return
 	n.set_meta("fx_flashing", true)
-	var nid := n.get_instance_id()
+	var nid: int = n.get_instance_id()
 	for m in meshes:
-		(m as MeshInstance3D).material_overlay = _flash_mat
+		if is_instance_valid(m):
+			m.material_overlay = _flash_mat
 	get_tree().create_timer(0.08, true, false, true).timeout.connect(_flash3d_end.bind(nid, meshes))
 
 func _flash3d_end(nid: int, meshes: Array) -> void:
 	var nn = instance_from_id(nid)
-	if nn != null and is_instance_valid(nn): nn.set_meta("fx_flashing", false)
+	if nn != null and is_instance_valid(nn):
+		nn.set_meta("fx_flashing", false)
 	for m in meshes:
 		if is_instance_valid(m):
-			(m as MeshInstance3D).material_overlay = (m as MeshInstance3D).get_meta("fx_ov", null)   # Boss-Wut bleibt
+			m.material_overlay = m.get_meta("fx_ov", null)   # Boss-Wut bleibt
 
 ## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
 ## Outline-Standard: FxModels.OL_CHAR/OL_PICK/OL_PROP/OL_BOSS, Tinte FxModels.INK (Eis: INK_ICE)
