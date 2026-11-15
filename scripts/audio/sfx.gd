@@ -266,6 +266,7 @@ const GAIN_DB := {
 	"perk_offer": -2.0, "perk_pick": -2.0, "perk_timeout": -5.0,
 	"versus_round_start": -2.0, "versus_round_win": -1.0, "versus_round_draw": -2.0, "versus_match_win": 0.0,
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
+	"gr_spawn": -6.0, "gr_dig": -4.0, "gr_crack": -1.0, "gr_burst": -2.0, "gr_grab": 0.0, "gr_release": -3.0, "gr_die": -3.0,
 	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
@@ -299,6 +300,8 @@ const ALIASES := {
 	"match_win": "versus_match_win", "vs_round_draw": "versus_round_draw", "round_draw": "versus_round_draw",
 	"count_tick": "stats_tick", "score_tick": "stats_tick", "stat_tick": "stats_tick", "stats_count": "stats_tick",
 	"count_done": "stats_done", "stats_finish": "stats_done", "stats_complete": "stats_done",
+	"grabscher_spawn": "gr_spawn", "grabscher_dig": "gr_dig", "grabscher_crack": "gr_crack", "grabscher_tell": "gr_crack", "gr_tell": "gr_crack",
+	"grabscher_burst": "gr_burst", "grabscher_grab": "gr_grab", "grabscher_release": "gr_release", "grabscher_die": "gr_die", "gr_emerge": "gr_burst",
 	"new_record": "go_record", "neuer_rekord": "go_record", "record": "go_record", "mvp": "go_mvp", "mvp_crown": "go_mvp", "crown": "go_mvp",
 	"vs_draw": "versus_match_draw", "match_draw": "versus_match_draw", "podium": "vs_podium", "podest": "vs_podium",
 	"telegraph": "boss_tell", "boss_telegraph": "boss_tell", "target_lock": "boss_lock", "boss_target": "boss_lock",
@@ -406,6 +409,7 @@ const VOICE_LIMIT := {
 	"perk_offer": 1, "perk_pick": 4, "perk_timeout": 1,
 	"versus_round_start": 2, "versus_round_win": 1, "versus_round_draw": 1, "versus_match_win": 1,
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
+	"gr_spawn": 2, "gr_dig": 2, "gr_crack": 3, "gr_burst": 2, "gr_grab": 2, "gr_release": 2, "gr_die": 3,
 	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
@@ -429,7 +433,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
@@ -612,7 +616,7 @@ const RHYTHM_LIN := [0.0, 0.42, 0.68, 0.86, 1.0]   # gain by affected-player cou
 const RHYTHM_FADE := 0.45
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
 const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
-	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die"]
+	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die", "gr_burst"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
 ## Mix tiers (global voice budget): 3 = hiccups, player feedback, boss/enemy tells + boss attacks, jingles/UI;
@@ -626,7 +630,7 @@ const TIER_FEEDBACK := ["hicks", "mega_hicks", "burp", "life_lost", "revive", "p
 	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp",
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_die", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_die",
 	"suppenkasper_throw", "suppenkasper_steam", "suppenkasper_die", "zuckerwatte_puff", "zuckerwatte_split", "zuckerwatte_die",
-	"whale_spawn", "whale_dive", "whale_crash", "whale_spout", "whale_suck", "whale_die", "explode"]
+	"whale_spawn", "whale_dive", "whale_crash", "whale_spout", "whale_suck", "whale_die", "explode", "gr_crack", "gr_grab", "gr_burst"]
 const TIER_DETAIL := ["puddle_step", "sprint_start", "ice_slide", "scoop_roll", "rutschkugel_roll", "laternengeist_blink",
 	"laternengeist_ember_hit", "stall_creak", "grill_burn", "mole_dig", "frog_suck", "igel_roll", "igel_fart",
 	"zuckerwatte_flock_die", "frog_yawn", "whale_steam", "popcorn_hit", "puddle_splat"]
@@ -1262,6 +1266,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		player_id = -1
 		if vi == arr.size() - 1:
 			_duck(stream, CHAIN_DUCK_DB)
+	elif (key == "versus_round_win" or key == "versus_round_draw") and Time.get_ticks_msec() / 1000.0 - _vs_end_t < 1.0:
+		return   # match already decided: end jingle only (versus.gd plays round_draw on a match draw)
 	elif key == "versus_round_win" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id = winner pid (-1 = draw -> versus_round_draw)
 		if player_id < 0 and _bank.has("versus_round_draw"):
@@ -2756,13 +2762,24 @@ func _on_vs_round_won(pid = -1, wins = {}) -> void:
 func _on_vs_match_won(pid = -1, wins = {}) -> void:
 	_vs_cd_at = -1.0
 	var p: int = int(pid) if (pid is int or pid is float) else -1
+	if p < 0 and _jingle_player and _jingle_player.playing and _jingle_player.get_meta("key", "") == "versus_match_win":
+		_jingle_player.stop()   # a stray fanfare (e.g. play("versus_match_win") before the signal) never stays
+	music_versus_match_win(p)
 	if p < 0:
-		_play_jingle("versus_match_draw")   # UNENTSCHIEDEN: no winner fanfare
-	else:
-		music_versus_match_win(p)
+		_stop_key_voices("versus_round_draw")   # versus.gd may have played the round "hm?" first: jingle only
 	_vs_end_t = Time.get_ticks_msec() / 1000.0
 	_vs_end_winner = p
 	_vs_end_n = (wins as Dictionary).size() if wins is Dictionary else 0
+
+
+## Stop pool voices currently playing one of `key`'s streams.
+func _stop_key_voices(key: String) -> void:
+	if not _bank.has(key):
+		return
+	var arr: Array = _bank[key]
+	for pl in _pool:
+		if pl.playing and pl.stream in arr:
+			pl.stop()
 
 
 ## Versus end screen: versus.gd (Build) times the podium entries itself (last places first) and calls
@@ -2879,9 +2896,12 @@ func _go_extras(rec: bool) -> void:
 
 ## Versus match fanfare (Music bus jingle, music off); v = winner pid.
 func music_versus_match_win(pid: int = 0) -> void:
-	if _jingle_player and _jingle_player.playing and _jingle_player.get_meta("key", "") == "versus_match_win":
-		return   # no double (signal + direct call)
-	_play_jingle("versus_match_win", maxi(pid, 0) % 4)
+	if _jingle_player and _jingle_player.playing and String(_jingle_player.get_meta("key", "")).begins_with("versus_match_"):
+		return   # no double (signal + direct call), never a fanfare over the draw jingle
+	if pid < 0:
+		_play_jingle("versus_match_draw")   # draw: no winner fanfare, no P1 voice
+		return
+	_play_jingle("versus_match_win", pid % 4)
 
 
 ## ---- Daily challenge modifier ------------------------------------------------------------------

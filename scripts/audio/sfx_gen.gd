@@ -41,7 +41,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"zapfenmoewe_spawn", "zapfenmoewe_tell", "zapfenmoewe_hit", "zapfenmoewe_die", "eiszapfen_tell", "eiszapfen_impact",
 	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
-	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock"]
+	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock",
+	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -85,6 +86,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"announce_revive": 5,
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
+	"gr_crack": 2,
 	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
@@ -160,6 +162,7 @@ const CATEGORY := {
 	"perk_offer": "jingle", "perk_pick": "ui", "perk_timeout": "ui",
 	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
+	"gr_spawn": "voice", "gr_dig": "impact", "gr_crack": "ambient", "gr_burst": "impact", "gr_grab": "voice", "gr_release": "voice", "gr_die": "impact",
 	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
@@ -5066,3 +5069,143 @@ func _gen_boss_lock(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	if v == 1:
 		Synth.mix_into(b, Synth.sweep(0.3, 300.0, 120.0, 0, 0.01, 0.1), int(0.05 * R), 0.35)   # bloop
 	return Synth.fade_tail(b, 0.02)
+
+
+## ---- Grabscher (Kueche, Kriech-Zombie: buddelt sich ein, Erdriss-Ansage, packt Spieler) ----------
+## Zombie groan: jittery low glottal saw through two vowel formants (f1/f2 glide a->b), breathy noise,
+## pitch curve f0 -> f1 over dur. Shared by spawn/burst/grab/release/die.
+func _zgroan(rng: RandomNumberGenerator, dur: float, f0: float, f1: float, va: Vector2, vb: Vector2, breath := 0.35, gurgle := 0.0) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var n := int(dur * R)
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var ph := 0.0
+	var jit := 0.0
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / R
+		jit += (rng.randf_range(-1.0, 1.0) - jit) * 0.004
+		var f := lerpf(f0, f1, k) * (1.0 + 0.12 * jit + gurgle * 0.18 * sin(TAU * 23.0 * t))
+		ph = fmod(ph + f / R, 1.0)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
+		var e := minf(t / 0.05, 1.0) * minf((dur - t) / 0.12, 1.0)
+		src[i] = (Synth.osc(3, ph) * (1.0 - breath) + lp * breath * 2.0) * e
+	var a := Synth.resonate(src.duplicate(), va.x, vb.x, 120.0)
+	var b := Synth.resonate(src, va.y, vb.y, 200.0)
+	for i in n:
+		a[i] = tanh((a[i] + 0.6 * b[i]) * 1.6)
+	return a
+
+
+## Dirt: low rumble + crumbling soil grains + a few pebbles.
+func _zdirt(rng: RandomNumberGenerator, dur: float, grains: int, thump := 0.0) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(dur)
+	Synth.mix_into(b, Synth.noise(dur, 0.01, dur * 0.4, 0.06, rng), 0, 1.6)
+	if thump > 0.0:
+		Synth.mix_into(b, Synth.sweep(0.28, rng.randf_range(95.0, 120.0), 40.0, 0, 0.002, 0.12), 0, thump)
+	for k in grains:
+		var t := pow(rng.randf(), 1.4) * (dur - 0.05)
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.0005, 0.008, 0.7, rng), rng.randf_range(1500.0, 2800.0), 1200.0, 700.0), int(t * R), rng.randf_range(0.15, 0.4))
+	for k in 3:
+		Synth.mix_into(b, Synth.sweep(0.02, rng.randf_range(900.0, 1600.0), 600.0, 2, 0.001, 0.012), int(rng.randf_range(0.0, dur - 0.05) * R), 0.2)
+	return b
+
+
+## Spawn (~0.8 s): drawn-out "uuurrgh" + shuffling knees on the tiles.
+func _gen_gr_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var f := 78.0 + 9.0 * v
+	Synth.mix_into(b, _zgroan(rng, 0.75, f, f * 0.82, Vector2(380, 900), Vector2(520, 1100), 0.3, 0.4), 0, 0.8)
+	for k in 3:   # crawl shuffle
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.07, 0.01, 0.03, 0.5, rng), 1300.0, 900.0, 800.0), int((0.1 + 0.2 * k + rng.randf_range(0.0, 0.05)) * R), 0.35)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Dig in (0.4 s DIG): grunt + quick frantic scratching into the soil.
+func _gen_gr_dig(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.55)
+	Synth.mix_into(b, _zgroan(rng, 0.22, 110.0 + 10.0 * v, 85.0, Vector2(600, 1000), Vector2(450, 900), 0.45), 0, 0.5)
+	var t := 0.04
+	while t < 0.42:
+		var sc := Synth.resonate(Synth.noise(rng.randf_range(0.03, 0.05), 0.002, 0.025, 0.5, rng), rng.randf_range(1700.0, 2500.0), 1000.0, 600.0)
+		Synth.mix_into(b, sc, int(t * R), rng.randf_range(0.3, 0.5))
+		t += rng.randf_range(0.04, 0.07)
+	Synth.mix_into(b, _zdirt(rng, 0.4, 8), int(0.12 * R), 0.6)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Earth crack warning (exactly the 0.8 s CRACK, ends right before gr_burst): ground rumble swelling up,
+## crack clicks accelerating, muffled groan from below. Positional = where the player will get grabbed.
+const GR_CRACK_S := 0.8
+func _gen_gr_crack(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var n := int((GR_CRACK_S - 0.015) * R)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var ph := 0.0
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		ph = fmod(ph + lerpf(38.0, 70.0, k) * (1.0 + 0.05 * v) / R, 1.0)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.02, 0.07, k)
+		b[i] = (Synth.osc(2, ph) * 0.7 + lp * 2.2) * lerpf(0.2, 1.0, k * k)
+	var t := 0.05
+	var gap := 0.16
+	while t < GR_CRACK_S - 0.05:   # cracks speed up toward the burst
+		var c := Synth.resonate(Synth.noise(0.025, 0.0003, 0.01, 1.0, rng), rng.randf_range(2200.0, 3600.0), 1600.0, 900.0)
+		Synth.mix_into(b, c, int(t * R), lerpf(0.3, 0.75, t / GR_CRACK_S))
+		t += gap * rng.randf_range(0.8, 1.2)
+		gap = maxf(gap * 0.8, 0.04)
+	var g := _zgroan(rng, 0.5, 70.0, 95.0, Vector2(300, 700), Vector2(380, 800), 0.4)
+	var lp2 := 0.0
+	for i in g.size():   # muffled: under the floor
+		lp2 += (g[i] - lp2) * 0.08
+		g[i] = lp2
+	Synth.mix_into(b, g, int(0.25 * R), 1.4)
+	return Synth.fade_tail(b, 0.01)
+
+
+## Burst out (~0.7 s): dirt eruption thump + crumbling + short "RAAH!".
+func _gen_gr_burst(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.75)
+	Synth.mix_into(b, _zdirt(rng, 0.6, 14, 0.9), 0, 0.9)
+	var f := 120.0 + 12.0 * v
+	Synth.mix_into(b, _zgroan(rng, 0.38, f * 1.25, f * 0.9, Vector2(700, 1150), Vector2(650, 1050), 0.35, 0.3), int(0.04 * R), 0.75)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Grab (~0.6 s): wet slap on the ankle, grip squeeze, greedy "hnnngh".
+func _gen_gr_grab(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.65)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.05, 0.0005, 0.02, 1.0, rng), 900.0, 600.0, 700.0), 0, 0.9)   # slap
+	Synth.mix_into(b, Synth.sweep(0.1, 220.0, 120.0, 0, 0.001, 0.04), 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.2, 0.05, 0.08, 0.4, rng), 500.0, 1400.0, 500.0), int(0.05 * R), 0.3)   # squeeze
+	var f := 95.0 + 10.0 * v
+	Synth.mix_into(b, _zgroan(rng, 0.45, f, f * 1.15, Vector2(280, 2000), Vector2(300, 2200), 0.2, 0.6), int(0.12 * R), 0.6)   # "hnngh" (nasal)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Release (~0.4 s): sticky "schlupp" pull-off + disappointed grunt down.
+func _gen_gr_release(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.45)
+	Synth.mix_into(b, Synth.sweep(0.08, 300.0, 900.0, 0, 0.002, 0.03), 0, 0.45)   # pop
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.06, 0.001, 0.02, 0.8, rng), 1200.0, 2400.0, 800.0), 0, 0.3)
+	Synth.mix_into(b, _zgroan(rng, 0.3, 100.0 + 8.0 * v, 70.0, Vector2(500, 950), Vector2(400, 800), 0.4), int(0.08 * R), 0.55)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Die (~0.9 s): groan sinking away + collapsing into a dirt pile.
+func _gen_gr_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.95)
+	var f := 105.0 + 10.0 * v
+	Synth.mix_into(b, _zgroan(rng, 0.6, f, f * 0.55, Vector2(650, 1050), Vector2(350, 750), 0.35, 0.5), 0, 0.75)
+	Synth.mix_into(b, _zdirt(rng, 0.5, 12, 0.4), int(0.35 * R), 0.7)
+	return Synth.fade_tail(b, 0.05)
