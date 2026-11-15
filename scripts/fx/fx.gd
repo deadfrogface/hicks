@@ -1224,6 +1224,7 @@ func _physics_process(delta: float) -> void:
 	_sprint_tick()
 	_revive_tick()
 	_perk_tick()
+	_theme_tick(delta)
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
@@ -1253,6 +1254,7 @@ func _physics_process(delta: float) -> void:
 	if gm and gm.has_signal("vs_match_won") and not gm.is_connected("vs_match_won", _on_vs_match_won):
 		gm.connect("vs_match_won", _on_vs_match_won)
 	var wv := get_tree().get_first_node_in_group("waves")
+	_theme_check_end(wv)
 	if wv and wv.has_signal("boss_spawned") and not wv.is_connected("boss_spawned", _on_boss_spawned):
 		wv.connect("boss_spawned", _on_boss_spawned)
 	for b in get_tree().get_nodes_in_group("bosses"):
@@ -2628,3 +2630,170 @@ func _night_lamps() -> void:
 func _stop_emit(p) -> void:
 	if is_instance_valid(p) and p is CPUParticles3D:
 		(p as CPUParticles3D).emitting = false
+
+## --- Themen-Wellen (waves.gd ruft Fx.theme_wave(theme) bei Wellenstart; Signal theme_wave wird NICHT zusaetzlich verbunden) ---
+## "zombies": gruener Bodennebel-Overlay + Nebel-Partikel + gruenes Puls-Licht; "geister": kaltes Dimmen + Irrlichter + flackernde Arena-Lampen.
+## Endet, sobald waves.wave_theme wechselt (naechste normale Welle) oder die Wellen-Node verschwindet.
+var _theme := ""
+var _theme_layer: CanvasLayer
+var _theme_mat: ShaderMaterial
+var _theme_nodes: Array = []     # Partikel/Licht (untypisiert, koennen mit der Szene verschwinden)
+var _theme_lights: Array = []    # [Light3D, basis_energie]
+var _theme_k := 0.0
+var _theme_target := 0.0
+var _theme_pulse_l = null
+func theme_wave(theme: String) -> void:
+	var txt := "ZOMBIE-HORDE!" if theme == "zombies" else "GEISTERSTUNDE!"
+	var col := Color(0.55, 0.85, 0.4) if theme == "zombies" else Color(0.75, 0.8, 1.0)
+	var r := _arena_rect()
+	var c := r.get_center()
+	pop_text(Vector3(c.x, 3.0, c.y), txt, col)
+	shake(0.25)
+	if theme != "zombies" and theme != "geister":
+		return
+	if theme == _theme:
+		_theme_target = 1.0
+		return
+	_theme_end(true)
+	_theme = theme
+	_theme_target = 1.0
+	if FxModels._HL:
+		return
+	_theme_layer = CanvasLayer.new()
+	_theme_layer.name = "ThemeWaveLayer"
+	_theme_layer.layer = 4   # unter dem Tages-Mod-Overlay (5) und dem HUD
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_theme_mat = ShaderMaterial.new()
+	_theme_mat.shader = load("res://shaders/theme_overlay.gdshader")
+	_theme_mat.set_shader_parameter("mode", 0 if theme == "zombies" else 1)
+	_theme_mat.set_shader_parameter("strength", 0.0)
+	rect.material = _theme_mat
+	_theme_layer.add_child(rect)
+	_fx_parent().add_child(_theme_layer)
+	var par := _fx_parent()
+	var pc := _theme_particles(theme == "zombies", r)
+	par.add_child(pc)
+	_theme_nodes.append(pc)
+	var l := OmniLight3D.new()
+	l.name = "ThemePulse"
+	l.light_color = Color(0.45, 1.0, 0.3) if theme == "zombies" else Color(0.5, 0.55, 1.0)
+	l.light_energy = 0.0
+	l.omni_range = maxf(r.size.x, r.size.y) * 0.8
+	l.omni_attenuation = 0.6
+	l.shadow_enabled = false
+	par.add_child(l)
+	l.global_position = Vector3(c.x, 7.0, c.y)
+	_theme_nodes.append(l)
+	_theme_pulse_l = l
+	_theme_lights.clear()
+	if theme == "geister":
+		var sc := get_tree().current_scene
+		if sc:
+			for n in sc.find_children("*", "Light3D", true, false):
+				if (n is OmniLight3D or n is DirectionalLight3D) and str(n.get_path()).find("/Arena") >= 0:
+					_theme_lights.append([n, (n as Light3D).light_energy])
+
+func _arena_rect() -> Rect2:
+	var gm := get_tree().get_first_node_in_group("game")
+	var ar = gm.get_script().get_script_constant_map().get("ARENA") if gm and gm.get_script() else null
+	return ar if ar is Rect2 else Rect2(-30, -17, 60, 34)
+
+## Sofort (hard) oder weich ausblenden; Lampen bekommen ihre Basis-Helligkeit zurueck
+func _theme_end(hard := false) -> void:
+	_theme_target = 0.0
+	if not hard and _theme != "":
+		for n in _theme_nodes:
+			if is_instance_valid(n) and n is CPUParticles3D: (n as CPUParticles3D).emitting = false
+		return
+	_theme_restore_lights()
+	for n in _theme_nodes:
+		if is_instance_valid(n): (n as Node).queue_free()
+	_theme_nodes.clear()
+	if is_instance_valid(_theme_layer): _theme_layer.queue_free()
+	_theme_layer = null
+	_theme_mat = null
+	_theme_pulse_l = null
+	_theme = ""
+	_theme_k = 0.0
+
+func _theme_restore_lights() -> void:
+	for it: Array in _theme_lights:
+		if is_instance_valid(it[0]): (it[0] as Light3D).light_energy = float(it[1])
+	_theme_lights.clear()
+
+## pro Frame: Ein-/Ausblenden, Puls, Flackern; Ende pruefen (im Hook-Takt)
+func _theme_tick(delta: float) -> void:
+	if _theme == "":
+		return
+	_theme_k = move_toward(_theme_k, _theme_target, delta * (0.8 if _theme_target > 0.0 else 0.6))
+	if _theme_target <= 0.0 and _theme_k <= 0.0:
+		_theme_end(true)
+		return
+	var nacht := 0.55 if _daily_id == "nachtschicht" else 1.0   # nicht doppelt abdunkeln
+	var pulse := 0.5 + 0.5 * sin(_time * (2.2 if _theme == "zombies" else 1.3))
+	if _theme_mat:
+		_theme_mat.set_shader_parameter("strength", _theme_k * nacht)
+		_theme_mat.set_shader_parameter("pulse", pulse)
+	if is_instance_valid(_theme_pulse_l):
+		(_theme_pulse_l as OmniLight3D).light_energy = _theme_k * (0.25 + 0.45 * pulse) * (1.0 if _theme == "zombies" else 0.5)
+	if _theme == "geister":
+		var fl := 1.0
+		var ph := fmod(_time * 7.3, 6.0)
+		if ph < 0.18 or (ph > 2.6 and ph < 2.72) or (ph > 4.1 and ph < 4.16):
+			fl = 0.25
+		var dimf := lerpf(1.0, 0.7 * fl, _theme_k)
+		for it: Array in _theme_lights:
+			if is_instance_valid(it[0]): (it[0] as Light3D).light_energy = float(it[1]) * dimf
+
+func _theme_check_end(wv: Node) -> void:
+	if _theme == "" or _theme_target <= 0.0:
+		return
+	if wv == null or not ("wave_theme" in wv) or str(wv.get("wave_theme")) != _theme:
+		_theme_end(false)
+
+func _theme_particles(zombies: bool, r: Rect2) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "ThemeMist" if zombies else "ThemeWisps"
+	p.position = Vector3(r.get_center().x, 0.25 if zombies else 1.2, r.get_center().y)
+	p.amount = 56 if zombies else 48
+	p.lifetime = 4.0 if zombies else 5.0
+	p.preprocess = 2.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(r.size.x * 0.5, 0.1 if zombies else 0.8, r.size.y * 0.5)
+	p.direction = Vector3(1, 0.1, 0) if zombies else Vector3.UP
+	p.spread = 180.0 if zombies else 30.0
+	p.gravity = Vector3(0, 0.02, 0) if zombies else Vector3(0, 0.25, 0)
+	p.initial_velocity_min = 0.15 if zombies else 0.2
+	p.initial_velocity_max = 0.45 if zombies else 0.6
+	var m := SphereMesh.new()
+	m.radius = 1.15 if zombies else 0.13
+	m.height = m.radius * (0.6 if zombies else 2.0)
+	m.radial_segments = 8
+	m.rings = 4
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if not zombies:
+		mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mt.disable_receive_shadows = true
+	m.material = mt
+	if not FxModels._HL: p.mesh = m
+	var g := Gradient.new()
+	if zombies:
+		g.set_color(0, Color(0.5, 0.85, 0.25, 0.0))
+		g.add_point(0.4, Color(0.45, 0.8, 0.2, 0.24))
+		g.set_color(g.get_point_count() - 1, Color(0.4, 0.7, 0.2, 0.0))
+	else:
+		g.set_color(0, Color(0.6, 0.7, 1.0, 0.0))
+		g.add_point(0.3, Color(0.75, 0.85, 1.0, 0.9))
+		g.set_color(g.get_point_count() - 1, Color(0.6, 0.5, 1.0, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.6))
+	cv.add_point(Vector2(1, 1.4 if zombies else 0.4))
+	p.scale_amount_curve = cv
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
