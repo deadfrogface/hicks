@@ -1173,6 +1173,8 @@ func _frost_hook() -> void:
 	for sig in ["hicks_chain", "hicks_chain_multi"]:
 		if g.has_signal(sig) and not g.is_connected(sig, _on_chain_rumble):
 			g.connect(sig, _on_chain_rumble)
+	if g.has_signal("boss_phase_changed") and not g.is_connected("boss_phase_changed", _on_boss_phase):
+		g.connect("boss_phase_changed", _on_boss_phase)
 	for w in g.find_children("*", "", true, false):
 		if w.has_signal("theme_wave") and not w.is_connected("theme_wave", _on_theme_wave):
 			w.connect("theme_wave", _on_theme_wave)
@@ -1509,6 +1511,10 @@ func _on_theme_wave(_n = 0, theme = "") -> void:
 	var t := str(theme).to_lower()
 	var ev := "theme_zombie" if t.contains("zomb") else ("theme_ghost" if t.contains("geist") or t.contains("ghost") else "")
 	if ev != "": rumble_event_all(ev)
+
+## Boss-Phasenwechsel (Core f3ee7b8): langer schwerer Stoß für alle.
+func _on_boss_phase(_boss = null, _n = 0) -> void:
+	rumble_event_all("boss_phase")
 
 func _on_raged(e = null) -> void:
 	if not (e is Node3D) or not is_instance_valid(e): return
@@ -2064,6 +2070,7 @@ const RUMBLE_PATTERNS := {
 	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],
 	"sticky": [[0.18, 0.0, 0.14, 0.0]],   # zäh, tief
 	"struggle": [[0.0, 0.55, 0.05, 0.0]],
+	"boss_phase": [[1.0, 1.0, 0.25, 0.05], [0.4, 0.8, 0.35, 0.0]],   # Phasenwechsel: Wumms + Nachbeben
 	"theme_zombie": [[0.0, 0.6, 0.12, 0.18], [0.0, 0.45, 0.1, 0.45], [0.0, 0.6, 0.12, 0.18], [0.0, 0.45, 0.1, 0.0]],   # Herzschlag x2
 	"theme_ghost": [[0.25, 0.0, 0.08, 0.05], [0.3, 0.0, 0.08, 0.05], [0.35, 0.0, 0.08, 0.05], [0.25, 0.0, 0.25, 0.0]],   # Zittern  # Losreißen: kurzer harter Puls pro Ruck
 	"elite_tell": [[0.3, 0.0, 0.08, 0.06], [0.3, 0.0, 0.08, 0.06], [0.1, 0.6, 0.18, 0.0]],   # Gold-Stampfer: tick-tick-WUMM
@@ -2079,7 +2086,7 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "shotgun": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "struggle": 2, "theme_zombie": 3, "theme_ghost": 3, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "struggle": 2, "boss_phase": 3, "theme_zombie": 3, "theme_ghost": 3, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
 const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "struggle": 0.06, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
