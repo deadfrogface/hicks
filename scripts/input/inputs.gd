@@ -1713,6 +1713,39 @@ func _nearest_rival(me: Node, from: Vector3):
 			best = p
 	return best
 
+## Bot-Sprung: Ziel höher (Plattform), Stufe vor den Füßen oder festgelaufen -> "jump" (Kante, Cooldown 0.7 s).
+func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vector2, tgts: Array) -> void:
+	var dt := get_process_delta_time()
+	b["jcd"] = float(b.get("jcd", 0.0)) - dt
+	var g = _game_node()
+	if not (g and g.has_method("ground_height")) or b["jcd"] > 0.0:
+		return
+	var here: float = g.ground_height(pos)
+	if pos.y > here + 0.3:   # in der Luft
+		return
+	var want := false
+	for tg in tgts:
+		if tg is Node3D and is_instance_valid(tg) and tg != n:
+			var hd: float = tg.global_position.y - pos.y
+			var xz := Vector2(tg.global_position.x - pos.x, tg.global_position.z - pos.z).length()
+			if hd > 0.6 and xz < 5.0:
+				want = true
+	if mv.length() > 0.3:
+		var ahead: Vector3 = pos + Vector3(mv.x, 0, mv.y).normalized() * 1.2
+		var step: float = g.ground_height(ahead) - here
+		if step > 0.35 and step < 2.2:
+			want = true
+		# festgelaufen: will laufen, kommt aber kaum vom Fleck
+		var lp: Vector3 = b.get("jlp", pos)
+		b["jst"] = (float(b.get("jst", 0.0)) + dt) if lp.distance_to(pos) < 0.02 else 0.0
+		if b["jst"] > 0.6:
+			want = true
+			b["jst"] = 0.0
+	b["jlp"] = pos
+	if want and randf() < 0.5 + 0.5 * BOT_SKILL:
+		act["jump"] = true
+		b["jcd"] = 0.7
+
 func _bot_think(pid: int) -> void:
 	var b: Dictionary = _bot[pid]
 	var act := {}
@@ -1792,6 +1825,7 @@ func _bot_think(pid: int) -> void:
 			flee = true
 			if dd < r and randf() < 0.25:
 				act["dash"] = true
+	_bot_jump(b, act, n, pos, mv, [e, pk, dn])
 	# zur Mitte zurück, wenn am Rand
 	# Arena 60x34 (x -30..30, z -17..17): nur nahe der Wand zurückdrücken
 	var pr = _game_node().get("play_rect") if _game_node() else null
