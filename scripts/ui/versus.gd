@@ -142,13 +142,16 @@ func _draw() -> void:
 	# Runden-HUD oben mittig
 	var bw := 150.0
 	var x0 := sz.x / 2 - (ids.size() - 1) * bw / 2
-	draw_rect(Rect2(Vector2(x0 - bw / 2 - 8, 4), Vector2(bw * ids.size() + 16, 58)), Color(0, 0, 0, 0.45))
-	_center(font, "RUNDE %d  |  BIS %d" % [maxi(round_n, 1), need], Vector2(sz.x / 2, 78), 16, Color(1, 1, 1, 0.7))
+	UiUtil.panel(self, Rect2(Vector2(x0 - bw / 2 - 8, 6), Vector2(bw * ids.size() + 16, 58)), UiUtil.PANEL, 14.0, Color(UiUtil.ORANGE, 0.7))
+	var rt := "RUNDE %d  ·  BIS %d" % [maxi(round_n, 1), need]
+	var rw := UiUtil.text_w(rt, 14)
+	UiUtil.pill(self, Rect2(Vector2(sz.x / 2 - rw / 2 - 14, 60), Vector2(rw + 28, 24)), UiUtil.ORANGE, Color(UiUtil.CREAM, 0.7))
+	UiUtil.text(self, Vector2(sz.x / 2, 77), rt, 14, UiUtil.CREAM, 1, 3, UiUtil.bold())
 	for i in ids.size():
 		var pid := int(ids[i])
 		var col := UiUtil.player_color(pid)
 		var cx := x0 + i * bw
-		_center(font, _name(pid), Vector2(cx, 26), 18, col)
+		UiUtil.text(self, Vector2(cx, 28), _name(pid), 18, col.lerp(Color.WHITE, 0.15), 1, 4, UiUtil.bold())
 		var w := int(wins.get(pid, 0))
 		for k in need:
 			var pc := Vector2(cx + (k - (need - 1) / 2.0) * 22, 44)
@@ -158,15 +161,17 @@ func _draw() -> void:
 	if banner_t > 0.0 and not match_over:
 		var a := clampf(banner_t * 2.0, 0, 1)
 		var s := 1.0 + 0.25 * clampf(banner_t - 1.8, 0, 1)
-		draw_rect(Rect2(Vector2(0, sz.y * 0.42), Vector2(sz.x, 90)), Color(0, 0, 0, 0.5 * a))
-		_center(font, banner, Vector2(sz.x / 2, sz.y * 0.42 + 64), int(56 * s), Color(banner_col, a))
+		var bwid := (UiUtil.text_w(banner, int(56 * s), UiUtil.bold()) + 120) * UiUtil.ease_out((2.2 - banner_t) * 5.0)
+		UiUtil.panel(self, Rect2(Vector2(sz.x / 2 - bwid / 2, sz.y * 0.42), Vector2(bwid, 90)), UiUtil.PANEL, 22.0, Color(banner_col, 0.8), a, 3.0, 14.0)
+		UiUtil.title(self, Vector2(sz.x / 2, sz.y * 0.42 + 64), banner, int(56 * s), Color(banner_col, a))
 	if match_over: _draw_winner(sz, font, ids, need)
 
 ## Sieger-Screen: Strahlen, "X GEWINNT!" (pid -1: UNENTSCHIEDEN), Podest nach Siegen mit Figuren,
 ## Siegpunkten und Stats, Runden-Leiste (Sieger je Runde), Tasten REVANCHE / TITEL.
 func _draw_winner(sz: Vector2, font: Font, ids: Array, need: int) -> void:
 	var k := clampf(minf(sz.x / 1280.0, sz.y / 720.0), 0.55, 1.6)
-	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.01, 0.05, minf(0.84, t * 1.5)))
+	var bga := minf(0.84, t * 1.5)
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]), PackedColorArray([Color(0.12, 0.04, 0.18, bga), Color(0.12, 0.04, 0.18, bga), Color(0.04, 0.01, 0.06, bga), Color(0.04, 0.01, 0.06, bga)]))
 	var draw_res := winner < 0
 	var col := UiUtil.player_color(winner) if not draw_res else Color(0.85, 0.85, 0.9)
 	var c := Vector2(sz.x / 2, sz.y * 0.2)
@@ -174,7 +179,9 @@ func _draw_winner(sz: Vector2, font: Font, ids: Array, need: int) -> void:
 	for i in 18:
 		var ang := t * 0.5 + TAU * i / 18.0
 		draw_line(c, c + Vector2(cos(ang), sin(ang)) * sz.x * 0.7 * ra, Color(col, 0.1), 22 * k)
-	_center(font, "HICKS-DUELL", Vector2(sz.x / 2, sz.y * 0.075), int(26 * k), Color("fff27a", ra))
+	var dw := UiUtil.text_w("HICKS-DUELL", int(20 * k), UiUtil.bold())
+	UiUtil.pill(self, Rect2(Vector2(sz.x / 2 - dw / 2 - 18 * k, sz.y * 0.075 - 24 * k), Vector2(dw + 36 * k, 34 * k)), UiUtil.CHILI, UiUtil.CREAM, ra)
+	UiUtil.text(self, Vector2(sz.x / 2, sz.y * 0.075), "HICKS-DUELL", int(20 * k), Color(UiUtil.CREAM, ra), 1, 3, UiUtil.bold())
 	var hp := _ease((t - 0.15) * 2.5)
 	var hs := 1.0 + 0.5 * (1.0 - hp) + 0.03 * sin(t * 6.0)
 	var head := "UNENTSCHIEDEN!" if draw_res else "%s GEWINNT!" % _name(winner)
@@ -206,9 +213,8 @@ func _draw_winner(sz: Vector2, font: Font, ids: Array, need: int) -> void:
 		var x: float = sz.x / 2 + (si - (n - 1) / 2.0) * (bw + 16 * k) - bw / 2
 		var top := base_y - bh
 		var r := Rect2(Vector2(x, top), Vector2(bw, bh))
-		draw_rect(r, Color(pc.darkened(0.55), 0.92))
-		draw_rect(Rect2(r.position, Vector2(bw, 8 * k)), pc)
-		draw_rect(r, Color(pc, 0.9), false, 2.0)
+		UiUtil.panel(self, r, Color(pc.darkened(0.6).lerp(UiUtil.PANEL, 0.4), 0.95), 14.0, Color(pc, 0.95), 1.0, 3.0, 12.0)
+		UiUtil.grad_rect(self, Rect2(r.position + Vector2(14, 4), Vector2(bw - 28, minf(6.0 * k, bh * 0.2))), Color(pc, 0.3), pc.lightened(0.2))
 		var cx: float = x + bw / 2
 		# Platz-Nummer im Block
 		if bh > 40 * k:
@@ -243,14 +249,17 @@ func _draw_winner(sz: Vector2, font: Font, ids: Array, need: int) -> void:
 			var rp := int(history[ri])
 			var rc := UiUtil.player_color(rp) if rp >= 0 else Color(0.5, 0.5, 0.5)
 			var pc := Vector2(hx + ri * step, hy)
-			draw_circle(pc, 11 * k, Color(rc, ha))
-			draw_arc(pc, 11 * k, 0, TAU, 16, Color(0, 0, 0, ha), 2.0)
+			draw_circle(pc, 12.5 * k, Color(UiUtil.INK, 0.9 * ha))
+			draw_circle(pc, 10.5 * k, Color(rc, ha))
 			_center(font, str(ri + 1) if rp >= 0 else "-", pc + Vector2(0, 5 * k), int(13 * k), Color(0, 0, 0, ha))
 	if cooldown <= 0.0:
 		var inp := UiUtil.autoload("Inputs")
 		var bc := Vector2(sz.x / 2, sz.y * 0.955)
 		if inp and inp.has_method("glyph_code"):
-			UiUtil.draw_prompts(self, bc, [["confirm", "REVANCHE"], ["back", "TITEL"]], 30.0 * k)
+			var parts := [["confirm", "REVANCHE"], ["back", "TITEL"]]
+			var pw := UiUtil.draw_prompts(self, bc, parts, 30.0 * k, 1.0, -1, true)
+			UiUtil.pill(self, Rect2(bc - Vector2(pw / 2 + 22 * k, 22 * k), Vector2(pw + 44 * k, 44 * k)), UiUtil.PANEL, Color(UiUtil.CREAM, 0.45))
+			UiUtil.draw_prompts(self, bc, parts, 30.0 * k)
 		else:
 			draw_circle(bc, 20, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 			_center(font, "REVANCHE", bc + Vector2(30, 6), 18, Color(1, 1, 1, 0.7))
@@ -284,11 +293,8 @@ static func _ease(x: float) -> float:
 	var v := clampf(x, 0.0, 1.0)
 	return 1.0 - pow(1.0 - v, 3.0)
 
-func _center_o(font: Font, txt: String, p: Vector2, fs: int, col: Color, ol: int) -> void:
-	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string_outline(font, p - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ol, Color(0, 0, 0, 0.75 * col.a))
-	draw_string(font, p - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+func _center_o(_font: Font, txt: String, p: Vector2, fs: int, col: Color, _ol: int) -> void:
+	UiUtil.title(self, p, txt, fs, col)
 
-func _center(font: Font, txt: String, p: Vector2, fs: int, col: Color) -> void:
-	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string(font, p - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+func _center(_font: Font, txt: String, p: Vector2, fs: int, col: Color) -> void:
+	UiUtil.text(self, p, txt, fs, col, 1, 2)
