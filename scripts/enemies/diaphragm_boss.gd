@@ -158,7 +158,7 @@ func think(delta: float) -> Vector3:
 			# Der Dönermann springt auf einen Spieler und knallt auf den Boden.
 			var k := clampf(1.0 - ptimer / SLAM_TIME, 0.0, 1.0)
 			var pos := slam_from.lerp(slam_to, k)
-			global_position = Vector3(pos.x, global_position.y, pos.z)
+			global_position = Vector3(pos.x, lerpf(slam_from.y, slam_to.y, k), pos.z)
 			slam_hop = sin(k * PI) * 5.0
 			visual.position.y = slam_hop
 			if ptimer <= 0:
@@ -226,7 +226,7 @@ func _quake(delta: float) -> void:
 			c = Vector3(randf_range(arena.position.x, arena.end.x), 0, randf_range(arena.position.y, arena.end.y))
 		c.x = clampf(c.x, arena.position.x + 1, arena.end.x - 1)
 		c.z = clampf(c.z, arena.position.y + 1, arena.end.y - 1)
-		c.y = 0.0
+		c.y = ground_at(c)
 		tr.fall_time = randf_range(0.9, 1.4)
 		tr.damage *= dmg_mult
 		get_parent().add_child(tr)
@@ -298,6 +298,7 @@ func _lock_slam_target() -> void:
 	slam_from = global_position
 	var tp := nearest_player()
 	slam_to = Vector3(tp.global_position.x, 0, tp.global_position.z) if tp else global_position
+	slam_to.y = ground_at(slam_to)
 	var a := arena.grow(-radius)
 	slam_to.x = clampf(slam_to.x, a.position.x, a.end.x)
 	slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)
@@ -326,7 +327,7 @@ func _make_mark() -> void:
 		_mark = mi
 	_mark.top_level = true
 	add_child(_mark)
-	_mark.global_position = Vector3(slam_to.x, 0.04, slam_to.z)
+	_mark.global_position = Vector3(slam_to.x, slam_to.y + 0.04, slam_to.z)
 
 func _update_mark() -> void:
 	if _mark == null or not is_instance_valid(_mark): return
@@ -387,7 +388,7 @@ func _spawn_ring() -> void:
 	mi.material_override = m
 	mi.top_level = true
 	add_child(mi)
-	mi.global_position = Vector3(global_position.x, 0.2, global_position.z)
+	mi.global_position = Vector3(global_position.x, global_position.y + 0.2, global_position.z)
 	rings.append([radius, {}, mi])
 
 func _update_rings(delta: float) -> void:
@@ -399,7 +400,7 @@ func _update_rings(delta: float) -> void:
 		for pl in alive_players():
 			if r[1].has(pl): continue
 			var d := flat(pl.global_position - mi.global_position).length()
-			if absf(d - r[0]) < 0.5 and pl.global_position.y < 1.0:
+			if absf(d - r[0]) < 0.5 and absf(pl.global_position.y - mi.global_position.y) < 1.0:
 				r[1][pl] = true
 				hurt_player(pl, (0.7) * dmg_mult, self)
 	for r in rings:
@@ -436,7 +437,7 @@ func _make_spiess() -> void:
 
 func _update_spiess(k: float, live: bool) -> void:
 	if spiess == null or not is_instance_valid(spiess): return
-	spiess.global_position = Vector3(global_position.x, 0.0, global_position.z)
+	spiess.global_position = Vector3(global_position.x, global_position.y, global_position.z)
 	spiess.rotation.y = spiess_ang
 	for m in _spiess_mats:
 		var mm: StandardMaterial3D = m
@@ -451,7 +452,7 @@ func _spiess_hits(delta: float) -> void:
 	for pl in alive_players():
 		if not is_instance_valid(pl): continue
 		if _spiess_cd.get(pl, 0.0) > 0.0: continue
-		if pl.global_position.y > 1.6: continue
+		if pl.global_position.y > global_position.y + 1.6: continue
 		var d := flat(pl.global_position - global_position)
 		for i in spiess_arms:
 			var fwd := fwd0.rotated(Vector3.UP, i * TAU / spiess_arms)

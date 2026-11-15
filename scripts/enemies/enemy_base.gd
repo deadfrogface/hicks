@@ -194,6 +194,42 @@ func _set_tgt(p: Node3D) -> void:
 	_tgt = p
 	set_meta("tgt_id", p.get_instance_id() if p else 0)
 
+## --- Ebenen: Hoehe der Oberflaeche unter pos (Core: game.ground_height), 0 ohne Plattformen.
+static var _game_ref: Node = null
+func ground_at(pos) -> float:
+	if not is_instance_valid(_game_ref):
+		_game_ref = get_tree().get_first_node_in_group("game")
+		if _game_ref == null: return 0.0
+	if not _game_ref.has_method("ground_height"): return 0.0
+	return _game_ref.ground_height(pos)
+
+## Bodengegner: steht der Zielspieler oben auf einer Plattform, erst zum Rampenfuss, dann hoch.
+## Greift nur, wenn think() grob auf den Spieler zulaeuft (Flucht/Sonderzuege bleiben unberuehrt).
+func _route_platform(v: Vector3) -> Vector3:
+	if not is_instance_valid(_game_ref) or not ("platforms" in _game_ref): return v
+	var fv := flat(v)
+	if fv.length() < 0.2: return v
+	var p := nearest_player()
+	if p == null: return v
+	var tp := flat(to_player(p))
+	if tp.length() < 0.5 or fv.normalized().dot(tp.normalized()) < 0.3: return v
+	if p.global_position.y < global_position.y + 0.7: return v
+	var pp := Vector2(p.global_position.x, p.global_position.z)
+	var me := Vector2(global_position.x, global_position.z)
+	for pl in _game_ref.platforms:
+		if not pl.rect.grow(0.6).has_point(pp): continue
+		if pl.rect.has_point(me): return v
+		var goal: Vector2
+		if pl.ramp.grow(0.3).has_point(me):
+			goal = pl.edge - pl.axis * 1.5          # auf der Rampe: hoch auf die Plattform
+		else:
+			goal = pl.edge + pl.axis * (pl.run + 0.8)  # sonst zum Rampenfuss
+		var dir := goal - me
+		if dir.length() < 0.3: return v
+		dir = dir.normalized() * maxf(fv.length(), speed * 0.9)
+		return Vector3(dir.x, 0, dir.y)
+	return v
+
 func to_player(p: Node3D) -> Vector3:
 	return flat(p.global_position - global_position)
 
@@ -314,10 +350,13 @@ func _physics_process(delta: float) -> void:
 		if sp:
 			var tp := flat(to_player(sp))
 			if tp.length() > 2.5: v = v.lerp(tp.normalized() * maxf(speed, 2.5), 0.7)
+	if hover <= 0.0: v = _route_platform(v)
 	var vy := velocity.y
 	velocity = Vector3(v.x, 0, v.z) + knockback
 	if hover > 0.0:
-		velocity.y = (hover + sin(t * 3.0) * 0.15 - global_position.y) * 6.0
+		# Flieger halten Abstand zur Oberflaeche (inkl. Vorausblick), schweben ueber Plattformen
+		var base := maxf(ground_at(global_position), ground_at(global_position + flat(v) * 0.6))
+		velocity.y = (base + hover + sin(t * 3.0) * 0.15 - global_position.y) * 6.0
 	else:
 		velocity.y = 0.0 if is_on_floor() and vy <= 0.0 else vy - gravity * delta
 		if global_position.y < -0.01 and not is_on_floor():
@@ -339,7 +378,8 @@ func _physics_process(delta: float) -> void:
 			m.emission = Color(1, 1, 1) * (2.0 if fl else 0.0)
 	if contact_damage > 0 and _contact_cd <= 0:
 		for p in alive_players():
-			if to_player(p).length() < radius + 0.5:
+			var foot := global_position.y - (hover if hover > 0.0 else 0.0)
+			if to_player(p).length() < radius + 0.5 and absf(p.global_position.y - foot) < 1.3 + (hover if hover > 0.0 else radius * 0.5):
 				hurt_player(p, contact_damage, self)
 				_contact_cd = 0.6
 				break
