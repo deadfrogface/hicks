@@ -908,6 +908,11 @@ func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxMode
 func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), FxModels.OL_PICK)
 func build_schild() -> Node3D: return FxModels.schild()
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.045)
+func build_doener_spiess(len: float = 11.0, arms: int = 2) -> Node3D:
+	return FxModels.outline(FxModels.doener_spiess(len, arms), FxModels.OL_PROP)
+func animate_doener_spiess(m, k: float = 0.0, live: bool = false) -> void:
+	if is_instance_valid(m) and m is Node3D:
+		FxModels.animate_doener_spiess(m, k, live, _time)
 func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), FxModels.OL_PICK)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
@@ -2930,7 +2935,8 @@ func _rage_steam() -> CPUParticles3D:
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mt.disable_receive_shadows = true
 	m.material = mt
-	p.mesh = m
+	if not FxModels._HL:
+		p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(1.0, 0.5, 0.3, 0.0))
 	g.add_point(0.15, Color(1.0, 0.55, 0.4, 0.55))

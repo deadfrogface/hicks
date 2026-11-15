@@ -3585,3 +3585,112 @@ static func doener() -> Node3D:
 	sphere(spin, "Tomato", 0.06, Vector3(-0.05, 0.26, 0.1), toon(Color(0.95, 0.2, 0.15)))
 	sphere(spin, "Sauce", 0.1, Vector3(0, 0.3, 0.02), mat(Color(0.95, 0.15, 0.05), 0.4, 0.8), Vector3(0.9, 0.3, 1.4))
 	return root
+
+## Doenermann P2/P3: rotierende Spiess-Arme (len Meter, 2-3 Arme, Luecken zum Durchlaufen).
+## Ursprung = Boss-xz, Arme entlang lokal -Z. Telegraph (live=false): pulsierend, durchscheinend.
+static func doener_spiess(len: float, arms: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = "DoenerSpiess"
+	var n := maxi(int(arms), 1)
+	root.set_meta("spiess_n", n)
+	var inner := 2.0
+	var span := maxf(len - inner, 1.5)
+	for i in n:
+		var arm := Node3D.new()
+		arm.name = "Arm%d" % i
+		arm.rotation.y = TAU * float(i) / float(n)
+		root.add_child(arm)
+		# Metallstange (Cylinder ist +Y, nach -Z klappen)
+		var rod := cyl(arm, "Rod", 0.07, 0.07, span, Vector3(0, 0.85, -(inner + span * 0.5)), mat(Color(0.75, 0.78, 0.82), 0.25, 0.3))
+		rod.rotation.x = PI / 2.0
+		if rod.material_override:
+			(rod.material_override as BaseMaterial3D).metallic = 0.8
+		# Fleischscheiben entlang der Stange
+		var slices := maxi(5, int(span / 0.7))
+		for s in slices:
+			var u := (float(s) + 0.5) / float(slices)
+			var z := -(inner + span * u)
+			var meat_col := Color(0.72, 0.28, 0.12).lerp(Color(0.45, 0.18, 0.08), u)
+			var mk := mat(meat_col, 0.55, 0.8)
+			var rad := 0.38 + 0.08 * sin(float(s) * 2.3)
+			var sl := cyl(arm, "Meat%d" % s, rad, rad * 0.95, 0.42, Vector3(0, 0.85, z), mk)
+			sl.rotation.x = PI / 2.0
+			sl.rotation.z = float(s) * 0.4
+		# Gluehende Kohle / Fett an der Spitze
+		var tip := sphere(arm, "Tip", 0.12, Vector3(0, 0.85, -(inner + span)), mat(Color(1.0, 0.45, 0.08), 0.3, 2.5))
+		# Warn-/Sizzle-Licht
+		if not _HL:
+			var ol := OmniLight3D.new()
+			ol.name = "SizzleLight"
+			ol.light_color = Color(1.0, 0.45, 0.12)
+			ol.light_energy = 0.4
+			ol.omni_range = 5.0
+			ol.position = Vector3(0, 1.1, -(inner + span * 0.55))
+			ol.shadow_enabled = false
+			arm.add_child(ol)
+			var p := CPUParticles3D.new()
+			p.name = "Sizzle"
+			p.position = Vector3(0, 1.05, -(inner + span * 0.5))
+			p.amount = 18
+			p.lifetime = 0.7
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			p.emission_box_extents = Vector3(0.2, 0.15, span * 0.4)
+			p.direction = Vector3.UP
+			p.spread = 40.0
+			p.gravity = Vector3(0, 1.0, 0)
+			p.initial_velocity_min = 0.4
+			p.initial_velocity_max = 1.2
+			var sm := SphereMesh.new()
+			sm.radius = 0.07
+			sm.height = 0.14
+			sm.radial_segments = 6
+			sm.rings = 3
+			var smt := StandardMaterial3D.new()
+			smt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			smt.vertex_color_use_as_albedo = true
+			smt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			sm.material = smt
+			p.mesh = sm
+			var g := Gradient.new()
+			g.set_color(0, Color(1.0, 0.7, 0.2, 0.0))
+			g.add_point(0.2, Color(1.0, 0.45, 0.1, 0.7))
+			g.set_color(g.get_point_count() - 1, Color(0.3, 0.08, 0.02, 0.0))
+			p.color_ramp = g
+			p.emitting = false
+			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			arm.add_child(p)
+	return root
+
+static func animate_doener_spiess(model: Node3D, k: float, live: bool, t: float) -> void:
+	if not is_instance_valid(model):
+		return
+	var n := int(model.get_meta("spiess_n", model.get_child_count()))
+	var pulse := 0.5 + 0.5 * absf(sin(t * (7.0 + 10.0 * k)))
+	for i in n:
+		var arm = model.get_node_or_null("Arm%d" % i)
+		if not is_instance_valid(arm):
+			continue
+		# leichtes Wackeln wenn live
+		arm.position.y = (0.04 * sin(t * 18.0 + float(i)) if live else 0.0)
+		for ch in arm.get_children():
+			if not is_instance_valid(ch):
+				continue
+			if ch is MeshInstance3D and ch.material_override is BaseMaterial3D:
+				var m := ch.material_override as BaseMaterial3D
+				if live:
+					if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+						m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+						m.albedo_color.a = 1.0
+					if String(ch.name).begins_with("Meat") or String(ch.name) == "Tip":
+						m.emission_enabled = true
+						m.emission_energy_multiplier = 1.6 + 0.8 * pulse
+				else:
+					m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+					m.albedo_color.a = 0.18 + 0.4 * pulse
+					if m.emission_enabled:
+						m.emission_energy_multiplier = 0.5 + 1.4 * pulse
+			if ch is OmniLight3D:
+				ch.light_energy = (2.6 + 1.2 * pulse) if live else (0.6 + 1.8 * pulse)
+				ch.light_color = Color(1.0, 0.4, 0.08) if live else Color(1.0, 0.75, 0.2)
+			if ch is CPUParticles3D:
+				ch.emitting = live
