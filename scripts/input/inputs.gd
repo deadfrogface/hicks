@@ -31,6 +31,8 @@ const TRIGGER_ON := 0.55
 const TRIGGER_OFF := 0.35
 const AIM_ASSIST_ANGLE := 0.30   # rad, Kegel für Ziel-Hilfe (nur Pad)
 const AIM_ASSIST_RANGE := 18.0   # Meter
+const SHOTGUN_RANGE := 11.0      # Koop/Solo-Schrot: Zielhilfe nur so weit (Schrote fliegen ~10 m)
+const SHOTGUN_BOT_RANGE := 6.5   # Bots ruecken ab hier ran
 const HEARTBEAT_FROM := 0.7      # Hitze-Anteil, ab dem das Pad pocht
 ## Ziel-Hilfe (nur Pad): Stärke 0..1 (Optionen-Slider 0-100 %). 0 = aus. Soft-Lock hält das zuletzt
 ## erfasste Ziel, solange es grob im Kegel bleibt.
@@ -165,6 +167,9 @@ func _emote_tick(d: float) -> void:
 		if n.get("squash") != null:
 			n.set("squash", 1.0)
 		rumble_event(pid, "hicks")
+func _aa_range() -> float:
+	return AIM_ASSIST_RANGE if _is_versus() else SHOTGUN_RANGE
+
 ## Alle Vibrationen und laufenden Muster stoppen.
 func stop_rumble_all() -> void:
 	for pid in MAX_PLAYERS:
@@ -1008,19 +1013,20 @@ func _assist(pid: int, dir: Vector3) -> Vector3:
 		var lt: Vector3 = lk.global_position - n.global_position
 		lt.y = 0.0
 		var ll := lt.length()
-		if ll > 0.01 and ll <= AIM_ASSIST_RANGE and dir.angle_to(lt) < best_ang * 1.6:
+		if ll > 0.01 and ll <= _aa_range() and dir.angle_to(lt) < best_ang * 1.6:
 			return dir.slerp(lt / ll, 0.8 * s).normalized()
 	_lock[pid] = null
 	# Magnetismus: nahe Gegner haben einen breiteren Kegel (größer im Bild) und ziehen stärker
 	var best_sc := 1.0
-	var best_d := AIM_ASSIST_RANGE
+	var aa_r := _aa_range()
+	var best_d := aa_r
 	for e in _group("enemies"):
 		if not (e is Node3D) or not is_instance_valid(e):
 			continue
 		var to: Vector3 = e.global_position - n.global_position
 		to.y = 0.0
 		var dist := to.length()
-		if dist < 0.01 or dist > AIM_ASSIST_RANGE:
+		if dist < 0.01 or dist > aa_r:
 			continue
 		var cone := best_ang * (1.0 + 1.5 * clampf(1.0 - dist / 6.0, 0.0, 1.0))
 		var sc := dir.angle_to(to) / cone
@@ -1634,13 +1640,17 @@ func _bot_think(pid: int) -> void:
 	var vs := _is_versus()
 	var dm := _daily_mod()
 	var keep := 7.0 if dm == "glaskanone" else 5.0   # Glaskanone: halbe HP -> mehr Abstand
+	var near := 10.0
+	if not vs:   # Schrotflinte: ~10 m Reichweite, Schaden faellt ab -> naeher ran
+		keep = 5.0 if dm == "glaskanone" else 3.2
+		near = SHOTGUN_BOT_RANGE
 	var e = _nearest_rival(n, pos) if vs else _nearest("enemies", pos)
 	if e:
 		var to := Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z)
 		var d := to.length()
 		b["aim"] = to.normalized().rotated(sin(t * 1.7 + pid) * (1.0 - BOT_SKILL) * 0.45) if d > 0.01 else b.get("aim", Vector2.RIGHT)
 		var dir := to.normalized()
-		if d > 10.0:
+		if d > near:
 			mv += dir                       # ranlaufen
 			far = d > 15.0
 		elif d < keep:
@@ -1955,6 +1965,7 @@ var rumble_strength := 1.0:
 ## Rumble-Muster pro Ereignis: Liste von [weak, strong, dauer, pause_danach].
 const RUMBLE_PATTERNS := {
 	"hicks":     [[0.55, 0.0, 0.05, 0.03], [0.2, 0.0, 0.04, 0.0]],          # kurzer Doppel-Hüpfer
+	"shotgun":   [[0.7, 0.85, 0.06, 0.0], [0.35, 0.25, 0.09, 0.0]],         # Schrotflinte (Koop/Solo): harter Kick + Nachhall
 	"shot":      [[0.25, 0.0, 0.03, 0.0]],
 	"hit":       [[0.3, 0.8, 0.12, 0.04], [0.0, 0.3, 0.08, 0.0]],
 	"chili":     [[0.2, 0.0, 0.05, 0.05], [0.4, 0.1, 0.05, 0.05], [0.7, 0.3, 0.1, 0.0]],  # steigend
@@ -1999,10 +2010,10 @@ var _pattern_gen := [0, 0, 0, 0]
 
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
-const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "water": 1, "chili": 1,
+const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "shotgun": 1, "water": 1, "chili": 1,
 	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec
@@ -2018,6 +2029,8 @@ func _rumble_load(pid: int) -> float:
 
 ## Spielt ein benanntes Muster (s. RUMBLE_PATTERNS). scale skaliert die Stärke.
 func rumble_event(pid: int, event: String, scale := 1.0) -> void:
+	if event == "hicks" and not _is_versus():
+		event = "shotgun"   # Koop/Solo feuert Schrot (player.gd), Versus die schmale Salve
 	if not RUMBLE_PATTERNS.has(event) or not is_joined(pid):
 		return
 	var now := Time.get_ticks_msec()
