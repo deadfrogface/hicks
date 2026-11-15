@@ -15,6 +15,7 @@ Die Waffe feuert nur beim Hicksen (automatisch im Rhythmus). Chili beschleunigt 
 | Pause / Menü | Options | Esc / P |
 | Bestätigen / Beitreten | X | Enter |
 | Zurück | O | Rücktaste |
+| Aus Grabscher-Griff losreißen | X / O hämmern oder linken Stick schütteln | Enter / Leertaste / Shift hämmern oder A-D schütteln |
 | Mitten im Lauf verlassen | Share 1,5 s halten | Rücktaste 1,5 s halten |
 
 - Bis zu 4 Spieler lokal (Splitscreen): X bzw. Enter auf einem freien Gerät tritt bei, auch mitten im Lauf.
