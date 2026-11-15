@@ -804,6 +804,7 @@ var _frame := -1
 var _gen: SfxGen
 var _baked_count := 0
 var _synth_count := 0
+var _raw_count := 0           # baked WAVs read without the import cache (fallback)
 
 var _music_player: AudioStreamPlayer          # the active (newest) music player
 var _music_players: Array[AudioStreamPlayer] = []   # ring of 3 for crossfades
@@ -871,6 +872,7 @@ func _ready() -> void:
 	add_child(_stats_player)
 	_load_bank()
 	_load_music()
+	_report_load()
 	_connect_inputs.call_deferred()
 	_ambient_player = AudioStreamPlayer.new()
 	_ambient_player.bus = &"Ambient" if AudioServer.get_bus_index(&"Ambient") != -1 else _music_bus
@@ -2122,6 +2124,12 @@ func _load_one(path: String, key: String) -> AudioStream:
 			_baked_count += 1
 			# path-less copy: a sound still playing at quit must not pin the resource cache
 			return s.duplicate()
+	# import cache incomplete/broken (.import present, .sample missing): read the baked WAV itself
+	if _raw_mode == 0 and FileAccess.file_exists(path):
+		var r2 := load_wav_raw(path)
+		if r2:
+			_raw_count += 1
+			return r2
 	_synth_count += 1
 	return _get_gen().make_wav(key)
 
@@ -2146,16 +2154,26 @@ func _load_bank() -> void:
 		for key in groups[n]:
 			arr.append(_load_one(Manifest.DIR_SFX + key + ".wav", key))
 		_bank[n] = arr
-	if _synth_count > 0:
-		print_verbose("Sfx: %d baked, %d synthesized at runtime" % [_baked_count, _synth_count])
+
+
+## One status line when the game had to fall back (no/incomplete import cache, missing WAVs),
+## so a player's console log shows why audio is missing or the start was slow.
+func _report_load() -> void:
+	if _synth_count > 0 or _raw_count > 0 or _raw_mode == 1 or not _render_queue.is_empty():
+		print("Sfx: %d sounds baked, %d read raw (import cache missing/incomplete), %d synthesized, %d music tracks queued for synthesis" % [_baked_count, _raw_count, _synth_count, _render_queue.size()])
+	if _bank.is_empty():
+		push_error("Sfx: no sounds loaded - res://audio/ missing?")
 
 
 func _load_music() -> void:
 	for key in SfxGen.MUSIC_TRACKS:
 		var path: String = Manifest.DIR_MUSIC + key + ".wav"
 		var raw: AudioStreamWAV = load_wav_raw(path) if _use_raw(path) else null
-		if raw or ResourceLoader.exists(path):
-			var loaded = raw if raw else load(path)
+		if raw or ResourceLoader.exists(path) or FileAccess.file_exists(path):
+			var loaded = raw if raw else (load(path) if ResourceLoader.exists(path) else null)
+			if not loaded is AudioStreamWAV and FileAccess.file_exists(path):
+				loaded = load_wav_raw(path)   # import cache incomplete: baked WAV directly
+				if loaded: _raw_count += 1
 			if loaded is AudioStreamWAV:
 				# own copy: a loop still playing at quit then doesn't pin the cached resource
 				var s: AudioStreamWAV = loaded.duplicate()
