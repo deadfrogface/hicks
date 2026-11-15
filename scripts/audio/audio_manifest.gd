@@ -732,4 +732,7 @@ const SFX_KEYS := [
 	"gr_break_v2",
 	"wave_zombies_v0",
 	"wave_geister_v0",
+	"boss_phase_v0",
+	"boss_phase_v1",
+	"boss_phase_v2",
 ]
