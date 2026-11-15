@@ -229,6 +229,7 @@ func _begin_wave(n: int) -> void:
 		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
+		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.8 + 0.05 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
 		for i in count:
 			to_spawn.append(_pick_kind(n))
 		# Mini-Bosse je Arena in der 4. Welle des 5er-Blocks (W9 Grillmeister, W14 Eiskoenig, ...)
@@ -253,8 +254,8 @@ func _pick_kind(n: int) -> String:
 	if n >= 4: w["llama"] = clampf(0.15 + (n - 4) * 0.06, 0.15, 0.5)
 	if n >= 5: w["mole"] = clampf(0.15 + (n - 5) * 0.05, 0.15, 0.4) * (0.6 if is_solo() else 1.0)
 	if n >= 8: w["mint"] = clampf(0.12 + (n - 8) * 0.04, 0.12, 0.35) * (0.6 if is_solo() else 1.0)
-	if _arena() == "nachtmarkt": w["popcorn"] = clampf(0.3 + (n - 6) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
-	if _arena() == "nachtmarkt": w["lantern"] = clampf(0.3 + (n - 6) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
+	if _arena() == "nachtmarkt": w["popcorn"] = (clampf(0.3 + (n - 6) * 0.03, 0.3, 0.5) * 0.6 if is_solo() else clampf(0.15 + (n - 6) * 0.06, 0.15, 0.5))
+	if _arena() == "nachtmarkt": w["lantern"] = (clampf(0.3 + (n - 6) * 0.03, 0.3, 0.5) * 0.6 if is_solo() else clampf(0.15 + (n - 6) * 0.06, 0.15, 0.5))
 	if _arena() == "eisdiele": w["rutsch"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if _arena() == "eisdiele": w["moewe"] = clampf(0.25 + (n - 11) * 0.025, 0.25, 0.45) * (0.6 if is_solo() else 1.0)
 	if _arena() == "eisdiele": w["scoop"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
