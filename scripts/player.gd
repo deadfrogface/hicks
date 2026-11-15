@@ -358,6 +358,7 @@ const IFRAMES := 0.7
 func take_damage(dmg: float, source = null) -> void:
 	if not alive or invuln > 0.0:
 		return
+	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null   # freed shooter/enemy
 	if shield_t > 0.0:
 		shield_t = 0.0
 		invuln = IFRAMES

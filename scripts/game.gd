@@ -834,6 +834,15 @@ func cam_zoom(pid: int, fov: float, hold: float = 0.8) -> void:
 	tw.tween_property(cam, "fov", base, 0.5).set_trans(Tween.TRANS_SINE)
 
 ## R3 recenter: snap that player's split cam onto him, reset FOV + tilt.
+## Camera focus: player position clamped into play_rect shrunk by CAM_MARGIN, so edge views show arena
+## instead of void (player then sits off-center but stays in view). Use for follow-cam targets.
+const CAM_MARGIN := Vector2(7.0, 4.5)
+func cam_focus(pos: Vector3) -> Vector3:
+	var r := play_rect.grow_individual(-CAM_MARGIN.x, -CAM_MARGIN.y, -CAM_MARGIN.x, -CAM_MARGIN.y)
+	if r.size.x <= 0.0: r = Rect2(play_rect.get_center().x, r.position.y, 0, r.size.y)
+	if r.size.y <= 0.0: r = Rect2(r.position.x, play_rect.get_center().y, r.size.x, 0)
+	return Vector3(clampf(pos.x, r.position.x, r.end.x), pos.y, clampf(pos.z, r.position.y, r.end.y))
+
 func recenter_cam(pid: int) -> void:
 	if not split or not split.views.has(pid): return
 	var p = players.get(pid)
@@ -841,7 +850,7 @@ func recenter_cam(pid: int) -> void:
 	var cam: Camera3D = split.views[pid].camera
 	var off: Vector3 = split.get("cam_offset") if split.get("cam_offset") != null else Vector3(0, 14, 9)
 	cam.fov = split.get("cam_fov") if split.get("cam_fov") != null else 55.0
-	cam.global_position = p.global_position + off
+	cam.global_position = cam_focus(p.global_position) + off
 	cam.look_at(cam.global_position - off, Vector3.UP)
 	cam.h_offset = 0.0
 	cam.v_offset = 0.0
@@ -889,6 +898,15 @@ func _on_player_left(pid: int) -> void:
 		fx("burst", [p.global_position + Vector3.UP, color_of(pid), 12])
 		p.queue_free()
 	await get_tree().process_frame
+	if versus and not over:
+		if players.size() < 2:
+			var w: int = players.keys()[0] if players.size() == 1 else -1
+			vs_active = false
+			over = true
+			vs_match_won.emit(w, vs_wins.duplicate())
+			Sfx.music(false)
+		else: _vs_check()
+		return
 	if started and not over and get_tree().get_nodes_in_group("players").is_empty():
 		over = true
 		_record_highscore()

@@ -45,7 +45,7 @@ func _physics_process(dt: float) -> void:
 		for q in get_tree().get_nodes_in_group("players"):
 			if q.get("pid") == pid or not (q is Node3D): continue
 			if G.dist_xz(q.global_position, global_position) < float(q.get("radius")) + radius:
-				q.take_damage(game.VS_HIT_DMG * (2.0 if mega else 1.0), shooter)
+				q.take_damage(game.VS_HIT_DMG * (2.0 if mega else 1.0), shooter if is_instance_valid(shooter) else global_position - vel.normalized())
 				G.fx("burst", [global_position, color, 6])
 				queue_free()
 				return
