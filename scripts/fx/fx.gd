@@ -521,7 +521,7 @@ func _cached(key: String, make: StringName) -> Node3D:
 ## Materialien (und ArrayMesh-Surfaces) eines geklonten Modells instanzeigen machen
 ## Templates vorab bauen (Spielstart), damit der erste Spawn jedes Typs nicht ruckelt
 func prewarm() -> void:
-	for b in ["build_bear", "build_ghost", "build_llama", "build_mole", "build_hedgehog", "build_frog"]:
+	for b in ["build_bear", "build_ghost", "build_llama", "build_mole", "build_hedgehog", "build_frog", "build_grabscher"]:
 		var m: Node = call(b)
 		if m: m.free()
 
@@ -1015,6 +1015,67 @@ func _mk_mole() -> Node3D:
 	m.set_script(load("res://scripts/fx/mole_anim.gd"))
 	return m
 ## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
+## Grabscher (Gegner grabscher.gd): Kriech-Zombie. animate_grabscher(m, 0 kriechen|1 eingraben|2 unten|3 auftauchen|4 halten, k 0..1)
+func build_grabscher() -> Node3D: return _cached("grabscher", &"_mk_grabscher")
+func _mk_grabscher() -> Node3D: return FxModels.outline(FxModels.grabscher(), FxModels.OL_CHAR)
+func animate_grabscher(model: Node3D, state: int = 0, k: float = 0.0) -> void:
+	FxModels.animate_grabscher(model, state, k, _time)
+## Erdriss-Ansage am Grabscher-Ziel (0.8 s): Risse wachsen aus der Mitte, Erdbrocken am Rand zittern, dann weg.
+var _crack_clump_m: StandardMaterial3D
+func grab_crack(pos: Vector3, r: float = 1.5) -> void:
+	if FxModels._HL:
+		return
+	var root := Node3D.new()
+	root.name = "GrabCrack"
+	_fx_parent().add_child(root)
+	root.global_position = Vector3(pos.x, 0.035, pos.z)
+	var cm := StandardMaterial3D.new()
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.albedo_color = Color(0.07, 0.03, 0.02, 1.0)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.albedo_color = Color(0.9, 0.4, 0.08, 0.5)
+	if _crack_clump_m == null:
+		_crack_clump_m = FxModels.toon(Color(0.36, 0.25, 0.15))
+	var n := 7
+	for i in n:
+		var a := i * TAU / n + randf_range(-0.25, 0.25)
+		var p0 := Vector2(cos(a), sin(a)) * 0.12
+		var segs := [[0.12, r * 0.5, 0.0], [r * 0.5, r * 0.95, randf_range(-0.5, 0.5)]]
+		for sg: Array in segs:
+			var aa: float = a + float(sg[2])
+			var p1 := Vector2(cos(aa), sin(aa)) * float(sg[1])
+			var mid := (p0 + p1) * 0.5
+			var ln := p0.distance_to(p1)
+			var w := 0.13 if float(sg[0]) < 0.2 else 0.08
+			var b := FxModels.box(root, "Crack", Vector3(w, 0.01, ln), Vector3(mid.x, 0.0, mid.y), cm)
+			b.rotation.y = atan2(p1.x - p0.x, p1.y - p0.y)
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			p0 = p1
+	var core := FxModels.cyl(root, "Hole", r * 0.22, r * 0.22, 0.012, Vector3.ZERO, glow)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var clumps := Node3D.new()
+	clumps.name = "Clumps"
+	root.add_child(clumps)
+	for i in 8:
+		var a := i * TAU / 8.0 + randf_range(-0.2, 0.2)
+		var cl := FxModels.sphere(clumps, "Clump", randf_range(0.07, 0.12), Vector3(cos(a) * r * 0.9, 0.04, sin(a) * r * 0.9), _crack_clump_m, Vector3(1.2, 0.7, 1.0))
+		cl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.scale = Vector3(0.25, 1.0, 0.25)
+	var tw := root.create_tween()
+	tw.tween_property(root, "scale", Vector3.ONE, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var tw2 := root.create_tween().set_loops(5)
+	tw2.tween_property(clumps, "position:y", 0.06, 0.08)
+	tw2.tween_property(clumps, "position:y", 0.0, 0.08)
+	var tw3 := root.create_tween().set_parallel(true)
+	tw3.tween_property(glow, "albedo_color:a", 0.9, 0.7)
+	tw3.tween_property(cm, "albedo_color:a", 0.0, 0.25).set_delay(0.8)
+	tw3.tween_property(glow, "albedo_color:a", 0.0, 0.25).set_delay(0.8)
+	tw3.tween_property(clumps, "scale", Vector3(1.0, 0.01, 1.0), 0.25).set_delay(0.8)
+	tw3.chain().tween_callback(root.queue_free)
 func build_title_scene() -> Node3D:
 	var n := Node3D.new()
 	n.name = "TitleScene"

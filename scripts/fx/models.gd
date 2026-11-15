@@ -2965,6 +2965,106 @@ static func zombie(kind: int = 0, s: float = 1.0) -> Node3D:
 		glob.visible = false
 	return root
 
+## Grabscher (Kueche, Kriech-Zombie): Imbiss-Koch-Zombie auf dem Bauch, Arme mit Krallen nach vorn,
+## Beine schleifen hinterher. Pose kommt komplett aus animate_grabscher() (kein animate_humanoid).
+static func grabscher() -> Node3D:
+	var o := {"skin": Color(0.52, 0.66, 0.42), "shirt": Color(0.9, 0.88, 0.8), "pants": Color(0.24, 0.23, 0.28), "hair": Color(0.14, 0.11, 0.09),
+		"hair_style": 0, "hat": 3, "zombie": true, "stiff": true, "short_sleeve": true}
+	var root := humanoid(o)
+	root.name = "GrabscherModel"
+	root.set_meta("arms_fixed", true)
+	var rig := root.get_node("Rig") as Node3D
+	rig.position.z = 0.3   # Koerper liegt laenglich: Mitte zwischen Kopf und Fuessen
+	var torso := rig.get_node("Hips/Torso") as Node3D
+	var dirt := toon(Color(0.33, 0.24, 0.16))
+	box(torso, "Apron", Vector3(0.34, 0.44, 0.03), Vector3(0, 0.22, -0.17), toon(Color(0.96, 0.95, 0.92)))
+	sphere(torso, "Dirt1", 0.06, Vector3(0.09, 0.14, -0.19), dirt)
+	sphere(torso, "Dirt2", 0.05, Vector3(-0.1, 0.46, -0.16), dirt)
+	sphere(torso, "Dirt3", 0.07, Vector3(0.0, 0.3, 0.15), dirt, Vector3(1.4, 1, 0.6))
+	var nail := toon(Color(0.85, 0.82, 0.6))
+	for side: String in ["ArmL", "ArmR"]:
+		var arm := torso.get_node(side) as Node3D
+		for k in 3:
+			var c := box(arm, "Claw%d" % k, Vector3(0.022, 0.09, 0.022), Vector3((k - 1) * 0.035, -0.67, -0.03), nail)
+			c.rotation.x = -0.35
+	animate_grabscher(root, 0, 0.0, 0.0)
+	return root
+
+## state 0 kriechen | 1 eingraben (k 0..1) | 2 unten | 3 auftauchen (k) | 4 festhalten (k); t = Fx-Zeit
+static func animate_grabscher(model: Node3D, state: int, k: float, t: float) -> void:
+	if model == null:
+		return
+	var hips := model.get_node_or_null("Rig/Hips") as Node3D
+	if hips == null:
+		return
+	var torso := hips.get_node_or_null("Torso") as Node3D
+	var ll := hips.get_node_or_null("LegL") as Node3D
+	var lr := hips.get_node_or_null("LegR") as Node3D
+	if torso == null or ll == null or lr == null:
+		return
+	var head := torso.get_node_or_null("Neck/Head") as Node3D
+	var al := torso.get_node_or_null("ArmL") as Node3D
+	var ar := torso.get_node_or_null("ArmR") as Node3D
+	var ph := float(model.get_instance_id() % 13)
+	var c := t * 5.0 + ph
+	var hip_y := 0.28
+	var pitch := -1.35
+	var roll := 0.0
+	var head_x := 1.05
+	var a_l := 2.5
+	var a_r := 2.5
+	var leg := -1.3
+	var mouth := 1.0
+	match state:
+		0:
+			pitch += sin(c * 2.0) * 0.05
+			roll = sin(c) * 0.12
+			a_l = 2.5 + sin(c) * 0.55
+			a_r = 2.5 - sin(c) * 0.55
+			hip_y += absf(sin(c)) * 0.03
+			head_x += sin(t * 2.3 + ph) * 0.12
+			leg += sin(c) * 0.08
+		1, 2:
+			var d := t * 16.0 + ph
+			pitch = -1.5
+			head_x = 0.5
+			a_l = 2.0 + sin(d) * 0.6
+			a_r = 2.0 - sin(d) * 0.6
+			roll = sin(d * 0.5) * 0.2
+		3:
+			# Rausbrechen: aufbaeumen (Arme hoch), dann wieder auf den Bauch
+			var up := 1.0 - smoothstep(0.35, 1.0, k)
+			pitch = lerpf(-1.35, -0.25, up)
+			hip_y = lerpf(0.28, 0.5, up)
+			head_x = lerpf(1.05, 0.2, up)
+			a_l = lerpf(2.5, 2.75, up) + sin(t * 30.0) * 0.1 * up
+			a_r = lerpf(2.5, 2.75, up) - sin(t * 30.0) * 0.1 * up
+			leg = lerpf(-1.3, -0.6, up)
+			mouth = 1.0 + 4.0 * up
+		4:
+			var sh := sin(t * 30.0) * 0.08
+			pitch = -0.9
+			hip_y = 0.34
+			head_x = 0.65 + sh
+			a_l = 2.4 + sh
+			a_r = 2.4 - sh
+			leg = -1.15
+			mouth = 3.0 + sin(t * 18.0) * 1.5
+	hips.position.y = hip_y
+	torso.rotation = Vector3(pitch, 0.0, roll)
+	if head:
+		head.rotation = Vector3(head_x, sin(t * 1.7 + ph) * 0.2, sin(t * 1.3 + ph) * 0.15)
+		var m := head.get_node_or_null("Mouth") as Node3D
+		if m:
+			m.scale = Vector3(1.0, mouth, 1.0)
+	if al:
+		al.rotation = Vector3(a_l, 0.0, -0.18)
+	if ar:
+		ar.rotation = Vector3(a_r, 0.0, 0.18)
+	var kick := sin(c + 1.0) * 0.06 if state == 0 else 0.0
+	ll.rotation = Vector3(leg + kick, 0.0, -0.08)
+	lr.rotation = Vector3(leg - kick, 0.0, 0.08)
+
 ## Boss "Der untote Doenermann": riesiger Zombie-Imbisswirt mit Doenerspiess.
 static func doener_boss(radius := 3.0) -> Node3D:
 	var s := radius * 0.72
