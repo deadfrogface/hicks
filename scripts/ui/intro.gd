@@ -397,7 +397,7 @@ func _draw() -> void:
 		var txt: String = ln[3]
 		var a := clampf(minf(t - float(ln[0]), float(ln[1]) - t) * 6.0, 0.0, 1.0)
 		var fs := 34 if who != -2 else 56
-		var name := "" if who == -1 else ("ZOMBIE" if who == -2 else NAMES[who])
+		var name: String = "" if who == -1 else ("ZOMBIE" if who == -2 else NAMES[who])
 		var col := Color(0.85, 1.0, 0.5) if who == -2 else (Fx.player_color(who) if who >= 0 else Color(1, 1, 1))
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var y := sz.y - bar - 40.0

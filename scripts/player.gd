@@ -348,7 +348,7 @@ func do_hiccup() -> void:
 		velocity.y = HOP_VEL
 	# Schrotflinte: Schrotgarbe mit Streuung, kurzer Reichweite und Rueckstoss auf Gegner.
 	# Versus behaelt die schmale 3er-Salve (sonst One-Shot).
-	var vs := is_instance_valid(_game_ref) and _game_ref.get("versus") == true
+	var vs: bool = is_instance_valid(_game_ref) and _game_ref.get("versus") == true
 	var n := (3 + int(heat / 34.0)) if vs else (PELLETS + int(heat / 34.0) * 2)
 	var spread := 0.22 if vs else PELLET_SPREAD
 	var base := atan2(aim.x, aim.z)

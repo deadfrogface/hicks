@@ -1834,7 +1834,59 @@ func _get_gen() -> SfxGen:
 	return _gen
 
 
+## Ohne Import-Cache (frischer Clone, nie im Editor geoeffnet) schlaegt load() fuer jede WAV fehl und alles
+## wuerde zur Laufzeit synthetisiert (Start haengt, Musik fehlt). Dann die gebackenen WAVs roh einlesen.
+static var _raw_mode := -1
+static func _use_raw(path: String) -> bool:
+	if _raw_mode < 0:
+		_raw_mode = 0 if DirAccess.dir_exists_absolute("res://.godot/imported") else 1
+	return _raw_mode == 1 and FileAccess.file_exists(path)
+
+## Minimaler RIFF/WAVE-PCM-Leser (8/16 Bit, mono/stereo) -> AudioStreamWAV
+static func load_wav_raw(path: String) -> AudioStreamWAV:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() < 44 or f.get_buffer(4).get_string_from_ascii() != "RIFF":
+		return null
+	f.get_32()
+	if f.get_buffer(4).get_string_from_ascii() != "WAVE":
+		return null
+	var ch := 1
+	var rate := 22050
+	var bits := 16
+	var data := PackedByteArray()
+	while f.get_position() + 8 <= f.get_length():
+		var id := f.get_buffer(4).get_string_from_ascii()
+		var sz := f.get_32()
+		var next := f.get_position() + sz + (sz & 1)
+		if id == "fmt ":
+			if f.get_16() != 1: return null   # nur PCM
+			ch = f.get_16()
+			rate = f.get_32()
+			f.get_32()
+			f.get_16()
+			bits = f.get_16()
+		elif id == "data":
+			data = f.get_buffer(sz)
+		f.seek(next)
+	if data.is_empty() or (bits != 8 and bits != 16):
+		return null
+	var w := AudioStreamWAV.new()
+	if bits == 8:
+		for i in data.size(): data[i] = (data[i] + 128) & 0xFF   # WAV 8 Bit ist unsigned, Godot signed
+		w.format = AudioStreamWAV.FORMAT_8_BITS
+	else:
+		w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.stereo = ch == 2
+	w.mix_rate = rate
+	w.data = data
+	return w
+
 func _load_one(path: String, key: String) -> AudioStream:
+	if _use_raw(path):
+		var r := load_wav_raw(path)
+		if r:
+			_baked_count += 1
+			return r
 	if ResourceLoader.exists(path):
 		var s = load(path)
 		if s is AudioStream:
@@ -1872,8 +1924,9 @@ func _load_bank() -> void:
 func _load_music() -> void:
 	for key in SfxGen.MUSIC_TRACKS:
 		var path: String = Manifest.DIR_MUSIC + key + ".wav"
-		if ResourceLoader.exists(path):
-			var loaded = load(path)
+		var raw: AudioStreamWAV = load_wav_raw(path) if _use_raw(path) else null
+		if raw or ResourceLoader.exists(path):
+			var loaded = raw if raw else load(path)
 			if loaded is AudioStreamWAV:
 				# own copy: a loop still playing at quit then doesn't pin the cached resource
 				var s: AudioStreamWAV = loaded.duplicate()
