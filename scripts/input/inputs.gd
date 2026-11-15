@@ -288,7 +288,10 @@ signal rebound(action: String, label: String)
 signal capture_cancelled
 ## sprint = L3/Strg halten (Hitze-Kosten macht player.gd), recenter = R3/C (Kamera, Signal recenter).
 const REBINDABLE := ["chili", "water", "dash", "sprint", "recenter"]
-const DEFAULT_PAD := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"]}
+## Layout 2 (Damiano): Schultertasten = Chili R2, Wasser L2, Pups-Dash R1/L1 (+ O).
+const PAD_LAYOUT := 2
+const OLD_PAD_V1 := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"]}
+const DEFAULT_PAD := {"chili": ["t:5"], "water": ["t:4"], "dash": ["b:10", "b:9", "b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"]}
 const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P], "sprint": ["k:%d" % KEY_CTRL], "recenter": ["k:%d" % KEY_C]}
 const CFG_PATH := "user://settings.cfg"
 const OLD_CFG_PATH := "user://input.cfg"   # Migration
@@ -452,6 +455,7 @@ func save_bindings() -> void:
 	for a in REBINDABLE:
 		c.set_value("pad", a, bind_pad[a])
 		c.set_value("key", a, bind_key[a])
+	c.set_value("pad", "_layout", PAD_LAYOUT)
 	c.set_value("opts", "swap_sticks", swap_sticks)
 	c.set_value("opts", "deadzone_scale", deadzone_scale)
 	c.set_value("opts", "rumble_enabled", rumble_enabled)
@@ -470,6 +474,11 @@ func save_bindings() -> void:
 		i += 1
 	c.save(CFG_PATH)
 
+func _migrate_pad(tbl: Dictionary) -> void:
+	for a in OLD_PAD_V1:
+		if tbl.get(a) == OLD_PAD_V1[a]:
+			tbl[a] = DEFAULT_PAD[a].duplicate()
+
 func load_bindings() -> void:
 	var c := ConfigFile.new()
 	if c.load(CFG_PATH) != OK and c.load(OLD_CFG_PATH) != OK:
@@ -487,6 +496,10 @@ func load_bindings() -> void:
 					if e.bind.get(a) is Array:
 						b[a] = e.bind[a]
 				pad_profiles[e.guid] = b
+	if int(c.get_value("pad", "_layout", 1)) < PAD_LAYOUT:   # alte Standardbelegung -> neue, eigene Umbelegungen bleiben
+		_migrate_pad(bind_pad)
+		for g in pad_profiles: _migrate_pad(pad_profiles[g])
+		call_deferred("save_bindings")
 	set_block_signals(true)
 	_cfg_loading = true
 	swap_sticks = c.get_value("opts", "swap_sticks", false)
