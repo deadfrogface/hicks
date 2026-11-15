@@ -14,7 +14,7 @@ extends Node
 ##   Umbelegen: start_capture(pid, action) -> Signal rebound(action, label); reset_bindings(); glyph() folgt
 ##   Optionen: swap_sticks, deadzone_scale (0.3-2), calibrate(dev) gegen Stick-Drift (auto bei Join)
 ##   HICKS_BOT=1: alle Spieler werden Test-Bots (set_bot(pid, on))
-##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (O | Shift/Leertaste), confirm (X | Enter), pause (Options | Esc)
+##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (R1/L1/O | Shift), jump (X | Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
 ##   is_joined(pid), joined_pids(), device_of(pid) (-1 = Tastatur), reset_players(), leave(pid); Share/Rücktaste 1,5 s halten = verlassen (Signal leaving(pid, 0..1))
 
@@ -49,7 +49,7 @@ var aim_assist: bool:
 var _lock: Array = [null, null, null, null]   # pid -> WeakRef aufs Soft-Lock-Ziel
 var heat_heartbeat := true
 var _beat_t := [0.0, 0.0, 0.0, 0.0]
-const ACTIONS := ["chili", "water", "dash", "confirm", "pause", "sprint", "recenter"]
+const ACTIONS := ["chili", "water", "dash", "confirm", "pause", "sprint", "recenter", "jump"]
 
 var join_enabled := true
 ## Test-Bots (HICKS_BOT=1): alle Spieler laufen/zielen/essen automatisch.
@@ -289,10 +289,12 @@ signal capture_cancelled
 ## sprint = L3/Strg halten (Hitze-Kosten macht player.gd), recenter = R3/C (Kamera, Signal recenter).
 const REBINDABLE := ["chili", "water", "dash", "sprint", "recenter"]
 ## Layout 2 (Damiano): Schultertasten = Chili R2, Wasser L2, Pups-Dash R1/L1 (+ O).
-const PAD_LAYOUT := 2
+## Layout 3: jump = X | Leertaste (fest, nicht umbelegbar wie confirm); Tastatur-Dash nur noch Shift.
+const PAD_LAYOUT := 3
+const OLD_KEY_V2 := {"dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE]}
 const OLD_PAD_V1 := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"]}
-const DEFAULT_PAD := {"chili": ["t:5"], "water": ["t:4"], "dash": ["b:10", "b:9", "b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"]}
-const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P], "sprint": ["k:%d" % KEY_CTRL], "recenter": ["k:%d" % KEY_C]}
+const DEFAULT_PAD := {"chili": ["t:5"], "water": ["t:4"], "dash": ["b:10", "b:9", "b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"], "jump": ["b:0"]}
+const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P], "sprint": ["k:%d" % KEY_CTRL], "recenter": ["k:%d" % KEY_C], "jump": ["k:%d" % KEY_SPACE]}
 const CFG_PATH := "user://settings.cfg"
 const OLD_CFG_PATH := "user://input.cfg"   # Migration
 var bind_pad := DEFAULT_PAD.duplicate(true)
@@ -479,6 +481,11 @@ func _migrate_pad(tbl: Dictionary) -> void:
 		if tbl.get(a) == OLD_PAD_V1[a]:
 			tbl[a] = DEFAULT_PAD[a].duplicate()
 
+func _migrate_key(tbl: Dictionary) -> void:
+	for a in OLD_KEY_V2:
+		if tbl.get(a) == OLD_KEY_V2[a]:
+			tbl[a] = DEFAULT_KEY[a].duplicate()
+
 func load_bindings() -> void:
 	var c := ConfigFile.new()
 	if c.load(CFG_PATH) != OK and c.load(OLD_CFG_PATH) != OK:
@@ -499,6 +506,7 @@ func load_bindings() -> void:
 	if int(c.get_value("pad", "_layout", 1)) < PAD_LAYOUT:   # alte Standardbelegung -> neue, eigene Umbelegungen bleiben
 		_migrate_pad(bind_pad)
 		for g in pad_profiles: _migrate_pad(pad_profiles[g])
+		_migrate_key(bind_key)
 		call_deferred("save_bindings")
 	set_block_signals(true)
 	_cfg_loading = true
@@ -2083,6 +2091,8 @@ const RUMBLE_PATTERNS := {
 	"ice_slide": [[0.0, 0.25, 0.1, 0.0]],
 	"sticky": [[0.18, 0.0, 0.14, 0.0]],   # zäh, tief
 	"struggle": [[0.0, 0.55, 0.05, 0.0]],
+	"jump":     [[0.0, 0.25, 0.04, 0.0]],                                   # Absprung: leichter Tick
+	"land":     [[0.45, 0.2, 0.06, 0.0]],                                   # Landung (Core: rumble_event(pid,"land"))
 	"boss_phase": [[1.0, 1.0, 0.25, 0.05], [0.4, 0.8, 0.35, 0.0]],   # Phasenwechsel: Wumms + Nachbeben
 	"theme_zombie": [[0.0, 0.6, 0.12, 0.18], [0.0, 0.45, 0.1, 0.45], [0.0, 0.6, 0.12, 0.18], [0.0, 0.45, 0.1, 0.0]],   # Herzschlag x2
 	"theme_ghost": [[0.25, 0.0, 0.08, 0.05], [0.3, 0.0, 0.08, 0.05], [0.35, 0.0, 0.08, 0.05], [0.25, 0.0, 0.25, 0.0]],   # Zittern  # Losreißen: kurzer harter Puls pro Ruck
@@ -2099,9 +2109,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "shotgun": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "struggle": 2, "boss_phase": 3, "theme_zombie": 3, "theme_ghost": 3, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "struggle": 2, "jump": 1, "land": 1, "boss_phase": 3, "theme_zombie": 3, "theme_ghost": 3, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "struggle": 0.06, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "struggle": 0.06, "jump": 0.15, "land": 0.2, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec

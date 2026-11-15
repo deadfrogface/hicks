@@ -8,7 +8,8 @@ Die Waffe feuert nur beim Hicksen (automatisch im Rhythmus). Chili beschleunigt 
 | Zielen | rechter Stick (Zielhilfe einstellbar) | Maus oder Pfeiltasten |
 | Chili essen | R2 | E / rechte Maustaste |
 | Wasser trinken | L2 | Q |
-| Pups-Dash | R1 / L1 / O | Shift / Leertaste |
+| Pups-Dash | R1 / L1 / O | Shift |
+| Springen | X | Leertaste |
 | Sprinten (kostet Hitze) | L3 halten | Strg halten |
 | Kamera zentrieren | R3 | C |
 | Emote-Hicks | Touchpad | T |
