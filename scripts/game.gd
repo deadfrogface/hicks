@@ -271,6 +271,7 @@ func _build_world() -> void:
 		_fallback_arena()
 	_colliders()
 	if versus: _vs_arena()
+	build_levels(arena_name)
 
 func _fallback_arena() -> void:
 	var env := WorldEnvironment.new()
@@ -364,6 +365,135 @@ func cover_hit(pos: Vector3, r := 0.0) -> bool:
 	for c in VS_COVER:
 		if c.grow(r).has_point(Vector2(pos.x, pos.z)): return true
 	return false
+
+## --- Ebenen (Core): Plattform-Inseln + Rampen pro Arena. Boden bleibt offen (Gegner laufen drumherum/Rampe hoch).
+## Jede Plattform: StaticBody3D (layer 1), Gruppe "platforms", meta size (Vector3, Boden-Mitte = Node-Origin),
+## top (float), theme (arena), ramp {dir "+x"/"-x"/"+z"/"-z", run, width, height}. Art: Fx.build_platform(size, theme),
+## optional Fx.build_ramp(Vector3(run, h, width), theme) (Keil, steile Seite bei local x=0, faellt nach +X ab).
+## Gegner-KI: game.ground_height(pos) / ground_y(pos) / platform_height_at(pos) -> Hoehe der Oberflaeche unter pos.
+const PLATFORM_LAYOUTS := {   # [x, z, breite(x), tiefe(z), hoehe, rampen-richtung]
+	"kueche": [[-17.0, -9.0, 8.0, 5.0, 1.6, "+x"], [17.0, 9.0, 8.0, 5.0, 1.6, "-x"], [0.0, -12.5, 7.0, 4.0, 2.0, "+z"], [-21.0, 10.0, 6.0, 4.0, 1.2, "+x"]],
+	"nachtmarkt": [[17.0, -9.0, 8.0, 5.0, 1.6, "-x"], [-17.0, 9.0, 8.0, 5.0, 1.6, "+x"], [0.0, 12.5, 7.0, 4.0, 2.0, "-z"], [21.0, 10.0, 6.0, 4.0, 1.2, "-x"], [-22.0, -10.0, 5.0, 4.0, 1.2, "+z"]],
+	"eisdiele": [[-15.0, -10.0, 6.0, 5.0, 1.4, "+z"], [15.0, -10.0, 6.0, 5.0, 1.4, "+z"], [-15.0, 10.0, 6.0, 5.0, 1.4, "-z"], [15.0, 10.0, 6.0, 5.0, 1.4, "-z"], [0.0, -13.0, 6.0, 4.0, 2.0, "+z"]],
+}
+const RAMP_SLOPE := 2.2   # Rampenlaenge pro m Hoehe (~24 Grad)
+const RAMP_W := 3.0
+var platforms: Array = []   # [{rect, top, ramp, edge, axis, run, node}]
+var _platform_root: Node3D
+
+func build_levels(arena: String) -> void:
+	if is_instance_valid(_platform_root): _platform_root.queue_free()
+	_platform_root = null
+	platforms.clear()
+	if versus or OS.get_environment("HICKS_NO_LEVELS") == "1": return
+	_platform_root = Node3D.new()
+	_platform_root.name = "Levels"
+	world.add_child(_platform_root)
+	for spec in PLATFORM_LAYOUTS.get(arena, PLATFORM_LAYOUTS["kueche"]):
+		_add_platform(spec, arena)
+	_lift_bodies()
+
+func _add_platform(spec: Array, theme: String) -> void:
+	var c := Vector2(spec[0], spec[1])
+	var size := Vector3(spec[2], spec[4], spec[3])
+	var h := size.y
+	var dir: String = spec[5]
+	var body := StaticBody3D.new()
+	body.name = "Platform%d" % platforms.size()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = Vector3(c.x, 0, c.y)
+	body.add_to_group("platforms")
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position.y = h * 0.5
+	body.add_child(cs)
+	var vis = fx("build_platform", [size, theme])
+	if not (vis is Node3D):
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		m.mesh = bm
+		m.position.y = h * 0.5
+		m.material_override = mat(Color(0.42, 0.32, 0.5))
+		vis = m
+	body.add_child(vis)
+	# Rampe: Keil an der Plattformkante, faellt nach aussen ab
+	var axis := (Vector2(1, 0) if dir.ends_with("x") else Vector2(0, 1)) * (1.0 if dir.begins_with("+") else -1.0)
+	var along_x := absf(axis.x) > 0.5
+	var half_ext := (size.x if along_x else size.z) * 0.5
+	var w := minf(RAMP_W, size.z if along_x else size.x)
+	var run := h * RAMP_SLOPE
+	var yaw := 0.0
+	match dir:
+		"-x": yaw = PI
+		"+z": yaw = -PI / 2
+		"-z": yaw = PI / 2
+	var rs := CollisionShape3D.new()
+	var cp := ConvexPolygonShape3D.new()
+	cp.points = PackedVector3Array([Vector3(0, 0, -w / 2), Vector3(0, 0, w / 2), Vector3(0, h, -w / 2), Vector3(0, h, w / 2), Vector3(run, 0, -w / 2), Vector3(run, 0, w / 2)])
+	rs.shape = cp
+	rs.position = Vector3(axis.x * half_ext, 0, axis.y * half_ext)
+	rs.rotation.y = yaw
+	body.add_child(rs)
+	var holder := Node3D.new()
+	holder.name = "Ramp"
+	holder.position = rs.position
+	holder.rotation.y = yaw
+	var rv = fx("build_ramp", [Vector3(run, h, w), theme])
+	if not (rv is Node3D):
+		var rm := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.left_to_right = 0.0
+		pm.size = Vector3(run, h, w)
+		rm.mesh = pm
+		rm.position = Vector3(run * 0.5, h * 0.5, 0)
+		rm.material_override = mat(Color(0.5, 0.38, 0.58))
+		rv = rm
+	holder.add_child(rv)
+	body.add_child(holder)
+	body.set_meta("size", size)
+	body.set_meta("top", h)
+	body.set_meta("theme", theme)
+	body.set_meta("ramp", {"dir": dir, "run": run, "width": w, "height": h})
+	_platform_root.add_child(body)
+	var edge := c + axis * half_ext
+	var perp := Vector2(absf(axis.y), absf(axis.x)) * (w * 0.5)
+	var far := edge + axis * run
+	var rr := Rect2(edge - perp, Vector2.ZERO).expand(edge + perp).expand(far - perp).expand(far + perp)
+	platforms.append({"rect": Rect2(c - Vector2(size.x, size.z) * 0.5, Vector2(size.x, size.z)), "top": h, "ramp": rr, "edge": edge, "axis": axis, "run": run, "node": body})
+
+## Neue Plattformen (Arena-Wechsel): niemand steckt drin -> auf die Oberflaeche heben.
+func _lift_bodies() -> void:
+	for grp in ["players", "downed", "enemies", "pickups"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			if n is Node3D and is_instance_valid(n):
+				var gh := ground_height(n.global_position)
+				if gh > 0.0 and n.global_position.y < gh - 0.05:
+					n.global_position.y = gh + 0.05
+
+## Oberflaechenhoehe (Plattform-Top / Rampe) unter pos (Vector3 oder Vector2 x/z), sonst 0.
+func ground_height(pos) -> float:
+	var p: Vector2 = Vector2(pos.x, pos.z) if pos is Vector3 else Vector2(pos)
+	var best := 0.0
+	for pl in platforms:
+		if pl.rect.has_point(p):
+			best = maxf(best, pl.top)
+		elif pl.ramp.has_point(p):
+			var d := absf((p - pl.edge).dot(pl.axis))
+			best = maxf(best, pl.top * clampf(1.0 - d / pl.run, 0.0, 1.0))
+	return best
+func ground_y(pos) -> float: return ground_height(pos)
+func platform_height_at(pos) -> float: return ground_height(pos)
+
+## Zufallspunkt oben auf einer Plattform (Belohnung fuers Springen); ohne Plattformen random_point().
+func platform_point(margin := 0.8) -> Vector3:
+	if platforms.is_empty(): return random_point(2.0)
+	var pl: Dictionary = platforms.pick_random()
+	var r: Rect2 = pl.rect.grow(-margin)
+	return Vector3(randf_range(r.position.x, r.end.x), pl.top, randf_range(r.position.y, r.end.y))
 
 func _colliders() -> void:
 	# invisible colliders, independent of Art's visuals (layer 1 = world)
@@ -810,6 +940,7 @@ func set_arena(arena: String) -> void:
 		world.add_child(node)
 		_arena_node = node
 	arena_name = arena
+	build_levels(arena)
 	arena_changed.emit(arena)
 
 func hick_revive_ready() -> bool:
