@@ -12,6 +12,10 @@ Das Intro läuft beim ersten Start pro Session (X/Enter überspringt, `HICKS_NO_
 
 Fertige Builds: `dist/HICKS_windows.zip` (HICKS.exe) und `dist/HICKS_linux.zip` (HICKS.x86_64). Entpacken, starten.
 
+## Aus dem Quellcode starten
+
+`./start.sh` (Linux/macOS) bzw. `start.bat` (Windows) – braucht Godot 4.3 im PATH oder `GODOT=/pfad/zu/godot`. Beim ersten Start wird einmal importiert; ohne diesen Import (frischer Clone direkt mit `godot --path .`) fehlen Musik, Sounds und Modelle. Alternativ das Projekt einmal im Godot-Editor öffnen.
+
 ## Steuerung
 
 Die Waffe feuert nur beim Hicksen (automatisch im Rhythmus). Chili beschleunigt den Hicks, Wasser kühlt und bremst ihn.

@@ -504,8 +504,45 @@ func _flash3d(n: Node3D) -> void:
 
 ## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
 func build_player(pid: int) -> Node3D: return FxModels.outline(FxModels.friend(pid, player_color(pid)), 0.025)
-func build_bear() -> Node3D: return FxModels.outline(FxModels.zombie(1), 0.025)   # Kotz-Zombie
-func build_ghost() -> Node3D: return FxModels.spook()   # Poltergeist (transparent, ohne Outline)
+## Perf: haeufige Gegner-Modelle einmal bauen (Mesh-Merge + Outline kostet 5-11 ms) und dann nur klonen.
+## Klone teilen Meshes/Materialien -> wer Materialien aendert (Elite/Rage), ruft vorher _unique_mats().
+var _tpl := {}
+func _cached(key: String, make: Callable) -> Node3D:
+	var t: Node3D = _tpl.get(key)
+	if t == null or not is_instance_valid(t):
+		t = make.call()
+		_tpl[key] = t
+	return t.duplicate() as Node3D
+
+## Materialien (und ArrayMesh-Surfaces) eines geklonten Modells instanzeigen machen
+## Templates vorab bauen (Spielstart), damit der erste Spawn jedes Typs nicht ruckelt
+func prewarm() -> void:
+	for b in ["build_bear", "build_ghost", "build_llama", "build_mole", "build_hedgehog", "build_frog"]:
+		var m: Node = call(b)
+		if m: m.free()
+
+func _exit_tree() -> void:
+	for t in _tpl.values():
+		if is_instance_valid(t): t.free()
+	_tpl.clear()
+
+static func _unique_mats(root: Node3D) -> void:
+	var memo := {}
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.material_override:
+			var k := mi.material_override.get_instance_id()
+			if not memo.has(k): memo[k] = mi.material_override.duplicate()
+			mi.material_override = memo[k]
+		elif mi.mesh is ArrayMesh:
+			var am := (mi.mesh as ArrayMesh).duplicate() as ArrayMesh
+			for si in am.get_surface_count():
+				var sm := am.surface_get_material(si)
+				if sm: am.surface_set_material(si, sm.duplicate())
+			mi.mesh = am
+
+func build_bear() -> Node3D: return _cached("bear", func(): return FxModels.outline(FxModels.zombie(1), 0.025))   # Kotz-Zombie
+func build_ghost() -> Node3D: return _cached("ghost", func(): return FxModels.spook())   # Poltergeist (transparent, ohne Outline)
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), 0.05)   # Boss: Der untote Doenermann
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
 func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.025)
@@ -939,18 +976,20 @@ func update_player(node: Node3D, heat: float, squash: float, alive: bool = true)
 		return
 	animate_player(node, int(node.get_meta("pid", 0)), heat, squash, alive)
 
-func build_hedgehog() -> Node3D: return FxModels.outline(FxModels.hedgehog())
+func build_hedgehog() -> Node3D: return _cached("hedgehog", func(): return FxModels.outline(FxModels.hedgehog()))
 func animate_hedgehog(model: Node3D, rolling: bool) -> void:
 	FxModels.animate_hedgehog(model, rolling, _time)
 func build_frog() -> Node3D:
-	var m := FxModels.outline(FxModels.frog())
-	m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
-	return m
-func build_llama() -> Node3D: return FxModels.outline(FxModels.zombie(2), 0.025)   # Spuck-Zombie
+	return _cached("frog", func():
+		var m := FxModels.outline(FxModels.frog())
+		m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
+		return m)
+func build_llama() -> Node3D: return _cached("llama", func(): return FxModels.outline(FxModels.zombie(2), 0.025))   # Spuck-Zombie
 func build_mole() -> Node3D:
-	var m := FxModels.outline(FxModels.zombie(3), 0.025)   # Grab-Zombie (kriecht aus dem Boden)
-	m.set_script(load("res://scripts/fx/mole_anim.gd"))
-	return m
+	return _cached("mole", func():
+		var m := FxModels.outline(FxModels.zombie(3), 0.025)   # Grab-Zombie (kriecht aus dem Boden)
+		m.set_script(load("res://scripts/fx/mole_anim.gd"))
+		return m)
 ## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
 func build_title_scene() -> Node3D:
 	var n := Node3D.new()
@@ -1130,6 +1169,7 @@ func _physics_process(delta: float) -> void:
 			var em = e.get("model")
 			if em is Node3D:
 				e.set_meta("fx_elite", true)
+				_unique_mats(em as Node3D)
 				FxModels.outline(em, 0.06, Color(1.0, 0.8, 0.15), true)
 				if e.has_meta("gold_elite"):
 					_gold_up(em as Node3D)
@@ -1279,6 +1319,7 @@ func rage(e: Node) -> void:
 	var em = e.get("model")
 	if em is Node3D and not e.has_meta("fx_rage"):
 		e.set_meta("fx_rage", true)
+		_unique_mats(em as Node3D)
 		FxModels.outline(em, 0.07, Color(1, 0.15, 0.1), true)
 		var m3 := em as Node3D
 		var s0 := m3.scale
