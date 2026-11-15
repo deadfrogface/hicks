@@ -25,6 +25,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var players := get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed")
 	var seen := {}
+	var g := get_tree().get_first_node_in_group("game")
+	var focus_ok: bool = g != null and g.has_method("cam_focus")
 	for p in players:
 		if not (p is Node3D):
 			continue
@@ -33,7 +35,10 @@ func _process(delta: float) -> void:
 		if not views.has(pid):
 			_add_view(pid)
 		var cam: Camera3D = views[pid].camera
-		var target: Vector3 = (p as Node3D).global_position + cam_offset
+		var ppos: Vector3 = (p as Node3D).global_position
+		if focus_ok:
+			ppos = g.cam_focus(ppos)
+		var target: Vector3 = ppos + cam_offset
 		cam.global_position = cam.global_position.lerp(target, clamp(delta * follow_speed, 0.0, 1.0))
 		cam.look_at(cam.global_position - cam_offset, Vector3.UP)
 	for pid in views.keys():
