@@ -124,7 +124,7 @@ func _show_crack() -> void:
 	call_al("Fx", "ring", [Vector3(global_position.x, 0.05, global_position.z), Color(0.55, 0.35, 0.2), GRAB_R])
 	_crack = MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = GRAB_R; cm.bottom_radius = GRAB_R; cm.height = 0.02; cm.radial_segments = 20
-	_crack.mesh = cm
+	if not FxModels._HL: _crack.mesh = cm
 	_crack.material_override = mat(Color(0.35, 0.22, 0.1, 0.55), true)
 	_crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_crack.top_level = true

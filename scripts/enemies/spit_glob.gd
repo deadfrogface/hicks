@@ -33,7 +33,7 @@ func _ready() -> void:
 	cm.top_radius = PUDDLE_R
 	cm.bottom_radius = PUDDLE_R
 	cm.height = 0.02
-	marker.mesh = cm
+	if not FxModels._HL: marker.mesh = cm
 	marker.material_override = _mat(Color(COL.r, COL.g, COL.b, 0.35), true)
 	marker.position.y = 0.03
 	add_child(marker)
@@ -45,7 +45,7 @@ func _ready() -> void:
 		var sm := SphereMesh.new()
 		sm.radius = 0.3
 		sm.height = 0.6
-		gm.mesh = sm
+		if not FxModels._HL: gm.mesh = sm
 		gm.material_override = _mat(COL)
 		glob = gm
 	glob.top_level = true

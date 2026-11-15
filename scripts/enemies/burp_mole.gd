@@ -34,14 +34,14 @@ func build_visual() -> void:
 		model.reparent(body)
 	mound = MeshInstance3D.new()
 	var mm := SphereMesh.new(); mm.radius = 0.7; mm.height = 0.7
-	mound.mesh = mm
+	if not FxModels._HL: mound.mesh = mm
 	mound.material_override = mat(Color(0.35, 0.25, 0.18))
 	mound.scale = Vector3(1.0, 0.5, 1.0)
 	mound.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mound)
 	marker = MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = blast_r; cm.bottom_radius = blast_r; cm.height = 0.04
-	marker.mesh = cm
+	if not FxModels._HL: marker.mesh = cm
 	marker.material_override = mat(Color(1, 0.2, 0.15, 0.4), true)
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	marker.visible = false

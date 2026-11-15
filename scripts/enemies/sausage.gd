@@ -19,7 +19,7 @@ func _ready() -> void:
 	global_position = Vector3(to.x, 0.0, to.z)
 	marker = MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = R; cm.bottom_radius = R; cm.height = 0.02
-	marker.mesh = cm
+	if not FxModels._HL: marker.mesh = cm
 	var mm := StandardMaterial3D.new()
 	mm.albedo_color = Color(1, 0.35, 0.1, 0.35)
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -33,7 +33,7 @@ func _ready() -> void:
 	else:
 		var gm := MeshInstance3D.new()
 		var cap := CapsuleMesh.new(); cap.radius = 0.14; cap.height = 0.7
-		gm.mesh = cap
+		if not FxModels._HL: gm.mesh = cap
 		var sm := StandardMaterial3D.new(); sm.albedo_color = Color(0.65, 0.3, 0.15)
 		gm.material_override = sm
 		wurst = gm

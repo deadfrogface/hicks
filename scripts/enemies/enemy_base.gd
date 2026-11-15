@@ -76,7 +76,7 @@ func mat(c: Color, alpha := false) -> StandardMaterial3D:
 
 func part(mesh: Mesh, pos: Vector3, c: Color, scl := Vector3.ONE, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	if not FxModels._HL: mi.mesh = mesh
 	mi.position = pos
 	mi.scale = scl
 	mi.material_override = mat(c, c.a < 1.0)

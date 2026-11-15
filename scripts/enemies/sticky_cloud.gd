@@ -20,7 +20,8 @@ func _ready() -> void:
 	else:
 		var mi := MeshInstance3D.new()
 		var sm := SphereMesh.new(); sm.radius = r; sm.height = r * 0.8; sm.radial_segments = 16; sm.rings = 6
-		mi.mesh = sm; mi.position.y = 0.3
+		if not FxModels._HL: mi.mesh = sm
+		mi.position.y = 0.3
 		_mat = StandardMaterial3D.new()
 		_mat.albedo_color = Color(1.0, 0.7, 0.9, 0.4)
 		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

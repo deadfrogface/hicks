@@ -17,7 +17,7 @@ func _ready() -> void:
 	cm.top_radius = 0.9
 	cm.bottom_radius = 0.9
 	cm.height = 0.02
-	shadow.mesh = cm
+	if not FxModels._HL: shadow.mesh = cm
 	var sm := StandardMaterial3D.new()
 	sm.albedo_color = Color(0, 0, 0, 0.5)
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -33,7 +33,7 @@ func _ready() -> void:
 		var base := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(1.4, 0.08, 1.0)
-		base.mesh = bm
+		if not FxModels._HL: base.mesh = bm
 		var m := StandardMaterial3D.new()
 		m.albedo_color = [Color(0.9, 0.5, 0.2), Color(0.3, 0.6, 0.9), Color(0.85, 0.85, 0.8)].pick_random()
 		base.material_override = m
@@ -42,7 +42,7 @@ func _ready() -> void:
 		var fm := SphereMesh.new()
 		fm.radius = 0.25
 		fm.height = 0.3
-		food.mesh = fm
+		if not FxModels._HL: food.mesh = fm
 		var fmat := StandardMaterial3D.new()
 		fmat.albedo_color = Color(0.7, 0.15, 0.1)
 		food.material_override = fmat

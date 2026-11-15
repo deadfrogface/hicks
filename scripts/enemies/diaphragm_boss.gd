@@ -317,7 +317,7 @@ func _make_mark() -> void:
 	if _mark == null:
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new(); cm.top_radius = r; cm.bottom_radius = r; cm.height = 0.02; cm.radial_segments = 32
-		mi.mesh = cm
+		if not FxModels._HL: mi.mesh = cm
 		_mark_mat = StandardMaterial3D.new()
 		_mark_mat.albedo_color = Color(1, 0.2, 0.3, 0.3)
 		_mark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -380,7 +380,7 @@ func _spawn_ring() -> void:
 	tm.outer_radius = 1.0
 	tm.rings = 48
 	var mi := MeshInstance3D.new()
-	mi.mesh = tm
+	if not FxModels._HL: mi.mesh = tm
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(1, 0.5, 0.6, 0.8)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -424,7 +424,7 @@ func _make_spiess() -> void:
 			if DisplayServer.get_name() != "headless":
 				var bm := BoxMesh.new()
 				bm.size = Vector3(1.0, 0.5, SPIESS_LEN - radius * 0.6)
-				arm.mesh = bm
+				if not FxModels._HL: arm.mesh = bm
 				arm.material_override = m
 			arm.rotation.y = i * TAU / spiess_arms
 			arm.position = Vector3.FORWARD.rotated(Vector3.UP, arm.rotation.y) * (radius * 0.6 + (SPIESS_LEN - radius * 0.6) * 0.5) + Vector3.UP * 0.8

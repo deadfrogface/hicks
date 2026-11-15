@@ -16,7 +16,7 @@ func _ready() -> void:
 		add_child(v)
 	else:
 		var mi := MeshInstance3D.new()
-		mi.mesh = EB.sphere(0.15)
+		if not FxModels._HL: mi.mesh = EB.sphere(0.15)
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(1.0, 0.95, 0.75)
 		mi.material_override = m

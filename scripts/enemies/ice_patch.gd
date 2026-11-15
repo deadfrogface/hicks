@@ -23,7 +23,7 @@ func _ready() -> void:
 	if not (_vis is Node3D):
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new(); cm.top_radius = 0.5; cm.bottom_radius = 0.5; cm.height = 0.02; cm.radial_segments = 24
-		mi.mesh = cm
+		if not FxModels._HL: mi.mesh = cm
 		mi.scale = Vector3(size.x, 1.0, size.y)
 		_m = StandardMaterial3D.new()
 		_m.albedo_color = Color(0.75, 0.92, 1.0, 0.55)

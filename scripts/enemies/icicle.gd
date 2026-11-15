@@ -23,7 +23,10 @@ func _ready() -> void:
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var cm := CylinderMesh.new(); cm.top_radius = r; cm.bottom_radius = r; cm.height = 0.02; cm.radial_segments = 20
-	_ring = MeshInstance3D.new(); _ring.mesh = cm; _ring.material_override = _mat; _ring.position.y = 0.03
+	_ring = MeshInstance3D.new()
+	if not FxModels._HL: _ring.mesh = cm
+	_ring.material_override = _mat
+	_ring.position.y = 0.03
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
 	var f := EB.al("Fx")
@@ -33,7 +36,7 @@ func _ready() -> void:
 	if not (_zap is Node3D):
 		var mi := MeshInstance3D.new()
 		var c := CylinderMesh.new(); c.top_radius = 0.22; c.bottom_radius = 0.0; c.height = 1.1
-		mi.mesh = c
+		if not FxModels._HL: mi.mesh = c
 		var m := StandardMaterial3D.new(); m.albedo_color = Color(0.8, 0.95, 1.0); m.metallic = 0.3; m.roughness = 0.1
 		m.emission_enabled = true; m.emission = Color(0.5, 0.8, 1.0); m.emission_energy_multiplier = 0.4
 		mi.material_override = m

@@ -21,7 +21,7 @@ func _ready() -> void:
 	global_position = Vector3(to.x, 0.0, to.z)
 	marker = MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = R; cm.bottom_radius = R; cm.height = 0.02
-	marker.mesh = cm
+	if not FxModels._HL: marker.mesh = cm
 	var mm := StandardMaterial3D.new()
 	mm.albedo_color = Color(1, 0.55, 0.15, 0.4)
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -32,7 +32,8 @@ func _ready() -> void:
 	var f := EB.al("Fx")
 	if f and f.has_method("build_soup_blob"): blob = f.build_soup_blob()
 	if not (blob is Node3D):
-		var gm := MeshInstance3D.new(); gm.mesh = EB.sphere(0.3)
+		var gm := MeshInstance3D.new()
+		if not FxModels._HL: gm.mesh = EB.sphere(0.3)
 		var sm := StandardMaterial3D.new(); sm.albedo_color = Color(0.95, 0.55, 0.2)
 		gm.material_override = sm
 		blob = gm

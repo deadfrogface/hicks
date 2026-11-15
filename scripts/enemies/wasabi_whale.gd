@@ -68,7 +68,7 @@ func build_visual() -> void:
 		part(sphere(0.4), Vector3(0, radius * 1.4, 0.2), Color(0.3, 0.55, 0.2), Vector3(1, 0.3, 1), body)
 	shadow = MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = 3.5; cm.bottom_radius = 3.5; cm.height = 0.04
-	shadow.mesh = cm
+	if not FxModels._HL: shadow.mesh = cm
 	shadow.material_override = mat(Color(0.1, 0.3, 0.05, 0.45), true)
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shadow.top_level = true
@@ -76,7 +76,7 @@ func build_visual() -> void:
 	add_child(shadow)
 	steam_ring = MeshInstance3D.new()
 	var tm2 := TorusMesh.new(); tm2.inner_radius = 0.9; tm2.outer_radius = 1.0; tm2.rings = 48
-	steam_ring.mesh = tm2
+	if not FxModels._HL: steam_ring.mesh = tm2
 	steam_ring.material_override = mat(Color(0.9, 1.0, 0.9, 0.6), true)
 	steam_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	steam_ring.top_level = true

@@ -17,7 +17,9 @@ func _ready() -> void:
 		add_child(f.build_grill(size))
 	else:
 		var box := BoxMesh.new(); box.size = Vector3(size.x, 0.12, size.y)
-		var mi := MeshInstance3D.new(); mi.mesh = box; mi.position.y = 0.06
+		var mi := MeshInstance3D.new()
+		if not FxModels._HL: mi.mesh = box
+		mi.position.y = 0.06
 		glow = StandardMaterial3D.new()
 		glow.albedo_color = Color(0.25, 0.2, 0.2)
 		glow.emission_enabled = true
@@ -26,7 +28,8 @@ func _ready() -> void:
 		add_child(mi)
 		for i in 5:
 			var bar := BoxMesh.new(); bar.size = Vector3(size.x * 0.95, 0.03, 0.06)
-			var b := MeshInstance3D.new(); b.mesh = bar
+			var b := MeshInstance3D.new()
+			if not FxModels._HL: b.mesh = bar
 			b.position = Vector3(0, 0.14, -size.y * 0.4 + i * size.y * 0.2)
 			var bm := StandardMaterial3D.new(); bm.albedo_color = Color(0.1, 0.1, 0.1)
 			b.material_override = bm

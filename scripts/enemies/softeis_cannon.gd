@@ -32,13 +32,14 @@ func _ready() -> void:
 func _fallback() -> void:
 	var base := MeshInstance3D.new()
 	var bm := BoxMesh.new(); bm.size = Vector3(1.0, 1.2, 1.0)
-	base.mesh = bm; base.position.y = 0.6
+	if not FxModels._HL: base.mesh = bm
+	base.position.y = 0.6
 	var m1 := StandardMaterial3D.new(); m1.albedo_color = Color(0.9, 0.9, 0.95)
 	base.material_override = m1
 	add_child(base)
 	var barrel := MeshInstance3D.new()
 	var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.24; cy.height = 0.9
-	barrel.mesh = cy
+	if not FxModels._HL: barrel.mesh = cy
 	barrel.rotation.x = -PI / 2
 	barrel.position = Vector3(0, 0.15, -0.45)
 	nozzle_mat = StandardMaterial3D.new(); nozzle_mat.albedo_color = Color(1.0, 0.7, 0.8)
@@ -46,7 +47,7 @@ func _fallback() -> void:
 	barrel.material_override = nozzle_mat
 	head.add_child(barrel)
 	var swirl := MeshInstance3D.new()
-	swirl.mesh = EB.sphere(0.35)
+	if not FxModels._HL: swirl.mesh = EB.sphere(0.35)
 	swirl.position.y = 0.45
 	var m2 := StandardMaterial3D.new(); m2.albedo_color = Color(1.0, 0.85, 0.9)
 	swirl.material_override = m2

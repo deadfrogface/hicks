@@ -26,7 +26,7 @@ func _ready() -> void:
 		_fallback()
 	strip = MeshInstance3D.new()
 	var bm := BoxMesh.new(); bm.size = Vector3(WID, 0.02, LEN)
-	strip.mesh = bm
+	if not FxModels._HL: strip.mesh = bm
 	strip.position = Vector3(0, 0.03, -LEN * 0.5)
 	strip_mat = StandardMaterial3D.new()
 	strip_mat.albedo_color = Color(1, 0.2, 0.1, 0.35)
@@ -41,18 +41,24 @@ func _fallback() -> void:
 	var cols := [Color(0.9, 0.2, 0.2), Color(1, 0.85, 0.3)]
 	for x in [-0.8, 0.8]:
 		var pole := CylinderMesh.new(); pole.top_radius = 0.06; pole.bottom_radius = 0.06; pole.height = 2.6
-		var p := MeshInstance3D.new(); p.mesh = pole; p.position = Vector3(x, 1.3, 0)
+		var p := MeshInstance3D.new()
+		if not FxModels._HL: p.mesh = pole
+		p.position = Vector3(x, 1.3, 0)
 		var pm := StandardMaterial3D.new(); pm.albedo_color = Color(0.4, 0.25, 0.15)
 		p.material_override = pm
 		pivot.add_child(p)
 	for i in 4:
 		var roof := BoxMesh.new(); roof.size = Vector3(0.45, 0.08, 1.4)
-		var r := MeshInstance3D.new(); r.mesh = roof; r.position = Vector3(-0.68 + i * 0.45, 2.65, 0)
+		var r := MeshInstance3D.new()
+		if not FxModels._HL: r.mesh = roof
+		r.position = Vector3(-0.68 + i * 0.45, 2.65, 0)
 		var rm := StandardMaterial3D.new(); rm.albedo_color = cols[i % 2]
 		r.material_override = rm
 		pivot.add_child(r)
 	var counter := BoxMesh.new(); counter.size = Vector3(1.8, 0.9, 0.7)
-	var c := MeshInstance3D.new(); c.mesh = counter; c.position = Vector3(0, 0.45, 0)
+	var c := MeshInstance3D.new()
+	if not FxModels._HL: c.mesh = counter
+	c.position = Vector3(0, 0.45, 0)
 	var cm := StandardMaterial3D.new(); cm.albedo_color = Color(0.55, 0.35, 0.2)
 	c.material_override = cm
 	pivot.add_child(c)

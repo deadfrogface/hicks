@@ -37,7 +37,7 @@ func build_visual() -> void:
 	aura = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = AURA_R; cm.bottom_radius = AURA_R; cm.height = 0.03
-	aura.mesh = cm
+	if not FxModels._HL: aura.mesh = cm
 	aura.material_override = mat(Color(0.5, 1.0, 0.85, 0.18), true)
 	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	aura.top_level = true

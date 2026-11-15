@@ -20,7 +20,7 @@ func _ready() -> void:
 	global_position = Vector3(to.x, 0.0, to.z)
 	marker = MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = R; cm.bottom_radius = R; cm.height = 0.02
-	marker.mesh = cm
+	if not FxModels._HL: marker.mesh = cm
 	var mm := StandardMaterial3D.new()
 	mm.albedo_color = Color(1.0, 0.75, 0.85, 0.4)
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -31,7 +31,8 @@ func _ready() -> void:
 	var f := EB.al("Fx")
 	if f and f.has_method("build_kugel_kumpel"): ball = f.build_kugel_kumpel([0.38, 0.55, 0.8][tier - 1], randi() % 6)
 	if not (ball is Node3D):
-		var gm := MeshInstance3D.new(); gm.mesh = EB.sphere(0.5)
+		var gm := MeshInstance3D.new()
+		if not FxModels._HL: gm.mesh = EB.sphere(0.5)
 		var sm := StandardMaterial3D.new(); sm.albedo_color = Color(1.0, 0.75, 0.82)
 		gm.material_override = sm
 		ball = gm

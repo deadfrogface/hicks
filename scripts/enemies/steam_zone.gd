@@ -19,7 +19,8 @@ func _ready() -> void:
 	else:
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new(); cm.top_radius = r; cm.bottom_radius = r; cm.height = 0.03; cm.radial_segments = 20
-		mi.mesh = cm; mi.position.y = 0.03
+		if not FxModels._HL: mi.mesh = cm
+		mi.position.y = 0.03
 		_mat = StandardMaterial3D.new()
 		_mat.albedo_color = Color(0.95, 0.6, 0.25, 0.5)
 		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
