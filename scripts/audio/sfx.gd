@@ -474,7 +474,15 @@ const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 ## newest boss wins. Kinds by script: suppenkasper -> sk (kueche), zausel -> zw + grill_master -> gm
 ## (nachtmarkt), eiskoenig -> ek (eisdiele); a boss outside its arena gets no layer.
 const MB_KINDS := {"suppenkasper.gd": "sk", "zausel.gd": "zw", "grill_master.gd": "gm", "eiskoenig.gd": "ek"}
-const MB_SLOTS := {"kueche": ["sk"], "night": ["zw", "gm"], "ice": ["ek"]}
+const MB_SLOTS := {"kueche": ["sk", "zh", "gs"], "night": ["zw", "gm", "zh", "gs"], "ice": ["ek", "zh", "gs"]}
+## Theme waves (waves.theme_wave(n, theme) / waves.wave_theme, Gegner): the same layer slot plays mb_zh_sN
+## (ZOMBIE-HORDE: dragging toms + groan drone + grumbling bassoon) or mb_gs_sN (GEISTERSTUNDE: theremin
+## glides + clock ticks + airy pad) while no mini boss claims it; starts on the bar after the wave stinger,
+## leaves on the bar after the next wave starts without a theme.
+const THEME_LAYER := {"zombies": "zh", "geister": "gs"}
+const THEME_LAYER_DELAY := 1.2      # s after the theme wave starts (stinger) before the layer may enter
+var _theme_layer := ""
+var _theme_t := 0.0
 const MB_INTRO_S := 2.6             # s after the boss appears (intro jingle) before the layer may start
 const MB_FADE_IN := 0.35
 const MB_FADE_OUT := 0.6
@@ -1635,6 +1643,7 @@ func music_boss_phase(phase: int, stinger: bool = true) -> void:
 
 func music_wave(wave: int) -> void:
 	_wave = maxi(wave, 1)
+	_theme_eval()
 	var st := _endless_stage_for(_wave)
 	if st != _endless_stage:
 		_endless_stage = st
@@ -2626,6 +2635,9 @@ func _mb_scan() -> void:
 			best_t = float(info[0])
 			best = info[1]
 			best_rage = e.get("is_raging") == true
+	if best == "" and _theme_layer != "":
+		best = _theme_layer
+		best_t = _theme_t - MB_INTRO_S + THEME_LAYER_DELAY
 	_mb_rage_on = best_rage and best == _mb_cur
 	for id in _mb_seen.keys():   # forget freed/dead ones
 		if not live.has(id):
@@ -2828,6 +2840,29 @@ func _gr_early_release(pos: Vector3) -> bool:
 		var tm = e.get("timer")
 		return e.get("state") == hold and (tm is float) and tm > 0.05
 	return false
+
+
+## waves.theme_wave(n, theme) (emitted right before music_wave(n) of the same wave).
+func _on_theme_wave(_n = 0, theme = "") -> void:
+	_theme_set(String(theme) if (theme is String or theme is StringName) else "")
+
+
+## Re-read waves.wave_theme (music_wave(n) runs for every wave; "" -> layer leaves on the next bar).
+func _theme_eval() -> void:
+	var g = _game_ref.get_ref() if _game_ref else null
+	var wv = g.get("waves") if (g is Node and is_instance_valid(g)) else null
+	var th = wv.get("wave_theme") if (wv is Node and is_instance_valid(wv)) else null
+	if th is String or th is StringName:
+		_theme_set(String(th))
+
+
+func _theme_set(theme: String) -> void:
+	var k: String = THEME_LAYER.get(theme, "")
+	if k == _theme_layer:
+		return
+	_theme_layer = k
+	_theme_t = Time.get_ticks_msec() / 1000.0
+	_mb_kick()
 
 
 ## ---- delayed one-shots (real time, keeps running while paused) ------------------------------
@@ -3598,9 +3633,14 @@ func _update_game_hooks(delta: float) -> void:
 			_tut_ref = weakref(tut)
 			_tut_step = -1
 			_tut_done = false
+	if g:
+		var wv = g.get("waves")
+		if wv is Node and is_instance_valid(wv) and wv.has_signal("theme_wave") and not wv.is_connected("theme_wave", _on_theme_wave):
+			wv.connect("theme_wave", _on_theme_wave)
 	if g == null or (_game_ref != null and _game_ref.get_ref() == g):
 		return
 	_game_ref = weakref(g)
+	_theme_layer = ""
 	_stinger_ok_after = Time.get_ticks_msec() / 1000.0 + ARENA_STINGER_QUIET
 	_stinger_pending = ""
 	for sn in CHAIN_SIGNALS:

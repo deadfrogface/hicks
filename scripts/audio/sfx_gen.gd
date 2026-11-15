@@ -236,7 +236,10 @@ const MUSIC_TRACKS := {
 	"mb_sk_s0": 2000, "mb_sk_s1": 1930, "mb_sk_s2": 1864, "mb_sk_s3": 1803, "mb_sk_s4": 1746, "mb_sk_s5": 1693, "mb_sk_s6": 1642,
 	"mb_zw_s0": 2000, "mb_zw_s1": 1930, "mb_zw_s2": 1864, "mb_zw_s3": 1803, "mb_zw_s4": 1746, "mb_zw_s5": 1693, "mb_zw_s6": 1642,
 	"mb_gm_s0": 2000, "mb_gm_s1": 1930, "mb_gm_s2": 1864, "mb_gm_s3": 1803, "mb_gm_s4": 1746, "mb_gm_s5": 1693, "mb_gm_s6": 1642,
-	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
+	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,
+	# theme-wave layers (same slot): mb_zh ZOMBIE-HORDE, mb_gs GEISTERSTUNDE
+	"mb_zh_s0": 2000, "mb_zh_s1": 1930, "mb_zh_s2": 1864, "mb_zh_s3": 1803, "mb_zh_s4": 1746, "mb_zh_s5": 1693, "mb_zh_s6": 1642,
+	"mb_gs_s0": 2000, "mb_gs_s1": 1930, "mb_gs_s2": 1864, "mb_gs_s3": 1803, "mb_gs_s4": 1746, "mb_gs_s5": 1693, "mb_gs_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
 	"versus_s0": 1879, "versus_s1": 1879, "versus_s2": 1879,   # versus duel music: 16th @ 176 BPM, s0 neutral / s1 lead / s2 match point
 	"versus_chili": 1879, "versus_water": 1879,
 	"stats_loop": 5600,   # game-over stats screen: STEP = one 8th @ ~118 BPM, 16 bars (~32.5 s), calm
@@ -4189,6 +4192,23 @@ func _song_mb(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, ki
 					if s % 2 == 1:
 						Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.05, 0.001, 0.02, 1.0, rng), 6500.0, 5500.0, 3000.0), bar_off + s * STEP, 0.06)
 				Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.3, 0.01, 0.12, 1.0, rng), 5200.0, 4200.0, 2500.0), bar_off + 14 * STEP, 0.07)
+			"zh":   # ZOMBIE-HORDE: dragging toms (1, 3 + late drag), low groan drone, bassoon grumbling down
+				for h in [[0, 0.3], [7, 0.12], [8, 0.26], [15, 0.1]]:
+					var at: int = bar_off + int(h[0]) * STEP
+					Synth.mix_wrap(out, Synth.sweep(0.32, 95.0, 55.0, 0, 0.004, 0.12), at, float(h[1]))
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.1, 0.002, 0.04, 0.6, rng), 260.0, 170.0, 220.0), at, float(h[1]) * 0.5)
+				Synth.mix_wrap(out, _zgroan(rng, float(STEP * 15) / Synth.RATE, Synth.midi_hz(r - 12), Synth.midi_hz(r - 12) * 0.97, Vector2(380, 850), Vector2(450, 950), 0.3, 0.3), bar_off, 0.12)
+				var gr: Array = [12, 11, 10, third + 7] if bar % 2 == 0 else [7, 6, 5, 3]
+				for q in 4:
+					Synth.mix_wrap(out, _bassoon(Synth.midi_hz(r + gr[q]), STEP * 3 - 150), bar_off + (q * 4 + 2) * STEP, 0.16)
+			"gs":   # GEISTERSTUNDE: theremin glides chord tone to chord tone, clock ticks, airy pad
+				var gl: Array = [[24, 24 + third], [24 + third, 31], [31, 36], [36, 31]][bar % 4]
+				Synth.mix_wrap(out, _glass(Synth.midi_hz(r + int(gl[0])), Synth.midi_hz(r + int(gl[1])), float(STEP * 16) / Synth.RATE, 0.25, 0.35), bar_off, 0.13)
+				for q in 4:   # tick-tock
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.02, 0.0005, 0.006, 1.0, rng), 3800.0 if q % 2 == 0 else 3000.0, 3000.0, 900.0), bar_off + q * 4 * STEP, 0.09)
+				Synth.mix_wrap(out, Synth.resonate(Synth.noise(float(STEP * 16) / Synth.RATE, 0.3, 0.5, 1.0, rng), 2200.0, 4200.0, 1500.0), bar_off, 0.05)
+				if bar % 4 == 0:
+					Synth.mix_wrap(out, _bell(Synth.midi_hz(r + 12), 1.2, 0.6), bar_off, 0.1)
 			"ek":
 				var tones := [r + 36, r + 36 + third, r + 43, r + 48]
 				var arp := [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 2]
