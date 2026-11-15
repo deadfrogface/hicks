@@ -15,7 +15,7 @@ var _bar_kick := 0.0
 var _sx: Node
 ## Attract-Parade: alle ~7 s laeuft ein Gegner hinter der Buehne durch und wird weggehickst.
 const PARADE := [["build_pretzel", "animate_pretzel"], ["build_popcorn_tuete", "animate_popcorn_tuete"], ["build_rutsch_kugel", "animate_rutsch_kugel"], ["build_laternen_geist", "animate_laternen_geist"], ["build_zausel", "animate_zausel"]]
-var _pz: Node3D
+var _pz = null   # untypisiert: kann freigegeben sein (is_instance_valid)
 var _pz_anim := ""
 var _pz_t := 0.0
 var _pz_next := 2.5
@@ -54,7 +54,7 @@ func _ready() -> void:
 	FxModels.box(self, "Ledge", Vector3(18, 1.0, 1.1), Vector3(0, 0.5, -3.0), FxModels.toon(Color(0.35, 0.16, 0.42)))
 	FxModels.box(self, "LedgeTrim", Vector3(18, 0.12, 0.12), Vector3(0, 1.0, -2.45), FxModels.toon(Color(1.0, 0.8, 0.2)))
 	for i in 4:
-		var f := FxModels.outline(FxModels.player(Fx.player_color(i)), 0.03)
+		var f: Node3D = Fx.build_player(i)
 		f.position = Vector3(-2.7 + i * 1.8, 0.0, 0.3 * (1 - abs(i - 1.5) / 1.5))
 		f.rotation.y = PI
 		add_child(f)
@@ -158,11 +158,11 @@ func _parade(d: float) -> void:
 			_hop[i] = 1.0
 			_next_hop[i] = randf_range(2.0, 4.0)
 			Fx._hicks_bubbles(_figs[i].global_position + Vector3.UP * 1.3, Fx.player_color(i))
-			var at := _pz.global_position + Vector3.UP * 0.8
+			var at: Vector3 = _pz.global_position + Vector3.UP * 0.8
 			if not FxModels._HL:
 				add_child(FxBurst3D.make(at, Fx.player_color(i), 16, 1.0, false))
 				add_child(FxBurst3D.ring(at, Fx.player_color(i), 2.5, 0.25))
-			var tw := _pz.create_tween()
+			var tw: Tween = _pz.create_tween()
 			tw.tween_property(_pz, "scale", Vector3(1.35, 0.6, 1.35), 0.08)
 			tw.tween_property(_pz, "scale", Vector3(0.01, 1.6, 0.01), 0.14)
 			tw.tween_callback(_pz.queue_free)

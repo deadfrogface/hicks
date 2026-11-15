@@ -495,24 +495,28 @@ func _flash3d(n: Node3D) -> void:
 	var nid := n.get_instance_id()
 	for m in meshes:
 		(m as MeshInstance3D).material_overlay = _flash_mat
-	get_tree().create_timer(0.08, true, false, true).timeout.connect(func():
-		var nn = instance_from_id(nid)
-		if nn != null and is_instance_valid(nn): nn.set_meta("fx_flashing", false)
-		for m in meshes:
-			if is_instance_valid(m):
-				(m as MeshInstance3D).material_overlay = null)
+	get_tree().create_timer(0.08, true, false, true).timeout.connect(_flash3d_end.bind(nid, meshes))
+
+func _flash3d_end(nid: int, meshes: Array) -> void:
+	var nn = instance_from_id(nid)
+	if nn != null and is_instance_valid(nn): nn.set_meta("fx_flashing", false)
+	for m in meshes:
+		if is_instance_valid(m):
+			(m as MeshInstance3D).material_overlay = null
 
 ## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
-func build_player(pid: int) -> Node3D: return FxModels.outline(FxModels.friend(pid, player_color(pid)), 0.025)
+## Outline-Standard: FxModels.OL_CHAR/OL_PICK/OL_PROP/OL_BOSS, Tinte FxModels.INK (Eis: INK_ICE)
+func build_player(pid: int) -> Node3D: return FxModels.outline(FxModels.friend(pid, player_color(pid)), FxModels.OL_CHAR)
 ## Perf: haeufige Gegner-Modelle einmal bauen (Mesh-Merge + Outline kostet 5-11 ms) und dann nur klonen.
 ## Klone teilen Meshes/Materialien -> wer Materialien aendert (Elite/Rage), ruft vorher _unique_mats().
 var _tpl := {}
-func _cached(key: String, make: Callable) -> Node3D:
-	var t: Node3D = _tpl.get(key)
+## make: Name einer _mk_*-Methode (keine Lambdas)
+func _cached(key: String, make: StringName) -> Node3D:
+	var t = _tpl.get(key)
 	if t == null or not is_instance_valid(t):
-		t = make.call()
+		t = call(make)
 		_tpl[key] = t
-	return t.duplicate() as Node3D
+	return (t as Node3D).duplicate() as Node3D
 
 ## Materialien (und ArrayMesh-Surfaces) eines geklonten Modells instanzeigen machen
 ## Templates vorab bauen (Spielstart), damit der erste Spawn jedes Typs nicht ruckelt
@@ -541,17 +545,19 @@ static func _unique_mats(root: Node3D) -> void:
 				if sm: am.surface_set_material(si, sm.duplicate())
 			mi.mesh = am
 
-func build_bear() -> Node3D: return _cached("bear", func(): return FxModels.outline(FxModels.zombie(1), 0.025))   # Kotz-Zombie
-func build_ghost() -> Node3D: return _cached("ghost", func(): return FxModels.spook())   # Poltergeist (transparent, ohne Outline)
-func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), 0.05)   # Boss: Der untote Doenermann
+func build_bear() -> Node3D: return _cached("bear", &"_mk_bear")   # Kotz-Zombie
+func _mk_bear() -> Node3D: return FxModels.outline(FxModels.zombie(1), FxModels.OL_CHAR)
+func build_ghost() -> Node3D: return _cached("ghost", &"_mk_ghost")   # Poltergeist (transparent, ohne Outline)
+func _mk_ghost() -> Node3D: return FxModels.spook()
+func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), FxModels.OL_BOSS)   # Boss: Der untote Doenermann
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
-func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.025)
-func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), 0.025)
-func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), 0.03)
+func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), FxModels.OL_PICK)
+func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), FxModels.OL_PICK)
+func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), FxModels.OL_CHAR)
 func animate_pretzel(model: Node3D, state: int = 0, rage: int = 0) -> void:
 	FxModels.animate_pretzel(model, state, rage, _time)
 func build_grillmeister() -> Node3D:
-	var m := FxModels.grillmeister()
+	var m := FxModels.outline(FxModels.grillmeister(), FxModels.OL_CHAR)
 	var face := m.get_node_or_null("Body/Head/Face") as MeshInstance3D
 	if face: face.material_override = (face.material_override as Material).duplicate() if face.material_override else null
 	return m
@@ -562,15 +568,15 @@ func build_suppenkasper() -> Node3D:
 	var m := FxModels.suppenkasper()
 	var sp := m.get_node_or_null("Body/Slime") as MeshInstance3D
 	if sp and sp.material_override: sp.material_override = sp.material_override.duplicate()
-	return FxModels.outline(m, 0.035)
+	return FxModels.outline(m, FxModels.OL_CHAR)
 func animate_suppenkasper(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_suppenkasper(model, state, rage, _time)
-func build_soup_blob() -> Node3D: return FxModels.outline(FxModels.soup_blob(), 0.03)
+func build_soup_blob() -> Node3D: return FxModels.outline(FxModels.soup_blob(), FxModels.OL_PICK)
 func build_steam_zone(r: float = 1.8) -> Node3D: return _self_anim(FxModels.steam_zone(r), 0.0)
 ## Zuckerwatte-Zausel (Nachtmarkt W8/W23): tier 2 boss, 1 flocke; state 0/1/2, rage
 ## Laternen-Geist (Gegner 40ed6fc): Material-Duplikate pro Instanz (Glow/Lamp leuchten einzeln)
 func build_laternen_geist() -> Node3D:
-	var m := FxModels.outline(FxModels.laternen_geist(), 0.03)
+	var m := FxModels.outline(FxModels.laternen_geist(), FxModels.OL_CHAR)
 	for nm in ["Body/Glow", "Body/Lamp"]:
 		var mi := m.get_node_or_null(nm) as MeshInstance3D
 		if mi and mi.material_override:
@@ -610,11 +616,11 @@ func blink(from: Vector3, to: Vector3, col: Color = Color(1, 0.7, 0.25)) -> void
 	tw.tween_property(mi, "scale", Vector3(0.1, 0.1, ln), 0.25)
 	tw.chain().tween_callback(mi.queue_free)
 
-func build_popcorn_tuete() -> Node3D: return FxModels.outline(FxModels.popcorn_tuete(), 0.03)
+func build_popcorn_tuete() -> Node3D: return FxModels.outline(FxModels.popcorn_tuete(), FxModels.OL_CHAR)
 func animate_popcorn_tuete(model: Node3D, state: int = 0, fill: float = 1.0) -> void:
 	FxModels.animate_popcorn_tuete(model, state, fill, _time)
-func build_popcorn_korn() -> Node3D: return _self_anim(FxModels.outline(FxModels.popcorn_korn(), 0.025), 9.0)
-func build_rutsch_kugel() -> Node3D: return FxModels.outline(FxModels.rutsch_kugel(), 0.045, Color(0.05, 0.08, 0.25))
+func build_popcorn_korn() -> Node3D: return _self_anim(FxModels.outline(FxModels.popcorn_korn(), FxModels.OL_PICK), 9.0)
+func build_rutsch_kugel() -> Node3D: return FxModels.outline(FxModels.rutsch_kugel(), 0.045, FxModels.INK_ICE)
 func animate_rutsch_kugel(model: Node3D, state: int = 0, spin: float = 0.0) -> void:
 	FxModels.animate_rutsch_kugel(model, state, spin, _time)
 	if state != 2 or FxModels._HL or not model.is_inside_tree(): return
@@ -628,10 +634,10 @@ func animate_rutsch_kugel(model: Node3D, state: int = 0, spin: float = 0.0) -> v
 	_ice_trail((lp as Vector3) + d * 0.5, d)
 
 ## Zapfen-Moewe (Eisdiele): animate state 0 fliegen | 1 tell, flap 0..1; Eiszapfen (Spitze unten); Einschlag mit Frost-Ring r
-func build_zapfen_moewe() -> Node3D: return FxModels.outline(FxModels.zapfen_moewe(), 0.035, Color(0.05, 0.08, 0.22))
+func build_zapfen_moewe() -> Node3D: return FxModels.outline(FxModels.zapfen_moewe(), FxModels.OL_CHAR, FxModels.INK_ICE)
 func animate_zapfen_moewe(model: Node3D, state: int = 0, flap: float = 0.5) -> void:
 	FxModels.animate_zapfen_moewe(model, state, flap, _time)
-func build_eiszapfen() -> Node3D: return FxModels.outline(FxModels.eiszapfen(), 0.03, Color(0.05, 0.08, 0.25))
+func build_eiszapfen() -> Node3D: return FxModels.outline(FxModels.eiszapfen(), FxModels.OL_PICK, FxModels.INK_ICE)
 func zapfen_impact(pos: Vector3, r: float = 1.2) -> void:
 	var par := _fx_parent()
 	var gp := pos + Vector3.UP * 0.05
@@ -678,7 +684,7 @@ func _ice_trail(pos: Vector3, d: Vector3) -> void:
 	tw.tween_interval(2.2)
 	tw.tween_property(m, "albedo_color:a", 0.0, 1.2)
 	tw.parallel().tween_property(mi, "scale:x", 0.4, 1.2)
-func build_zausel(tier: int = 2) -> Node3D: return FxModels.outline(FxModels.zausel(tier), 0.03)
+func build_zausel(tier: int = 2) -> Node3D: return FxModels.outline(FxModels.zausel(tier), FxModels.OL_CHAR)
 func animate_zausel(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_zausel(model, state, rage, _time)
 func build_sticky_cloud(r: float = 2.4) -> Node3D: return _self_anim(FxModels.sticky_cloud(r), 0.35)
@@ -864,7 +870,7 @@ func build_eiskoenig() -> Node3D:
 	var m := FxModels.eiskoenig()
 	var g := m.get_node_or_null("Body/ArmR/Glob") as MeshInstance3D
 	if g and g.material_override: g.material_override = g.material_override.duplicate()
-	return FxModels.outline(m, 0.035)
+	return FxModels.outline(m, FxModels.OL_CHAR, FxModels.INK_ICE)
 func animate_eiskoenig(model: Node3D, state: int = 0, rage: float = 0.0) -> void:
 	FxModels.animate_eiskoenig(model, state, rage, _time)
 ## Frost-Bodenkreis: build_freeze_circle(r), animate_freeze_circle(m, charge 0..1, frozen); freeze_burst(pos, r) beim Zufrieren
@@ -886,13 +892,13 @@ func build_sausage() -> Node3D:
 	for i in 3:
 		var g := FxModels.box(r, "Mark%d" % i, Vector3(0.3, 0.03, 0.05), Vector3(0, -0.12 + i * 0.12, -0.13), FxModels.toon(Color(0.25, 0.1, 0.05)))
 		g.rotation.z = 0.5
-	return FxModels.outline(r, 0.02)
-func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), 0.03)
-func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.05)
-func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), 0.03)
+	return FxModels.outline(r, FxModels.OL_PICK)
+func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), FxModels.OL_PROP)
+func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.045)
+func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), FxModels.OL_PICK)
 func build_schild() -> Node3D: return FxModels.schild()
-func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
-func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), 0.025)
+func build_water() -> Node3D: return FxModels.outline(FxModels.water(), FxModels.OL_PICK)
+func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), FxModels.OL_PICK)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
 	m.set_script(_bullet_mega_script)
@@ -912,13 +918,13 @@ func build_arena_eisdiele(size: Vector2 = Vector2(32, 18)) -> Node3D:
 	return a
 ## Eisdiele-Gegner/Hazards (Gegner bindet an): Kugel-Kumpel rollt (r, flavor), Kanone (Kopf "Spin" drehen), Eisflaeche
 func build_kugel_kumpel(r: float = 0.6, flavor: int = -1) -> Node3D:
-	return FxModels.outline(FxModels.kugel_kumpel(r, flavor if flavor >= 0 else randi() % 6), 0.03)
+	return FxModels.outline(FxModels.kugel_kumpel(r, flavor if flavor >= 0 else randi() % 6), FxModels.OL_CHAR, FxModels.INK_ICE)
 func animate_kugel_kumpel(model: Node3D, roll_speed: float = 0.0, split: float = 0.0) -> void:
 	FxModels.animate_kugel_kumpel(model, roll_speed, split, _time, get_physics_process_delta_time())
-func build_softeis_kanone() -> Node3D: return FxModels.outline(FxModels.softeis_kanone(), 0.03)
+func build_softeis_kanone() -> Node3D: return FxModels.outline(FxModels.softeis_kanone(), FxModels.OL_CHAR, FxModels.INK_ICE)
 func build_softeis_cannon() -> Node3D: return build_softeis_kanone()
 func animate_softeis_cannon(model: Node3D, charge: float = 0.0) -> void: FxModels.animate_softeis_cannon(model, charge, _time)
-func build_softeis_blob() -> Node3D: return FxModels.outline(FxModels.softeis_blob(), 0.03)
+func build_softeis_blob() -> Node3D: return FxModels.outline(FxModels.softeis_blob(), FxModels.OL_PICK, FxModels.INK_ICE)
 ## size: float = Radius, Vector2 = Durchmesser x/z (Gegner ice_patch.gd)
 func build_ice_patch(size: Variant = 2.0) -> Node3D:
 	if size is Vector2:
@@ -930,13 +936,13 @@ func build_ice_patch(size: Variant = 2.0) -> Node3D:
 ## Kugel-Kumpel fuer scoop_buddy.gd: Modell sitzt im rollenden "ball" -> Gesicht gegenrotieren
 func build_scoop_buddy(tier: int = 3, color: Color = Color(1, 0.75, 0.82)) -> Node3D:
 	var r: float = [0.38, 0.55, 0.8][clampi(tier, 1, 3) - 1]
-	return FxModels.outline(FxModels.kugel_kumpel(r, 0, color), 0.03)
+	return FxModels.outline(FxModels.kugel_kumpel(r, 0, color), FxModels.OL_CHAR, FxModels.INK_ICE)
 func animate_scoop_buddy(model: Node3D, roll: float = 0.0, _tier: int = 3) -> void:
 	if not is_instance_valid(model): return
 	var face := model.get_node_or_null("Mouth") as Node3D
 	if face: face.rotation.x = roll
-func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), 0.03)
-func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), 0.03)
+func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), FxModels.OL_PROP)
+func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), FxModels.OL_PROP)
 ## Core-Hook Hicks-Kette
 func chain_bolt(pa: Vector3, pb: Vector3, col: Color = Color.WHITE) -> void:
 	chain_lightning(pa - Vector3.UP * 0.9, pb - Vector3.UP * 0.9, -1, -1, col)
@@ -991,20 +997,23 @@ func update_player(node: Node3D, heat: float, squash: float, alive: bool = true)
 		return
 	animate_player(node, int(node.get_meta("pid", 0)), heat, squash, alive)
 
-func build_hedgehog() -> Node3D: return _cached("hedgehog", func(): return FxModels.outline(FxModels.hedgehog()))
+func build_hedgehog() -> Node3D: return _cached("hedgehog", &"_mk_hedgehog")
+func _mk_hedgehog() -> Node3D: return FxModels.outline(FxModels.hedgehog(), FxModels.OL_CHAR)
 func animate_hedgehog(model: Node3D, rolling: bool) -> void:
 	FxModels.animate_hedgehog(model, rolling, _time)
 func build_frog() -> Node3D:
-	return _cached("frog", func():
-		var m := FxModels.outline(FxModels.frog())
-		m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
-		return m)
-func build_llama() -> Node3D: return _cached("llama", func(): return FxModels.outline(FxModels.zombie(2), 0.025))   # Spuck-Zombie
-func build_mole() -> Node3D:
-	return _cached("mole", func():
-		var m := FxModels.outline(FxModels.zombie(3), 0.025)   # Grab-Zombie (kriecht aus dem Boden)
-		m.set_script(load("res://scripts/fx/mole_anim.gd"))
-		return m)
+	return _cached("frog", &"_mk_frog")
+func _mk_frog() -> Node3D:
+	var m := FxModels.outline(FxModels.frog(), FxModels.OL_CHAR)
+	m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
+	return m
+func build_llama() -> Node3D: return _cached("llama", &"_mk_llama")   # Spuck-Zombie
+func _mk_llama() -> Node3D: return FxModels.outline(FxModels.zombie(2), FxModels.OL_CHAR)
+func build_mole() -> Node3D: return _cached("mole", &"_mk_mole")
+func _mk_mole() -> Node3D:
+	var m := FxModels.outline(FxModels.zombie(3), FxModels.OL_CHAR)   # Grab-Zombie (kriecht aus dem Boden)
+	m.set_script(load("res://scripts/fx/mole_anim.gd"))
+	return m
 ## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
 func build_title_scene() -> Node3D:
 	var n := Node3D.new()
@@ -1013,7 +1022,7 @@ func build_title_scene() -> Node3D:
 	return n
 ## Boss W15 "Wasabi-Wal". animate(model, mouth 0..1, boss_phase): Maul/Sog; Dampf liest phase/steam_r vom Gegner
 func build_wasabi_whale(radius: float = 3.2) -> Node3D:
-	return FxModels.outline(FxModels.wasabi_whale(radius), 0.06)
+	return FxModels.outline(FxModels.wasabi_whale(radius), FxModels.OL_BOSS)
 func animate_wasabi_whale(model: Node3D, mouth: float = 0.0, boss_phase: int = 1) -> void:
 	var steam := 0.0
 	var suck := mouth
@@ -1029,7 +1038,7 @@ func animate_wasabi_whale(model: Node3D, mouth: float = 0.0, boss_phase: int = 1
 			suck = minf(mouth, 0.09)
 	FxModels.animate_wasabi_whale(model, suck, steam, _time, boss_phase)
 func build_mint_ghost() -> Node3D:
-	var m := FxModels.outline(FxModels.mint_ghost())
+	var m := FxModels.outline(FxModels.mint_ghost(), FxModels.OL_CHAR)
 	m.set_script(load("res://scripts/fx/mint_anim.gd"))
 	return m
 func animate_mint_ghost(model: Node3D) -> void:
@@ -2291,7 +2300,7 @@ func build_spit_glob() -> Node3D:
 	root.name = "SpitGlob"
 	var body := FxModels.sphere(root, "Glob", 0.3, Vector3.ZERO, FxModels.toon(SPIT_COL), Vector3(1.0, 0.85, 1.15))
 	FxModels.sphere(body, "Shine", 0.09, Vector3(-0.12, 0.14, -0.1), FxModels.mat(Color(1, 1, 1), 0.1, 0.6))
-	FxModels.outline(root, 0.03)
+	FxModels.outline(root, FxModels.OL_PICK)
 	if DisplayServer.get_name() != "headless":
 		var p := CPUParticles3D.new()
 		p.name = "Trail"
@@ -2386,9 +2395,7 @@ func victory(dur: float = 6.0) -> void:
 	layer.add_child(p2)
 	p2.emitting = true
 	var tm := get_tree().create_timer(dur, true, false, true)
-	tm.timeout.connect(func():
-		if is_instance_valid(p2):
-			p2.emitting = false)
+	tm.timeout.connect(_stop_emit.bind(p2))
 	get_tree().create_timer(dur + p2.lifetime + 0.2, true, false, true).timeout.connect(layer.queue_free)
 
 ## Versus-Power-up am Spieler: Schild-Blase / Turbo-Funken.
@@ -2546,3 +2553,8 @@ func _night_lamps() -> void:
 		l.omni_range = 5.5
 		l.shadow_enabled = false
 		pn.add_child(l)
+
+## Partikel-Emitter stoppen (Timer-Callback, gebunden statt Lambda)
+func _stop_emit(p) -> void:
+	if is_instance_valid(p) and p is CPUParticles3D:
+		(p as CPUParticles3D).emitting = false

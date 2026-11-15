@@ -4,6 +4,13 @@ extends RefCounted
 ## Einheit: 1 = 1 m. Figuren stehen auf y=0, schauen nach -Z.
 
 const OUTLINE := Color(0.06, 0.03, 0.08)
+## Outline-Standard (Inverted Hull): eine Tinte, wenige Breiten. Fx.build_* nutzt nur diese.
+const INK := Color(0.08, 0.04, 0.1)        # dunkles Lila-Navy fuer alles
+const INK_ICE := Color(0.05, 0.08, 0.22)   # Eisdiele-Gegner (kaltes Navy)
+const OL_CHAR := 0.035    # Spieler, Gegner, Minibosse
+const OL_PICK := 0.03     # Pickups, Geschosse, Kleinkram
+const OL_PROP := 0.035    # Arena-Props, Deckung, Buden
+const OL_BOSS := 0.055    # Bosse (Mesh-Skalierung > 2)
 
 static func mat(c: Color, rough := 0.6, emit := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -15,6 +22,19 @@ static func mat(c: Color, rough := 0.6, emit := 0.0) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = emit
+	return m
+
+## Gesichts-Details (Augen, Pupillen, Mund, Zaehne, Wunden, Leucht-Augen): toon-los und OHNE Outline,
+## sonst frisst die Hull winzige Kugeln (Pupille r 0.02 + 0.035 Outline = schwarzer Klecks).
+static func detail(c: Color, rough := 0.5, emit := 0.0) -> StandardMaterial3D:
+	var m := mat(c, rough, emit)
+	m.set_meta("no_ol", true)
+	return m
+
+## Toon ohne Outline (Nase/Brauen auf dem Gesicht: Hull wuerde Ringe quer uebers Gesicht ziehen)
+static func toon_detail(c: Color) -> StandardMaterial3D:
+	var m := toon(c)
+	m.set_meta("no_ol", true)
 	return m
 
 static func toon(c: Color) -> StandardMaterial3D:
@@ -32,7 +52,7 @@ static func _mat_key(m: Material) -> String:
 	var b := m as BaseMaterial3D
 	if b == null or b.albedo_texture != null or b.vertex_color_use_as_albedo:
 		return ""
-	return str(b.transparency) + "|%d|%s|%.2f|%.1f|%.1f|%d|%d|%d|%d" % [int(b.emission_enabled), b.emission.to_html(), b.emission_energy_multiplier, b.roughness, b.metallic, b.diffuse_mode, b.specular_mode, b.shading_mode, int(b.rim_enabled)]
+	return str(b.transparency) + ("|D" if b.has_meta("no_ol") else "") + "|%d|%s|%.2f|%.1f|%.1f|%d|%d|%d|%d" % [int(b.emission_enabled), b.emission.to_html(), b.emission_energy_multiplier, b.roughness, b.metallic, b.diffuse_mode, b.specular_mode, b.shading_mode, int(b.rim_enabled)]
 
 ## Farbe wandert in Vertex-Colors -> 1 Surface pro Material-Klasse statt pro Farbe
 static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
@@ -52,6 +72,8 @@ static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
 			mm.vertex_color_use_as_albedo = true
 			mm.albedo_color = Color.WHITE
 			mm.next_pass = null
+			if mi.material_override.has_meta("no_ol"):
+				mm.set_meta("no_ol", true)
 			groups[k] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "m": mm}
 			order.append(k)
 		var g: Dictionary = groups[k]
@@ -138,7 +160,7 @@ static func merge_tree(root: Node3D) -> Node3D:
 
 ## Toon-Outline (Inverted Hull) fuer alle opaken Meshes eines Modells
 static var _outline_mats := {}
-static func outline(root: Node3D, w: float = 0.035, c: Color = Color(0.08, 0.04, 0.1), force := false) -> Node3D:
+static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := false) -> Node3D:
 	var key := "%.3f%s" % [w, c.to_html()]
 	if not _outline_mats.has(key):
 		var o := StandardMaterial3D.new()
@@ -158,11 +180,11 @@ static func outline(root: Node3D, w: float = 0.035, c: Color = Color(0.08, 0.04,
 		if mi.material_override == null and mi.mesh is ArrayMesh:
 			for si in mi.mesh.get_surface_count():
 				var sm := mi.mesh.surface_get_material(si) as BaseMaterial3D
-				if sm and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and sm.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (sm.next_pass == null or force):
+				if sm and not sm.has_meta("no_ol") and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and sm.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (sm.next_pass == null or force):
 					sm.next_pass = om
 			continue
 		var m := mi.material_override as BaseMaterial3D
-		if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		if m == null or m.has_meta("no_ol") or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			continue
 		if m.next_pass == null or force:
 			m.next_pass = om
@@ -1036,7 +1058,7 @@ static func eisdiele(rect: Rect2) -> Node3D:
 		qm.material = smat
 		snow.mesh = qm
 		root.add_child(snow)
-	merge_tree(root)
+	outline(root, OL_PROP)   # merged + Outline wie alle Props
 	return root
 
 ## Kugel-Kumpel (Gegner): rollende Eiskugel mit Gesicht, flavor 0..5, teilt sich (r = Radius)
@@ -1185,7 +1207,8 @@ static func nachtmarkt(rect: Rect2) -> Node3D:
 	for col: Color in lam:
 		lam_m.append(mat(col, 0.4, 2.2))
 	var cord := mat(Color(0.08, 0.06, 0.06))
-	var runs := [[Vector3(c.x, 3.4, rect.position.y - 0.4), size.x, 0.0], [Vector3(c.x, 3.4, rect.end.y + 0.4), size.x, 0.0], [Vector3(rect.position.x - 0.4, 3.4, c.y), size.y, PI / 2], [Vector3(rect.end.x + 0.4, 3.4, c.y), size.y, PI / 2]]
+	# Keine Kette an der Vorderbande (rect.end.y): die haengt zwischen Kamera und Feld und verdeckt den unteren Bildrand
+	var runs := [[Vector3(c.x, 3.4, rect.position.y - 0.4), size.x, 0.0], [Vector3(rect.position.x - 0.4, 3.4, c.y), size.y, PI / 2], [Vector3(rect.end.x + 0.4, 3.4, c.y), size.y, PI / 2]]
 	for r in runs.size():
 		var ls := Node3D.new()
 		ls.name = "LString%d" % r
@@ -1218,7 +1241,7 @@ static func nachtmarkt(rect: Rect2) -> Node3D:
 	# Grill-Glut an der Grill-Bude (Funken)
 	var grill: Node3D = root.get_node("Stall6")
 	root.add_child(_steam(grill.position + Vector3(0, 1.4, 0)))
-	merge_tree(root)
+	outline(root, OL_PROP)   # merged + Outline wie alle Props
 	return root
 
 ## Alberne Kantine um/auf ein Rect2 (x/z, Meter). Ohne Licht/Env (macht Core).
@@ -1345,7 +1368,7 @@ static func _props(root: Node3D, rect: Rect2) -> void:
 		holder.position = Vector3(c.x + v.x * rect.size.x, 0, c.y + v.y * rect.size.y)
 		holder.rotation.y = randf() * TAU
 		var m := chili_crate() if kind == "crate" else water_barrel()
-		holder.add_child(outline(m, 0.03))
+		holder.add_child(outline(m, OL_PROP))
 		holder.set_script(ps)
 		holder.set("kind", kind)
 		root.add_child(holder)
@@ -2786,7 +2809,7 @@ static func humanoid(o: Dictionary) -> Node3D:
 	if zombie:
 		# zerrissenes Hemd: Hautflecken + Rippen-Riss
 		sphere(torso, "Rip", 0.09 * s, Vector3(-0.1 * s, 0.4 * s, -0.15 * s * (1.0 + fat * 0.6)), skin, Vector3(1.4, 1, 0.5))
-		sphere(torso, "Wound", 0.05 * s, Vector3(0.09 * s, 0.25 * s, -0.16 * s * (1.0 + fat * 0.6)), mat(Color(0.45, 0.05, 0.08), 0.6))
+		sphere(torso, "Wound", 0.05 * s, Vector3(0.09 * s, 0.25 * s, -0.16 * s * (1.0 + fat * 0.6)), detail(Color(0.45, 0.05, 0.08), 0.6))
 	var neck := _pivot(torso, "Neck", Vector3(0, 0.66 * s, 0))
 	cap(torso, "NeckMesh", 0.06 * s, 0.14 * s, Vector3(0, 0.69 * s, 0), skin)
 	var head := _pivot(neck, "Head", Vector3(0, 0.2 * s, 0))
@@ -2794,26 +2817,27 @@ static func humanoid(o: Dictionary) -> Node3D:
 	face.name = "Face"
 	sphere(head, "EarL", 0.05 * s, Vector3(-0.18 * s, 0, 0.01), skin, Vector3(0.5, 1, 0.8))
 	sphere(head, "EarR", 0.05 * s, Vector3(0.18 * s, 0, 0.01), skin, Vector3(0.5, 1, 0.8))
-	sphere(head, "NoseTip", 0.035 * s, Vector3(0, -0.01 * s, -0.19 * s), skin)
+	sphere(head, "NoseTip", 0.035 * s, Vector3(0, -0.01 * s, -0.19 * s), toon_detail(skin_c))
 	# Augen
 	if zombie:
-		var glow := mat(Color(1.0, 0.95, 0.3), 0.3, 2.5)
-		var sock := mat(Color(0.15, 0.12, 0.1), 0.9)
+		var glow := detail(Color(1.0, 0.95, 0.3), 0.3, 2.5)
+		var sock := detail(Color(0.15, 0.12, 0.1), 0.9)
 		for side: float in [-1.0, 1.0]:
 			sphere(head, "Sock%d" % int(side), 0.05 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.155 * s), sock)
 			sphere(head, "Glow%d" % int(side), 0.028 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.185 * s), glow)
 	else:
-		var white := mat(Color.WHITE, 0.3)
-		var black := mat(OUTLINE, 0.2)
+		var white := detail(Color.WHITE, 0.3)
+		var black := detail(OUTLINE, 0.2)
+		var brow_m := toon_detail(o.get("hair", Color(0.2, 0.12, 0.08)))
 		for side: float in [-1.0, 1.0]:
 			var e := sphere(head, "Eye%d" % int(side), 0.042 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.16 * s), white)
 			sphere(e, "Pupil", 0.022 * s, Vector3(0, 0, -0.03 * s), black)
-			var brow := box(head, "Brow%d" % int(side), Vector3(0.08, 0.02, 0.02) * s, Vector3(side * 0.075 * s, 0.1 * s, -0.175 * s), hair)
+			var brow := box(head, "Brow%d" % int(side), Vector3(0.08, 0.02, 0.02) * s, Vector3(side * 0.075 * s, 0.1 * s, -0.175 * s), brow_m)
 			brow.rotation.z = side * 0.12
-	var mouth := box(head, "Mouth", Vector3(0.09, 0.025, 0.02) * s, Vector3(0, -0.08 * s, -0.178 * s), mat(Color(0.25, 0.05, 0.06), 0.6))
+	var mouth := box(head, "Mouth", Vector3(0.09, 0.025, 0.02) * s, Vector3(0, -0.08 * s, -0.178 * s), detail(Color(0.25, 0.05, 0.06), 0.6))
 	mouth.name = "Mouth"
 	if zombie:
-		box(head, "Teeth", Vector3(0.07, 0.015, 0.01) * s, Vector3(0, -0.065 * s, -0.19 * s), mat(Color(0.9, 0.88, 0.7), 0.5))
+		box(head, "Teeth", Vector3(0.07, 0.015, 0.01) * s, Vector3(0, -0.065 * s, -0.19 * s), detail(Color(0.9, 0.88, 0.7), 0.5))
 	# Haare / Kopfbedeckung
 	match int(o.get("hair_style", 0)):
 		0:  # kurz
@@ -2953,7 +2977,7 @@ static func doener_boss(radius := 3.0) -> Node3D:
 	var apron := box(torso, "Apron", Vector3(0.5, 0.55, 0.04) * s, Vector3(0, 0.22 * s, -0.36 * s), toon(Color(0.98, 0.98, 0.96)))
 	apron.rotation.x = 0.12
 	for k in 4:
-		sphere(torso, "Sauce%d" % k, 0.04 * s, Vector3((k - 1.5) * 0.09 * s, (0.1 + 0.07 * (k % 2)) * s, -0.39 * s), mat(Color(0.75, 0.08, 0.05) if k % 2 == 0 else Color(0.95, 0.95, 0.85), 0.7))
+		sphere(torso, "Sauce%d" % k, 0.04 * s, Vector3((k - 1.5) * 0.09 * s, (0.1 + 0.07 * (k % 2)) * s, -0.39 * s), detail(Color(0.75, 0.08, 0.05) if k % 2 == 0 else Color(0.95, 0.95, 0.85), 0.7))
 	# Doenerspiess in der rechten Hand
 	var el := torso.get_node("ArmR/Elbow") as Node3D
 	var spit := Node3D.new()

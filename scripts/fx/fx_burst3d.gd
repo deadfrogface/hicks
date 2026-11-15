@@ -88,7 +88,7 @@ static func make(pos: Vector3, color: Color, n: int, power: float, smoke: bool) 
 	p.color_ramp = _grad(color)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.emitting = true
-	p.tree_exited.connect(func() -> void: FxBurst3D._dec())
+	p.tree_exited.connect(FxBurst3D._dec)
 	_autofree(p, p.lifetime + 0.3)
 	return p
 
@@ -111,12 +111,14 @@ static func ring(pos: Vector3, color: Color, radius: float, life := 0.4) -> Node
 	mi.position = pos + Vector3(0, 0.15, 0)
 	mi.scale = Vector3.ONE * 0.1
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.ready.connect(func():
-		var tw := mi.create_tween().set_parallel(true)
-		tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(m, "albedo_color:a", 0.0, life)
-		tw.chain().tween_callback(mi.queue_free))
+	mi.ready.connect(FxBurst3D._ring_go.bind(mi, m, radius, life))
 	return mi
+
+static func _ring_go(mi: MeshInstance3D, m: StandardMaterial3D, radius: float, life: float) -> void:
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(mi.queue_free)
 
 static func flash_light(pos: Vector3, color: Color, range_m: float) -> Node3D:
 	var l := OmniLight3D.new()
@@ -124,11 +126,13 @@ static func flash_light(pos: Vector3, color: Color, range_m: float) -> Node3D:
 	l.light_color = color
 	l.omni_range = range_m
 	l.light_energy = 4.0
-	l.ready.connect(func():
-		var tw := l.create_tween()
-		tw.tween_property(l, "light_energy", 0.0, 0.3)
-		tw.tween_callback(l.queue_free))
+	l.ready.connect(FxBurst3D._light_go.bind(l))
 	return l
+
+static func _light_go(l: OmniLight3D) -> void:
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.3)
+	tw.tween_callback(l.queue_free)
 
 static func pop_text(pos: Vector3, text: String, color: Color) -> Node3D:
 	var lb := Label3D.new()
@@ -141,11 +145,13 @@ static func pop_text(pos: Vector3, text: String, color: Color) -> Node3D:
 	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lb.no_depth_test = true
 	lb.position = pos + Vector3(randf_range(-0.2, 0.2), 1.4, 0)
-	lb.ready.connect(func():
-		lb.scale = Vector3.ONE * 1.6
-		var tw := lb.create_tween().set_parallel(true)
-		tw.tween_property(lb, "scale", Vector3.ONE, 0.12)
-		tw.tween_property(lb, "position:y", lb.position.y + 0.8, 0.7)
-		tw.tween_property(lb, "modulate:a", 0.0, 0.3).set_delay(0.4)
-		tw.chain().tween_callback(lb.queue_free))
+	lb.ready.connect(FxBurst3D._text_go.bind(lb))
 	return lb
+
+static func _text_go(lb: Label3D) -> void:
+	lb.scale = Vector3.ONE * 1.6
+	var tw := lb.create_tween().set_parallel(true)
+	tw.tween_property(lb, "scale", Vector3.ONE, 0.12)
+	tw.tween_property(lb, "position:y", lb.position.y + 0.8, 0.7)
+	tw.tween_property(lb, "modulate:a", 0.0, 0.3).set_delay(0.4)
+	tw.chain().tween_callback(lb.queue_free)
