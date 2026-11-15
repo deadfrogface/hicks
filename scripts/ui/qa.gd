@@ -26,7 +26,16 @@ func _process(delta: float) -> void:
 		var g := get_tree().get_first_node_in_group("game")
 		var views: int = g.split.views.size() if g and g.get("split") else -1
 		var hud := get_parent().get_node_or_null("HUD")
-		print("QA f=%d fps=%d nodes=%d players=%d views=%d enemies=%d wave=%s over=%s" % [frame, Engine.get_frames_per_second(), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), get_tree().get_nodes_in_group("players").size(), views, get_tree().get_nodes_in_group("enemies").size(), str(hud.get("wave") if hud else "?"), str(get_parent().get_node("GameOver").visible)])
+		var pup := 0
+		var eup := 0
+		var eupg := 0
+		for pl in get_tree().get_nodes_in_group("players"):
+			if pl is Node3D and (pl as Node3D).global_position.y > 0.8: pup += 1
+		for en in get_tree().get_nodes_in_group("enemies"):
+			if en is Node3D and (en as Node3D).global_position.y > 0.8:
+				eup += 1
+				if not ("fly" in String(en.name).to_lower() or en.get("flying") == true or en.is_in_group("flyers") or en.is_in_group("ghosts")): eupg += 1
+		print("QA f=%d fps=%d nodes=%d players=%d views=%d enemies=%d wave=%s over=%s pup=%d eup=%d eupg=%d" % [frame, Engine.get_frames_per_second(), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), get_tree().get_nodes_in_group("players").size(), views, get_tree().get_nodes_in_group("enemies").size(), str(hud.get("wave") if hud else "?"), str(get_parent().get_node("GameOver").visible), pup, eup, eupg])
 	if OS.get_environment("HICKS_QA") == "2" and frame % 600 == 0:
 		for e in get_tree().get_nodes_in_group("enemies"):
 			print("QA enemy ", e.name, " ", e.get_script().resource_path.get_file() if e.get_script() else "", " pos=", e.get("global_position"), " hp=", e.get("hp"))
