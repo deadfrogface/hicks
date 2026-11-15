@@ -1735,23 +1735,50 @@ func _bot_climb(pos: Vector3, goal: Vector3) -> Vector2:
 		return v.normalized() if v.length() > 0.05 else Vector2.ZERO
 	return Vector2.ZERO
 
+## Boss-Ringe (10 m/s, treffen nur |dy|<1) und Dönerspieß (trifft nur y < boss+1.6): kurz vorher springen.
+func _boss_jump_dodge(pos: Vector3) -> bool:
+	for bs in get_tree().get_nodes_in_group("bosses"):
+		if not (bs is Node3D and is_instance_valid(bs)):
+			continue
+		var bp: Vector3 = bs.global_position
+		var d := Vector2(pos.x - bp.x, pos.z - bp.z)
+		var dl := d.length()
+		var rg = bs.get("rings")
+		if rg is Array:
+			for r in rg:
+				if r is Array and r.size() > 0:
+					var gap := dl - float(r[0])
+					if gap > 1.0 and gap < 2.6 and absf(pos.y - bp.y) < 1.5:
+						return true
+		var sp = bs.get("spiess")
+		if sp is Node3D and is_instance_valid(sp) and dl < 11.5 and pos.y < bp.y + 1.0:
+			var arms := maxi(1, int(bs.get("spiess_arms")))
+			var sdir := signf(float(bs.get("spiess_dir")))
+			var ab := atan2(-d.x, -d.y)
+			for i in arms:
+				var gap := wrapf((ab - (float(bs.get("spiess_ang")) + i * TAU / arms)) * sdir, 0.0, TAU)
+				if gap > 0.08 and gap < 0.5:
+					return true
+	return false
+
 func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vector2, tgts: Array) -> void:
 	var dt := get_process_delta_time()
 	b["jcd"] = float(b.get("jcd", 0.0)) - dt
 	var g = _game_node()
-	if not (g and g.has_method("ground_height")) or b["jcd"] > 0.0:
+	if b["jcd"] > 0.0:
 		return
-	var here: float = g.ground_height(pos)
+	var hg: bool = g != null and g.has_method("ground_height")
+	var here: float = g.ground_height(pos) if hg else 0.0
 	if pos.y > here + 0.3:   # in der Luft
 		return
-	var want := false
+	var want := _boss_jump_dodge(pos)
 	for tg in tgts:
 		if tg is Node3D and is_instance_valid(tg) and tg != n:
 			var hd: float = tg.global_position.y - pos.y
 			var xz := Vector2(tg.global_position.x - pos.x, tg.global_position.z - pos.z).length()
 			if hd > 0.6 and xz < 5.0:
 				want = true
-	if mv.length() > 0.3:
+	if hg and mv.length() > 0.3:
 		var ahead: Vector3 = pos + Vector3(mv.x, 0, mv.y).normalized() * 1.2
 		var step: float = g.ground_height(ahead) - here
 		if step > 0.35 and step < 2.2:
