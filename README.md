@@ -2,6 +2,12 @@
 
 Chaotisches 3D-Top-Down-Twin-Stick-Spiel für 1–4 Spieler im Splitscreen (Godot 4.3). Du hast Schluckauf – und jeder Hicks ist ein Schuss. Chili beschleunigt den Hicks, Wasser kühlt und bremst ihn. Alle Grafik, Sounds und Musik sind per Code erzeugt.
 
+## Story
+
+Freitagabend im Scharf-Imbiss: Kemal, Lena, Jay und Olli wollen eigentlich nur Scharf-Döner essen. Kemal findet unterm Stehtisch eine Schrotflinte – da platzt ein Zombie durch die Tür. Kemal erschrickt so sehr, dass er hickst und abdrückt. Seitdem gilt: **Jeder Hicks ein Schuss.** Draußen warten Zombies, Geister und der untote Dönermann.
+
+Das Intro läuft beim ersten Start pro Session (X/Enter überspringt, `HICKS_NO_INTRO=1` schaltet es ab).
+
 ## Spielen
 
 Fertige Builds: `dist/HICKS_windows.zip` (HICKS.exe) und `dist/HICKS_linux.zip` (HICKS.x86_64). Entpacken, starten.
@@ -38,6 +44,8 @@ Die Waffe feuert nur beim Hicksen (automatisch im Rhythmus). Chili beschleunigt 
 - **Koop** – 2–4 Spieler, Wiederbeleben gefallener Mitspieler.
 - **Daily** – Tages-Seed mit einem Modifier pro Tag und eigener Highscore-Tabelle.
 - **Versus** – 2–4 Spieler im Hicks-Duell, Best of 5, kleine Arena mit Deckung und Power-ups (Turbo, Schild).
+
+Gegner u. a.: Schlurf-, Kotz-, Spuck- und Grab-Zombies, Poltergeister, Boss „Der untote Dönermann“. Die Schrotflinte streut eine Schrotgarbe (Schaden fällt mit der Distanz ab, Treffer stoßen zurück). Scharf-Döner heilt 35 HP, heizt aber ein.
 
 Wellen-Arenen rotieren: Küche (W1–5), Nachtmarkt (W6–10), Eisdiele (W11–15), mit Minibossen und Gold-Elites ab W12. Zwischen Wellen gibt's Perks.
 

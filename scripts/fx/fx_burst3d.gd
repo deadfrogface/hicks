@@ -10,13 +10,66 @@ static func _autofree(n: Node, t: float) -> void:
 	tm.timeout.connect(n.queue_free)
 	n.add_child(tm)
 
+## Perf: Mesh/Material/Kurve pro Variante einmal bauen statt pro Burst; Gradient pro Farbe cachen.
+## Max. MAX_LIVE gleichzeitige Bursts, darueber werden kleine Bursts verworfen bzw. Partikel reduziert.
+const MAX_LIVE := 48
+static var _live := 0
+static var _meshes := {}
+static var _curves := {}
+static var _grads := {}
+static var _mat: StandardMaterial3D
+
+static func _mesh(smoke: bool, power: float) -> SphereMesh:
+	var r := snappedf(0.12 * (2.5 if smoke else 1.0) * sqrt(power), 0.02)
+	var key := "%s%.2f" % [smoke, r]
+	if _meshes.has(key):
+		return _meshes[key]
+	if _mat == null:
+		_mat = StandardMaterial3D.new()
+		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat.vertex_color_use_as_albedo = true
+		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var m := SphereMesh.new()
+	m.radius = maxf(r, 0.04)
+	m.height = m.radius * 2.0
+	m.radial_segments = 6
+	m.rings = 3
+	m.material = _mat
+	_meshes[key] = m
+	return m
+
+static func _curve(smoke: bool) -> Curve:
+	if not _curves.has(smoke):
+		var curve := Curve.new()
+		curve.add_point(Vector2(0, 0.5 if smoke else 1.0))
+		curve.add_point(Vector2(1, 1.6 if smoke else 0.0))
+		_curves[smoke] = curve
+	return _curves[smoke]
+
+static func _grad(color: Color) -> Gradient:
+	var key := color.to_html()
+	if not _grads.has(key):
+		if _grads.size() > 96:
+			_grads.clear()
+		var g := Gradient.new()
+		g.set_color(0, color.lightened(0.4))
+		g.set_color(1, Color(color, 0.0))
+		_grads[key] = g
+	return _grads[key]
+
+static func _dec() -> void:
+	_live = maxi(0, _live - 1)
+
 static func make(pos: Vector3, color: Color, n: int, power: float, smoke: bool) -> Node3D:
-	if DisplayServer.get_name() == "headless":
-		# Dummy-Renderer kann keine Partikel-MultiMeshes -> leerer Platzhalter
+	if DisplayServer.get_name() == "headless" or (_live >= MAX_LIVE and n < 20):
+		# Dummy-Renderer bzw. Budget voll -> leerer Platzhalter
 		var dummy := Node3D.new()
 		dummy.position = pos
-		_autofree(dummy, 0.5)
+		_autofree(dummy, 0.1)
 		return dummy
+	if _live > MAX_LIVE / 2:
+		n = maxi(2, n / 2)
+	_live += 1
 	var p := CPUParticles3D.new()
 	p.position = pos + Vector3(0, 0.5, 0)
 	p.one_shot = true
@@ -30,36 +83,26 @@ static func make(pos: Vector3, color: Color, n: int, power: float, smoke: bool) 
 	p.initial_velocity_max = 8.0 * power * (0.4 if smoke else 1.0)
 	p.damping_min = 2.0
 	p.damping_max = 4.0
-	var m := SphereMesh.new()
-	m.radius = 0.12 * (2.5 if smoke else 1.0) * sqrt(power)
-	m.height = m.radius * 2.0
-	m.radial_segments = 8
-	m.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.material = mat
-	p.mesh = m
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.5 if smoke else 1.0))
-	curve.add_point(Vector2(1, 1.6 if smoke else 0.0))
-	p.scale_amount_curve = curve
-	var g := Gradient.new()
-	g.set_color(0, color.lightened(0.4))
-	g.set_color(1, Color(color, 0.0))
-	p.color_ramp = g
+	p.mesh = _mesh(smoke, power)
+	p.scale_amount_curve = _curve(smoke)
+	p.color_ramp = _grad(color)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.emitting = true
+	p.tree_exited.connect(func() -> void: FxBurst3D._dec())
 	_autofree(p, p.lifetime + 0.3)
 	return p
 
+static var _torus: TorusMesh
 static func ring(pos: Vector3, color: Color, radius: float, life := 0.4) -> Node3D:
 	var mi := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.85
-	t.outer_radius = 1.0
+	if _torus == null:
+		_torus = TorusMesh.new()
+		_torus.inner_radius = 0.85
+		_torus.outer_radius = 1.0
+		_torus.rings = 24
+		_torus.ring_segments = 6
 	if DisplayServer.get_name() != "headless":
-		mi.mesh = t
+		mi.mesh = _torus
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

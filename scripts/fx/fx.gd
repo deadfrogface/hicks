@@ -61,7 +61,7 @@ func _boss_arena(dt: float) -> void:
 		if r is float:
 			_floor_mat.set_shader_parameter("boss_r", r)
 	if is_instance_valid(_menu_label):
-		_menu_label.text = "ACHTUNG:\nZWERCHFELL\nim Krampf!\n\nKueche geschlossen" if target > 0.5 else _menu_text
+		_menu_label.text = "ACHTUNG:\nZOMBIE-\nALARM!\n\nImbiss geschlossen" if target > 0.5 else _menu_text
 		_menu_label.modulate = Color(1, 0.45, 0.4) if target > 0.5 else Color(0.95, 0.95, 0.9)
 
 # ---------------- Hit-Funken (Pool, feste Node-Anzahl) ----------------
@@ -482,21 +482,31 @@ func _flash3d(n: Node3D) -> void:
 		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_flash_mat.albedo_color = Color(1, 1, 1, 0.85)
 		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var meshes := n.find_children("*", "MeshInstance3D", true, false)
-	if n is MeshInstance3D:
-		meshes.append(n)
+	# Perf: Mesh-Liste pro Modell cachen (Treffer passieren sehr oft)
+	var meshes: Array = n.get_meta("fx_meshes") if n.has_meta("fx_meshes") else []
+	if meshes.is_empty() or not is_instance_valid(meshes[0]):
+		meshes = n.find_children("*", "MeshInstance3D", true, false)
+		if n is MeshInstance3D:
+			meshes.append(n)
+		n.set_meta("fx_meshes", meshes)
+	if n.get_meta("fx_flashing", false):
+		return
+	n.set_meta("fx_flashing", true)
+	var nid := n.get_instance_id()
 	for m in meshes:
 		(m as MeshInstance3D).material_overlay = _flash_mat
 	get_tree().create_timer(0.08, true, false, true).timeout.connect(func():
+		var nn = instance_from_id(nid)
+		if nn != null and is_instance_valid(nn): nn.set_meta("fx_flashing", false)
 		for m in meshes:
 			if is_instance_valid(m):
 				(m as MeshInstance3D).material_overlay = null)
 
 ## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
-func build_player(pid: int) -> Node3D: return FxModels.outline(FxModels.player(player_color(pid)), 0.03)
-func build_bear() -> Node3D: return FxModels.outline(FxModels.bear())
-func build_ghost() -> Node3D: return FxModels.outline(FxModels.ghost())
-func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.diaphragm(radius), 0.06)
+func build_player(pid: int) -> Node3D: return FxModels.outline(FxModels.friend(pid, player_color(pid)), 0.025)
+func build_bear() -> Node3D: return FxModels.outline(FxModels.zombie(1), 0.025)   # Kotz-Zombie
+func build_ghost() -> Node3D: return FxModels.spook()   # Poltergeist (transparent, ohne Outline)
+func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), 0.05)   # Boss: Der untote Doenermann
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
 func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.025)
 func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), 0.025)
@@ -830,6 +840,7 @@ func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxMode
 func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), 0.03)
 func build_schild() -> Node3D: return FxModels.schild()
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.025)
+func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), 0.025)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
 	m.set_script(_bullet_mega_script)
@@ -880,16 +891,25 @@ func chain_bolt(pa: Vector3, pb: Vector3, col: Color = Color.WHITE) -> void:
 
 ## Pro Frame aus _process aufrufen
 func animate_player(model: Node3D, pid: int, heat: float, squash: float, alive: bool = true) -> void:
-	FxModels.animate_player(model, player_color(pid), heat, squash, alive, _time)
+	if model and model.has_meta("humanoid"):
+		FxModels.animate_friend(model, player_color(pid), heat, squash, alive, _time)
+	else:
+		FxModels.animate_player(model, player_color(pid), heat, squash, alive, _time)
 func animate_ghost(model: Node3D, charge: float, dashing: bool) -> void:
 	FxModels.animate_ghost(model, charge, dashing, _time)
 func animate_bear(model: Node3D, cough: float) -> void:
+	if model and model.has_meta("humanoid"):
+		FxModels.animate_zombie(model, cough, _time)
+		return
 	var b := model.get_node_or_null("Body") as Node3D
 	if b:
 		var p := 1.0 + cough * 0.25 + sin(_time * 3.0) * 0.02
 		b.scale = Vector3(p, p, p)
 func animate_diaphragm(model: Node3D, rage: float) -> void:
-	FxModels.animate_diaphragm(model, rage, _time)
+	if model and model.has_meta("humanoid"):
+		FxModels.animate_doener_boss(model, rage, _time)
+	else:
+		FxModels.animate_diaphragm(model, rage, _time)
 func animate_pickup(model: Node3D) -> void:
 	FxModels.animate_pickup(model, _time)
 
@@ -926,9 +946,9 @@ func build_frog() -> Node3D:
 	var m := FxModels.outline(FxModels.frog())
 	m.scale = Vector3.ONE * 1.2  # Gegner-Radius 0.8
 	return m
-func build_llama() -> Node3D: return FxModels.outline(FxModels.llama())
+func build_llama() -> Node3D: return FxModels.outline(FxModels.zombie(2), 0.025)   # Spuck-Zombie
 func build_mole() -> Node3D:
-	var m := FxModels.outline(FxModels.mole())
+	var m := FxModels.outline(FxModels.zombie(3), 0.025)   # Grab-Zombie (kriecht aus dem Boden)
 	m.set_script(load("res://scripts/fx/mole_anim.gd"))
 	return m
 ## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
@@ -962,8 +982,13 @@ func animate_mint_ghost(model: Node3D) -> void:
 	FxModels.animate_mint_ghost(model, _time)
 func animate_mole(model: Node3D, dazed: bool) -> void:
 	FxModels.animate_mole(model, dazed, _time)
+	if model.has_meta("humanoid"):
+		FxModels.animate_zombie(model, 0.0, _time)
 func animate_llama(model: Node3D, back: float) -> void:
-	FxModels.animate_llama(model, back, _time)
+	if model and model.has_meta("humanoid"):
+		FxModels.animate_spitter(model, back, _time)
+	else:
+		FxModels.animate_llama(model, back, _time)
 func animate_frog(model: Node3D, open: float) -> void:
 	FxModels.animate_frog(model, open, _time)
 

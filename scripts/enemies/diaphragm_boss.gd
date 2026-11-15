@@ -1,5 +1,5 @@
 extends "res://scripts/enemies/enemy_base.gd"
-## Boss "Das Zwerchfell": riesige pulsierende Membran.
+## Boss "Der untote Dönermann": riesiger Zombie-Imbisswirt mit Dönerspieß (Modell: FxModels.doener_boss).
 ## Phasen: KRAMPF (Schockwellen-Ringe am Boden), EINATMEN (saugt Spieler an), AUSATMEN (Wolkenfaecher), Minions.
 const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
 const Tray := preload("res://scripts/enemies/falling_tray.gd")
@@ -24,6 +24,7 @@ var slam_from := Vector3.ZERO
 var slam_to := Vector3.ZERO
 var slam_hop := 0.0
 const SLAM_TIME := 1.1
+var boss_name := "DER UNTOTE DÖNERMANN"
 var boss_phase := 1        # 1: Krampf, 2: Saug-Phase, 3: Kantinen-Beben
 var quake_cd := 2.0
 var phase_pause := 0.0
@@ -33,7 +34,7 @@ func _init() -> void:
 	speed = 1.4
 	radius = 3.0
 	contact_damage = 1.5
-	color = Color(0.85, 0.3, 0.4)
+	color = Color(0.55, 0.7, 0.4)
 	score = 500
 
 func _ready() -> void:
@@ -130,7 +131,7 @@ func think(delta: float) -> Vector3:
 			if ptimer <= 0: _next_phase()
 			return move * 0.5
 		P.SLAM:
-			# HICKS! Das Zwerchfell springt auf einen Spieler und knallt auf den Boden.
+			# Der Dönermann springt auf einen Spieler und knallt auf den Boden.
 			var k := clampf(1.0 - ptimer / SLAM_TIME, 0.0, 1.0)
 			var pos := slam_from.lerp(slam_to, k)
 			global_position = Vector3(pos.x, global_position.y, pos.z)
@@ -142,7 +143,7 @@ func think(delta: float) -> Vector3:
 				fx_shake(18.0)
 				call_al("Fx", "explosion", [global_position, 4.0])
 				call_al("Inputs", "rumble_event_all", ["boss_stomp"])
-				call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "HICKS!", Color(1, 0.4, 0.5)])
+				call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "GRAAAH!", Color(0.7, 1, 0.4)])
 				sfx("explode")
 				for pl in alive_players():
 					if to_player(pl).length() < radius + 1.5:
@@ -343,4 +344,4 @@ func animate(_delta: float) -> void:
 	else:
 		mouth.scale = Vector3.ONE * (2.5 if phase in [P.INHALE, P.EXHALE] else 1.0)
 	var n := int(20.0 * hp / max_hp)
-	bar.text = "ZWERCHFELL\n" + "|".repeat(n) + ".".repeat(20 - n)
+	bar.text = "DÖNERMANN\n" + "|".repeat(n) + ".".repeat(20 - n)

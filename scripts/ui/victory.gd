@@ -70,7 +70,7 @@ func _draw() -> void:
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, Vector2(c.x - w / 2 + 5, c.y + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.6 * k))
 	draw_string(font, Vector2(c.x - w / 2, c.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Color("ffd94d").lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 9)), k))
-	var sub := "DAS ZWERCHFELL IST BESIEGT"
+	var sub := "DER UNTOTE DÖNERMANN IST BESIEGT"
 	var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 	draw_string(font, Vector2(c.x - sw / 2, c.y + 50), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(1, 1, 1, k))
 	var st := "SCORE %d    WELLE %d    COMBO %d    ZEIT %d:%02d" % [score, wave, combo, int(elapsed) / 60, int(elapsed) % 60]

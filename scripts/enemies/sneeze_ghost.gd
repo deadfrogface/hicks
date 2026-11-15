@@ -1,5 +1,5 @@
 extends "res://scripts/enemies/enemy_base.gd"
-## Niesgespenst: schwebt heran, blinzelt (Warnung), dann HATSCHI-Rammstoss.
+## Poltergeist (Modell spook()): schwebt heran, blinzelt (Warnung), dann BUUH-Rammstoss.
 enum S { FLOAT, WINDUP, DASH, RECOVER }
 var state := S.FLOAT
 var timer := 1.5

@@ -26,7 +26,7 @@ static func toon(c: Color) -> StandardMaterial3D:
 	return m
 
 ## Perf: statische Mesh-Kinder (ohne eigene Kinder) zu einem Mesh mit 1 Surface pro Material-Look verschmelzen
-const MERGE_SKIP := ["Stripes", "Leaf", "Ball", "Dome", "Glob", "Mouth", "Jaw", "Nose", "Gun", "Muzzle", "Flame", "Steam", "Spin", "Slime", "Lamp", "Stars"]
+const MERGE_SKIP := ["Stripes", "Leaf", "Ball", "Dome", "Glob", "Mouth", "Jaw", "Nose", "Gun", "Muzzle", "Flame", "Steam", "Spin", "Slime", "Lamp", "Stars", "Face", "Shirt", "Belly"]
 
 static func _mat_key(m: Material) -> String:
 	var b := m as BaseMaterial3D
@@ -176,8 +176,9 @@ static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Mate
 	var s := SphereMesh.new()
 	s.radius = r
 	s.height = r * 2.0
-	s.radial_segments = 24
-	s.rings = 12
+	# Perf: 16x8 statt 24x12 (halbe Vertices; mit Toon-Outline doppelt relevant)
+	s.radial_segments = 16 if r > 0.25 else 10
+	s.rings = 8 if r > 0.25 else 5
 	if not _HL:
 		mi.mesh = s  # Dummy-Renderer spammt sonst mesh_get_surface_count
 	mi.material_override = m
@@ -205,6 +206,8 @@ static func cyl(parent: Node3D, name: String, r_top: float, r_bot: float, h: flo
 	c.top_radius = r_top
 	c.bottom_radius = r_bot
 	c.height = h
+	c.radial_segments = 16 if maxf(r_top, r_bot) > 0.25 else 10
+	c.rings = 1
 	if not _HL:
 		mi.mesh = c  # Dummy-Renderer spammt sonst mesh_get_surface_count
 	mi.material_override = m
@@ -2582,4 +2585,488 @@ static func schild() -> Node3D:
 	var w := mat(Color(1, 1, 1), 0.2, 1.0)
 	box(spin, "CrossV", Vector3(0.08, 0.36, 0.1), Vector3.ZERO, w)
 	box(spin, "CrossH", Vector3(0.26, 0.08, 0.1), Vector3(0, 0.05, 0), w)
+	return root
+
+# =====================================================================
+# Humanoide Figuren: Doener-Freunde (Spieler), Zombies, Zombie-Boss, Geist
+# Rig: Rig/Hips/{LegL,LegR,Torso/{Neck/Head, ArmL, ArmR, Gun}}. Pivots sind Node3D,
+# damit merge_tree() die Gelenke erhaelt. Front = -Z, Fuesse auf y=0.
+# =====================================================================
+
+static func cap(parent: Node3D, name: String, r: float, h: float, pos: Vector3, m: Material, scale := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = maxf(h, r * 2.0)
+	c.radial_segments = 10
+	c.rings = 2
+	if not _HL:
+		mi.mesh = c
+	mi.material_override = m
+	mi.position = pos
+	mi.scale = scale
+	parent.add_child(mi)
+	return mi
+
+static func _pivot(parent: Node3D, name: String, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.name = name
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+## Ein Bein: Huefte -> Knie -> Schuh. Gibt den Huft-Pivot zurueck.
+static func _leg(hips: Node3D, name: String, x: float, s: float, pants: Material, shoe: Material, torn: bool, skin: Material) -> Node3D:
+	var leg := _pivot(hips, name, Vector3(x * s, 0, 0))
+	cap(leg, "Thigh", 0.095 * s, 0.5 * s, Vector3(0, -0.22 * s, 0), pants)
+	var knee := _pivot(leg, "Knee", Vector3(0, -0.44 * s, 0))
+	cap(knee, "Shin", 0.08 * s, 0.46 * s, Vector3(0, -0.2 * s, 0), skin if torn else pants)
+	box(knee, "Shoe", Vector3(0.15, 0.1, 0.27) * s, Vector3(0, -0.41 * s, -0.05 * s), shoe)
+	return leg
+
+## Ein Arm: Schulter -> Ellbogen -> Hand.
+static func _arm(torso: Node3D, name: String, x: float, s: float, sleeve: Material, skin: Material, short_sleeve: bool) -> Node3D:
+	var arm := _pivot(torso, name, Vector3(x * s, 0.56 * s, 0))
+	cap(arm, "Upper", 0.075 * s, 0.34 * s, Vector3(0, -0.14 * s, 0), sleeve)
+	var el := _pivot(arm, "Elbow", Vector3(0, -0.29 * s, 0))
+	cap(el, "Fore", 0.065 * s, 0.3 * s, Vector3(0, -0.12 * s, 0), skin if short_sleeve else sleeve)
+	sphere(el, "Hand", 0.075 * s, Vector3(0, -0.29 * s, 0), skin)
+	return arm
+
+## Grundfigur. o: skin, shirt, pants, shoe, hair (Color), hair_style 0..4, hat 0..3, s (Skalierung),
+## zombie (bool), fat (0..1), beard (bool), short_sleeve (bool)
+static func humanoid(o: Dictionary) -> Node3D:
+	var s: float = o.get("s", 1.0)
+	var zombie: bool = o.get("zombie", false)
+	var fat: float = o.get("fat", 0.0)
+	var root := Node3D.new()
+	root.name = "HumanModel"
+	root.set_meta("humanoid", true)
+	root.set_meta("zombie", zombie)
+	root.set_meta("hip_y", 0.92 * s)
+	_shadow(root, 0.45 * s * (1.0 + fat * 0.4))
+	var skin_c: Color = o.get("skin", Color(0.95, 0.76, 0.6))
+	var skin := toon(skin_c)
+	var shirt := toon(o.get("shirt", Color(0.8, 0.2, 0.2)))
+	var pants := toon(o.get("pants", Color(0.2, 0.25, 0.4)))
+	var shoe := toon(o.get("shoe", Color(0.12, 0.1, 0.12)))
+	var hair := toon(o.get("hair", Color(0.2, 0.12, 0.08)))
+	var rig := _pivot(root, "Rig", Vector3.ZERO)
+	var hips := _pivot(rig, "Hips", Vector3(0, 0.92 * s, 0))
+	_leg(hips, "LegL", -0.12 - fat * 0.04, s, pants, shoe, zombie, skin)
+	_leg(hips, "LegR", 0.12 + fat * 0.04, s, pants, shoe, zombie, skin)
+	var torso := _pivot(hips, "Torso", Vector3.ZERO)
+	box(torso, "Belt", Vector3(0.36 + fat * 0.2, 0.12, 0.22 + fat * 0.12) * s, Vector3(0, 0.04 * s, 0), pants)
+	var sh := cap(torso, "Shirt", 0.2 * s, 0.62 * s, Vector3(0, 0.34 * s, 0), shirt, Vector3(1.15 + fat * 0.6, 1.0, 0.78 + fat * 0.55))
+	sh.name = "Shirt"
+	if fat > 0.0:
+		sphere(torso, "Belly", 0.24 * s * (0.8 + fat), Vector3(0, 0.22 * s, -0.08 * s * (1.0 + fat)), shirt, Vector3(1.1, 0.95, 0.9))
+	if zombie:
+		# zerrissenes Hemd: Hautflecken + Rippen-Riss
+		sphere(torso, "Rip", 0.09 * s, Vector3(-0.1 * s, 0.4 * s, -0.15 * s * (1.0 + fat * 0.6)), skin, Vector3(1.4, 1, 0.5))
+		sphere(torso, "Wound", 0.05 * s, Vector3(0.09 * s, 0.25 * s, -0.16 * s * (1.0 + fat * 0.6)), mat(Color(0.45, 0.05, 0.08), 0.6))
+	var neck := _pivot(torso, "Neck", Vector3(0, 0.66 * s, 0))
+	cap(neck, "NeckMesh", 0.06 * s, 0.14 * s, Vector3(0, 0.03 * s, 0), skin)
+	var head := _pivot(neck, "Head", Vector3(0, 0.2 * s, 0))
+	var face := sphere(head, "Face", 0.19 * s, Vector3.ZERO, skin, Vector3(0.95, 1.05, 1.0))
+	face.name = "Face"
+	sphere(head, "EarL", 0.05 * s, Vector3(-0.18 * s, 0, 0.01), skin, Vector3(0.5, 1, 0.8))
+	sphere(head, "EarR", 0.05 * s, Vector3(0.18 * s, 0, 0.01), skin, Vector3(0.5, 1, 0.8))
+	sphere(head, "NoseTip", 0.035 * s, Vector3(0, -0.01 * s, -0.19 * s), skin)
+	# Augen
+	if zombie:
+		var glow := mat(Color(1.0, 0.95, 0.3), 0.3, 2.5)
+		var sock := mat(Color(0.15, 0.12, 0.1), 0.9)
+		for side: float in [-1.0, 1.0]:
+			sphere(head, "Sock%d" % int(side), 0.05 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.155 * s), sock)
+			sphere(head, "EyeBulb%d" % int(side), 0.028 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.185 * s), glow)
+	else:
+		var white := mat(Color.WHITE, 0.3)
+		var black := mat(OUTLINE, 0.2)
+		for side: float in [-1.0, 1.0]:
+			var e := sphere(head, "Eye%d" % int(side), 0.042 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.16 * s), white)
+			sphere(e, "Pupil", 0.022 * s, Vector3(0, 0, -0.03 * s), black)
+			var brow := box(head, "Brow%d" % int(side), Vector3(0.08, 0.02, 0.02) * s, Vector3(side * 0.075 * s, 0.1 * s, -0.175 * s), hair)
+			brow.rotation.z = side * 0.12
+	var mouth := box(head, "Mouth", Vector3(0.09, 0.025, 0.02) * s, Vector3(0, -0.08 * s, -0.178 * s), mat(Color(0.25, 0.05, 0.06), 0.6))
+	mouth.name = "Mouth"
+	if zombie:
+		box(head, "Teeth", Vector3(0.07, 0.015, 0.01) * s, Vector3(0, -0.065 * s, -0.19 * s), mat(Color(0.9, 0.88, 0.7), 0.5))
+	# Haare / Kopfbedeckung
+	match int(o.get("hair_style", 0)):
+		0:  # kurz
+			sphere(head, "Hair", 0.2 * s, Vector3(0, 0.06 * s, 0.02 * s), hair, Vector3(1.0, 0.75, 1.0))
+		1:  # lang
+			sphere(head, "Hair", 0.205 * s, Vector3(0, 0.05 * s, 0.03 * s), hair, Vector3(1.02, 0.8, 1.02))
+			box(head, "HairBack", Vector3(0.36, 0.34, 0.12) * s, Vector3(0, -0.14 * s, 0.13 * s), hair)
+		2:  # Lockenkopf
+			for k in 7:
+				var a := k * TAU / 7.0
+				sphere(head, "Curl%d" % k, 0.09 * s, Vector3(cos(a) * 0.14 * s, 0.13 * s + sin(a * 2.0) * 0.02 * s, sin(a) * 0.13 * s + 0.02 * s), hair)
+			sphere(head, "CurlTop", 0.13 * s, Vector3(0, 0.19 * s, 0.02 * s), hair)
+		3:  # Glatze mit Seitenhaar
+			sphere(head, "HairL", 0.07 * s, Vector3(-0.16 * s, 0.02 * s, 0.05 * s), hair)
+			sphere(head, "HairR", 0.07 * s, Vector3(0.16 * s, 0.02 * s, 0.05 * s), hair)
+		4:  # Irokese
+			sphere(head, "Hair", 0.195 * s, Vector3(0, 0.03 * s, 0.02 * s), hair, Vector3(1.0, 0.7, 1.0))
+			box(head, "Mohawk", Vector3(0.05, 0.12, 0.3) * s, Vector3(0, 0.2 * s, 0.02 * s), hair)
+	match int(o.get("hat", 0)):
+		1:  # Cap (Schirm nach vorn)
+			var hc := toon(o.get("hat_c", Color(0.9, 0.9, 0.9)))
+			sphere(head, "Cap", 0.2 * s, Vector3(0, 0.08 * s, 0.01 * s), hc, Vector3(1.03, 0.62, 1.03))
+			box(head, "Visor", Vector3(0.22, 0.02, 0.14) * s, Vector3(0, 0.09 * s, -0.2 * s), hc)
+		2:  # Muetze
+			var bc := toon(o.get("hat_c", Color(0.2, 0.5, 0.3)))
+			sphere(head, "Beanie", 0.205 * s, Vector3(0, 0.09 * s, 0.01 * s), bc, Vector3(1.02, 0.8, 1.02))
+			sphere(head, "Bobble", 0.06 * s, Vector3(0, 0.28 * s, 0.01 * s), toon(Color(0.95, 0.95, 0.9)))
+		3:  # Koch-/Imbiss-Muetze
+			cyl(head, "ChefHat", 0.17 * s, 0.15 * s, 0.22 * s, Vector3(0, 0.22 * s, 0.01 * s), toon(Color(0.97, 0.97, 0.95)))
+	if o.get("beard", false):
+		sphere(head, "Beard", 0.13 * s, Vector3(0, -0.11 * s, -0.08 * s), hair, Vector3(1.2, 0.9, 0.8))
+	# Arme
+	var short: bool = o.get("short_sleeve", false)
+	_arm(torso, "ArmL", -0.27 - fat * 0.12, s, shirt, skin, short)
+	_arm(torso, "ArmR", 0.27 + fat * 0.12, s, shirt, skin, short)
+	return root
+
+## Doppelflinte (Fund aus dem Doenerladen). Muzzle-Marker an der Muendung.
+static func shotgun(s := 1.0) -> Node3D:
+	var gun := Node3D.new()
+	gun.name = "Gun"
+	var metal := mat(Color(0.32, 0.33, 0.38), 0.3)
+	metal.metallic = 0.7
+	var wood := toon(Color(0.48, 0.27, 0.13))
+	for x: float in [-0.028, 0.028]:
+		var b := cyl(gun, "Barrel", 0.028 * s, 0.028 * s, 0.62 * s, Vector3(x * s, 0, -0.36 * s), metal)
+		b.rotation.x = PI / 2
+	box(gun, "Receiver", Vector3(0.1, 0.09, 0.16) * s, Vector3(0, -0.01 * s, -0.02 * s), metal)
+	box(gun, "Pump", Vector3(0.1, 0.07, 0.18) * s, Vector3(0, -0.04 * s, -0.3 * s), wood)
+	var stock := box(gun, "Stock", Vector3(0.08, 0.12, 0.3) * s, Vector3(0, -0.05 * s, 0.2 * s), wood)
+	stock.rotation.x = 0.15
+	var muzzle := Marker3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = Vector3(0, 0, -0.68 * s)
+	gun.add_child(muzzle)
+	return gun
+
+## Die vier Doener-Freunde (pid 0..3) mit eigener Frisur/Kleidung, Shirt in Spielerfarbe.
+const FRIENDS := [
+	{"skin": Color(0.96, 0.78, 0.62), "hair": Color(0.25, 0.14, 0.07), "hair_style": 0, "hat": 1, "hat_c": Color(0.15, 0.15, 0.18), "pants": Color(0.2, 0.24, 0.42)},
+	{"skin": Color(0.78, 0.56, 0.4), "hair": Color(0.08, 0.06, 0.05), "hair_style": 1, "hat": 0, "pants": Color(0.18, 0.18, 0.2)},
+	{"skin": Color(0.55, 0.36, 0.24), "hair": Color(0.06, 0.05, 0.04), "hair_style": 2, "hat": 0, "pants": Color(0.35, 0.3, 0.22), "short_sleeve": true},
+	{"skin": Color(0.98, 0.84, 0.72), "hair": Color(0.85, 0.55, 0.2), "hair_style": 3, "hat": 2, "hat_c": Color(0.2, 0.3, 0.6), "beard": true, "pants": Color(0.3, 0.32, 0.36)},
+]
+
+static func friend(pid: int, color: Color) -> Node3D:
+	var o: Dictionary = (FRIENDS[pid % FRIENDS.size()] as Dictionary).duplicate()
+	o["shirt"] = color
+	var root := humanoid(o)
+	root.name = "PlayerModel"
+	var torso := root.get_node("Rig/Hips/Torso") as Node3D
+	var gun := shotgun()
+	gun.position = Vector3(0.1, 0.36, -0.28)
+	torso.add_child(gun)
+	# Haltepose: rechter Arm am Abzug, linker am Vorderschaft
+	var ar := torso.get_node("ArmR") as Node3D
+	ar.rotation = Vector3(1.05, 0.25, 0)
+	(ar.get_node("Elbow") as Node3D).rotation.x = 0.55
+	var al := torso.get_node("ArmL") as Node3D
+	al.rotation = Vector3(1.3, -0.55, 0)
+	(al.get_node("Elbow") as Node3D).rotation.x = 0.2
+	root.set_meta("arms_fixed", true)
+	return root
+
+## Zombie-Varianten: 0 Schlurfer, 1 Kotz-Zombie (dick), 2 Spuck-Zombie, 3 Grab-Zombie (Erde/Moos)
+const ZOMBIES := [
+	{"skin": Color(0.55, 0.72, 0.45), "shirt": Color(0.45, 0.42, 0.55), "pants": Color(0.25, 0.22, 0.2), "hair": Color(0.2, 0.18, 0.12), "hair_style": 3},
+	{"skin": Color(0.62, 0.75, 0.38), "shirt": Color(0.75, 0.72, 0.6), "pants": Color(0.3, 0.3, 0.38), "hair": Color(0.3, 0.25, 0.2), "hair_style": 0, "fat": 0.8, "short_sleeve": true},
+	{"skin": Color(0.5, 0.68, 0.55), "shirt": Color(0.55, 0.2, 0.2), "pants": Color(0.2, 0.2, 0.25), "hair": Color(0.12, 0.1, 0.1), "hair_style": 4},
+	{"skin": Color(0.6, 0.62, 0.48), "shirt": Color(0.32, 0.28, 0.22), "pants": Color(0.28, 0.24, 0.18), "hair": Color(0.35, 0.32, 0.28), "hair_style": 1, "beard": true},
+]
+
+static func zombie(kind: int = 0, s: float = 1.0) -> Node3D:
+	var o: Dictionary = (ZOMBIES[kind % ZOMBIES.size()] as Dictionary).duplicate()
+	o["zombie"] = true
+	o["s"] = s
+	var root := humanoid(o)
+	root.name = "ZombieModel"
+	root.set_meta("zkind", kind)
+	var torso := root.get_node("Rig/Hips/Torso") as Node3D
+	torso.rotation.x = -0.28   # gebueckt
+	if kind == 3:
+		# Grab-Zombie: Erdklumpen + Moos
+		var dirt := toon(Color(0.33, 0.24, 0.16))
+		sphere(torso, "Dirt1", 0.07 * s, Vector3(0.12 * s, 0.5 * s, -0.16 * s), dirt)
+		sphere(torso, "Moss", 0.08 * s, Vector3(-0.15 * s, 0.6 * s, 0.1 * s), toon(Color(0.3, 0.55, 0.25)))
+		var stars := Node3D.new()
+		stars.name = "Stars"
+		stars.position = Vector3(0, 2.05 * s, 0)
+		stars.visible = false
+		root.add_child(stars)
+		var star_m := mat(Color(1, 0.9, 0.2), 0.3, 1.5)
+		for k in 3:
+			var a := k * TAU / 3.0
+			var st := box(stars, "Star%d" % k, Vector3(0.16, 0.16, 0.05), Vector3(cos(a) * 0.45, 0, sin(a) * 0.45), star_m)
+			st.rotation.z = PI / 4
+	if kind == 2:
+		var head := torso.get_node("Neck/Head") as Node3D
+		var glob := sphere(head, "Glob", 0.07 * s, Vector3(0, -0.09 * s, -0.22 * s), mat(Color(0.6, 0.85, 0.4), 0.1, 0.4))
+		glob.visible = false
+	return root
+
+## Boss "Der untote Doenermann": riesiger Zombie-Imbisswirt mit Doenerspiess.
+static func doener_boss(radius := 3.0) -> Node3D:
+	var s := radius * 0.72
+	var root := humanoid({"skin": Color(0.5, 0.68, 0.42), "shirt": Color(0.93, 0.93, 0.9), "pants": Color(0.2, 0.2, 0.24),
+		"hair": Color(0.1, 0.08, 0.06), "hair_style": 3, "hat": 3, "zombie": true, "fat": 1.0, "beard": true, "s": s, "short_sleeve": true})
+	root.name = "DoenerBossModel"
+	var torso := root.get_node("Rig/Hips/Torso") as Node3D
+	torso.rotation.x = -0.18
+	# Schuerze mit Sossenflecken
+	var apron := box(torso, "Apron", Vector3(0.5, 0.55, 0.04) * s, Vector3(0, 0.22 * s, -0.36 * s), toon(Color(0.98, 0.98, 0.96)))
+	apron.rotation.x = 0.12
+	for k in 4:
+		sphere(torso, "Sauce%d" % k, 0.04 * s, Vector3((k - 1.5) * 0.09 * s, (0.1 + 0.07 * (k % 2)) * s, -0.39 * s), mat(Color(0.75, 0.08, 0.05) if k % 2 == 0 else Color(0.95, 0.95, 0.85), 0.7))
+	# Doenerspiess in der rechten Hand
+	var el := torso.get_node("ArmR/Elbow") as Node3D
+	var spit := Node3D.new()
+	spit.name = "Spit"
+	spit.position = Vector3(0, -0.3 * s, 0)
+	el.add_child(spit)
+	var steel := mat(Color(0.7, 0.7, 0.75), 0.25)
+	steel.metallic = 0.8
+	var rod := cyl(spit, "Rod", 0.02 * s, 0.02 * s, 1.0 * s, Vector3(0, -0.1 * s, -0.2 * s), steel)
+	rod.rotation.x = PI / 2 - 0.3
+	var meat := cyl(spit, "Meat", 0.14 * s, 0.2 * s, 0.5 * s, Vector3(0, -0.22 * s, -0.48 * s), toon(Color(0.62, 0.32, 0.15)))
+	meat.rotation.x = PI / 2 - 0.3
+	# Rage-Glut (wird in animate_doener_boss eingefaerbt)
+	var glow := OmniLight3D.new()
+	glow.name = "RageLight"
+	glow.position = Vector3(0, 1.9 * s, -0.4 * s)
+	glow.light_color = Color(1.0, 0.85, 0.3)
+	glow.omni_range = radius * 1.4
+	glow.light_energy = 0.0
+	glow.shadow_enabled = false
+	root.add_child(glow)
+	var ar := torso.get_node("ArmR") as Node3D
+	ar.rotation.x = 0.9
+	return root
+
+## Geist: Bettlaken mit Faltenrock, hohlen gluehenden Augen und "O"-Mund (Kind Nose = Mund, waechst beim Laden).
+static func spook(c: Color = Color(0.9, 0.95, 1.0)) -> Node3D:
+	var root := Node3D.new()
+	root.name = "GhostModel"
+	_shadow(root, 0.5)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.9
+	root.add_child(body)
+	var m := mat(Color(c, 0.82), 0.9, 0.35)
+	m.emission = c.lerp(Color(0.5, 0.7, 1.0), 0.5)
+	m.rim_enabled = true
+	m.rim = 0.8
+	sphere(body, "Head", 0.42, Vector3(0, 0.12, 0), m, Vector3(1.0, 1.1, 1.0))
+	cyl(body, "Sheet", 0.42, 0.58, 0.75, Vector3(0, -0.35, 0), m)
+	for i in 9:
+		var a := i * TAU / 9.0
+		var fl := cyl(body, "Tail%d" % i, 0.13, 0.02, 0.32, Vector3(cos(a) * 0.48, -0.86, sin(a) * 0.48), m)
+		fl.rotation = Vector3(sin(a) * 0.4, 0, -cos(a) * 0.4)
+	for side: float in [-1.0, 1.0]:
+		var arm := cap(body, "Sleeve%d" % int(side), 0.1, 0.5, Vector3(side * 0.46, -0.05, -0.12), m)
+		arm.rotation = Vector3(-1.0, 0, side * 0.6)
+	var hole := mat(Color(0.05, 0.02, 0.1), 0.9)
+	var glow := mat(Color(0.4, 1.0, 0.9), 0.2, 3.0)
+	for side: float in [-1.0, 1.0]:
+		var e := sphere(body, "Eye%d" % int(side), 0.09, Vector3(side * 0.15, 0.2, -0.37), hole, Vector3(1, 1.3, 0.5))
+		sphere(e, "EyeBulbG", 0.04, Vector3(0, 0, -0.04), glow)
+	sphere(body, "Nose", 0.08, Vector3(0, -0.04, -0.4), hole, Vector3(1, 1.4, 0.5))
+	return root
+
+## Gehen/Schlurfen aus Positionsaenderung (kein Delta noetig). Fuer alle humanoid()-Modelle.
+static func animate_humanoid(model: Node3D, t: float, hold_arms := false) -> void:
+	if model == null or not model.is_inside_tree():
+		return
+	var rig := model.get_node_or_null("Rig") as Node3D
+	if rig == null:
+		return
+	var gp := model.global_position
+	var lp: Vector3 = model.get_meta("lp", gp)
+	var lt: float = model.get_meta("lt", t - 0.016)
+	var dist := Vector2(gp.x - lp.x, gp.z - lp.z).length()
+	var dt := maxf(t - lt, 0.001)
+	model.set_meta("lp", gp)
+	model.set_meta("lt", t)
+	if dist > 2.0:
+		dist = 0.0   # Teleport/Respawn
+	var spd := dist / dt
+	var amp: float = lerpf(float(model.get_meta("amp", 0.0)), clampf(spd / 6.0, 0.0, 1.0), 0.2)
+	model.set_meta("amp", amp)
+	var zombie: bool = model.get_meta("zombie", false)
+	var stride := 2.6 if zombie else 3.4
+	var ph: float = float(model.get_meta("ph", 0.0)) + dist * stride
+	model.set_meta("ph", ph)
+	var hips := rig.get_node_or_null("Hips") as Node3D
+	if hips == null:
+		return
+	var hip_y: float = model.get_meta("hip_y", 0.92)
+	var sw := sin(ph)
+	hips.position.y = hip_y + absf(cos(ph)) * 0.06 * amp * hip_y + sin(t * 2.0) * 0.008
+	hips.rotation.y = sw * 0.12 * amp
+	var ll := hips.get_node_or_null("LegL") as Node3D
+	var lr := hips.get_node_or_null("LegR") as Node3D
+	var lamp := 0.75 if not zombie else 0.5
+	if ll:
+		ll.rotation.x = sw * lamp * amp
+		(ll.get_node("Knee") as Node3D).rotation.x = -maxf(0.0, -cos(ph)) * 0.9 * amp
+	if lr:
+		lr.rotation.x = -sw * lamp * amp * (0.6 if zombie else 1.0)
+		(lr.get_node("Knee") as Node3D).rotation.x = -maxf(0.0, cos(ph)) * 0.9 * amp
+	var torso := hips.get_node_or_null("Torso") as Node3D
+	if torso == null:
+		return
+	var head := torso.get_node_or_null("Neck/Head") as Node3D
+	if zombie:
+		torso.rotation.z = sin(ph * 0.5) * 0.12 * amp + sin(t * 1.1) * 0.04
+		if head:
+			head.rotation.z = sin(t * 1.3 + float(model.get_instance_id() % 7)) * 0.3
+			head.rotation.x = 0.15 + sin(t * 2.1) * 0.08
+		for side in ["ArmL", "ArmR"]:
+			var a := torso.get_node_or_null(side) as Node3D
+			if a and not model.get_meta("arms_fixed", false):
+				var k := 1.0 if side == "ArmL" else -1.0
+				a.rotation.x = 1.35 + sin(t * 3.0 + k) * 0.12 + sw * 0.1 * k * amp
+				a.rotation.z = k * -0.08
+				(a.get_node("Elbow") as Node3D).rotation.x = 0.15 + sin(t * 2.4 + k) * 0.1
+	else:
+		torso.rotation.z = -sw * 0.04 * amp
+		if not hold_arms and not model.get_meta("arms_fixed", false):
+			for side in ["ArmL", "ArmR"]:
+				var a := torso.get_node_or_null(side) as Node3D
+				if a:
+					var k := 1.0 if side == "ArmL" else -1.0
+					a.rotation.x = -sw * 0.6 * amp * k
+					(a.get_node("Elbow") as Node3D).rotation.x = 0.25 + 0.3 * amp
+
+## Spieler-Animation fuer friend(): Gehen + Hicks-Ruck (Kopf/Flinte reissen hoch) + Hitze (rotes Gesicht).
+static func animate_friend(model: Node3D, base: Color, heat: float, squash: float, alive: bool, t: float) -> void:
+	var h := heat / 100.0 if heat > 1.0 else heat
+	animate_humanoid(model, t, true)
+	var torso := model.get_node_or_null("Rig/Hips/Torso") as Node3D
+	if torso:
+		torso.rotation.x = squash * 0.3
+		var head := torso.get_node_or_null("Neck/Head") as Node3D
+		if head:
+			head.rotation.x = squash * 0.55 + sin(t * 1.7) * 0.03
+			head.position.y = 0.2 + squash * 0.05
+			var face := head.get_node_or_null("Face") as MeshInstance3D
+			if face and face.material_override is StandardMaterial3D:
+				var fm := face.material_override as StandardMaterial3D
+				if not fm.has_meta("skin"):
+					fm.set_meta("skin", fm.albedo_color)
+				var c: Color = (fm.get_meta("skin") as Color).lerp(Color(1, 0.18, 0.08), clampf(h, 0.0, 1.0) * 0.75)
+				if h > 0.8:
+					c = c.lerp(Color.WHITE, (sin(t * 30.0) * 0.5 + 0.5) * (h - 0.8) * 2.0)
+				if not alive:
+					c = Color(0.55, 0.55, 0.55)
+				fm.albedo_color = c
+				fm.emission_enabled = h > 0.5
+				fm.emission = Color(1, 0.3, 0.05)
+				fm.emission_energy_multiplier = maxf(h - 0.5, 0.0) * 2.5
+			var mouth := head.get_node_or_null("Mouth") as Node3D
+			if mouth:
+				mouth.scale = Vector3(1.0 - squash * 0.3, 1.0 + squash * 4.0, 1.0)
+		var gun := torso.get_node_or_null("Gun") as Node3D
+		if gun:
+			gun.rotation.x = squash * 0.7
+			gun.position.z = -0.28 + squash * 0.12
+	var shirt := model.get_node_or_null("Rig/Hips/Torso/Shirt") as MeshInstance3D
+	if shirt and shirt.material_override is StandardMaterial3D:
+		(shirt.material_override as StandardMaterial3D).albedo_color = base if alive else base.darkened(0.6)
+	var flame := model.get_node_or_null("Flame") as CPUParticles3D
+	if flame == null and h > 0.6 and not _HL:
+		flame = _flame()
+		flame.position = Vector3(0, 2.0, 0)
+		model.add_child(flame)
+	if flame:
+		flame.emitting = alive and h > 0.6
+	var steam := model.get_node_or_null("Steam") as CPUParticles3D
+	if steam == null and h > 0.3 and not _HL:
+		steam = _heat_steam()
+		steam.position = Vector3(0, 1.75, 0)
+		steam.emission_points = PackedVector3Array([Vector3(-0.2, 0, 0), Vector3(0.2, 0, 0)])
+		model.add_child(steam)
+	if steam:
+		steam.emitting = alive and h > 0.3
+
+## Zombie-Animation + Extra-Pose: act 0..1 (Kotzen/Spucken: Kopf vor, Bauch blaeht)
+static func animate_zombie(model: Node3D, act: float, t: float) -> void:
+	animate_humanoid(model, t)
+	var torso := model.get_node_or_null("Rig/Hips/Torso") as Node3D
+	if torso == null:
+		return
+	var base_lean := -0.28
+	torso.rotation.x = base_lean - act * 0.35
+	var head := torso.get_node_or_null("Neck/Head") as Node3D
+	if head and act > 0.01:
+		head.rotation.x = -act * 0.5
+		var mouth := head.get_node_or_null("Mouth") as Node3D
+		if mouth:
+			mouth.scale = Vector3(1.0, 1.0 + act * 5.0, 1.0)
+	var belly := torso.get_node_or_null("Belly") as Node3D
+	if belly:
+		belly.scale = Vector3.ONE * (1.0 + act * 0.25 + sin(t * 3.0) * 0.02)
+
+## Spuck-Zombie: back 0..1 Kopf in den Nacken (Zielen), Glob sichtbar
+static func animate_spitter(model: Node3D, back: float, t: float) -> void:
+	animate_humanoid(model, t)
+	var head := model.get_node_or_null("Rig/Hips/Torso/Neck/Head") as Node3D
+	if head:
+		head.rotation.x = lerpf(head.rotation.x, back * 0.7, 0.3)
+		var glob := head.get_node_or_null("Glob") as Node3D
+		if glob:
+			glob.visible = back > 0.3
+			glob.scale = Vector3.ONE * (0.8 + sin(t * 25.0) * 0.2)
+		var mouth := head.get_node_or_null("Mouth") as Node3D
+		if mouth:
+			mouth.scale = Vector3(1.0, 1.0 + maxf(back, 0.0) * 4.0, 1.0)
+
+## Boss: rage 0..1 -> Augen-/Lichtglut, Atmen, Spiess schwingen
+static func animate_doener_boss(model: Node3D, rage: float, t: float) -> void:
+	animate_humanoid(model, t)
+	var torso := model.get_node_or_null("Rig/Hips/Torso") as Node3D
+	if torso:
+		var br := 1.0 + sin(t * (2.0 + rage * 5.0)) * (0.03 + rage * 0.04)
+		torso.scale = Vector3(br, 1.0 / br, br)
+		var ar := torso.get_node_or_null("ArmR") as Node3D
+		if ar:
+			ar.rotation.x = 0.9 + sin(t * (1.5 + rage * 4.0)) * (0.25 + rage * 0.4)
+		var al := torso.get_node_or_null("ArmL") as Node3D
+		if al:
+			al.rotation.x = 1.4 + sin(t * 2.0) * 0.15
+	var l := model.get_node_or_null("RageLight") as OmniLight3D
+	if l:
+		l.light_energy = rage * (1.5 + sin(t * 12.0) * 0.5)
+		l.light_color = Color(1.0, 0.85, 0.3).lerp(Color(1, 0.15, 0.05), rage)
+
+## Scharf-Doener (Pickup, heilt): Fladenbrot-Tasche mit Fleisch, Salat, Zwiebeln, Chili-Sosse.
+static func doener() -> Node3D:
+	var root := Node3D.new()
+	root.name = "DoenerModel"
+	_shadow(root, 0.35)
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position.y = 0.55
+	spin.rotation.z = 0.35
+	root.add_child(spin)
+	var bread := toon(Color(0.93, 0.75, 0.45))
+	sphere(spin, "BreadL", 0.3, Vector3(-0.1, 0, 0), bread, Vector3(0.35, 1.0, 1.0))
+	sphere(spin, "BreadR", 0.3, Vector3(0.1, 0, 0), bread, Vector3(0.35, 1.0, 1.0))
+	sphere(spin, "Meat", 0.22, Vector3(0, 0.12, 0), toon(Color(0.6, 0.3, 0.14)), Vector3(0.6, 0.8, 1.1))
+	for k in 5:
+		var a := k * TAU / 5.0
+		sphere(spin, "Salad%d" % k, 0.07, Vector3(sin(a) * 0.08, 0.24, cos(a) * 0.17), toon(Color(0.35, 0.8, 0.25)))
+	sphere(spin, "Onion", 0.06, Vector3(0.04, 0.27, -0.05), toon(Color(0.85, 0.55, 0.85)))
+	sphere(spin, "Tomato", 0.06, Vector3(-0.05, 0.26, 0.1), toon(Color(0.95, 0.2, 0.15)))
+	sphere(spin, "Sauce", 0.1, Vector3(0, 0.3, 0.02), mat(Color(0.95, 0.15, 0.05), 0.4, 0.8), Vector3(0.9, 0.3, 1.4))
 	return root

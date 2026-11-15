@@ -15,7 +15,7 @@ func _init() -> void:
 	max_hp = 6.0
 	speed = 3.0
 	radius = 0.8
-	color = Color(0.95, 0.88, 0.72)
+	color = Color(0.5, 0.7, 0.5)
 	contact_damage = 0.5
 	score = 25
 
