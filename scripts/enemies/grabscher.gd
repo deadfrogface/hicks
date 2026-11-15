@@ -151,6 +151,8 @@ func _emerge() -> void:
 	if best and not best.is_in_group("grabbed"):
 		victim = best
 		victim.add_to_group("grabbed")
+		victim.set_meta("grabbed_by", self)
+		_struggle = 0.0
 		state = S.HOLD
 		timer = 1.0
 		_tick = 0.0
@@ -162,8 +164,26 @@ func _emerge() -> void:
 		state = S.EMERGE
 		timer = 0.6
 
+## Losreissen (Input): Spieler mit meta "grabbed_by" ruft grabbed_by.struggle(x) auf, z.B. 0.25 pro X-Druck/Stick-Schuettler.
+## Bei >= 1.0 laesst der Grabscher los ("LOSGERISSEN!"). Sfx gr_break.
+var _struggle := 0.0
+func struggle(amount: float) -> void:
+	if state != S.HOLD or dead: return
+	_struggle += amount
+	if _struggle >= 1.0:
+		sfx("gr_break")
+		if is_instance_valid(victim):
+			call_al("Fx", "pop_text", [victim.global_position + Vector3.UP * 2.0, "LOSGERISSEN!", Color(1, 0.9, 0.4)])
+			knockback += flat(global_position - victim.global_position).normalized() * 5.0
+		_release()
+
+func _unhook() -> void:
+	if is_instance_valid(victim):
+		victim.remove_from_group("grabbed")
+		if victim.has_meta("grabbed_by"): victim.remove_meta("grabbed_by")
+
 func _release() -> void:
-	if is_instance_valid(victim): victim.remove_from_group("grabbed")
+	_unhook()
 	victim = null
 	if state == S.HOLD: sfx("gr_release")
 	state = S.EMERGE
@@ -174,13 +194,13 @@ func sfx(n: String) -> void:
 
 func die() -> void:
 	if dead: return
-	if is_instance_valid(victim): victim.remove_from_group("grabbed")
+	_unhook()
 	victim = null
 	_clear_crack()
 	super()
 
 func _exit_tree() -> void:
-	if is_instance_valid(victim): victim.remove_from_group("grabbed")
+	_unhook()
 
 func animate(_delta: float) -> void:
 	var st := 0

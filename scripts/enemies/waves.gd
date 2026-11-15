@@ -8,6 +8,10 @@ signal wave_started(n: int)
 signal wave_cleared(n: int)
 signal boss_spawned(boss: Node)
 signal enemy_killed(enemy: Node, score: int)
+## Themen-Wellen (W2/12/22.. ZOMBIE-HORDE, W3/7/13/17.. GEISTERSTUNDE): theme_wave(n, "zombies"|"geister")
+## HUD/Art/Audio: wave_theme lesen oder Signal nutzen. Sfx: wave_zombies, wave_geister. Fx.theme_wave(theme) optional.
+signal theme_wave(n: int, theme: String)
+var wave_theme := ""
 
 const BEAR := preload("res://scenes/enemies/cough_bear.tscn")
 const GHOST := preload("res://scenes/enemies/sneeze_ghost.tscn")
@@ -229,9 +233,11 @@ func _begin_wave(n: int) -> void:
 		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
-		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.8 + 0.05 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
+		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.7 + 0.08 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
+		wave_theme = _theme_for(n)
+		if wave_theme == "geister": count = int(round(count * 0.9))
 		for i in count:
-			to_spawn.append(_pick_kind(n))
+			to_spawn.append(_theme_kind(n) if wave_theme != "" else _pick_kind(n))
 		# Mini-Bosse je Arena in der 4. Welle des 5er-Blocks (W9 Grillmeister, W14 Eiskoenig, ...)
 		if (n - 1) % 5 == 3:
 			var ar := _arena_for(n)
@@ -241,11 +247,48 @@ func _begin_wave(n: int) -> void:
 		# Nachtmarkt 3. Welle: Zuckerwatte-Zausel (W8, W23, ...)
 		elif (n - 1) % 5 == 2 and _arena_for(n) == "nachtmarkt":
 			to_spawn.insert(mini(3, to_spawn.size()), "zausel")
+	if n % 5 == 0: wave_theme = ""
 	spawn_timer = 0.3
+	if wave_theme != "": _announce_theme(n)
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("music_wave"): sx.music_wave(n)
 	if n % 5 != 0 and sx and sx.has_method("announce"): sx.announce("wave", n)
 	wave_started.emit(n)
+
+func _theme_for(n: int) -> String:
+	if versus_mode(): return ""
+	match n % 10:
+		2: return "zombies"
+		3, 7: return "geister"
+	return ""
+
+func versus_mode() -> bool:
+	var g := get_tree().get_first_node_in_group("game")
+	return g != null and g.get("versus") == true
+
+## Themen-Mix: Zombies = Kotz-Zombie/Grabscher (+Maulwurf ab W5), Geister = Poltergeist/Laterne/Minzgeist; 20 % normal.
+func _theme_kind(n: int) -> String:
+	if randf() < 0.2: return _pick_kind(n)
+	var r := randf()
+	if wave_theme == "zombies":
+		if _arena() == "kueche" and r < 0.4: return "grabscher"
+		if n >= 5 and r < 0.55: return "mole"
+		return "bear"
+	if _arena() == "nachtmarkt" and r < 0.3: return "lantern"
+	if n >= 7 and r < 0.45: return "mint"
+	return "ghost"
+
+func _announce_theme(n: int) -> void:
+	theme_wave.emit(n, wave_theme)
+	var txt := "ZOMBIE-HORDE!" if wave_theme == "zombies" else "GEISTERSTUNDE!"
+	var col := Color(0.55, 0.85, 0.4) if wave_theme == "zombies" else Color(0.8, 0.9, 1.0)
+	var c := arena.get_center()
+	var fx := get_node_or_null("/root/Fx")
+	if fx:
+		if fx.has_method("theme_wave"): fx.theme_wave(wave_theme)
+		elif fx.has_method("pop_text"): fx.pop_text(Vector3(c.x, 3.0, c.y), txt, col)
+	var sx := get_node_or_null("/root/Sfx")
+	if sx and sx.has_method("play"): sx.play("wave_" + wave_theme)
 
 func _pick_kind(n: int) -> String:
 	var w := {"bear": 1.0, "ghost": clampf(0.25 + n * 0.08, 0.25, 0.8)}
@@ -260,7 +303,7 @@ func _pick_kind(n: int) -> String:
 	if _arena() == "eisdiele": w["moewe"] = clampf(0.25 + (n - 11) * 0.025, 0.25, 0.45) * (0.6 if is_solo() else 1.0)
 	if _arena() == "eisdiele": w["scoop"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if _arena() == "kueche" and n >= 2: w["grabscher"] = clampf(0.25 + (n - 2) * 0.04, 0.25, 0.45) * (0.6 if is_solo() else 1.0)
-	if n >= 6: w["pretzel"] = clampf(0.1 + (n - 6) * 0.03, 0.1, 0.3) * (0.5 if is_solo() else 1.0)
+	if n >= (6 if is_solo() else 7): w["pretzel"] = clampf(0.1 + (n - 6) * 0.03, 0.1, 0.3) * (0.5 if is_solo() else 1.0)
 	var total := 0.0
 	for k in w: total += w[k]
 	var r := randf() * total
