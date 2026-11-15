@@ -2,7 +2,7 @@
 ##   Master  <- HardLimiter (ceiling -3.3 dBFS)  – 4 players at full chaos stay <= -3 dBFS
 ##   SFX     -> Master, Compressor (thr -6 dB, 3:1, 2 ms attack) – tames stacked hiccups/shots
 ##   Music   -> Master, Phaser (disabled; sfx.gd enables it mildly as boss-music heat shimmer),
-##              LowPass (disabled; pause-menu sweep)
+##              LowPass (disabled; pause-menu sweep), HighShelf (disabled; boss-phase intensity lift)
 ##   Ambient -> Master   (arena ambience loop)
 ## Idempotent: safe to call repeatedly (sfx.gd _enter_tree, bake_audio.gd for the .tres).
 extends RefCounted
@@ -56,6 +56,12 @@ static func ensure() -> void:
 		lp.cutoff_hz = 20000.0
 		lp.resonance = 0.6
 		AudioServer.add_bus_effect(music, lp)
+		AudioServer.set_bus_effect_enabled(music, AudioServer.get_bus_effect_count(music) - 1, false)
+	if music != -1 and not _has_effect(music, "HighShelf"):
+		var hs := AudioEffectHighShelfFilter.new()
+		hs.cutoff_hz = 2500.0
+		hs.gain = 1.0
+		AudioServer.add_bus_effect(music, hs)
 		AudioServer.set_bus_effect_enabled(music, AudioServer.get_bus_effect_count(music) - 1, false)
 
 

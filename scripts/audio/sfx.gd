@@ -268,7 +268,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"gr_break": -2.0, "wave_zombies": 0.0, "wave_geister": 0.0,
 	"gr_spawn": -6.0, "gr_dig": -4.0, "gr_crack": -1.0, "gr_burst": -2.0, "gr_grab": 0.0, "gr_release": -3.0, "gr_die": -3.0,
-	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0,
+	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
@@ -413,7 +413,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"gr_break": 2, "wave_zombies": 1, "wave_geister": 1,
 	"gr_spawn": 2, "gr_dig": 2, "gr_crack": 3, "gr_burst": 2, "gr_grab": 2, "gr_release": 2, "gr_die": 3,
-	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2,
+	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
@@ -436,14 +436,14 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
 	"softserve_tell": 0.2, "grillmeister_throw": 0.1, "grillmeister_tell": 0.3,
 	"mole_dig": 0.04, "mole_emerge": 0.04,   # warn/burp: no interval, several moles may sync up
 }
-const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win", "stats_done", "wave_zombies", "wave_geister", "go_record", "go_mvp", "vs_podium", "boss_tell", "boss_lock", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
+const PRIORITY := ["revive", "arena_kueche", "arena_nachtmarkt", "arena_eisdiele", "grillmeister_intro", "eiskoenig_intro", "eiskoenig_die", "suppenkasper_intro", "suppenkasper_die", "zuckerwatte_intro", "zuckerwatte_die", "perk_offer", "perk_pick", "perk_timeout", "versus_round_start", "versus_round_win", "versus_round_draw", "versus_match_win", "stats_done", "wave_zombies", "wave_geister", "go_record", "go_mvp", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "miniboss_rage", "chain_chord", "life_lost", "combo", "boss_stinger", "elite_spawn", "game_over", "victory", "mega_hicks", "mole_burp",
 	"announce_wave", "announce_boss", "announce_last_player", "announce_revive", "highscore"]
 const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
@@ -627,7 +627,7 @@ const RHYTHM_LIN := [0.0, 0.42, 0.68, 0.86, 1.0]   # gain by affected-player cou
 const RHYTHM_FADE := 0.45
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
 const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
-	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die", "gr_burst"]
+	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die", "gr_burst", "boss_phase"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
 ## Mix tiers (global voice budget): 3 = hiccups, player feedback, boss/enemy tells + boss attacks, jingles/UI;
@@ -794,6 +794,13 @@ var _mheat_smooth := 0.0
 var _mheat_on := false
 var _mheat_g := 0.0
 var _mheat_comp_db := 0.0
+const BOSS_LIFT := [0.0, 0.0, 0.55, 0.85, 1.0]   # by phase digit of the playing boss key (boss_pN / whale_pN)
+const BOSS_LIFT_DB := 4.5        # Music-bus high shelf at full lift
+const BOSS_LIFT_IN := 0.8        # s ramp in (starts on the bar the phase loop switches)
+const BOSS_LIFT_OUT := 1.5       # s ramp out after boss death
+const BOSS_LIFT_COMP_DB := -1.2  # keep the music level steady while the shelf brightens it
+var _blift := 0.0
+var _blift_comp_db := 0.0
 var _chili_on_pid := {}        # pid -> hysteresis flag
 var _water_until := {}         # pid -> expiry (drink / wasser pickup)
 var _rhy_chili_n := 0          # counts applied on the bar
@@ -953,6 +960,7 @@ func _process(delta: float) -> void:
 	_update_loops(delta)
 	if prof: _pt("loops")
 	_update_music_heat(delta)
+	_update_boss_lift(delta)
 	_update_music_rhythm(delta)
 	if prof: _pt("music_heat")
 	_update_announce()
@@ -1311,7 +1319,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_stats_tick_n = 0
 		pos = null
 		player_id = -1
-	elif (key == "go_mvp" or key == "vs_podium" or key == "boss_tell" or key == "boss_lock") and _bank.has(key):
+	elif (key == "go_mvp" or key == "vs_podium" or key == "boss_tell" or key == "boss_lock" or key == "boss_phase") and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id = variant (go_mvp: pid voice, vs_podium: 0 low/1 2nd/2 winner, boss_*: kind)
 		stream = arr[(player_id if player_id >= 0 else _rng.randi()) % arr.size()]
 		pitch = _rng.randf_range(0.98, 1.02)
@@ -1627,6 +1635,47 @@ func _detect_boss_variant() -> String:
 		if _norm_variant(path) == "whale":
 			return "whale"
 	return ""
+
+
+## game.boss_phase_changed(boss, n) (Core): shockwave hit at the boss + phase music. music_boss_phase dedups the
+## stinger when the boss already pushed the same phase itself. Untyped: boss may already be freed.
+func _on_boss_phase_changed(boss = null, n = 0) -> void:
+	var ph: int = int(n) if (n is int or n is float) else 0
+	if ph < 2:
+		return
+	var pos = null
+	if is_instance_valid(boss) and boss is Node3D:
+		pos = (boss as Node3D).global_position
+		if _boss_variant == "" and _last_track == "boss":
+			_boss_variant = _detect_boss_variant()
+	play("boss_phase", pos, ph - 2)
+	music_boss_phase(ph)
+
+
+## Boss-music intensity per phase: high-shelf "air" lift on the Music bus, ramps in when the new phase loop
+## actually starts (= on the bar, _cur_key switch) and back out when the boss music ends (victory/fight).
+func _update_boss_lift(delta: float) -> void:
+	var target := 0.0
+	if _music_on and _is_boss_key(_cur_key):
+		target = BOSS_LIFT[clampi(_cur_key.substr(_cur_key.length() - 1).to_int(), 0, BOSS_LIFT.size() - 1)]
+	if _blift < target:
+		_blift = minf(_blift + delta / BOSS_LIFT_IN, target)
+	elif _blift > target:
+		_blift = maxf(_blift - delta / BOSS_LIFT_OUT, target)
+	else:
+		return
+	_blift_comp_db = BOSS_LIFT_COMP_DB * _blift
+	var bi := AudioServer.get_bus_index(BusSetup.MUSIC_BUS)
+	if bi == -1:
+		return
+	for i in AudioServer.get_bus_effect_count(bi):
+		var e := AudioServer.get_bus_effect(bi, i)
+		if e is AudioEffectHighShelfFilter:
+			var on := _blift > 0.005
+			if AudioServer.is_bus_effect_enabled(bi, i) != on:
+				AudioServer.set_bus_effect_enabled(bi, i, on)
+			(e as AudioEffectHighShelfFilter).gain = db_to_linear(BOSS_LIFT_DB * _blift)
+			return
 
 
 func music_boss_phase(phase: int, stinger: bool = true) -> void:
@@ -3314,7 +3363,7 @@ func _fade_all_out() -> void:
 
 
 func _update_fades(delta: float) -> void:
-	var base := music_volume_db + _wave_boost_db + _mheat_comp_db + _pause_db + maxf(minf(_duck_db, _dyn_duck_db), MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
+	var base := music_volume_db + _wave_boost_db + _mheat_comp_db + _blift_comp_db + _pause_db + maxf(minf(_duck_db, _dyn_duck_db), MUSIC_DUCK_FLOOR_DB) + linear_to_db(maxf(get_category_volume("music"), 0.0001))
 	for mp in _music_players:
 		var x: float = mp.get_meta("x")
 		var dir: float = mp.get_meta("dir")
@@ -3673,6 +3722,8 @@ func _update_game_hooks(delta: float) -> void:
 			g.connect(sn, cb)
 	if g.has_signal("run_stats_ready") and not g.is_connected("run_stats_ready", _on_run_stats_ready):
 		g.connect("run_stats_ready", _on_run_stats_ready)
+	if g.has_signal("boss_phase_changed") and not g.is_connected("boss_phase_changed", _on_boss_phase_changed):
+		g.connect("boss_phase_changed", _on_boss_phase_changed)
 
 
 ## ---- arena (night market) ------------------------------------------------------
