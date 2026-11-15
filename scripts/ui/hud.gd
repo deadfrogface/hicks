@@ -3,6 +3,8 @@ extends Control
 
 var wave := 0
 var wave_flash := 0.0
+var wave_theme := ""   # Gegner: Themen-Welle (zombies|geister)
+var _waves_ref: WeakRef
 var hic_flash := {}   # pid -> 0..1
 var connected := {}   # instance_id -> true
 var t := 0.0
@@ -68,6 +70,7 @@ func _hook_signals() -> void:
 	if w and w.has_signal("wave_started") and not connected.has(w.get_instance_id()):
 		connected[w.get_instance_id()] = true
 		w.wave_started.connect(_on_wave)
+		_waves_ref = weakref(w)
 
 	var g := UiUtil.game()
 	if g and g.has_signal("combo_changed") and not g.combo_changed.is_connected(_on_combo):
@@ -117,6 +120,8 @@ func _on_combo(c: int, _pos = null) -> void:
 func _on_wave(n: int) -> void:
 	wave = n
 	wave_flash = 2.0
+	var w: Object = _waves_ref.get_ref() if _waves_ref else null
+	wave_theme = str(w.get("wave_theme")) if w and w.get("wave_theme") != null else ""
 
 func _pid(p: Node) -> int:
 	return int(UiUtil.prop(p, ["pid", "player_id", "id", "index"], 0))
@@ -233,6 +238,8 @@ func _draw() -> void:
 		if _split():   # Splitscreen: Welle liegt auf dem Trenner -> dunkles Schild dahinter
 			draw_rect(Rect2(Vector2(sz.x / 2 - w / 2 - 12, 56 - fs * 0.8), Vector2(w + 24, fs * 0.95)), Color(0.05, 0.03, 0.1, 0.75))
 		draw_string(font, Vector2(sz.x / 2 - w / 2, 56), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.6 + 0.4 * min(wave_flash, 1.0)))
+		if wave_theme != "":
+			_draw_theme(sz, font)
 	if players.is_empty():
 		var c := Vector2(sz.x / 2, sz.y - 60)
 		draw_circle(c, 26, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
@@ -491,3 +498,18 @@ func _player_node(pid: int) -> Node:
 ## Gebunden statt Lambda: kein Capture auf freigegebenen Spieler (Hotjoin-Leave). hiccup(player) + gebundene pid.
 func _on_hiccup(_pl, pid: int) -> void:
 	hic_flash[pid] = 1.0
+
+## Themen-Welle unter der Wellennummer: gross beim Start, danach kleines Schild
+func _draw_theme(sz: Vector2, font: Font) -> void:
+	var zom := wave_theme == "zombies"
+	var txt := "ZOMBIE-HORDE!" if zom else "GEISTERSTUNDE!"
+	var col := Color(0.55, 0.9, 0.35) if zom else Color(0.75, 0.88, 1.0)
+	var k := minf(wave_flash, 1.0)
+	var fs := int(18 + 22 * k)
+	var wob := sin(t * (14.0 if zom else 5.0)) * (3.0 if zom else 6.0) * k
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var y := 56.0 + 14.0 + fs
+	var a := 0.75 + 0.25 * k if zom else 0.55 + 0.35 * (0.5 + 0.5 * sin(t * 3.0))
+	draw_rect(Rect2(Vector2(sz.x / 2 - tw / 2 - 10, y - fs * 0.85), Vector2(tw + 20, fs * 1.1)), Color(0.05, 0.03, 0.1, 0.55 * a))
+	draw_string_outline(font, Vector2(sz.x / 2 - tw / 2 + wob, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0, 0, 0, 0.8 * a))
+	draw_string(font, Vector2(sz.x / 2 - tw / 2 + wob, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col.r, col.g, col.b, a))
