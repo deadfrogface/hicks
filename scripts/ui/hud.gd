@@ -29,7 +29,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var inp := UiUtil.autoload("Inputs")
 	if inp and inp.has_signal("leaving"):
-		inp.leaving.connect(func(pid: int, pr: float): leave_prog[pid] = [pr, t])
+		inp.leaving.connect(_on_leaving)
+
+## Gebunden statt typisierter Lambda (Crash-Regel).
+func _on_leaving(pid, pr) -> void:
+	leave_prog[int(pid)] = [float(pr), t]
 
 func _process(delta: float) -> void:
 	t += delta
@@ -127,12 +131,18 @@ func _draw() -> void:
 		var col := UiUtil.player_color(pid)
 		var o: Vector2
 		var ss := _split()
+		var hs := 1.0       # Splitscreen: Slot skaliert mit der View-Hoehe (360 px = 1.0)
+		var vr := Rect2(Vector2.ZERO, sz)
 		if ss:
 			var r: Rect2 = ss.rect_for(pid)
-			o = r.position + Vector2(16, r.size.y - 86)
+			vr = r
+			hs = clampf(minf(r.size.y / 360.0, r.size.x / 520.0), 0.55, 1.0)
+			o = r.position + Vector2(16 * hs, r.size.y - 86 * hs)
 		else:
 			var corner := [Vector2(16, 16), Vector2(sz.x - slot_w - 16, 16), Vector2(16, sz.y - 86), Vector2(sz.x - slot_w - 16, sz.y - 86)]
 			o = corner[posmod(pid, 4)]
+		# alles relativ zu o zeichnen, um o skaliert: T(p) = o + (p - o) * hs
+		draw_set_transform(o * (1.0 - hs), 0.0, Vector2(hs, hs))
 		var hp := float(UiUtil.prop(p, ["hp"], 0.0))
 		var max_hp := float(UiUtil.prop(p, ["max_hp", "hp_max", "MAX_HP"], 100.0))
 		var heat := float(UiUtil.prop(p, ["heat"], 0.0))
@@ -170,7 +180,8 @@ func _draw() -> void:
 			if inp and inp.has_method("glyph"):
 				var hint := "%s Chili  %s Wasser  %s Dash" % [inp.glyph(pid, "chili"), inp.glyph(pid, "water"), inp.glyph(pid, "dash")]
 				var ha := clampf(8.0 - (t - join_time[pid]), 0.0, 1.0)
-				draw_string(font, o + Vector2(0, 92), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.85 * ha * a))
+				var hy := 92.0 if o.y + 100.0 * hs < vr.end.y else -36.0   # unten kein Platz -> ueber dem Score
+				draw_string(font, o + Vector2(0, hy), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.85 * ha * a))
 		# Score + Hitze-Multi
 		var sc := int(UiUtil.prop(p, ["score"], 0))
 		var mult := int(p.heat_mult()) if p.has_method("heat_mult") else 1
@@ -208,6 +219,7 @@ func _draw() -> void:
 			draw_arc(o + Vector2(36, 35), 26, -PI / 2, -PI / 2 + TAU * rp, 32, Color("7dff6b"), 5)
 		elif dead:
 			draw_line(o + Vector2(10, 10), o + Vector2(slot_w - 10, 60), Color(1, 0, 0, 0.8), 5)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_draw_boss(sz, font)
 	_draw_combo(sz, font)
 	_draw_chain(sz, font)
@@ -218,6 +230,8 @@ func _draw() -> void:
 		var txt := "%d" % wave
 		var fs := 40 + int(wave_flash * 30)
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if _split():   # Splitscreen: Welle liegt auf dem Trenner -> dunkles Schild dahinter
+			draw_rect(Rect2(Vector2(sz.x / 2 - w / 2 - 12, 56 - fs * 0.8), Vector2(w + 24, fs * 0.95)), Color(0.05, 0.03, 0.1, 0.75))
 		draw_string(font, Vector2(sz.x / 2 - w / 2, 56), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.6 + 0.4 * min(wave_flash, 1.0)))
 	if players.is_empty():
 		var c := Vector2(sz.x / 2, sz.y - 60)
@@ -277,7 +291,7 @@ func _draw_chain(sz: Vector2, font: Font) -> void:
 	var fs := int((44 + 10 * (chain_n - 2)) * (1.0 + 0.5 * maxf(0.0, 0.25 - age) * 4.0))
 	var txt := "KETTE x%d!" % chain_n
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var pos := Vector2(sz.x / 2 - w / 2, sz.y * 0.26)
+	var pos := Vector2(sz.x / 2 - w / 2, maxf(sz.y * 0.26, 232.0))   # unter COMBO (y 156 + Balken)
 	var col := Color("7fe8ff") if chain_n == 2 else (Color("c78bff") if chain_n == 3 else Color("ffe34a"))
 	draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
 	draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col, a))
