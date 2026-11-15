@@ -722,6 +722,28 @@ func _notification(what: int) -> void:
 static func is_boss(e) -> bool:
 	return is_instance_valid(e) and (e.is_in_group("bosses") or "boss_phase" in e)
 
+## Boss-Phasenwechsel (Gegner ruft game.boss_phase(self, n, pause)): Signal fuer HUD/Art/Audio,
+## Hitstop, Spieler-i-frames fuer die Pause, Hazards weg, Schockwelle schiebt Spieler weg, 1 Wasser-Pickup.
+signal boss_phase_changed(boss: Node, phase: int)
+const BOSS_PHASE_PUSH := 7.0
+var boss_phase_now := 0
+func boss_phase(boss: Node, n: int, pause: float = 1.2) -> void:
+	if over: return
+	boss_phase_now = n
+	hitstop(0.2, 0.08, true)
+	var bp: Vector3 = boss.global_position if is_instance_valid(boss) else Vector3.ZERO
+	for p in players.values():
+		if not is_instance_valid(p) or not p.alive: continue
+		p.invuln = maxf(p.invuln, pause + 0.3)
+		var d: Vector3 = (p.global_position - bp) * Vector3(1, 0, 1)
+		if d.length() < 9.0:
+			p.vel += (d.normalized() if d.length() > 0.01 else Vector3.FORWARD) * BOSS_PHASE_PUSH
+	for h in get_tree().get_nodes_in_group("hazards"):
+		if is_instance_valid(h): h.queue_free()
+	if n >= 2 and not _has_kind("water"):
+		spawn_pickup("water", random_point(3.0))
+	boss_phase_changed.emit(boss, n)
+
 ## Music: fight <-> boss track. Boss phases are pushed by the boss itself.
 var _boss: Node = null
 var _boss_on := false   # freed _boss != null is unreliable -> explicit flag
@@ -747,6 +769,7 @@ func _music_tick() -> void:
 		Sfx.music_boss_phase(1, false)
 		if Sfx.has_method("announce"): Sfx.announce("boss")
 	elif not _boss_on and had:
+		boss_phase_now = 0
 		if Sfx.has_method("music_victory"):
 			Sfx.music_victory()
 			await get_tree().create_timer(3.0, false).timeout
