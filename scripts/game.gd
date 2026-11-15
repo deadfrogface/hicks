@@ -77,6 +77,8 @@ var over := false
 var pickup_timer := 2.0
 ## Solo mode: with exactly 1 player there is no coop revive, so you get extra lives.
 const SOLO_LIVES := 2
+const SOLO_WAVE_HEAL := 0.10
+var _heal_wave := -1
 var solo_lives := SOLO_LIVES
 ## Short freeze-frame for impact. Real-time timer, nested calls keep the longest.
 ## Budget: small hitstops (kills, revive) share a refilling real-time budget + min gap,
@@ -790,6 +792,11 @@ func _on_wave_cleared(_n: int = 0) -> void:
 			p.hp = maxf(p.hp, p.max_hp * 0.5)
 	for p in players.values():
 		if is_instance_valid(p): p.set("downs", 0)
+	# 1P balancing: small heal per cleared wave (bot sims lost ~20 hp/wave W2-5 with no recovery)
+	if is_solo() and _n != _heal_wave:
+		_heal_wave = _n
+		for p in players.values():
+			if is_instance_valid(p) and p.alive: p.hp = minf(p.max_hp, p.hp + p.max_hp * SOLO_WAVE_HEAL)
 
 
 ## Game over -> waves stop spawning/counting.
