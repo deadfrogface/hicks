@@ -68,6 +68,8 @@ func sticky(dur := 1.0) -> void:
 ## Sprint (L3, Inputs "sprint"): +40 % speed while moving, costs 8 heat/s.
 const SPRINT_MUL := 1.4
 const SPRINT_HEAT := 8.0
+const ITEM_CD := 0.2
+var item_cd := 0.0
 var sprinting := false
 var frost_t := 0.0
 ## Gurkenglas: sour_t > 0 -> double hiccup rate.
@@ -198,10 +200,14 @@ func _physics_process(dt: float) -> void:
 	mv.y = 0.0
 	if a3.length() > 0.1: aim = a3.normalized()
 	elif mv.length() > 0.1: aim = mv.normalized()
-	if Inputs.pressed(pid, "chili") and chilis > 0:
-		eat_chili()
-	if Inputs.pressed(pid, "water") and waters > 0:
-		drink_water()
+	item_cd -= dt
+	if item_cd <= 0.0:   # one item per ITEM_CD, water wins a same-frame press
+		if Inputs.pressed(pid, "water") and waters > 0:
+			drink_water()
+			item_cd = ITEM_CD
+		elif Inputs.pressed(pid, "chili") and chilis > 0:
+			eat_chili()
+			item_cd = ITEM_CD
 	dash_cd -= dt
 	if Inputs.pressed(pid, "dash") and dash_cd <= 0.0:
 		burp_dash(mv if mv.length() > 0.1 else aim)
@@ -345,7 +351,7 @@ func do_hiccup() -> void:
 		b.pid = pid
 		get_parent().add_child(b)
 	if mega: _mega_shot()
-	vel -= aim * (9.0 if mega else 5.5)
+	if dash_t <= 0.0: vel -= aim * (9.0 if mega else 5.5)   # no recoil mid-dash
 	hicks_n += 1
 	hiccup.emit(self)
 	Sfx.play("hicks", self, pid)
@@ -501,6 +507,7 @@ func revive() -> void:
 	heat = 0.0
 	tempo = 1.0
 	revive_t = 0.0
+	reset_hicks()
 	invuln = 1.5
 	vel = Vector3.ZERO
 	velocity = Vector3.ZERO
@@ -517,6 +524,18 @@ func revive() -> void:
 	Sfx.play("burp", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, color, 20])
 	_rum("burp")
+
+## Fresh hiccup state after revive/respawn: no stale mega chain, short grace before first hick.
+func reset_hicks() -> void:
+	_hick_times.clear()
+	tempo = 1.0
+	heat = 0.0
+	_heat_lvl = 0
+	dash_t = 0.0
+	dash_cd = 0.0
+	item_cd = 0.0
+	_next_hiccup()
+	hick_timer = maxf(hick_timer, 0.8)
 
 func die() -> void:
 	if sour_t > 0.0: _sour_set(false)

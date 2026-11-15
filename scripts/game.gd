@@ -577,8 +577,7 @@ func _vs_start_round() -> void:
 		if not is_instance_valid(p): continue
 		if not p.alive: p.revive()
 		p.hp = p.max_hp
-		p.heat = 0.0
-		p.tempo = 1.0
+		if p.has_method("reset_hicks"): p.reset_hicks()
 		p.invuln = 1.0
 		p.turbo_t = 0.0
 		p.shield_t = 0.0
