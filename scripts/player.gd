@@ -204,6 +204,10 @@ func _physics_process(dt: float) -> void:
 		_downed(dt)
 		return
 	if has_meta("grabbed_by") and not is_instance_valid(get_meta("grabbed_by")): clear_grab()
+	var grabbed := is_grabbed()
+	if _was_grabbed and not grabbed:
+		invuln = maxf(invuln, GRAB_IFRAMES)   # i-frames nach Losreissen/Loslassen
+	_was_grabbed = grabbed
 	var game := get_tree().get_first_node_in_group("game")
 	var mv: Vector3 = Inputs.get_move3(pid)
 	var a3: Vector3 = Inputs.get_aim3(pid)
@@ -220,7 +224,7 @@ func _physics_process(dt: float) -> void:
 			eat_chili()
 			item_cd = ITEM_CD
 	dash_cd -= dt
-	if Inputs.pressed(pid, "dash") and dash_cd <= 0.0:
+	if not grabbed and Inputs.pressed(pid, "dash") and dash_cd <= 0.0:
 		burp_dash(mv if mv.length() > 0.1 else aim)
 	if dash_t > 0.0:
 		dash_t -= dt
@@ -238,7 +242,8 @@ func _physics_process(dt: float) -> void:
 	vel.x = velocity.x
 	vel.z = velocity.z
 	if game: position = game.clamp_to_arena(position, radius)
-	hick_timer -= dt
+	if not grabbed:   # im Griff: Hicks-Timer pausiert, kein Schuss
+		hick_timer -= dt
 	if hick_timer <= 0.0:
 		do_hiccup()
 	tempo = move_toward(tempo, 1.0, dt * 0.08 / (1.0 + 0.35 * perk("chili")))
@@ -560,6 +565,11 @@ func revive() -> void:
 
 ## Fresh hiccup state after revive/respawn: no stale mega chain, short grace before first hick.
 ## Grabscher-Griff loesen (stale meta/group wenn der Grabscher ohne die() verschwindet)
+const GRAB_IFRAMES := 0.8
+var _was_grabbed := false
+func is_grabbed() -> bool:
+	return is_in_group("grabbed")
+
 func clear_grab() -> void:
 	if has_meta("grabbed_by"):
 		var gb = get_meta("grabbed_by")
