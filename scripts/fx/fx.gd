@@ -2678,11 +2678,10 @@ var _theme_k := 0.0
 var _theme_target := 0.0
 var _theme_pulse_l = null
 func theme_wave(theme: String) -> void:
-	var txt := "ZOMBIE-HORDE!" if theme == "zombies" else "GEISTERSTUNDE!"
-	var col := Color(0.55, 0.85, 0.4) if theme == "zombies" else Color(0.75, 0.8, 1.0)
+	# Banner-Text kommt vom HUD-Schild (liest waves.wave_theme); hier nur Atmosphaere + kleiner Shake.
+	# Fx.theme_wave muss existieren, damit waves.gd seinen Fallback-pop_text weiter auslaesst.
 	var r := _arena_rect()
 	var c := r.get_center()
-	pop_text(Vector3(c.x, 3.0, c.y), txt, col)
 	shake(0.25)
 	if theme != "zombies" and theme != "geister":
 		return
