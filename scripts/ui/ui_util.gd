@@ -117,3 +117,47 @@ static func apply_opts(o: Dictionary = {}) -> void:
 	if inp:
 		if "aim_assist" in inp: inp.aim_assist = bool(o.aim_assist)
 		if "rumble_enabled" in inp: inp.rumble_enabled = bool(o.rumble)
+
+const TITLE_SCENE := "res://scenes/ui/title.tscn"
+
+## Zurück zum Titel (wie Pausemenü): Pause aus, Zeit normal, Musik aus, Szene wechseln.
+static func to_title() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null: return
+	var inp := autoload("Inputs")
+	if inp and inp.has_method("close_menu"): inp.close_menu()
+	tree.paused = false
+	Engine.time_scale = 1.0
+	var s := autoload("Sfx")
+	if s and s.has_method("music"): s.music(false)
+	tree.change_scene_to_file(TITLE_SCENE)
+
+## Tasten-Hinweise mittig bei c: parts = [[action, label], ...], Glyphen aus Inputs (pid -1 = letztes Gerät).
+## Ohne Inputs: nur Text. Gibt die Breite zurück.
+static func draw_prompts(ci: CanvasItem, c: Vector2, parts: Array, size: float = 30.0, a: float = 1.0, pid: int = -1) -> float:
+	var font := ThemeDB.fallback_font
+	var fs := int(size * 0.62)
+	var inp := autoload("Inputs")
+	var fam := str(inp.pad_family(pid)) if inp and inp.has_method("pad_family") else "kb"
+	var items: Array = []
+	var tot := 0.0
+	for p in parts:
+		var code := str(inp.glyph_code(pid, str(p[0]))) if inp and inp.has_method("glyph_code") else ""
+		var lw := font.get_string_size(str(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var gw := 0.0
+		if code != "":
+			var tw := font.get_string_size(Glyphs.label(code, fam), HORIZONTAL_ALIGNMENT_LEFT, -1, int(size * 0.55)).x
+			gw = size if code.begins_with("b:") and int(code.substr(2)) < 4 and fam != "kb" else maxf(size, tw + size * 0.5)
+		items.append([code, str(p[1]), gw, lw])
+		tot += gw + (8.0 if gw > 0.0 else 0.0) + lw
+	tot += size * 1.2 * maxf(0, items.size() - 1)
+	var x := c.x - tot * 0.5
+	for it in items:
+		if float(it[2]) > 0.0:
+			var gx := x
+			Glyphs.draw(ci, Vector2(gx, c.y), str(it[0]), fam, size, font)
+			x += float(it[2]) + 8.0
+		ci.draw_string_outline(font, Vector2(x, c.y + fs * 0.36), str(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.7 * a))
+		ci.draw_string(font, Vector2(x, c.y + fs * 0.36), str(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
+		x += float(it[3]) + size * 1.2
+	return tot

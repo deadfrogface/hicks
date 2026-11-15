@@ -72,6 +72,9 @@ func _process(delta: float) -> void:
 			UiUtil.sfx("ui_move")
 	if is_instance_valid(name_entry):
 		return
+	if cooldown <= 0.0 and UiUtil.any_pressed("back"):
+		UiUtil.to_title()
+		return
 	if cooldown <= 0.0 and UiUtil.any_pressed("confirm"):
 		var g := UiUtil.game()
 		if g and g.has_method("restart"):
@@ -93,6 +96,7 @@ func _show() -> void:
 	var hud := get_parent().get_node_or_null("HUD")
 	if hud:
 		wave = int(hud.get("wave"))
+		hud.visible = false   # Welle/Combo nicht durch den Screen scheinen lassen
 	var g := UiUtil.game()
 	score = int(g.total_score()) if g and g.has_method("total_score") else 0
 	if HS:
@@ -111,6 +115,7 @@ func _show() -> void:
 		record = UiUtil.save_best(score, wave)
 		rank = UiUtil.last_rank
 		table = UiUtil.load_table()
+	if OS.get_environment("HICKS_GO_REC") == "1": record = true   # QA: Rekord-Anzeige erzwingen
 	stats.clear()
 	if g and g.has_method("run_stats"):
 		for e in g.run_stats():
@@ -151,8 +156,11 @@ func _on_name(n: String) -> void:
 
 ## Stats hochzaehlen: stats_tick pro sichtbarem Schritt, am Ende stats_done (1 = Rekord).
 func _count(delta: float) -> void:
-	if cnt_done or stats.is_empty(): return
+	if cnt_done: return
 	cnt = clampf((t - CNT_START) / CNT_DUR, 0.0, 1.0)
+	if stats.is_empty():
+		cnt_done = cnt >= 1.0
+		return
 	tick_t -= delta
 	var sm := 0
 	for e in stats:
@@ -180,67 +188,127 @@ func _set_tab(m: String) -> void:
 	table = HS.table(m)
 	rank = run_rank if m == run_mode else -1
 
+## Layout: links (0..0.66 w) Titel, Welle, Score, Rekord/Platz, Spieler-Spalten; rechts Toplisten-Panel
+## (gleitet nach dem Hochzaehlen herein). Skaliert mit der Fenstergroesse (1280x720 = 1.0).
 func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
-	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.2, 0, 0, min(0.75, t)))
+	var k := clampf(minf(sz.x / 1280.0, sz.y / 720.0), 0.55, 1.6)
+	var lx := sz.x * 0.36
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.16, 0, 0.03, minf(0.85, t * 1.2)))
+	# Titel faellt rein
+	var ta := _ease(t * 2.5)
 	var txt := "HICKS... X_X"
-	var fs := 96
-	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var wob := Vector2(sin(t * 7) * 6, 0)
-	draw_string(font, Vector2(sz.x * 0.36 - w / 2, sz.y * 0.42) + wob, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ff4d4d"))
+	var wob := Vector2(sin(t * 7) * 6 * k, 0)
+	var ty := lerpf(-40.0, sz.y * 0.17, ta)
+	_center_o(font, txt, Vector2(lx, ty) + wob, int(84 * k), Color("ff4d4d", ta), 10)
+	# Welle-Badge
 	if wave > 0:
+		var wa := _ease((t - 0.3) * 3.0)
 		var wt := "WELLE %d" % wave
-		var ww := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
-		draw_string(font, Vector2(sz.x * 0.36 - ww / 2, sz.y * 0.58), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color.WHITE)
-	var st := ("* " if record else "") + str(score)
-	var sw := font.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
-	draw_string(font, Vector2(sz.x * 0.36 - sw / 2, sz.y * 0.66), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color("ffd94d") if record else Color.WHITE)
-	if record:
-		var rt := "NEUER REKORD!"
-		var rw := font.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
-		draw_string(font, Vector2(sz.x * 0.36 - rw / 2, sz.y * 0.73), rt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color("ffd94d").lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 8)))
-	_draw_stats(sz, font)
-	var hx := sz.x * 0.68
-	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.2), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
-	draw_string(font, Vector2(hx, sz.y * 0.285), _header(), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+		var wfs := int(52 * k * (1.0 + 0.25 * (1.0 - wa)))
+		var ww := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs).x
+		var wy := sz.y * 0.29
+		draw_rect(Rect2(Vector2(lx - ww / 2 - 22 * k, wy - wfs * 0.82), Vector2(ww + 44 * k, wfs * 1.05)), Color(0, 0, 0, 0.45 * wa))
+		draw_rect(Rect2(Vector2(lx - ww / 2 - 22 * k, wy - wfs * 0.82), Vector2(ww + 44 * k, wfs * 1.05)), Color(1, 1, 1, 0.35 * wa), false, 2.0)
+		_center_o(font, wt, Vector2(lx, wy), wfs, Color(1, 1, 1, wa), 6)
+	# Gesamt-Score zaehlt mit hoch
+	var sa := _ease((t - 0.5) * 3.0)
+	var sv := int(round(score * (1.0 - pow(1.0 - cnt, 3.0))))
+	var scol := Color("ffd94d") if record and cnt_done else Color.WHITE
+	_center(font, "PUNKTE", Vector2(lx, sz.y * 0.345), int(16 * k), Color(1, 1, 1, 0.55 * sa))
+	_center_o(font, str(sv), Vector2(lx, sz.y * 0.41), int(52 * k), Color(scol, sa), 7)
+	# Rekord / Platz nach dem Hochzaehlen
+	var da := t - (CNT_START + CNT_DUR)
+	if cnt_done and da > 0.0:
+		var ra := _ease(da * 3.0)
+		var ry := sz.y * 0.475
+		if record:
+			var pop := 1.0 + 0.6 * (1.0 - _ease(da * 4.0)) + 0.06 * sin(t * 9.0)
+			var rt := "NEUER REKORD!"
+			var rfs := int(40 * k * pop)
+			var rw := font.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
+			for j in 10:   # Funken
+				var ang := t * 1.6 + TAU * j / 10.0
+				var rr := rw * 0.55 + 10.0 * sin(t * 5.0 + j)
+				var sp := Vector2(lx, ry - rfs * 0.35) + Vector2(cos(ang) * rr, sin(ang) * rfs * 0.9)
+				draw_circle(sp, 3.0 * k + 2.0 * sin(t * 8.0 + j), Color.from_hsv(fmod(j * 0.1 + t * 0.4, 1.0), 0.6, 1.0, ra))
+			var x := lx - rw / 2
+			for ci in rt.length():
+				var ch := rt[ci]
+				var lc := Color.from_hsv(fmod(0.12 + ci * 0.05 + t * 0.5, 1.0), 0.55, 1.0, ra)
+				var dy := sin(t * 9.0 + ci * 0.6) * 4.0 * k
+				draw_string_outline(font, Vector2(x, ry + dy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, 8, Color(0, 0, 0, 0.8 * ra))
+				draw_string(font, Vector2(x, ry + dy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, lc)
+				x += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
+		elif run_rank >= 0:
+			_center_o(font, "PLATZ %d IN DER TOPLISTE!" % (run_rank + 1), Vector2(lx, ry), int(30 * k), Color("ffd94d", ra), 6)
+		elif not table.is_empty():
+			_center(font, "REKORD: %d" % int(table[0].get("score", 0)), Vector2(lx, ry), int(22 * k), Color(1, 1, 1, 0.6 * ra))
+	_draw_stats(sz, font, k)
+	_draw_table(sz, font, k)
+	var py := sz.y * 0.95
+	if is_instance_valid(name_entry):
+		_center(font, "NAME EINGEBEN", Vector2(lx, py), int(24 * k), Color(1, 0.85, 0.3, 0.6 + 0.4 * sin(t * 5)))
+	elif cooldown <= 0.0:
+		var inp := UiUtil.autoload("Inputs")
+		if inp and inp.has_method("glyph_code"):
+			UiUtil.draw_prompts(self, Vector2(lx, py), [["confirm", "NOCHMAL"], ["back", "TITEL"]], 30.0 * k)
+		else:
+			var c := Vector2(lx, py)
+			draw_circle(c, 24, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
+			draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
+			draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 5)
+
+static func _ease(x: float) -> float:
+	var v := clampf(x, 0.0, 1.0)
+	return 1.0 - pow(1.0 - v, 3.0)
+
+## Toplisten-Panel rechts: gleitet nach dem Hochzaehlen von rechts herein.
+func _draw_table(sz: Vector2, font: Font, k: float) -> void:
+	var sl := _ease((t - (CNT_START + CNT_DUR) + 0.15) * 2.5) if cnt_done else 0.0
+	if sl <= 0.0: return
+	var hx := sz.x * 0.68 + (1.0 - sl) * sz.x * 0.35
+	var pw := sz.x * 0.3
+	var top := sz.y * 0.2
+	draw_rect(Rect2(Vector2(hx - 20, top), Vector2(pw, sz.y * 0.6)), Color(0.05, 0.02, 0.08, 0.6 * sl))
+	draw_rect(Rect2(Vector2(hx - 20, top), Vector2(pw, sz.y * 0.6)), Color(1, 0.85, 0.3, 0.35 * sl), false, 2.0)
+	draw_string(font, Vector2(hx, top + 66 * k), _header(), HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * k), Color("ffd94d", sl))
 	if run_mode != "":
 		var tx := hx
 		for tb in TABS:
 			var lbl: String = {"solo": "SOLO", "coop": "KOOP", "daily": "DAILY"}[tb]
 			var on: bool = tb == mode
-			var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-			if on: draw_rect(Rect2(Vector2(tx - 6, sz.y * 0.205), Vector2(lw + 12, 24)), Color(1, 0.85, 0.3, 0.3))
-			draw_string(font, Vector2(tx, sz.y * 0.205 + 19), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 1.0 if on else 0.45))
+			var lw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, int(18 * k)).x
+			if on: draw_rect(Rect2(Vector2(tx - 6, top + 10 * k), Vector2(lw + 12, 24 * k)), Color(1, 0.85, 0.3, 0.3 * sl))
+			draw_string(font, Vector2(tx, top + 29 * k), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, int(18 * k), Color(1, 1, 1, (1.0 if on else 0.45) * sl))
 			tx += lw + 24
-		draw_string(font, Vector2(tx, sz.y * 0.205 + 19), "< >", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.35))
+		draw_string(font, Vector2(tx, top + 29 * k), "< >", HORIZONTAL_ALIGNMENT_LEFT, -1, int(18 * k), Color(1, 1, 1, 0.35 * sl))
+	var y0 := top + 112 * k
+	var rh := minf(44.0 * k, (sz.y * 0.6 - 120 * k) / 5.0)
 	if table.is_empty():
-		draw_string(font, Vector2(hx, sz.y * 0.36), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.5))
+		draw_string(font, Vector2(hx, y0), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, int(24 * k), Color(1, 1, 1, 0.5 * sl))
 	for i in table.size():
 		var e: Dictionary = table[i]
-		var y := sz.y * 0.36 + i * 44
+		var y := y0 + i * rh
 		var me := i == rank
+		var ra := sl * _ease((t - (CNT_START + CNT_DUR) - 0.1 - i * 0.07) * 4.0)
 		if me:
-			draw_rect(Rect2(Vector2(hx - 10, y - 30), Vector2(sz.x * 0.28, 40)), Color(1, 0.85, 0.3, 0.2 + 0.15 * sin(t * 6)))
+			draw_rect(Rect2(Vector2(hx - 10, y - rh * 0.68), Vector2(pw - 20, rh * 0.9)), Color(1, 0.85, 0.3, (0.2 + 0.15 * sin(t * 6)) * ra))
 		var col := Color("ffd94d") if me else Color.WHITE
-		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(col, 0.7))
-		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
+		var fs := int(24 * k)
+		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col, 0.7 * ra))
+		draw_string(font, Vector2(hx + 40 * k, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col, ra))
 		if str(e.get("name", "")) != "":
-			draw_string(font, Vector2(hx + 40, y + 14), str(e.get("name")).substr(0, 23), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col, 0.6))
+			draw_string(font, Vector2(hx + 40 * k, y + 14 * k), str(e.get("name")).substr(0, 23), HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * k), Color(col, 0.6 * ra))
 		var info := "W%d %s" % [int(e.get("wave", 0)), "1P" if e.get("mode", "") == "solo" else "KOOP"]
 		if mode != "":
 			info = "W%d  %dP" % [int(e.get("wave", 0)), int(e.get("players", 1))]
 			if int(e.get("combo", 0)) >= 2: info += "  x%d" % int(e.get("combo", 0))
-		draw_string(font, Vector2(hx + 160, y), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(col, 0.7))
+		draw_string(font, Vector2(hx + 150 * k, y), info, HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * k), Color(col, 0.7 * ra))
 	if is_instance_valid(name_entry):
 		name_entry.size = name_entry.custom_minimum_size
-		name_entry.position = Vector2(hx - 20 + (sz.x * 0.3 - name_entry.size.x) * 0.5, sz.y * 0.36 + table.size() * 44 + 6)
-		_center(font, "NAME EINGEBEN", Vector2(sz.x * 0.36, sz.y * 0.94), 24, Color(1, 0.85, 0.3, 0.6 + 0.4 * sin(t * 5)))
-	elif cooldown <= 0.0:
-		var c := Vector2(sz.x * 0.36, sz.y * 0.94)
-		draw_circle(c, 24, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
-		draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
-		draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 5)
+		name_entry.position = Vector2(hx - 20 + (pw - name_entry.size.x) * 0.5, y0 + table.size() * rh)
 
 func _header() -> String:
 	match mode:
@@ -249,37 +317,71 @@ func _header() -> String:
 		"daily": return "* DAILY " + Time.get_date_string_from_system()
 	return "* HIGHSCORES"
 
-## Run-Stats pro Spieler (game.run_stats): Score, Kills, Hicks, Revives (nur Koop), Perk-Icons.
-func _draw_stats(sz: Vector2, font: Font) -> void:
+## Run-Stats pro Spieler (game.run_stats): Spalten gleiten von unten herein (vor dem Hochzaehlen),
+## Score/Kills/Hicks/Revives (Koop) zaehlen hoch, Perk-Icons, MVP-Krone im Koop.
+func _draw_stats(sz: Vector2, font: Font, k: float) -> void:
 	if stats.is_empty(): return
 	var n := stats.size()
-	var cw := minf(190.0, sz.x * 0.66 / n)
-	var y0 := sz.y * 0.76
+	var gap := 12.0 * k
+	var cw := minf(200.0 * k, (sz.x * 0.6 - gap * (n - 1)) / n)
+	var ch := minf(sz.y * 0.3, 210.0 * k)
+	var y0 := sz.y * 0.53
 	var fx := UiUtil.autoload("Fx")
 	var coop := n > 1
+	var mvp := -1
+	if coop and cnt_done:
+		var best := -1
+		for e in stats:
+			if int(e.get("score", 0)) > best:
+				best = int(e.get("score", 0)); mvp = int(e.get("pid", 0))
+	var inp := UiUtil.autoload("Inputs")
+	var tot := n * cw + (n - 1) * gap
+	var fsc := clampf(cw / 190.0, 0.6, 1.2)
 	for i in n:
 		var e: Dictionary = stats[i]
 		var pid := int(e.get("pid", 0))
 		var col := UiUtil.player_color(pid)
-		var x := sz.x * 0.36 + (i - (n - 1) / 2.0) * cw
-		var a := clampf(t * 2.0 - 0.6 - i * 0.25, 0, 1)
+		var a := _ease((t - 0.35 - i * 0.12) * 3.0)
 		if a <= 0.0: continue
-		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(cw * 0.92, 92)), Color(0, 0, 0, 0.35 * a))
-		draw_rect(Rect2(Vector2(x - cw * 0.46, y0 - 22), Vector2(4, 92)), Color(col, a))
-		var inp := UiUtil.autoload("Inputs")
+		var x := sz.x * 0.36 - tot * 0.5 + i * (cw + gap)
+		var y := y0 + (1.0 - a) * 60.0 * k
+		var r := Rect2(Vector2(x, y), Vector2(cw, ch))
+		draw_rect(r, Color(0.04, 0.02, 0.06, 0.65 * a))
+		draw_rect(Rect2(r.position, Vector2(cw, 6 * k)), Color(col, a))
+		draw_rect(r, Color(col, (0.9 if pid == mvp else 0.35) * a), false, 3.0 if pid == mvp else 1.5)
+		var cx := x + cw * 0.5
 		var nm: String = inp.display_name(pid) if inp and inp.has_method("display_name") else "P%d" % (pid + 1)
-		var head := "%s  %d" % [nm, _cv(e, "score")]
-		_center(font, head, Vector2(x, y0), 20, Color(col, a))
-		var line := "%d KILLS  %d HICKS" % [_cv(e, "kills"), _cv(e, "hicks")]
-		if coop: line += "  %d REV" % _cv(e, "revives")
-		_center(font, line, Vector2(x, y0 + 24), 14 if coop else 16, Color(1, 1, 1, 0.85 * a))
+		_center(font, nm, Vector2(cx, y + 30 * fsc), int(20 * fsc), Color(col, a))
+		if pid == mvp:
+			var cr := Vector2(cx, y - 8 * k)
+			var cs := 14.0 * k
+			draw_colored_polygon(PackedVector2Array([cr + Vector2(-cs, 0), cr + Vector2(-cs, -cs * 0.9), cr + Vector2(-cs * 0.4, -cs * 0.35), cr + Vector2(0, -cs * 1.1), cr + Vector2(cs * 0.4, -cs * 0.35), cr + Vector2(cs, -cs * 0.9), cr + Vector2(cs, 0)]), Color("ffd94d", a))
+			_center(font, "MVP", Vector2(cx, y + ch - 8 * k), int(14 * fsc), Color("ffd94d", a * (0.7 + 0.3 * sin(t * 6.0))))
+		_center_o(font, str(_cv(e, "score")), Vector2(cx, y + 66 * fsc), int(32 * fsc), Color(1, 1, 1, a), 5)
+		var rows := [["KILLS", _cv(e, "kills")], ["HICKS", _cv(e, "hicks")]]
+		if coop: rows.append(["REVIVES", _cv(e, "revives")])
+		var ry := y + 92 * fsc
+		var rfs := int(15 * fsc)
+		for rw in rows:
+			draw_string(font, Vector2(x + 12 * fsc, ry), str(rw[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, Color(1, 1, 1, 0.6 * a))
+			var vs := str(rw[1])
+			var vw := font.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
+			draw_string(font, Vector2(x + cw - 12 * fsc - vw, ry), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, Color(1, 1, 1, a))
+			ry += rfs + 6 * fsc
 		var pk = e.get("perks", {})
 		if pk is Dictionary and fx and fx.has_method("draw_perk_icon"):
 			var ids: Array = []
-			for k in pk.keys():
-				if int(pk[k]) > 0: ids.append(k)
+			for pkid in pk.keys():
+				if int(pk[pkid]) > 0: ids.append(pkid)
+			var isz := minf(24.0 * fsc, (cw - 12.0) / maxf(1, ids.size()) - 4.0)
+			var iy := minf(ry + isz * 0.4, y + ch - isz * 0.6 - (14 * k if pid == mvp else 4.0))
 			for j in ids.size():
-				fx.draw_perk_icon(self, str(ids[j]), Vector2(x + (j - (ids.size() - 1) / 2.0) * 30, y0 + 50), 24, int(pk[ids[j]]), a)
+				fx.draw_perk_icon(self, str(ids[j]), Vector2(cx + (j - (ids.size() - 1) / 2.0) * (isz + 4), iy), isz, int(pk[ids[j]]), a)
+
+func _center_o(font: Font, txt: String, p: Vector2, fs: int, col: Color, ol: int) -> void:
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(font, p - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ol, Color(0, 0, 0, 0.75 * col.a))
+	draw_string(font, p - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 func _center(font: Font, txt: String, p: Vector2, fs: int, col: Color) -> void:
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
