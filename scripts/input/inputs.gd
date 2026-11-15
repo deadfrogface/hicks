@@ -1714,6 +1714,27 @@ func _nearest_rival(me: Node, from: Vector3):
 	return best
 
 ## Bot-Sprung: Ziel höher (Plattform), Stufe vor den Füßen oder festgelaufen -> "jump" (Kante, Cooldown 0.7 s).
+## Richtung Rampenfuß -> Rampe hoch, wenn goal auf einer Plattform deutlich höher liegt; sonst ZERO.
+func _bot_climb(pos: Vector3, goal: Vector3) -> Vector2:
+	var g = _game_node()
+	var pls = g.get("platforms") if g else null
+	if not (pls is Array):
+		return Vector2.ZERO
+	var gx := Vector2(goal.x, goal.z)
+	var p := Vector2(pos.x, pos.z)
+	for pl in pls:
+		if not (pl is Dictionary and pl.get("rect") is Rect2 and pl.get("ramp") is Rect2):
+			continue
+		if not pl.rect.has_point(gx) or float(pl.top) < pos.y + 0.8 or pl.rect.has_point(p):
+			continue
+		var ax: Vector2 = pl.axis
+		var edge: Vector2 = pl.edge
+		var foot: Vector2 = edge + ax * float(pl.run)
+		var tgt := (edge - ax * 1.0) if (pl.ramp.has_point(p) or p.distance_to(foot) < 1.2) else (foot + ax * 0.8)
+		var v := tgt - p
+		return v.normalized() if v.length() > 0.05 else Vector2.ZERO
+	return Vector2.ZERO
+
 func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vector2, tgts: Array) -> void:
 	var dt := get_process_delta_time()
 	b["jcd"] = float(b.get("jcd", 0.0)) - dt
@@ -1798,6 +1819,12 @@ func _bot_think(pid: int) -> void:
 		if td > 0.05:
 			b["aim"] = tv / td
 			mv = tv / td * (1.0 if td > 5.0 else 0.15) + mv * 0.2
+	# Ziel oben auf Plattform (Revive/Pickup): über die Rampe statt drunter kreisen
+	var up = dn if (dn and dn != n) else pk
+	if up is Node3D:
+		var cl := _bot_climb(pos, up.global_position)
+		if cl != Vector2.ZERO:
+			mv = cl + mv * 0.2
 	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
 	# Menschlich: Reaktionszeit + nicht jede Gefahr wird bemerkt (HICKS_BOT_SKILL 0..1, Std 0.7)
 	# Eis: früher ausweichen, Wände eher meiden, Bewegung glätten, kaum dashen (rutscht unkontrolliert)
