@@ -173,6 +173,9 @@ func _build() -> void:
 	grill.omni_range = 4.0
 	grill.light_energy = 1.2
 	_stage.add_child(grill)
+	var fx := get_node_or_null("/root/Fx")
+	if fx and fx.has_method("build_intro_dressing"):
+		_stage.add_child(fx.build_intro_dressing())
 	# Die vier Freunde hinter dem Tisch, Blick zur Kamera (+Z)
 	for i in 4:
 		var o: Dictionary = (FxModels.FRIENDS[i] as Dictionary).duplicate()
