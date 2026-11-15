@@ -6,7 +6,7 @@ Chaotisches 3D-Top-Down-Twin-Stick-Spiel für 1–4 Spieler im Splitscreen (Godo
 
 Freitagabend im Scharf-Imbiss: Kemal, Lena, Jay und Olli wollen eigentlich nur Scharf-Döner essen. Kemal findet unterm Stehtisch eine Schrotflinte – da platzt ein Zombie durch die Tür. Kemal erschrickt so sehr, dass er hickst und abdrückt. Seitdem gilt: **Jeder Hicks ein Schuss.** Draußen warten Zombies, Geister und der untote Dönermann.
 
-Das Intro läuft beim ersten Start pro Session (X/Enter überspringt, `HICKS_NO_INTRO=1` schaltet es ab).
+Das Intro (`scenes/ui/intro.tscn`, ca. 25 s) läuft beim ersten Start pro Session zwischen Titel und Spiel. X/Enter oder Options/Esc überspringen es (ab 0,5 s). `HICKS_NO_INTRO=1` schaltet es ab, headless wird es immer übersprungen. Der gewählte Modus (Solo/Koop/Daily/Versus) bleibt erhalten.
 
 ## Spielen
 
@@ -66,6 +66,17 @@ Headless testen:
 ```bash
 HICKS_PLAYERS=4 HICKS_BOT=1 HICKS_QA=1 godot --headless --path . res://scenes/main.tscn --quit-after 3000
 ```
+
+Intro-Screenshot (gerendert): `HICKS_SHOT=/tmp/i.png HICKS_SHOT_T=15.5 xvfb-run -a godot --rendering-driver opengl3 --path . res://scenes/ui/intro.tscn` speichert bei Intro-Zeit 15,5 s und beendet.
+
+### Release (CI)
+
+`.github/workflows/release.yml` baut Windows + Linux (Godot 4.3, Import, Smoke-Test, Export) und veröffentlicht ein GitHub-Release mit `HICKS_windows.zip` und `HICKS_linux.zip`. Auslöser:
+
+- ein gepushter Tag `v*` (z. B. `git tag v1.2.0 && git push origin v1.2.0`), oder
+- ein Push mit `[release vX.Y.Z]` in der Commit-Nachricht (die Action legt den Tag selbst an).
+
+Release-Text kommt aus `.github/release_notes.md`. Ohne Tag oder Marker baut die Action nichts.
 
 Nützliche Umgebungsvariablen: `HICKS_PLAYERS`, `HICKS_BOT=1` (Bots spielen), `HICKS_QA=1` (Statuszeile), `HICKS_SEED`, `HICKS_WAVE`, `HICKS_VERSUS=1`, `HICKS_DAILY=1`, `HICKS_DAILY_MOD=<id>`.
 

@@ -222,6 +222,19 @@ func _process(delta: float) -> void:
 	_camera(delta)
 	_cues()
 	queue_redraw()
+	_qa_shot()
+
+## QA: HICKS_SHOT=pfad.png + HICKS_SHOT_T=s (Intro-Zeit) speichert einen Screenshot und beendet (ohne _T: bei 3 s, läuft weiter).
+var _q_done := false
+func _qa_shot() -> void:
+	var shot := OS.get_environment("HICKS_SHOT")
+	if shot == "" or _q_done: return
+	var st := OS.get_environment("HICKS_SHOT_T")
+	if t >= (float(st) if st != "" else 3.0):
+		_q_done = true
+		get_viewport().get_texture().get_image().save_png(shot)
+		print("QA shot ", shot, " t=", snappedf(t, 0.01))
+		if st != "": get_tree().quit()   # nur Intro-Shot, nicht bis main weiterlaufen
 
 func _cues() -> void:
 	_cue("intro_hic1", 6.9, "hicks")

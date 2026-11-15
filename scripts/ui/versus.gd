@@ -15,6 +15,8 @@ var qa := OS.get_environment("HICKS_QA") == "1"
 var _f := 0
 var history: Array = []   # Rundensieger der Reihe nach (-1 = unentschieden)
 var vstats := {}          # pid -> {kills, hicks, score} (game.run_stats beim Matchende)
+var _pod_snd := 0         # Podest-Einträge, die schon ihren Sound hatten
+var _strip_snd := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -42,6 +44,7 @@ func _process(delta: float) -> void:
 		_on_round_won(-1 if dr else 1, {0: 1, 1: 3, 2: 2, 3: 0})
 		_on_match(-1 if dr else 1, {0: 1, 1: 2 if dr else 3, 2: 2, 3: 0})
 	if match_over:
+		_end_sfx()
 		cooldown -= delta
 		if cooldown <= 0.0 and UiUtil.any_pressed("back"):
 			UiUtil.to_title()
@@ -84,9 +87,27 @@ func _on_match(pid, w) -> void:
 	match_over = true
 	cooldown = 1.5
 	t = 0.0
-	UiUtil.sfx("victory")
+	_pod_snd = 0
+	_strip_snd = false
+	# Fanfare macht Sfx selbst per vs_match_won (music_versus_match_win, dedupe); kein "victory" doppelt.
+	var sx := UiUtil.autoload("Sfx")
+	if pid < 0: UiUtil.sfx("versus_round_draw")
+	elif sx and sx.has_method("music_versus_match_win"): sx.music_versus_match_win(pid)
 	var fx := UiUtil.autoload("Fx")
 	if fx and fx.has_method("shake"): fx.shake(14.0)
+
+## Endscreen-SFX im Takt der Animation: Podest (letzte Plätze zuerst, Tick steigt), Runden-Leiste.
+func _end_sfx() -> void:
+	var n := _pids().size()
+	while _pod_snd < n and t >= 0.5 + _pod_snd * 0.22:
+		_pod_snd += 1
+		var sx := UiUtil.autoload("Sfx")
+		if sx and sx.has_method("play"):
+			if _pod_snd == n and winner >= 0: sx.play("stats_done", null, 1)
+			else: sx.play("stats_tick", null, _pod_snd - 1)
+	if not _strip_snd and not history.is_empty() and t >= 1.6:
+		_strip_snd = true
+		UiUtil.sfx("ui_move")
 
 func _banner(s: String, c: Color) -> void:
 	banner = s
