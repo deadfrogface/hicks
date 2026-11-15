@@ -14,7 +14,7 @@ extends Node
 ##   Umbelegen: start_capture(pid, action) -> Signal rebound(action, label); reset_bindings(); glyph() folgt
 ##   Optionen: swap_sticks, deadzone_scale (0.3-2), calibrate(dev) gegen Stick-Drift (auto bei Join)
 ##   HICKS_BOT=1: alle Spieler werden Test-Bots (set_bot(pid, on))
-##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (R1/L1/O | Shift), jump (X | Leertaste), confirm (X | Enter), pause (Options | Esc)
+##   Actions: chili (R2/R1 | E), water (L2/L1 | Q), dash (R1/O | Shift), jump (L1 | Leertaste), confirm (X | Enter), pause (Options | Esc)
 ##   Join: X/Enter auf freiem Gerät -> Signal player_joined(pid). join_enabled steuert das.
 ##   is_joined(pid), joined_pids(), device_of(pid) (-1 = Tastatur), reset_players(), leave(pid); Share/Rücktaste 1,5 s halten = verlassen (Signal leaving(pid, 0..1))
 
@@ -287,13 +287,15 @@ func _trigger(dev: int, axis: int) -> bool:
 signal rebound(action: String, label: String)
 signal capture_cancelled
 ## sprint = L3/Strg halten (Hitze-Kosten macht player.gd), recenter = R3/C (Kamera, Signal recenter).
-const REBINDABLE := ["chili", "water", "dash", "sprint", "recenter"]
+const REBINDABLE := ["chili", "water", "dash", "sprint", "recenter", "jump"]
 ## Layout 2 (Damiano): Schultertasten = Chili R2, Wasser L2, Pups-Dash R1/L1 (+ O).
-## Layout 3: jump = X | Leertaste (fest, nicht umbelegbar wie confirm); Tastatur-Dash nur noch Shift.
-const PAD_LAYOUT := 3
+## Layout 3: jump | Leertaste; Tastatur-Dash nur noch Shift.
+## Layout 4 (Teamlead): jump = L1, Pups-Dash R1 + O.
+const PAD_LAYOUT := 4
+const OLD_PAD_V2 := {"dash": ["b:10", "b:9", "b:1"]}
 const OLD_KEY_V2 := {"dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE]}
 const OLD_PAD_V1 := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"]}
-const DEFAULT_PAD := {"chili": ["t:5"], "water": ["t:4"], "dash": ["b:10", "b:9", "b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"], "jump": ["b:0"]}
+const DEFAULT_PAD := {"chili": ["t:5"], "water": ["t:4"], "dash": ["b:10", "b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"], "jump": ["b:9"]}
 const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P], "sprint": ["k:%d" % KEY_CTRL], "recenter": ["k:%d" % KEY_C], "jump": ["k:%d" % KEY_SPACE]}
 const CFG_PATH := "user://settings.cfg"
 const OLD_CFG_PATH := "user://input.cfg"   # Migration
@@ -477,9 +479,10 @@ func save_bindings() -> void:
 	c.save(CFG_PATH)
 
 func _migrate_pad(tbl: Dictionary) -> void:
-	for a in OLD_PAD_V1:
-		if tbl.get(a) == OLD_PAD_V1[a]:
-			tbl[a] = DEFAULT_PAD[a].duplicate()
+	for old in [OLD_PAD_V1, OLD_PAD_V2]:
+		for a in old:
+			if tbl.get(a) == old[a]:
+				tbl[a] = DEFAULT_PAD[a].duplicate()
 
 func _migrate_key(tbl: Dictionary) -> void:
 	for a in OLD_KEY_V2:
