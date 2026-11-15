@@ -27,6 +27,10 @@ var perk_off := {}       # pid -> {ids, sel, t, lx} (game.perk_offer)
 var perk_done := {}      # pid -> [name, lvl, t] kurz nach Wahl
 var arena_txt := ""       # Arena-Wechsel-Banner (game.arena_changed)
 var arena_t := 0.0
+var ghost := {}         # pid -> [ghost_ratio, hold, last_ratio]
+var inv_last := {}      # pid -> [chilis, waters, flash_c, flash_w]
+var _dt := 0.016
+var boss_ghost := [1.0, 0.0]
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -42,6 +46,8 @@ func _on_leaving(pid, pr) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	_dt = delta
+	_tick_ghosts(delta)
 	if UiUtil.mode == "solo":
 		var inp := UiUtil.autoload("Inputs")
 		if inp and "join_enabled" in inp:
@@ -168,51 +174,103 @@ func _draw() -> void:
 		var heat := float(UiUtil.prop(p, ["heat"], 0.0))
 		var max_heat := float(UiUtil.prop(p, ["max_heat", "MAX_HEAT"], 100.0))
 		var dead := bool(UiUtil.prop(p, ["dead", "is_dead"], false)) or hp <= 0.0
-		var a := 0.35 if dead else 1.0
-		draw_rect(Rect2(o, Vector2(slot_w, 70)), Color(0, 0, 0, 0.45 * a))
-		draw_rect(Rect2(o, Vector2(6, 70)), Color(col, a))
+		var a := 0.45 if dead else 1.0
+		var f: float = hic_flash.get(pid, 0.0)
+		var downed: bool = p.is_in_group("downed")
+		# Panel: dunkles Lila, Rand in Spielerfarbe, pulsiert beim Hicks
+		var pr := Rect2(o, Vector2(slot_w, 70))
+		UiUtil.panel(self, pr, UiUtil.PANEL, 12.0, Color(col, 0.55 + 0.45 * f), a, 2.0 + 2.0 * f, 10.0)
+		draw_rect(Rect2(o + Vector2(12, 1), Vector2(slot_w - 24, 2)), Color(col, 0.35 * a))
 		var lv: Array = leave_prog.get(pid, [0.0, -9.0])
 		if lv[0] > 0.0 and t - lv[1] < 0.25:
-			draw_rect(Rect2(o + Vector2(0, -30), Vector2(slot_w, 24)), Color(0, 0, 0, 0.6))
-			draw_rect(Rect2(o + Vector2(0, -30), Vector2(slot_w * clampf(lv[0], 0, 1), 24)), Color(1, 0.3, 0.3, 0.8))
-			draw_string(font, o + Vector2(8, -12), "VERLASSEN...", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-		# Hicks-Blase
-		var f: float = hic_flash.get(pid, 0.0)
-		draw_circle(o + Vector2(36, 35), 18 + f * 10, Color(col, 0.3 + 0.7 * f) if not dead else Color(0.3, 0.3, 0.3))
-		draw_string(font, o + Vector2(24, 43), "P%d" % (pid + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
-		var inp_n := UiUtil.autoload("Inputs")
-		var pn: String = inp_n.player_name(pid) if inp_n and inp_n.has_method("player_name") else ""
-		if pn != "":
-			draw_string(font, o + Vector2(10, 66), pn, HORIZONTAL_ALIGNMENT_LEFT, 54, 11, Color(col, 0.9 * a))
-		# HP
-		_bar(o + Vector2(66, 12), Vector2(140, 16), hp / max(1.0, max_hp), Color("ff3355"), a)
-		# Hitze, blinkt ab 75 %
+			var lr := Rect2(o + Vector2(0, -34), Vector2(slot_w, 24))
+			UiUtil.bar(self, lr, clampf(lv[0], 0, 1), UiUtil.CHILI, Color("ff7a5a"))
+			UiUtil.text(self, lr.position + Vector2(slot_w * 0.5, 17), "VERLASSEN...", 15, UiUtil.CREAM, 1)
+		# Badge + Hicks-Timer-Ring (fuellt sich bis zum naechsten Hicks)
+		var bc := o + Vector2(34, 35)
+		var hp_k := float(p.hick_progress()) if p.has_method("hick_progress") and not dead else 0.0
+		draw_circle(bc, 25, Color(UiUtil.INK, 0.8 * a))
+		draw_arc(bc, 25, 0, TAU, 40, Color(1, 1, 1, 0.12 * a), 4.0, true)
+		if hp_k > 0.0:
+			var rc := UiUtil.CREAM.lerp(UiUtil.CHILI, smoothstep(0.6, 1.0, hp_k))
+			draw_arc(bc, 25, -PI / 2, -PI / 2 + TAU * hp_k, 40, Color(rc, a), 4.0, true)
+		draw_circle(bc, 19 + f * 5, Color(col.darkened(0.15), a) if not dead else Color(0.3, 0.28, 0.32))
+		draw_circle(bc + Vector2(-5, -6), 7 + f * 2, Color(1, 1, 1, 0.22 * a))
+		UiUtil.text(self, bc + Vector2(0, 7), "P%d" % (pid + 1), 19, Color(UiUtil.INK, a), 1, 0, UiUtil.bold())
+		# HP (rot) + Hitze (orange -> chili), mit Ghost-Bar bei Schaden
+		var hr_hp := clampf(hp / max(1.0, max_hp), 0.0, 1.0)
+		var gh: Array = ghost.get(pid, [hr_hp, 0.0, hr_hp])
+		if hr_hp < float(gh[2]) - 0.0001: gh[1] = 0.5   # Treffer -> Ghost haelt kurz
+		gh[2] = hr_hp
+		gh[0] = maxf(float(gh[0]), hr_hp)
+		ghost[pid] = gh
+		var bx := 66.0
+		var bw := slot_w - bx - 12.0
+		_icon_heart(o + Vector2(bx + 5, 16), 6.0, a)
+		UiUtil.bar(self, Rect2(o + Vector2(bx + 14, 10), Vector2(bw - 14, 13)), hr_hp, Color("ff2d55"), Color("ff7a8a"), float(gh[0]), a, 4)
 		var hr: float = clamp(heat / max(1.0, max_heat), 0.0, 1.0)
-		var hc := Color("ff9a1f").lerp(Color("ff1f1f"), hr)
-		if hr > 0.75 and fmod(t * 8.0, 1.0) > 0.5:
-			hc = Color.WHITE
-		_bar(o + Vector2(66, 40), Vector2(140, 16), hr, hc, a)
-		# Steuerungs-Hinweis die ersten 8 s
+		var hot := hr > 0.75 and fmod(t * 8.0, 1.0) > 0.5
+		_icon_flame(o + Vector2(bx + 5, 37), 6.0, a, hot)
+		UiUtil.bar(self, Rect2(o + Vector2(bx + 14, 31), Vector2(bw - 14, 11)), hr, UiUtil.ORANGE, Color.WHITE if hot else UiUtil.CHILI, -1.0, a)
+		if hr > 0.75:
+			UiUtil.frame(self, Rect2(o + Vector2(bx + 12, 29), Vector2(bw - 10, 15)), UiUtil.CHILI, 6.0, 2.0, (0.4 + 0.6 * absf(sin(t * 8.0))) * a)
+		# Inventar: Chili/Wasser-Anzahl (Pickup-Hinweis: +1 blitzt, 0 = grau)
+		var ch_n := int(UiUtil.prop(p, ["chilis"], 0))
+		var wa_n := int(UiUtil.prop(p, ["waters"], 0))
+		var inv: Array = inv_last.get(pid, [ch_n, wa_n, 0.0, 0.0])
+		if ch_n > int(inv[0]): inv[2] = 1.0
+		if wa_n > int(inv[1]): inv[3] = 1.0
+		inv[0] = ch_n; inv[1] = wa_n
+		inv[2] = maxf(0.0, float(inv[2]) - _dt * 1.5); inv[3] = maxf(0.0, float(inv[3]) - _dt * 1.5)
+		inv_last[pid] = inv
+		var iy := 58.0
+		var cs := 1.0 + 0.5 * float(inv[2])
+		UiUtil.icon_chili(self, o + Vector2(bx + 6, iy - 1), 16.0 * cs, a * (1.0 if ch_n > 0 else 0.35))
+		UiUtil.text(self, o + Vector2(bx + 16, iy + 5), "x%d" % ch_n, 15, Color(UiUtil.CREAM.lerp(UiUtil.GOLD, float(inv[2])), a * (1.0 if ch_n > 0 else 0.45)), 0, 3)
+		var ws := 1.0 + 0.5 * float(inv[3])
+		UiUtil.icon_drop(self, o + Vector2(bx + 56, iy), 16.0 * ws, a * (1.0 if wa_n > 0 else 0.35))
+		UiUtil.text(self, o + Vector2(bx + 66, iy + 5), "x%d" % wa_n, 15, Color(UiUtil.CREAM.lerp(UiUtil.GOLD, float(inv[3])), a * (1.0 if wa_n > 0 else 0.45)), 0, 3)
+		if float(inv[2]) > 0.0:
+			UiUtil.text(self, o + Vector2(bx + 10, iy - 14 - 10 * (1.0 - float(inv[2]))), "+1", 14, Color(UiUtil.GOLD, float(inv[2])), 1)
+		if float(inv[3]) > 0.0:
+			UiUtil.text(self, o + Vector2(bx + 60, iy - 14 - 10 * (1.0 - float(inv[3]))), "+1", 14, Color(UiUtil.WATER.lightened(0.4), float(inv[3])), 1)
+		if p.has_method("hick_progress") and not dead and "hick_timer" in p:
+			var ht := maxf(0.0, float(p.hick_timer))
+			UiUtil.text(self, o + Vector2(slot_w - 12, iy + 5), "%.1fs" % ht, 14, Color(UiUtil.CREAM.lerp(UiUtil.CHILI, smoothstep(0.6, 1.0, hp_k)), 0.9 * a), 2, 3)
+		# Steuerungs-Hinweis die ersten 8 s (Glyphen aus Inputs)
 		if not join_time.has(pid):
 			join_time[pid] = t
 		if t - join_time[pid] < 8.0 and not dead:
 			var inp := UiUtil.autoload("Inputs")
-			if inp and inp.has_method("glyph"):
-				var hint := "%s Chili  %s Wasser  %s Dash" % [inp.glyph(pid, "chili"), inp.glyph(pid, "water"), inp.glyph(pid, "dash")]
-				var ha := clampf(8.0 - (t - join_time[pid]), 0.0, 1.0)
-				var hy := 92.0 if o.y + 100.0 * hs < vr.end.y else -36.0   # unten kein Platz -> ueber dem Score
-				draw_string(font, o + Vector2(0, hy), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.85 * ha * a))
+			if inp and inp.has_method("glyph_code"):
+				var parts := [["chili", "Chili"], ["water", "Wasser"], ["dash", "Pups"]]
+				if UiUtil.has_action("jump"): parts.append(["jump", "Sprung"])
+				var ha := clampf(8.0 - (t - join_time[pid]), 0.0, 1.0) * UiUtil.ease_out((t - join_time[pid]) * 3.0)
+				var hy := 96.0 if o.y + 112.0 * hs < vr.end.y else -64.0   # unten kein Platz -> ueber dem Score
+				var pw := UiUtil.draw_prompts(self, Vector2.ZERO, parts, 24.0, ha, pid, true)
+				var hc := o + Vector2(pw * 0.5 + 12, hy)
+				UiUtil.panel(self, Rect2(hc - Vector2(pw * 0.5 + 12, 18), Vector2(pw + 24, 36)), UiUtil.PANEL, 18.0, Color(col, 0.6), ha)
+				UiUtil.draw_prompts(self, hc, parts, 24.0, ha, pid)
 		# Score + Hitze-Multi
 		var sc := int(UiUtil.prop(p, ["score"], 0))
 		var mult := int(p.heat_mult()) if p.has_method("heat_mult") else 1
-		draw_string(font, o + Vector2(0, -8), str(sc), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(col, a))
+		var sw := UiUtil.text(self, o + Vector2(4, -8), str(sc), 26, Color(col.lerp(Color.WHITE, 0.25), a), 0, 5, UiUtil.bold())
+		var nx := o.x + sw + 14
 		if mult > 1:
-			var ms := 26 + int(6 * sin(t * 12))
-			draw_string(font, o + Vector2(font.get_string_size(str(sc), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 12, -8), "x%d" % mult, HORIZONTAL_ALIGNMENT_LEFT, -1, ms, Color("ff5a1f") if mult == 2 else Color("ff1f1f"))
+			var mp := 1.0 + 0.12 * sin(t * 12)
+			var mt := "x%d" % mult
+			var mw := UiUtil.text_w(mt, int(18 * mp), UiUtil.bold())
+			UiUtil.pill(self, Rect2(Vector2(nx, o.y - 30), Vector2(mw + 16, 24)), UiUtil.ORANGE if mult == 2 else UiUtil.CHILI, Color(UiUtil.CREAM, 0.8))
+			UiUtil.text(self, Vector2(nx + 8, o.y - 12), mt, int(18 * mp), UiUtil.CREAM, 0, 3, UiUtil.bold())
+			nx += mw + 24
+		var inp_n := UiUtil.autoload("Inputs")
+		var pn: String = inp_n.player_name(pid) if inp_n and inp_n.has_method("player_name") else ""
+		if pn != "":
+			UiUtil.text(self, Vector2(nx, o.y - 10), pn.substr(0, 12), 13, Color(col, 0.9 * a), 0, 3)
 		var g := UiUtil.game()
 		if g and g.has_method("is_solo") and g.is_solo():
 			for li in int(UiUtil.prop(g, ["solo_lives"], 0)):
-				draw_circle(o + Vector2(slot_w - 12 - li * 22, -16), 8, col)
+				_icon_heart(o + Vector2(slot_w - 12 - li * 22, -18), 8.0, 1.0)
 		# Status: SAUER! (Gurke) / FROST (Minz-Geist)
 		var bo := o + Vector2(slot_w + 8, 0)
 		var sour := float(UiUtil.prop(p, ["sour_t"], 0.0))
@@ -232,13 +290,16 @@ func _draw() -> void:
 		if shield > 0.0 and not dead:
 			if shield > 1.5 or fmod(t * 6.0, 1.0) > 0.35:
 				_badge(bo, font, "SCHILD %.1f" % shield, Color("6be0ff"), 1.0)
-			draw_arc(o + Vector2(36, 35), 24, 0, TAU, 32, Color("6be0ff", 0.6 + 0.4 * sin(t * 6.0)), 3)
+			draw_arc(bc, 30, 0, TAU, 40, Color("6be0ff", 0.6 + 0.4 * sin(t * 6.0)), 3, true)
 			bo.y += 34
-		if p.is_in_group("downed") and p.has_method("revive_progress"):
+		if downed and p.has_method("revive_progress"):
 			var rp: float = clamp(float(p.revive_progress()), 0.0, 1.0)
-			draw_arc(o + Vector2(36, 35), 26, -PI / 2, -PI / 2 + TAU * rp, 32, Color("7dff6b"), 5)
+			draw_arc(bc, 30, -PI / 2, -PI / 2 + TAU * rp, 40, UiUtil.HERB, 5, true)
+			UiUtil.pill(self, Rect2(o + Vector2(slot_w * 0.5 - 40, 24), Vector2(100, 24)), Color(UiUtil.INK, 0.85), UiUtil.HERB)
+			UiUtil.text(self, o + Vector2(slot_w * 0.5 + 10, 41), "HILFE!", 15, UiUtil.HERB.lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 6.0)), 1, 3, UiUtil.bold())
 		elif dead:
-			draw_line(o + Vector2(10, 10), o + Vector2(slot_w - 10, 60), Color(1, 0, 0, 0.8), 5)
+			UiUtil.pill(self, Rect2(o + Vector2(slot_w * 0.5 - 30, 22), Vector2(90, 28)), Color(UiUtil.CHILI, 0.9), UiUtil.CREAM)
+			UiUtil.text(self, o + Vector2(slot_w * 0.5 + 15, 42), "K.O.", 18, UiUtil.CREAM, 1, 3, UiUtil.bold())
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_draw_boss(sz, font)
 	_draw_combo(sz, font)
@@ -247,19 +308,35 @@ func _draw() -> void:
 	_draw_perks(sz, font)
 	_draw_daily(sz, font)
 	if wave > 0:
-		var txt := "%d" % wave
-		var fs := 40 + int(wave_flash * 30)
-		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		if _split():   # Splitscreen: Welle liegt auf dem Trenner -> dunkles Schild dahinter
-			draw_rect(Rect2(Vector2(sz.x / 2 - w / 2 - 12, 56 - fs * 0.8), Vector2(w + 24, fs * 0.95)), Color(0.05, 0.03, 0.1, 0.75))
-		draw_string(font, Vector2(sz.x / 2 - w / 2, 56), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.6 + 0.4 * min(wave_flash, 1.0)))
+		_draw_wave(sz)
 		if wave_theme != "":
 			_draw_theme(sz, font)
 	if players.is_empty():
 		var c := Vector2(sz.x / 2, sz.y - 60)
-		draw_circle(c, 26, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
-		draw_line(c + Vector2(-10, -10), c + Vector2(10, 10), Color.WHITE, 5)
-		draw_line(c + Vector2(-10, 10), c + Vector2(10, -10), Color.WHITE, 5)
+		var ja := 0.6 + 0.4 * sin(t * 5)
+		var inp := UiUtil.autoload("Inputs")
+		if inp and inp.has_method("glyph_code"):
+			var pw := UiUtil.draw_prompts(self, c, [["confirm", "BEITRETEN"]], 34.0, 1.0, -1, true)
+			UiUtil.panel(self, Rect2(c - Vector2(pw * 0.5 + 20, 26), Vector2(pw + 40, 52)), UiUtil.PANEL, 26.0, Color(UiUtil.CREAM, ja))
+			UiUtil.draw_prompts(self, c, [["confirm", "BEITRETEN"]], 34.0, 1.0)
+		else:
+			draw_circle(c, 26, Color(0.25, 0.45, 1, ja))
+			draw_line(c + Vector2(-10, -10), c + Vector2(10, 10), Color.WHITE, 5)
+			draw_line(c + Vector2(-10, 10), c + Vector2(10, -10), Color.WHITE, 5)
+
+## Wellen-Schild oben mittig: "WELLE" klein + grosse Zahl, poppt beim Start.
+func _draw_wave(sz: Vector2) -> void:
+	var k := minf(wave_flash, 1.0)
+	var pop := 1.0 + 0.35 * UiUtil.ease_out(k) * k
+	var txt := "%d" % wave
+	var fs := int(38 * pop)
+	var bf := UiUtil.bold()
+	var w := maxf(UiUtil.text_w(txt, fs, bf), 34.0 * pop)
+	var r := Rect2(Vector2(sz.x / 2 - w / 2 - 22 * pop, 8), Vector2(w + 44 * pop, 58 * pop))
+	UiUtil.panel(self, r, UiUtil.PANEL, 14.0, UiUtil.ORANGE.lerp(Color.WHITE, k * 0.6), 1.0, 2.0 + 2.0 * k)
+	UiUtil.grad_rect(self, Rect2(r.position + Vector2(10, 4), Vector2(r.size.x - 20, 3)), Color(UiUtil.ORANGE, 0.0), Color(UiUtil.ORANGE, 0.9))
+	UiUtil.text(self, Vector2(sz.x / 2, r.position.y + 18 * pop), "WELLE", int(12 * pop), Color(UiUtil.GOLD, 0.9), 1, 3)
+	UiUtil.title(self, Vector2(sz.x / 2, r.end.y - 9 * pop), txt, fs, UiUtil.CREAM.lerp(Color.WHITE, k))
 
 ## Tages-Challenge: Modifier-Name oben mittig, Beschreibung die ersten 8 s
 func _draw_daily(sz: Vector2, font: Font) -> void:
@@ -269,14 +346,13 @@ func _draw_daily(sz: Vector2, font: Font) -> void:
 	var mods = g.get_script().get_script_constant_map().get("DAILY_MODS") if g.get_script() else null
 	if id == "" or not (mods is Dictionary) or not mods.has(id): return
 	var nm := "TAGES: " + str(mods[id].get("name", id))
-	var w := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	var y := 4.0
-	draw_rect(Rect2(Vector2(sz.x / 2 - w / 2 - 10, y), Vector2(w + 20, 22)), Color(0.05, 0.1, 0.2, 0.7))
-	draw_string(font, Vector2(sz.x / 2 - w / 2, y + 17), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("7af0ff"))
+	var w := UiUtil.text_w(nm, 14)
+	var x := sz.x / 2 + 70
+	UiUtil.pill(self, Rect2(Vector2(x, 14), Vector2(w + 24, 24)), Color(0.05, 0.12, 0.22, 0.85), Color("7af0ff", 0.7))
+	UiUtil.text(self, Vector2(x + 12, 31), nm, 14, Color("7af0ff"), 0, 3)
 	if t < 8.0:
 		var ds := str(mods[id].get("desc", ""))
-		var dw := font.get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		draw_string(font, Vector2(sz.x / 2 - dw / 2, y + 40), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85 * clampf(8.0 - t, 0, 1)))
+		UiUtil.text(self, Vector2(x + 12, 54), ds, 13, Color(UiUtil.CREAM, 0.85 * clampf(8.0 - t, 0, 1)), 0, 3)
 
 ## Combo: global (game.combo zaehlt Kills aller Spieler) -> oben mittig unter Welle/Boss,
 ## schrumpfender Timer-Balken aus game.combo_left().
@@ -294,16 +370,14 @@ func _draw_combo(sz: Vector2, font: Font) -> void:
 	var cfs := 28 + mini(combo_n, 20) + int(combo_pop * 14)
 	var cw := font.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
 	var cc := Color("ffd94d").lerp(Color("ff3355"), clampf(combo_n / 15.0, 0.0, 1.0))
-	var y := 156.0
+	var y := 172.0
 	var shake := sin(t * 30) * minf(combo_n, 10) * 0.4 if combo_on else 0.0
-	draw_string(font, Vector2(sz.x / 2 - cw / 2 + shake + 2, y + 2), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(0, 0, 0, 0.6 * a))
-	draw_string(font, Vector2(sz.x / 2 - cw / 2 + shake, y), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color(cc, a))
+	UiUtil.title(self, Vector2(sz.x / 2 + shake, y), ct, cfs, Color(cc.lerp(Color.WHITE, combo_pop * 0.4), a))
 	var left := clampf(float(g.combo_left()), 0.0, 1.0) if combo_on and g.has_method("combo_left") else 0.0
 	var bw := 180.0
-	var bp := Vector2(sz.x / 2 - bw / 2, y + 10)
-	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(0, 0, 0, 0.6 * a))
-	draw_rect(Rect2(bp + Vector2(bw * (1.0 - left) / 2, 0), Vector2(bw * left, 7)), Color(cc.lerp(Color.WHITE, combo_pop * 0.6), a))
-	draw_rect(Rect2(bp, Vector2(bw, 7)), Color(1, 1, 1, 0.4 * a), false, 1.0)
+	var bp := Vector2(sz.x / 2 - bw / 2, y + 12)
+	UiUtil.panel(self, Rect2(bp - Vector2(2, 2), Vector2(bw + 4, 11)), Color(UiUtil.INK, 0.8), 5.0, Color(UiUtil.CREAM, 0.5), a, 1.0, 2.0)
+	UiUtil.grad_rect(self, Rect2(bp + Vector2(bw * (1.0 - left) / 2, 0), Vector2(bw * left, 7)), Color(cc, a), Color(cc.lerp(Color.WHITE, 0.3 + combo_pop * 0.5), a))
 
 func _draw_chain(sz: Vector2, font: Font) -> void:
 	if chain_t <= 0.0:
@@ -315,13 +389,12 @@ func _draw_chain(sz: Vector2, font: Font) -> void:
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var pos := Vector2(sz.x / 2 - w / 2, maxf(sz.y * 0.26, 232.0))   # unter COMBO (y 156 + Balken)
 	var col := Color("7fe8ff") if chain_n == 2 else (Color("c78bff") if chain_n == 3 else Color("ffe34a"))
-	draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.8 * a))
-	draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col, a))
+	UiUtil.title(self, Vector2(sz.x / 2, pos.y), txt, fs, Color(col, a))
 	if chain_hits > 0:
 		var sub := "%d TREFFER" % chain_hits
-		var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		draw_string_outline(font, Vector2(sz.x / 2 - sw / 2, pos.y + 30), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, Color(0, 0, 0, 0.8 * a))
-		draw_string(font, Vector2(sz.x / 2 - sw / 2, pos.y + 30), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
+		var sw := UiUtil.text_w(sub, 18)
+		UiUtil.pill(self, Rect2(Vector2(sz.x / 2 - sw / 2 - 12, pos.y + 12), Vector2(sw + 24, 26)), Color(UiUtil.PANEL, 0.9), Color(col, 0.7), a)
+		UiUtil.text(self, Vector2(sz.x / 2, pos.y + 31), sub, 18, Color(UiUtil.CREAM, a), 1, 3)
 
 func _draw_arena(sz: Vector2, font: Font) -> void:
 	if arena_t <= 0.0:
@@ -330,7 +403,9 @@ func _draw_arena(sz: Vector2, font: Font) -> void:
 	var fs := 84
 	var w := font.get_string_size(arena_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var y := sz.y * 0.45
-	draw_rect(Rect2(0, y - 78, sz.x, 104), Color(0.08, 0.03, 0.15, 0.6 * a))
+	var sl := UiUtil.ease_out((3.0 - arena_t) * 3.0)
+	var bw := (w + 160) * sl
+	UiUtil.panel(self, Rect2(Vector2(sz.x / 2 - bw / 2, y - 82), Vector2(bw, 120)), UiUtil.PANEL, 22.0, Color(UiUtil.ORANGE, 0.8), a, 3.0, 16.0)
 	var x := sz.x / 2 - w / 2
 	for i in arena_txt.length():
 		var ch := arena_txt[i]
@@ -339,16 +414,14 @@ func _draw_arena(sz: Vector2, font: Font) -> void:
 		draw_string_outline(font, Vector2(x, y + dy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 10, Color(0, 0, 0, a))
 		draw_string(font, Vector2(x, y + dy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(lc, a))
 		x += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var sub := "WELLE %d" % wave
-	var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-	draw_string(font, Vector2(sz.x / 2 - sw / 2, y + 18), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.8 * a))
+	UiUtil.text(self, Vector2(sz.x / 2, y + 26), "WELLE %d" % wave, 20, Color(UiUtil.GOLD, 0.9 * a), 1, 4)
 
 func _badge(pos: Vector2, font: Font, txt: String, col: Color, sc: float) -> void:
-	var fs := int(20 * sc)
-	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_rect(Rect2(pos, Vector2(w + 16, 28)), Color(0, 0, 0, 0.55))
-	draw_rect(Rect2(pos, Vector2(4, 28)), col)
-	draw_string(font, pos + Vector2(10, 21), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	var fs := int(18 * sc)
+	var w := UiUtil.text_w(txt, fs, UiUtil.bold())
+	UiUtil.pill(self, Rect2(pos, Vector2(w + 24, 28)), UiUtil.PANEL, Color(col, 0.85))
+	draw_circle(pos + Vector2(12, 14), 4, col)
+	UiUtil.text(self, pos + Vector2(20, 21), txt, fs, col, 0, 3, UiUtil.bold())
 
 func _bar(pos: Vector2, size: Vector2, ratio: float, col: Color, a: float) -> void:
 	draw_rect(Rect2(pos, size), Color(0.1, 0.1, 0.1, 0.8 * a))
@@ -381,13 +454,16 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 	var hp := float(UiUtil.prop(boss, ["hp"], 0.0))
 	var mx := float(UiUtil.prop(boss, ["max_hp"], 1.0))
 	var w := sz.x * 0.5
-	var pos := Vector2(sz.x / 2 - w / 2, 76)
+	var pos := Vector2(sz.x / 2 - w / 2, 84)
 	var pulse := 0.5 + 0.5 * sin(t * 6.0)
-	draw_rect(Rect2(pos - Vector2(4, 4), Vector2(w + 8, 26)), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(pos, Vector2(w * clampf(hp / max(1.0, mx), 0.0, 1.0), 18)), Color("ff4d8a").lerp(Color("ffffff"), 0.25 * pulse))
+	var br := clampf(hp / max(1.0, mx), 0.0, 1.0)
+	if br < float(boss_ghost[0]) - 0.0001 and float(boss_ghost[1]) <= -0.2: boss_ghost[1] = 0.4
+	if float(boss_ghost[1]) <= 0.0: boss_ghost[0] = maxf(br, float(boss_ghost[0]) - _dt * 0.5)
+	boss_ghost[0] = maxf(float(boss_ghost[0]), br)
+	UiUtil.panel(self, Rect2(pos - Vector2(14, 10), Vector2(w + 28, 60)), UiUtil.PANEL, 14.0, Color("ff4d8a", 0.6 + 0.3 * pulse), 1.0, 2.0, 12.0)
+	UiUtil.bar(self, Rect2(pos, Vector2(w, 18)), br, Color("c2185b"), Color("ff4d8a").lerp(Color.WHITE, 0.2 * pulse), float(boss_ghost[0]), 1.0, 4)
 	if phase_flash > 1.6:   # Phasenwechsel: Balken blitzt weiss
-		draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, (phase_flash - 1.6) / 0.6))
-	draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, 0.6), false, 2.0)
+		UiUtil.panel(self, Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, (phase_flash - 1.6) / 0.6), 6.0, Color(1, 1, 1, 0), 1.0, 0.0, 0.0)
 	if phase_flash > 0.0 and phase_n >= 2:
 		var ptxt := "PHASE %d!" % phase_n
 		var k := minf(phase_flash, 1.0)
@@ -395,15 +471,15 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 		var sh := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 4.0 * maxf(0.0, phase_flash - 1.4)
 		var pw := font.get_string_size(ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs).x
 		var pp := Vector2(sz.x / 2 - pw / 2, pos.y + 52 + pfs) + sh
-		draw_string_outline(font, pp, ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, 8, Color(0.15, 0, 0.05, 0.85 * k))
-		draw_string(font, pp, ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, Color("ff4d8a").lerp(Color.WHITE, 0.4 * pulse) * Color(1, 1, 1, k))
+		UiUtil.title(self, pp + Vector2(pw / 2, 0), ptxt, pfs, Color(Color("ff4d8a").lerp(Color.WHITE, 0.4 * pulse), k))
 	var ph := int(UiUtil.prop(boss, ["boss_phase"], 0))
 	if ph > 0:
 		for k in 3:
-			draw_circle(Vector2(pos.x + w + 22 + k * 18, pos.y + 9), 6, Color("ff4d8a") if k < ph else Color(1, 1, 1, 0.2))
+			var pc := Vector2(pos.x + w - 30 + k * 16, pos.y + 37)
+			draw_circle(pc, 6, Color(UiUtil.INK, 0.9))
+			draw_circle(pc, 4.5, Color("ff4d8a") if k < ph else Color(1, 1, 1, 0.18))
 	var name := str(UiUtil.prop(boss, ["boss_name"], "DER UNTOTE DÖNERMANN"))
-	var nw := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	draw_string(font, Vector2(sz.x / 2 - nw / 2, pos.y + 40), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.8, 0.9, 0.9))
+	UiUtil.text(self, Vector2(sz.x / 2, pos.y + 42), name, 16, Color(1, 0.85, 0.9), 1, 4, UiUtil.bold())
 
 
 ## Perk-Wahl (game.perk_offer): pro Spieler 3 Karten in seiner View, links/rechts + X, Auto-Pick nach 8 s (Core).
@@ -464,7 +540,7 @@ func _draw_perks(sz: Vector2, font: Font) -> void:
 		var txt: String = d[0] + (" %d" % d[1] if d[1] > 1 else "") + "!"
 		var fs := int(clampf(r.size.y * 0.07, 22, 44))
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, r.position + Vector2((r.size.x - w) * 0.5, r.size.y * 0.32 - (1.2 - d[2]) * 30.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiUtil.player_color(pid), clampf(d[2] * 2.0, 0, 1)))
+		UiUtil.title(self, r.position + Vector2(r.size.x * 0.5, r.size.y * 0.32 - (1.2 - d[2]) * 30.0), txt, fs, Color(UiUtil.player_color(pid).lerp(Color.WHITE, 0.2), clampf(d[2] * 2.0, 0, 1)))
 	for pid in perk_off.keys():
 		var o: Dictionary = perk_off[pid]
 		var r := _view_rect(pid, sz)
@@ -478,8 +554,8 @@ func _draw_perks(sz: Vector2, font: Font) -> void:
 		var fs_t := int(clampf(r.size.y * 0.055, 16, 30))
 		var ip := UiUtil.autoload("Inputs")
 		var head := "%s: PERK WAEHLEN" % (ip.display_name(pid) if ip and ip.has_method("display_name") else "P%d" % (pid + 1))
-		var hw := font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t).x
-		draw_string(font, r.position + Vector2((r.size.x - hw) * 0.5, base.y - 14), head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t, Color(col, pop))
+		UiUtil.panel(self, Rect2(r.position, r.size), Color(UiUtil.INK, 0.45 * pop), 0.0, Color(0, 0, 0, 0), 1.0, 0.0, 0.0)
+		UiUtil.title(self, Vector2(r.position.x + r.size.x * 0.5, base.y - 16), head, fs_t, Color(col.lerp(Color.WHITE, 0.2), pop))
 		var p := _player_node(pid)
 		for i in n:
 			var id: String = o.ids[i]
@@ -493,9 +569,13 @@ func _draw_perks(sz: Vector2, font: Font) -> void:
 			var sel: bool = i == o.sel
 			var s := (1.0 + 0.06 * sin(t * 8.0)) if sel else 0.92
 			var c := base + Vector2(i * (cw + 10.0), 0)
-			var rc := Rect2(c + Vector2(cw, ch) * (1.0 - s * pop) * 0.5, Vector2(cw, ch) * s * pop)
-			draw_rect(rc, Color(0.1, 0.05, 0.15, 0.85))
-			draw_rect(rc, Color(col, 1.0) if sel else Color(1, 1, 1, 0.35), false, 4.0 if sel else 2.0)
+			var ip_k := UiUtil.ease_back(o.t * 5.0 - i * 0.25)
+			var rc := Rect2(c + Vector2(cw, ch) * (1.0 - s * ip_k) * 0.5 + Vector2(0, (1.0 - ip_k) * 30.0 - (6.0 if sel else 0.0)), Vector2(cw, ch) * s * maxf(ip_k, 0.01))
+			if ip_k <= 0.02: continue
+			UiUtil.panel(self, rc, UiUtil.PANEL_HI if sel else UiUtil.PANEL, 14.0, Color(col, 1.0) if sel else Color(UiUtil.CREAM, 0.35), 1.0, 4.0 if sel else 2.0, 14.0 if sel else 6.0)
+			UiUtil.grad_rect(self, Rect2(rc.position + Vector2(14, 3), Vector2(rc.size.x - 28, 3)), Color(col, 0.0), Color(col, 0.9 if sel else 0.3))
+			if sel:
+				UiUtil.frame(self, rc.grow(5.0), col, 18.0, 2.0, 0.3 + 0.3 * sin(t * 6.0))
 			if pop < 1.0: continue
 			var fs := int(clampf(cw * 0.1, 12, 20))
 			var nw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -505,15 +585,15 @@ func _draw_perks(sz: Vector2, font: Font) -> void:
 				var isz := clampf(rc.size.y * 0.26, 18, 44)
 				fx.draw_perk_icon(self, id, rc.position + Vector2(rc.size.x * 0.5, 8 + isz * 0.5), isz, lvl, 1.0)
 				iy = 14 + isz + fs * 0.8
-			draw_string(font, rc.position + Vector2((rc.size.x - nw) * 0.5, iy), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col if sel else Color.WHITE)
-			draw_multiline_string(font, rc.position + Vector2(8, iy + fs * 1.1), desc, HORIZONTAL_ALIGNMENT_CENTER, rc.size.x - 16, maxi(10, fs - 5), 3, Color(1, 1, 1, 0.85))
+			UiUtil.text(self, rc.position + Vector2(rc.size.x * 0.5, iy), nm, fs, col.lerp(Color.WHITE, 0.2) if sel else UiUtil.CREAM, 1, 4, UiUtil.bold())
+			draw_multiline_string(font, rc.position + Vector2(8, iy + fs * 1.1), desc, HORIZONTAL_ALIGNMENT_CENTER, rc.size.x - 16, maxi(10, fs - 5), 3, Color(UiUtil.CREAM, 0.85))
 			var lv := "Stufe %d > %d" % [lvl, lvl + 1]
 			var lw := font.get_string_size(lv, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, fs - 6)).x
-			draw_string(font, rc.position + Vector2((rc.size.x - lw) * 0.5, rc.size.y - 10), lv, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, fs - 6), Color(1, 0.85, 0.3, 0.9))
+			UiUtil.pill(self, Rect2(rc.position + Vector2((rc.size.x - lw) * 0.5 - 8, rc.size.y - 26), Vector2(lw + 16, 20)), Color(UiUtil.INK, 0.8), Color(UiUtil.GOLD, 0.5))
+			draw_string(font, rc.position + Vector2((rc.size.x - lw) * 0.5, rc.size.y - 11), lv, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, fs - 6), Color(UiUtil.GOLD, 0.95))
 		var left: float = 8.0 - o.t
 		if g and "PERK_TIMEOUT" in g: left = float(g.PERK_TIMEOUT) - o.t
-		var bw := tot * clampf(left / 8.0, 0, 1)
-		draw_rect(Rect2(base + Vector2(0, ch + 10), Vector2(bw, 6)), Color(col, 0.8))
+		UiUtil.bar(self, Rect2(base + Vector2(0, ch + 14), Vector2(tot, 7)), clampf(left / 8.0, 0, 1), col, col.lerp(Color.WHITE, 0.4))
 
 func _player_node(pid: int) -> Node:
 	for p in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("downed"):
@@ -534,8 +614,28 @@ func _draw_theme(sz: Vector2, font: Font) -> void:
 	var fs := int(18 + 22 * k)
 	var wob := sin(t * (14.0 if zom else 5.0)) * (3.0 if zom else 6.0) * k
 	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var y := 56.0 + 14.0 + fs
+	var y := 84.0 + fs
 	var a := 0.75 + 0.25 * k if zom else 0.55 + 0.35 * (0.5 + 0.5 * sin(t * 3.0))
-	draw_rect(Rect2(Vector2(sz.x / 2 - tw / 2 - 10, y - fs * 0.85), Vector2(tw + 20, fs * 1.1)), Color(0.05, 0.03, 0.1, 0.55 * a))
-	draw_string_outline(font, Vector2(sz.x / 2 - tw / 2 + wob, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0, 0, 0, 0.8 * a))
-	draw_string(font, Vector2(sz.x / 2 - tw / 2 + wob, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col.r, col.g, col.b, a))
+	tw = UiUtil.text_w(txt, fs, UiUtil.bold())
+	UiUtil.pill(self, Rect2(Vector2(sz.x / 2 - tw / 2 - 18, y - fs * 0.95), Vector2(tw + 36, fs * 1.3)), UiUtil.PANEL, Color(col, 0.7), a)
+	UiUtil.title(self, Vector2(sz.x / 2 + wob, y), txt, fs, Color(col.r, col.g, col.b, a))
+
+## Ghost-Bars: nach kurzer Pause zum echten Wert nachziehen.
+func _tick_ghosts(delta: float) -> void:
+	for k in ghost.keys():
+		var gh: Array = ghost[k]
+		if float(gh[1]) > 0.0: gh[1] = float(gh[1]) - delta
+		else: gh[0] = maxf(float(gh[2]), float(gh[0]) - delta * 0.8)
+	boss_ghost[1] = float(boss_ghost[1]) - delta
+
+func _icon_heart(c: Vector2, s: float, a: float) -> void:
+	var hc := Color("ff2d55", a)
+	draw_circle(c + Vector2(-s * 0.48, -s * 0.2), s * 0.55, hc)
+	draw_circle(c + Vector2(s * 0.48, -s * 0.2), s * 0.55, hc)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 1.0, 0), c + Vector2(s * 1.0, 0), c + Vector2(0, s * 1.0)]), hc)
+	draw_circle(c + Vector2(-s * 0.55, -s * 0.35), s * 0.18, Color(1, 1, 1, 0.6 * a))
+
+func _icon_flame(c: Vector2, s: float, a: float, hot: bool) -> void:
+	var fc := (Color.WHITE if hot else UiUtil.ORANGE)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.2), c + Vector2(s * 0.8, s * 0.1), c + Vector2(s * 0.5, s * 0.8), c + Vector2(-s * 0.5, s * 0.8), c + Vector2(-s * 0.8, s * 0.1)]), Color(fc, a))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.3), c + Vector2(s * 0.4, s * 0.5), c + Vector2(-s * 0.4, s * 0.5)]), Color(UiUtil.CHILI, a))
