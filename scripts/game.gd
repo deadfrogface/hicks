@@ -373,19 +373,38 @@ func cover_hit(pos: Vector3, r := 0.0) -> bool:
 ## top (float), theme (arena), ramp {dir "+x"/"-x"/"+z"/"-z", run, width, height}. Art: Fx.build_platform(size, theme),
 ## optional Fx.build_ramp(Vector3(run, h, width), theme) (Keil, steile Seite bei local x=0, faellt nach +X ab).
 ## Gegner-KI: game.ground_height(pos) / ground_y(pos) / platform_height_at(pos) -> Hoehe der Oberflaeche unter pos.
-const PLATFORM_LAYOUTS := {   # [x, z, breite(x), tiefe(z), hoehe, rampen-richtung]
-	"kueche": [[-17.0, -9.0, 8.0, 5.0, 1.6, "+x"], [17.0, 9.0, 8.0, 5.0, 1.6, "-x"], [0.0, -12.5, 7.0, 4.0, 2.0, "+z"], [-21.0, 10.0, 6.0, 4.0, 1.2, "+x"]],
-	"nachtmarkt": [[17.0, -9.0, 8.0, 5.0, 1.6, "-x"], [-17.0, 9.0, 8.0, 5.0, 1.6, "+x"], [0.0, 12.5, 7.0, 4.0, 2.0, "-z"], [21.0, 10.0, 6.0, 4.0, 1.2, "-x"], [-22.0, -10.0, 5.0, 4.0, 1.2, "+z"]],
-	"eisdiele": [[-15.0, -10.0, 6.0, 5.0, 1.4, "+z"], [15.0, -10.0, 6.0, 5.0, 1.4, "+z"], [-15.0, 10.0, 6.0, 5.0, 1.4, "-z"], [15.0, 10.0, 6.0, 5.0, 1.4, "-z"], [0.0, -13.0, 6.0, 4.0, 2.0, "+z"]],
+## Levels v2: optional 7. Feld = obere Ebene [x, z, breite, tiefe, top] (nur per Sprung von Ebene 1, Diff <= 1.9 m).
+const PLATFORM_LAYOUTS := {   # [x, z, breite(x), tiefe(z), hoehe, rampen-richtung, (ebene2)]
+	"kueche": [[-17.0, -9.0, 8.0, 5.0, 2.0, "+z", [-19.0, -10.25, 3.5, 2.5, 3.8]], [17.0, 9.0, 8.0, 5.0, 1.6, "-z", [19.0, 10.25, 3.5, 2.5, 3.5]], [0.0, -11.0, 7.0, 4.0, 2.0, "+z"], [-21.0, 10.0, 6.0, 4.0, 1.2, "+x"]],
+	"nachtmarkt": [[-17.0, 9.0, 8.0, 5.0, 2.0, "-z", [-19.0, 10.25, 3.5, 2.5, 3.8]], [0.0, 11.0, 7.0, 4.0, 2.0, "-z"], [17.0, -9.0, 8.0, 5.0, 1.6, "+z", [19.0, -10.25, 3.5, 2.5, 3.5]], [22.0, 10.0, 5.0, 4.0, 1.2, "-x"], [-22.0, -10.0, 5.0, 4.0, 1.2, "+z"]],
+	"eisdiele": [[-15.0, -10.0, 6.0, 5.0, 2.0, "+z"], [0.0, -12.0, 6.0, 4.0, 2.0, "+z"], [15.0, -10.0, 6.0, 5.0, 1.4, "+z"], [-15.0, 10.0, 6.0, 5.0, 1.4, "-z"], [15.0, 10.0, 6.0, 5.0, 1.6, "-z", [15.0, 11.25, 3.5, 2.5, 3.5]]],
 }
+## Bruecken zwischen zwei gleich hohen Inseln: [x0, z0, x1, z1, breite, top] (achsparallel). Darunter frei (Unterkante top-0.3).
+const BRIDGE_LAYOUTS := {
+	"kueche": [[-13.0, -10.25, -3.5, -10.25, 2.0, 2.0]],
+	"nachtmarkt": [[-13.0, 10.25, -3.5, 10.25, 2.0, 2.0]],
+	"eisdiele": [[-12.0, -11.25, -3.0, -11.25, 2.0, 2.0]],
+}
+## Sprungpolster am Boden: [x, z]. Spieler drauf -> Abschuss auf ~JUMP_PAD_HEIGHT m. Gegner nicht.
+const PAD_LAYOUTS := {
+	"kueche": [[-10.0, 5.0], [10.0, -5.0]],
+	"nachtmarkt": [[10.0, 4.0], [-10.0, -5.0]],
+	"eisdiele": [[-8.0, 3.0], [8.0, -3.0]],
+}
+const JUMP_PAD_RADIUS := 0.9
+const JUMP_PAD_HEIGHT := 4.5
+signal jump_pad_used(pad: Node3D, player: Node)
+var jump_pads: Array = []   # Node3D, Gruppe "jump_pads", meta jump_pad=true, power (vy m/s), radius
 const RAMP_SLOPE := 2.2   # Rampenlaenge pro m Hoehe (~24 Grad)
 const RAMP_W := 3.0
 var platforms: Array = []   # [{rect, top, ramp, edge, axis, run, node}]
 var _platform_root: Node3D
+const BRIDGE_THICK := 0.3
 
 func build_levels(arena: String) -> void:
 	if is_instance_valid(_platform_root): _platform_root.queue_free()
 	_platform_root = null
+	jump_pads.clear()
 	# Art-Treppen/Bruecken (Fx._register_plat) der aktuellen Arena behalten, alles andere raus
 	platforms = platforms.filter(func(pl): return _plat_live(pl) and is_instance_valid(_arena_node) and _arena_node.is_ancestor_of(pl.node))
 	if versus or OS.get_environment("HICKS_NO_LEVELS") == "1": return
@@ -394,7 +413,130 @@ func build_levels(arena: String) -> void:
 	world.add_child(_platform_root)
 	for spec in PLATFORM_LAYOUTS.get(arena, PLATFORM_LAYOUTS["kueche"]):
 		_add_platform(spec, arena)
+		if spec.size() > 6: _add_tier2(platforms[platforms.size() - 1], spec[6], arena)
+	for b in BRIDGE_LAYOUTS.get(arena, []): _add_bridge(b, arena)
+	for pd in PAD_LAYOUTS.get(arena, []): _add_jump_pad(Vector2(pd[0], pd[1]), arena)
 	_lift_bodies()
+
+## Obere Ebene auf einer Insel: Block von Insel-Top bis top, keine Rampe. edge/axis/run = "Absprungkante"
+## zur Rampenseite (fuer Bot-Routing: Rampe hoch, an die Kante, springen).
+func _add_tier2(parent: Dictionary, spec: Array, theme: String) -> void:
+	var base: float = parent.top
+	var top: float = spec[4]
+	var c := Vector2(spec[0], spec[1])
+	var size := Vector3(spec[2], top - base, spec[3])
+	var body := StaticBody3D.new()
+	body.name = "Tier2_%d" % platforms.size()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = Vector3(c.x, base, c.y)
+	body.add_to_group("platforms")
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position.y = size.y * 0.5
+	body.add_child(cs)
+	var vis = fx("build_platform", [size, theme])
+	if not (vis is Node3D):
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		if not HL: m.mesh = bm
+		m.position.y = size.y * 0.5
+		m.material_override = mat(Color(0.52, 0.36, 0.62), 0.15)
+		vis = m
+	body.add_child(vis)
+	body.set_meta("size", size)
+	body.set_meta("top", top)
+	body.set_meta("base", base)
+	body.set_meta("tier", 2)
+	body.set_meta("theme", theme)
+	_platform_root.add_child(body)
+	var axis: Vector2 = parent.axis
+	var half := (size.x if absf(axis.x) > 0.5 else size.z) * 0.5
+	platforms.append({"rect": Rect2(c - Vector2(size.x, size.z) * 0.5, Vector2(size.x, size.z)), "top": top, "ramp": Rect2(), "edge": c + axis * half, "axis": axis, "run": 0.6, "node": body, "tier": 2, "parent": parent.node})
+
+## Bruecke (Steg) zwischen zwei Inseln, Plattenstaerke 0.3, darunter frei. meta fx_kind "span" (wie Art-Bruecken).
+func _add_bridge(spec: Array, theme: String) -> void:
+	var a := Vector2(spec[0], spec[1])
+	var b := Vector2(spec[2], spec[3])
+	var w: float = spec[4]
+	var top: float = spec[5]
+	var length := a.distance_to(b)
+	var along_x := absf(b.x - a.x) >= absf(b.y - a.y)
+	var c := (a + b) * 0.5
+	var body := StaticBody3D.new()
+	body.name = "Bridge%d" % platforms.size()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = Vector3(c.x, 0, c.y)
+	body.rotation.y = 0.0 if along_x else PI / 2
+	body.add_to_group("platforms")
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(length + 0.6, BRIDGE_THICK, w)   # 0.3 m in die Inseln hinein, keine Fuge
+	cs.shape = bs
+	cs.position.y = top - BRIDGE_THICK * 0.5
+	body.add_child(cs)
+	var vis = fx("build_bridge", [length, top, w, theme])
+	if not (vis is Node3D):
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(length, BRIDGE_THICK, w)
+		if not HL: m.mesh = bm
+		m.position.y = top - BRIDGE_THICK * 0.5
+		m.material_override = mat(Color(0.62, 0.45, 0.3))
+		vis = m
+	body.add_child(vis)
+	var rect := Rect2(c - (Vector2(length, w) if along_x else Vector2(w, length)) * 0.5, Vector2(length, w) if along_x else Vector2(w, length))
+	body.set_meta("size", Vector3(rect.size.x, top, rect.size.y))
+	body.set_meta("top", top)
+	body.set_meta("theme", theme)
+	body.set_meta("bridge", true)
+	body.set_meta("fx_kind", "span")
+	body.set_meta("fx_rect", rect)
+	body.set_meta("fx_top", top)
+	body.set_meta("fx_reg", true)   # Core registriert selbst (kein Doppel durch Fx._ensure_plat_reg)
+	_platform_root.add_child(body)
+	platforms.append({"rect": rect, "top": top, "ramp": Rect2(), "edge": c, "axis": Vector2.ZERO, "run": 0.0, "node": body, "bridge": true})
+
+## Sprungpolster: kein Collider (Gegner laufen drueber), Abschuss in _pads_tick.
+func _add_jump_pad(c: Vector2, theme: String) -> void:
+	var pad := Node3D.new()
+	pad.name = "JumpPad%d" % jump_pads.size()
+	pad.position = Vector3(c.x, 0, c.y)
+	pad.add_to_group("jump_pads")
+	pad.set_meta("jump_pad", true)
+	pad.set_meta("power", sqrt(2.0 * PlayerScript.GRAVITY * JUMP_PAD_HEIGHT))
+	pad.set_meta("radius", JUMP_PAD_RADIUS)
+	pad.set_meta("theme", theme)
+	var vis = fx("build_jump_pad", [JUMP_PAD_RADIUS, theme])
+	if not (vis is Node3D):
+		var m := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = JUMP_PAD_RADIUS
+		cm.bottom_radius = JUMP_PAD_RADIUS * 1.1
+		cm.height = 0.12
+		if not HL: m.mesh = cm
+		m.position.y = 0.06
+		m.material_override = mat(Color("ffe14a"), 1.6)
+		vis = m
+	pad.add_child(vis)
+	_platform_root.add_child(pad)
+	jump_pads.append(pad)
+
+func _pads_tick() -> void:
+	if jump_pads.is_empty(): return
+	for pad in jump_pads:
+		if not is_instance_valid(pad): continue
+		var r: float = pad.get_meta("radius", JUMP_PAD_RADIUS)
+		for p in players.values():
+			if not is_instance_valid(p) or not p.alive or p.global_position.y > pad.global_position.y + 0.25: continue
+			if p.velocity.y > 0.5 or dist_xz(p.global_position, pad.global_position) > r: continue
+			if p.has_method("launch") and p.launch(float(pad.get_meta("power", 14.7))):
+				jump_pad_used.emit(pad, p)
+				fx("burst", [pad.global_position + Vector3.UP * 0.3, Color("ffe14a"), 10])
 
 func _add_platform(spec: Array, theme: String) -> void:
 	var c := Vector2(spec[0], spec[1])
@@ -491,7 +633,7 @@ static func _plat_surface(pl, p: Vector2) -> float:
 
 static func _is_span(pl) -> bool:
 	var n = pl.get("node")
-	return n != null and is_instance_valid(n) and str(n.get_meta("fx_kind", "")) == "span"
+	return pl.get("bridge", false) or (n != null and is_instance_valid(n) and str(n.get_meta("fx_kind", "")) == "span")
 
 ## Oberflaechenhoehe (hoechste Plattform / Rampe / Treppe / Bruecke) unter pos (Vector3 oder Vector2 x/z), sonst 0.
 ## Deckt Core-Inseln + Art-Eintraege (Fx._register_plat) in game.platforms ab.
@@ -519,16 +661,18 @@ func solid_at(pos: Vector3) -> bool:
 		if not _plat_live(pl): continue
 		var h := _plat_surface(pl, p)
 		if h <= 0.0 or pos.y >= h: continue
-		if _is_span(pl) and pos.y < h - 0.35: continue   # unter der Bruecke frei
+		if _is_span(pl) and pos.y < h - BRIDGE_THICK - 0.05: continue   # unter der Bruecke frei
 		return true
 	return false
 func ground_y(pos) -> float: return ground_height(pos)
 func platform_height_at(pos) -> float: return ground_height(pos)
 
 ## Zufallspunkt oben auf einer Plattform (Belohnung fuers Springen); ohne Plattformen random_point().
-func platform_point(margin := 0.8) -> Vector3:
-	if platforms.is_empty(): return random_point(2.0)
-	var pl: Dictionary = platforms.pick_random()
+## tier: 0 = alle flachen Flaechen, 1 = nur Ebene 1 (+Bruecken), 2 = nur obere Ebene. Treppen/Rampen nie.
+func platform_point(margin := 0.8, tier := 0) -> Vector3:
+	var pool := platforms.filter(func(pl): return _plat_live(pl) and not (pl.ramp.has_area() and pl.ramp == pl.rect) and (tier == 0 or int(pl.get("tier", 1)) == tier))
+	if pool.is_empty(): return random_point(2.0) if tier != 2 else platform_point(margin, 1)
+	var pl: Dictionary = pool.pick_random()
 	var r: Rect2 = pl.rect.grow(-margin)
 	return Vector3(randf_range(r.position.x, r.end.x), pl.top, randf_range(r.position.y, r.end.y))
 
@@ -810,6 +954,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if not started:
 		return
+	_pads_tick()
 	pickup_timer -= dt
 	if pickup_timer <= 0.0:
 		pickup_timer = randf_range(3.5, 6.5)
@@ -825,7 +970,9 @@ func _physics_process(dt: float) -> void:
 				spawn_pickup("doener", random_point(2.0))
 				return
 			# ~35 % oben auf einer Plattform: Springen lohnt sich
-			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), platform_point() if randf() < PICKUP_ON_PLATFORM else random_point(2.0))
+			var rp := randf()   # ~12 % Bonus ganz oben (Ebene 2), ~35 % auf Ebene 1, Rest Boden
+			var at := platform_point(0.6, 2) if rp < PICKUP_ON_TIER2 else (platform_point() if rp < PICKUP_ON_TIER2 + PICKUP_ON_PLATFORM else random_point(2.0))
+			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), at)
 
 ## Doener-Pickup nur, wenn jemand angeschlagen ist (< 70 % HP)
 func _team_hurt() -> bool:
@@ -844,6 +991,7 @@ func _has_gurke() -> bool:
 	return false
 
 const PICKUP_ON_PLATFORM := 0.35
+const PICKUP_ON_TIER2 := 0.12
 func spawn_pickup(kind: String, pos: Vector3) -> Node:
 	var k := Node3D.new()
 	k.set_script(PickupScript)

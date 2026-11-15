@@ -629,7 +629,22 @@ func _do_jump() -> void:
 	_rum("jump")
 	G.fx("burst", [global_position + Vector3.UP * 0.1, Color(1, 1, 1, 0.7), 5])
 
+## Sprungpolster (game._pads_tick): vertikaler Abschuss, kein Jump-Cut, nicht im Griff. true = abgeschossen.
+var _launch_cd := 0.0
+func launch(vy: float) -> bool:
+	if not alive or is_grabbed() or _launch_cd > 0.0: return false
+	_launch_cd = 0.4
+	velocity.y = vy
+	_jump_buf = 0.0
+	_coyote = 0.0
+	jumping = false
+	squash = 0.8
+	jumped.emit(self)
+	_rum("jump")
+	return true
+
 func _air_tick(dt: float, vy: float) -> void:
+	if _launch_cd > 0.0: _launch_cd -= dt
 	if is_on_floor():
 		if _air_t > 0.2:
 			landed.emit(self, -vy)
