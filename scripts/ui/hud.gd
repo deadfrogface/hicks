@@ -10,6 +10,9 @@ var connected := {}   # instance_id -> true
 var t := 0.0
 var join_time := {}  # pid -> t beim Beitritt
 var boss_seen_max := 0.0
+var phase_flash := 0.0   # Core: game.boss_phase_changed
+var phase_n := 0
+var _phase_hook := int(OS.get_environment("HICKS_BOSSPHASE")) if OS.get_environment("HICKS_BOSSPHASE").is_valid_int() else 0
 var solo_started := false
 var leave_prog := {}  # pid -> [progress, t]
 var combo_n := 0          # letzter Combo-Stand (game.combo_changed), global fuer alle Spieler
@@ -46,6 +49,12 @@ func _process(delta: float) -> void:
 			if n > 0: solo_started = true
 			inp.join_enabled = n == 0 and not solo_started
 	wave_flash = max(0.0, wave_flash - delta)
+	phase_flash = max(0.0, phase_flash - delta)
+	if _phase_hook > 0 and Engine.get_process_frames() >= _phase_hook:   # QA: HICKS_BOSSPHASE=frame -> game.boss_phase(boss, 2)
+		_phase_hook = 0
+		var g2 := UiUtil.game()
+		var bs := get_tree().get_nodes_in_group("bosses") + get_tree().get_nodes_in_group("boss")
+		if g2 and g2.has_method("boss_phase") and not bs.is_empty(): g2.boss_phase(bs[0], 2)
 	combo_pop = maxf(0.0, combo_pop - delta * 4.0)
 	combo_fade = maxf(0.0, combo_fade - delta)
 	chain_t = maxf(0.0, chain_t - delta)
@@ -76,6 +85,8 @@ func _hook_signals() -> void:
 	if g and g.has_signal("combo_changed") and not g.combo_changed.is_connected(_on_combo):
 		g.combo_changed.connect(_on_combo)
 		combo_sig = true
+	if g and g.has_signal("boss_phase_changed") and not g.boss_phase_changed.is_connected(_on_boss_phase):
+		g.boss_phase_changed.connect(_on_boss_phase)
 	if g and g.has_signal("hicks_chain") and not g.hicks_chain.is_connected(_on_chain):
 		g.hicks_chain.connect(_on_chain)
 	if g and g.has_signal("hicks_chain_multi") and not g.hicks_chain_multi.is_connected(_on_chain_multi):
@@ -122,6 +133,10 @@ func _on_wave(n: int) -> void:
 	wave_flash = 2.0
 	var w: Object = _waves_ref.get_ref() if _waves_ref else null
 	wave_theme = str(w.get("wave_theme")) if w and w.get("wave_theme") != null else ""
+
+func _on_boss_phase(_boss, n) -> void:
+	phase_n = int(n)
+	phase_flash = 2.2
 
 func _pid(p: Node) -> int:
 	return int(UiUtil.prop(p, ["pid", "player_id", "id", "index"], 0))
@@ -370,7 +385,18 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 	var pulse := 0.5 + 0.5 * sin(t * 6.0)
 	draw_rect(Rect2(pos - Vector2(4, 4), Vector2(w + 8, 26)), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(pos, Vector2(w * clampf(hp / max(1.0, mx), 0.0, 1.0), 18)), Color("ff4d8a").lerp(Color("ffffff"), 0.25 * pulse))
+	if phase_flash > 1.6:   # Phasenwechsel: Balken blitzt weiss
+		draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, (phase_flash - 1.6) / 0.6))
 	draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, 0.6), false, 2.0)
+	if phase_flash > 0.0 and phase_n >= 2:
+		var ptxt := "PHASE %d!" % phase_n
+		var k := minf(phase_flash, 1.0)
+		var pfs := int(30 + 26 * minf((phase_flash - 1.2) * 2.0, 1.0)) if phase_flash > 1.2 else 30
+		var sh := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 4.0 * maxf(0.0, phase_flash - 1.4)
+		var pw := font.get_string_size(ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs).x
+		var pp := Vector2(sz.x / 2 - pw / 2, pos.y + 52 + pfs) + sh
+		draw_string_outline(font, pp, ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, 8, Color(0.15, 0, 0.05, 0.85 * k))
+		draw_string(font, pp, ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs, Color("ff4d8a").lerp(Color.WHITE, 0.4 * pulse) * Color(1, 1, 1, k))
 	var ph := int(UiUtil.prop(boss, ["boss_phase"], 0))
 	if ph > 0:
 		for k in 3:
