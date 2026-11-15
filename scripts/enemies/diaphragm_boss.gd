@@ -5,7 +5,7 @@ const Cloud := preload("res://scripts/enemies/cough_cloud.gd")
 const Tray := preload("res://scripts/enemies/falling_tray.gd")
 
 signal phase_changed(n: int)
-enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN, SLAM, TELL }
+enum P { IDLE, SPASM, INHALE, EXHALE, SPAWN, SLAM, TELL, SPIESS }
 const TELL_TIME := 0.85
 var tell_next := P.IDLE
 var tell_label: Label3D
@@ -30,6 +30,17 @@ var quake_cd := 2.0
 var phase_pause := 0.0
 var _mark: Node3D = null   # Slam-Zielmarke am Boden (bleibt bis zum Einschlag)
 var _mark_mat: StandardMaterial3D
+## Phase 2+: Doenerspiess-Rotation. 2 (P3: 3) Spiess-Arme drehen um den Boss, Luecken zum Durchlaufen.
+## Hooks (optional): Fx.build_doener_spiess(len, arms) -> Node3D, Fx.animate_doener_spiess(m, k 0..1, live bool)
+## Sfx: boss_spiess (Start), boss_spiess_hit
+const SPIESS_LEN := 11.0
+const SPIESS_TIME := 3.4
+var spiess: Node3D = null
+var _spiess_mats: Array = []
+var spiess_ang := 0.0
+var spiess_dir := 1.0
+var spiess_arms := 2
+var _spiess_cd := {}
 
 func _init() -> void:
 	max_hp = 60.0
@@ -42,7 +53,7 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group("bosses")
 	knock_mult = 0.05
-	max_hp = (150.0 + 80.0 * (level - 1)) * player_scale
+	max_hp = (260.0 + 110.0 * (level - 1)) * player_scale   # vorher 150+80: W5-Boss lag in 3-4 s
 	super()
 	collision_mask = 1
 	sfx("boss")
@@ -97,6 +108,7 @@ func think(delta: float) -> Vector3:
 			if tell_label:
 				tell_label.visible = true
 				tell_label.scale = Vector3.ONE * (1.0 + 0.3 * (1.0 - ptimer / TELL_TIME))
+			if tell_next == P.SPIESS: _update_spiess(1.0 - clampf(ptimer / TELL_TIME, 0.0, 1.0), false)
 			if ptimer <= 0:
 				if tell_label: tell_label.visible = false
 				_start_phase(tell_next)
@@ -133,6 +145,15 @@ func think(delta: float) -> Vector3:
 		P.SPAWN:
 			if ptimer <= 0: _next_phase()
 			return move * 0.5
+		P.SPIESS:
+			var spd := (1.25 if boss_phase < 3 else 1.6) * spiess_dir
+			spiess_ang += spd * delta
+			_update_spiess(1.0 - clampf(ptimer / SPIESS_TIME, 0.0, 1.0), true)
+			_spiess_hits(delta)
+			if ptimer <= 0:
+				_clear_spiess()
+				_next_phase()
+			return Vector3.ZERO
 		P.SLAM:
 			# Der Dönermann springt auf einen Spieler und knallt auf den Boden.
 			var k := clampf(1.0 - ptimer / SLAM_TIME, 0.0, 1.0)
@@ -171,16 +192,19 @@ func _check_boss_phase() -> void:
 	phase_pause = 1.2
 	phase = P.IDLE
 	if tell_label: tell_label.visible = false
+	_clear_spiess()
+	_clear_mark()
 	ptimer = 0.5
 	visual.position.y = 0.0
 	fx_shake(20.0)
-	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.5, "PHASE %d!" % boss_phase, Color(1, 0.3, 0.4)])
-	call_al("Sfx", "music_boss_phase", [boss_phase])
+	call_al("Sfx", "music_boss_phase", [boss_phase])   # "PHASE n!" macht HUD (boss_phase_changed)
 	sfx("boss")
-	phase_changed.emit(boss_phase)
 	if boss_phase == 2:
 		phase_pause = 0.6
-		_tell(P.INHALE)   # sofort alle ansaugen
+		_tell(P.SPIESS)   # Phase 2 eroeffnet mit der Doenerspiess-Rotation
+	phase_changed.emit(boss_phase)
+	var g := get_tree().get_first_node_in_group("game")
+	if g and g.has_method("boss_phase"): g.boss_phase(self, boss_phase, phase_pause)
 
 func _quake(delta: float) -> void:
 	quake_cd -= delta
@@ -222,7 +246,7 @@ func _ring_if_alive() -> void:
 
 func _next_phase() -> void:
 	var opts := [P.SPASM, P.SPASM, P.SPAWN]
-	if boss_phase >= 2: opts += [P.INHALE, P.INHALE, P.SLAM]
+	if boss_phase >= 2: opts += [P.INHALE, P.SLAM, P.SPIESS, P.SPIESS]
 	if boss_phase >= 3: opts += [P.SLAM, P.SPASM]
 	_tell(opts.pick_random())
 
@@ -246,6 +270,16 @@ func _tell(ph: int) -> void:
 		P.SLAM:
 			txt = "HICKS!?"
 			_lock_slam_target()
+		P.SPIESS:
+			txt = "~ SPIESS ~"
+			col = Color(1, 0.65, 0.2)
+			spiess_dir = 1.0 if randf() < 0.5 else -1.0
+			spiess_arms = 2 if boss_phase < 3 else 3
+			var np := nearest_player()
+			# Start quer zum naechsten Spieler, damit der erste Treffer nicht sofort kommt
+			var pd := flat(to_player(np)) if np else Vector3.FORWARD
+			spiess_ang = atan2(-pd.x, -pd.z) + PI / (2.0 * spiess_arms) * 1.0
+			_make_spiess()
 	if tell_label == null:
 		tell_label = Label3D.new()
 		tell_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -325,6 +359,12 @@ func _start_phase(ph: int) -> void:
 			ptimer = SLAM_TIME
 			slam_from = global_position
 			call_al("Fx", "ring", [slam_to + Vector3.UP * 0.1, Color(1, 0.2, 0.3), radius + 1.5])
+		P.SPIESS:
+			ptimer = SPIESS_TIME
+			_spiess_cd.clear()
+			sfx("boss_spiess")
+			fx_shake(8.0)
+			call_al("Inputs", "rumble_event_all", ["boss_stomp", 0.4])
 		P.SPAWN:
 			ptimer = 1.2
 			if spawner and spawner.has_method("spawn_minions"):
@@ -366,7 +406,73 @@ func _update_rings(delta: float) -> void:
 		if r[0] >= 30.0: r[2].queue_free()
 	rings = rings.filter(func(r): return r[0] < 30.0)
 
+func _make_spiess() -> void:
+	_clear_spiess()
+	var f := al("Fx")
+	if f and f.has_method("build_doener_spiess"):
+		var v = f.build_doener_spiess(SPIESS_LEN, spiess_arms)
+		if v is Node3D: spiess = v
+	if spiess == null:
+		spiess = Node3D.new()
+		for i in spiess_arms:
+			var arm := MeshInstance3D.new()
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.85, 0.5, 0.2, 0.25)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			if DisplayServer.get_name() != "headless":
+				var bm := BoxMesh.new()
+				bm.size = Vector3(1.0, 0.5, SPIESS_LEN - radius * 0.6)
+				arm.mesh = bm
+				arm.material_override = m
+			arm.rotation.y = i * TAU / spiess_arms
+			arm.position = Vector3.FORWARD.rotated(Vector3.UP, arm.rotation.y) * (radius * 0.6 + (SPIESS_LEN - radius * 0.6) * 0.5) + Vector3.UP * 0.8
+			arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spiess.add_child(arm)
+			_spiess_mats.append(m)
+	spiess.top_level = true
+	add_child(spiess)
+	_update_spiess(0.0, false)
+
+func _update_spiess(k: float, live: bool) -> void:
+	if spiess == null or not is_instance_valid(spiess): return
+	spiess.global_position = Vector3(global_position.x, 0.0, global_position.z)
+	spiess.rotation.y = spiess_ang
+	for m in _spiess_mats:
+		var mm: StandardMaterial3D = m
+		mm.albedo_color.a = (0.85 if live else 0.15 + 0.35 * absf(sin(t * (8.0 + 16.0 * k))))
+	var f := al("Fx")
+	if _spiess_mats.is_empty() and f and f.has_method("animate_doener_spiess"): f.animate_doener_spiess(spiess, k, live)
+
+func _spiess_hits(delta: float) -> void:
+	for key in _spiess_cd.keys():
+		_spiess_cd[key] -= delta
+	var fwd0 := Vector3.FORWARD.rotated(Vector3.UP, spiess_ang)
+	for pl in alive_players():
+		if not is_instance_valid(pl): continue
+		if _spiess_cd.get(pl, 0.0) > 0.0: continue
+		if pl.global_position.y > 1.6: continue
+		var d := flat(pl.global_position - global_position)
+		for i in spiess_arms:
+			var fwd := fwd0.rotated(Vector3.UP, i * TAU / spiess_arms)
+			var along := d.dot(fwd)
+			if along < radius * 0.6 or along > SPIESS_LEN: continue
+			if (d - fwd * along).length() < 0.9:
+				_spiess_cd[pl] = 0.8
+				hurt_player(pl, 0.8 * dmg_mult, self)
+				if pl is CharacterBody3D:
+					var side := fwd.rotated(Vector3.UP, -PI / 2.0 * spiess_dir)
+					pl.velocity += side * 9.0
+				sfx("boss_spiess_hit")
+				break
+
+func _clear_spiess() -> void:
+	if spiess and is_instance_valid(spiess): spiess.queue_free()
+	spiess = null
+	_spiess_mats.clear()
+
 func die() -> void:
+	_clear_spiess()
 	_clear_mark()
 	fx_shake(25.0)
 	for i in 4: fx_burst(Color(1, 0.4, 0.5), 30)
