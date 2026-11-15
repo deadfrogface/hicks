@@ -203,6 +203,7 @@ func _physics_process(dt: float) -> void:
 	if not alive:
 		_downed(dt)
 		return
+	if has_meta("grabbed_by") and not is_instance_valid(get_meta("grabbed_by")): clear_grab()
 	var game := get_tree().get_first_node_in_group("game")
 	var mv: Vector3 = Inputs.get_move3(pid)
 	var a3: Vector3 = Inputs.get_aim3(pid)
@@ -558,7 +559,16 @@ func revive() -> void:
 	_rum("burp")
 
 ## Fresh hiccup state after revive/respawn: no stale mega chain, short grace before first hick.
+## Grabscher-Griff loesen (stale meta/group wenn der Grabscher ohne die() verschwindet)
+func clear_grab() -> void:
+	if has_meta("grabbed_by"):
+		var gb = get_meta("grabbed_by")
+		if is_instance_valid(gb) and gb.has_method("_release"): gb._release()
+		if has_meta("grabbed_by"): remove_meta("grabbed_by")
+	if is_in_group("grabbed"): remove_from_group("grabbed")
+
 func reset_hicks() -> void:
+	clear_grab()
 	_hick_times.clear()
 	tempo = 1.0
 	heat = 0.0
@@ -570,6 +580,7 @@ func reset_hicks() -> void:
 	hick_timer = maxf(hick_timer, 0.8)
 
 func die() -> void:
+	clear_grab()
 	if sour_t > 0.0: _sour_set(false)
 	if frost_t > 0.0: _frost_set(false)
 	sticky_t = 0.0
