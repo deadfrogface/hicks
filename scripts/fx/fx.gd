@@ -1088,6 +1088,9 @@ func _physics_process(delta: float) -> void:
 		gm.connect("perk_chosen", _on_perk_chosen)
 	if gm and gm.has_signal("arena_changed") and not gm.is_connected("arena_changed", _on_arena_changed):
 		gm.connect("arena_changed", _on_arena_changed.bind(gm))
+	if gm and "daily_mod" in gm and str(gm.get("daily_mod")) != "" and (str(gm.get("daily_mod")) != _daily_id or (not FxModels._HL and not is_instance_valid(_daily_layer))):
+		_on_daily_mod(str(gm.get("daily_mod")))
+	if _daily_id == "nachtschicht": _night_lamps()
 	if gm and gm.has_signal("vs_round_won") and not gm.is_connected("vs_round_won", _on_vs_round_won):
 		gm.connect("vs_round_won", _on_vs_round_won)
 	if gm and gm.has_signal("vs_match_won") and not gm.is_connected("vs_match_won", _on_vs_match_won):
@@ -2378,3 +2381,87 @@ static func _alive(a: Array) -> Array:
 	for v in a:
 		if is_instance_valid(v): out.append(v)
 	return out
+
+## --- Tages-Mod-Visuals ---
+const DAILY_OVERLAY := {"eiszeit": 0, "nachtschicht": 1, "turbo": 2, "glaskanone": 3, "dauerhicks": 4, "gurkenregen": 5}
+var _daily_id := ""
+var _daily_layer: CanvasLayer
+var _daily_rain: CPUParticles3D
+func _on_daily_mod(id: String) -> void:
+	_daily_id = id
+	if FxModels._HL: return
+	if is_instance_valid(_daily_layer): _daily_layer.queue_free()
+	_daily_layer = CanvasLayer.new()
+	_daily_layer.layer = 5
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/daily_overlay.gdshader")
+	sm.set_shader_parameter("mode", int(DAILY_OVERLAY.get(id, 4)))
+	rect.material = sm
+	_daily_layer.add_child(rect)
+	_fx_parent().add_child(_daily_layer)
+	var fade := rect.create_tween()
+	rect.modulate.a = 0.0
+	fade.tween_property(rect, "modulate:a", 1.0, 1.2)
+	if is_instance_valid(_daily_rain): _daily_rain.queue_free()
+	_daily_rain = null
+	if id == "eiszeit" or id == "gurkenregen":
+		_daily_rain = _weather(id == "gurkenregen")
+		_fx_parent().add_child(_daily_rain)
+		var gm := get_tree().get_first_node_in_group("game")
+		var ar = gm.get_script().get_script_constant_map().get("ARENA") if gm and gm.get_script() else null
+		if ar is Rect2:
+			_daily_rain.global_position = Vector3((ar as Rect2).get_center().x, 9, (ar as Rect2).get_center().y)
+
+func _weather(pickles: bool) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "DailyWeather"
+	p.amount = 60 if pickles else 140
+	p.lifetime = 3.0 if pickles else 5.0
+	p.preprocess = p.lifetime
+	p.position = Vector3(0, 9, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(30, 0.5, 17)
+	p.direction = Vector3.DOWN
+	p.spread = 8.0
+	p.gravity = Vector3(0, -2.0, 0) if pickles else Vector3(0.3, -0.4, 0)
+	p.initial_velocity_min = 1.5 if pickles else 0.6
+	p.initial_velocity_max = 2.5 if pickles else 1.2
+	p.angular_velocity_min = -180.0
+	p.angular_velocity_max = 180.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.2
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if pickles:
+		var cm := CylinderMesh.new(); cm.top_radius = 0.16; cm.bottom_radius = 0.16; cm.height = 0.04; cm.radial_segments = 8; cm.rings = 1
+		m.albedo_color = Color(0.45, 0.78, 0.25)
+		cm.material = m
+		p.mesh = cm
+		p.particle_flag_rotate_y = true
+	else:
+		var sp := SphereMesh.new(); sp.radius = 0.05; sp.height = 0.1; sp.radial_segments = 4; sp.rings = 2
+		m.albedo_color = Color(1, 1, 1, 0.85)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sp.material = m
+		p.mesh = sp
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+## Nachtschicht: jede Figur traegt eine warme Kopflampe (1 OmniLight pro Spieler)
+func _night_lamps() -> void:
+	if FxModels._HL: return
+	for p in _players:
+		if not (p is Node3D) or not is_instance_valid(p): continue
+		var pn := p as Node3D
+		if pn.get_node_or_null("FxLamp") != null: continue
+		var l := OmniLight3D.new()
+		l.name = "FxLamp"
+		l.position = Vector3(0, 1.6, 0)
+		l.light_color = Color(1.0, 0.85, 0.6)
+		l.light_energy = 1.6
+		l.omni_range = 5.5
+		l.shadow_enabled = false
+		pn.add_child(l)
