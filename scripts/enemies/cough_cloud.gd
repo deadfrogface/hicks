@@ -30,7 +30,7 @@ func _ready() -> void:
 		return
 	for i in 5:
 		var mi := MeshInstance3D.new()
-		mi.mesh = EB.sphere(1.0)
+		if DisplayServer.get_name() != "headless": mi.mesh = EB.sphere(1.0)   # Dummy-Renderer: "m is null"
 		mi.material_override = _mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
