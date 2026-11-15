@@ -105,8 +105,13 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and e.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 		_mouse_active = false
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		stop_rumble_all()   # kein Dauerbrummen bei Alt-Tab / Schließen
+
 func _process(d: float) -> void:
 	_poll(0)
+	_capture_tick(d)
 	_nav_tick(d)
 	_leave_tick(d)
 	_hotjoin_tick(d)
@@ -349,10 +354,18 @@ func code_label(code: String) -> String:
 	return code
 
 ## Nächste Taste des Spielers (Pad oder Tastatur) wird neue Hauptbelegung von action. Options/Esc bricht ab.
+const CAPTURE_RESERVED_PAD := [JOY_BUTTON_A, JOY_BUTTON_BACK, JOY_BUTTON_GUIDE, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_TOUCHPAD]
+const CAPTURE_RESERVED_KEY := [KEY_ENTER, KEY_KP_ENTER, KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_BACKSPACE, KEY_P, KEY_T]
+const CAPTURE_TIMEOUT := 8.0   # ohne Eingabe automatisch abbrechen
 func start_capture(pid: int, action: String) -> void:
 	if not action in REBINDABLE:
 		return
-	_capture = {"pid": pid, "action": action, "dev": device_of(pid) if is_joined(pid) else -999}
+	_capture = {"pid": pid, "action": action, "dev": device_of(pid) if is_joined(pid) else -999, "t": CAPTURE_TIMEOUT}
+
+func _capture_tick(d: float) -> void:
+	if _capture.is_empty(): return
+	_capture.t = float(_capture.get("t", CAPTURE_TIMEOUT)) - d
+	if _capture.t <= 0.0: cancel_capture()
 
 ## Kante verschlucken (z.B. das X, mit dem ein Controller zurückkehrt, soll kein Menüpunkt auslösen).
 func _consume(dev: int, action: String) -> void:
@@ -377,8 +390,8 @@ func _capture_input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton and e.pressed and (dev == -999 or e.device == dev):
 		if e.button_index == JOY_BUTTON_START:
 			cancel_capture(); return
-		if e.button_index == JOY_BUTTON_A:
-			return   # X bleibt Bestätigen
+		if e.button_index in CAPTURE_RESERVED_PAD:
+			return   # X=Bestätigen, Share=Verlassen, PS, D-Pad=Laufen bleiben fest
 		code = "b:%d" % e.button_index
 		pdev = e.device
 	elif e is InputEventJoypadMotion and (dev == -999 or e.device == dev) and e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and e.axis_value > 0.6:
@@ -387,8 +400,8 @@ func _capture_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo and (dev == -999 or dev == KEYBOARD):
 		if e.physical_keycode == KEY_ESCAPE:
 			cancel_capture(); return
-		if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_W, KEY_A, KEY_S, KEY_D]:
-			return
+		if e.physical_keycode in CAPTURE_RESERVED_KEY:
+			return   # Bewegen, Zielen, Bestätigen, Zurück/Verlassen, Pause, Emote bleiben fest
 		code = "k:%d" % e.physical_keycode
 		kb = true
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE] and (dev == -999 or dev == KEYBOARD):
@@ -416,7 +429,7 @@ func _capture_input(e: InputEvent) -> void:
 	tbl[act] = [code]
 	_capture = {}
 	save_bindings()
-	get_viewport().set_input_as_handled()
+	if get_viewport(): get_viewport().set_input_as_handled()
 	rebound.emit(act, code_label(code))
 
 func reset_bindings() -> void:
@@ -890,6 +903,7 @@ func _axis(dev: int, ax: int) -> float:
 	var v := Input.get_joy_axis(dev, ax) - r
 	return clampf(v / (1.0 - absf(r)), -1.0, 1.0) if v * r < 0 else clampf(v, -1.0, 1.0)
 
+const OUTER_DZ := 0.94
 func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
 	var p := pid_of(dev)
 	dz = clampf(dz * (deadzone_pid[p] if p >= 0 else deadzone_scale), 0.02, 0.9)
@@ -898,7 +912,7 @@ func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
 	var l := v.length()
 	if l < dz:
 		return Vector2.ZERO
-	return v / l * clampf((l - dz) / (1.0 - dz), 0.0, 1.0)
+	return v / l * clampf((l - dz) / (OUTER_DZ - dz), 0.0, 1.0)   # äußere Totzone: abgenutzte Sticks erreichen 1.0
 
 func get_move(pid: int) -> Vector2:
 	if not is_joined(pid):

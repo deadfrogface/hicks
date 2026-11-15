@@ -4,9 +4,7 @@ extends CanvasLayer
 const STEPS := [
 	# [text, action die den Schritt beendet ("" = nur Zeit), min_s, max_s]
 	["{move} laufen   {aim} zielen", "", 3.0, 5.0],
-	["Deine Waffe schießt nur beim HICKS! – einfach zielen und im Takt bleiben", "", 3.5, 5.5],
-	["{chili} CHILI: schnellere Hicks, aber Hitze steigt!", "chili", 1.5, 7.0],
-	["{water} WASSER kühlt ab, Hicks werden langsamer", "water", 1.5, 7.0],
+	# Hicks/Chili/Wasser erklärt Builds TutorialOverlay (scripts/ui/tutorial.gd)
 	["{dash} RÜLPS-DASH zum Ausweichen", "dash", 1.0, 5.0],
 ]
 var step := 0
