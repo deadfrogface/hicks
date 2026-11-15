@@ -1242,8 +1242,177 @@ static func nachtmarkt(rect: Rect2) -> Node3D:
 	# Grill-Glut an der Grill-Bude (Funken)
 	var grill: Node3D = root.get_node("Stall6")
 	root.add_child(_steam(grill.position + Vector3(0, 1.4, 0)))
+	_nm_props(root, rect)
 	outline(root, OL_PROP)   # merged + Outline wie alle Props
 	return root
+
+## Nachtmarkt-Prop-Set (nur ausserhalb des Felds, gemeinsame Materialien, je Prop 1 Node -> merge_tree):
+## Spiess-Kiosk mit Markise + Leuchttafel (Ecken hinten), Kistenstapel, Lampion-Traube, Tisch+Bank mit dampfendem Topf,
+## Muelltonne mit Neon-Pfeil. Vorne (Kameraseite) nur niedrige Props (< 1 m), damit nichts das Feld verdeckt.
+static func _nm_props(root: Node3D, rect: Rect2) -> void:
+	var props := Node3D.new()
+	props.name = "NmProps"
+	root.add_child(props)
+	var c := rect.get_center()
+	var sz := rect.size
+	var n := rect.position.y
+	var s := rect.end.y
+	var w := rect.position.x
+	var e := rect.end.x
+	var mt := {
+		"wood": toon(Color(0.52, 0.32, 0.17)), "wood_d": toon(Color(0.36, 0.21, 0.11)), "crate": toon(Color(0.72, 0.52, 0.28)),
+		"red": toon(Color(0.88, 0.18, 0.15)), "cream": toon(Color(1, 0.94, 0.82)), "metal": toon(Color(0.45, 0.48, 0.55)),
+		"bin": toon(Color(0.2, 0.42, 0.32)), "pot": toon(Color(0.25, 0.25, 0.3)),
+		"board": mat(Color(1.0, 0.85, 0.45), 0.4, 1.6), "neon": mat(Color(0.3, 1.0, 0.85), 0.3, 2.6), "neon2": mat(Color(1.0, 0.3, 0.6), 0.3, 2.6),
+		"lam0": mat(Color(1, 0.35, 0.15), 0.4, 2.0), "lam1": mat(Color(1, 0.75, 0.25), 0.4, 2.0), "lam2": mat(Color(1, 0.5, 0.7), 0.4, 2.0),
+		"veg0": toon(Color(0.9, 0.2, 0.1)), "veg1": toon(Color(0.4, 0.75, 0.25)), "veg2": toon(Color(1, 0.8, 0.2)),
+	}
+	# Hinten: Kiosk in beiden Ecken, dazwischen in den Buden-Luecken die Kleinprops
+	_nm_place(props, _nm_kiosk(mt), Vector3(w - 2.6, 0, n - 2.6), -PI * 0.75)   # Front (-Z) zur Feldmitte
+	_nm_place(props, _nm_kiosk(mt), Vector3(e + 2.6, 0, n - 2.6), PI * 0.75)
+	var gx := [-0.3, -0.1, 0.1, 0.3]
+	var row := [_nm_crates(mt, 3), _nm_lanterns(mt), _nm_table(mt), _nm_bin(mt)]
+	for i in row.size():
+		var pr: Node3D = row[i]
+		pr.scale = Vector3.ONE * 1.3   # neben den 4-m-Buden sonst zu klein
+		_nm_place(props, pr, Vector3(c.x + gx[i] * sz.x, 0, n - 2.9), PI + (0.2 if i == 0 else 0.0))
+	# Seiten: niedrige Kisten an den Banden zwischen den Buden
+	for side: float in [-1.0, 1.0]:
+		var x := (w - 1.5) if side < 0.0 else (e + 1.5)
+		_nm_place(props, _nm_crates(mt, 2), Vector3(x, 0, c.y - sz.y * 0.15), side * 0.4)
+		_nm_place(props, _nm_bin(mt, false), Vector3(x, 0, c.y + sz.y * 0.15), 0.0)
+	# Vorne (Kameraseite): nur flach, in den Ecken
+	_nm_place(props, _nm_crates(mt, 1), Vector3(w - 1.8, 0, s + 1.6), 0.5)
+	_nm_place(props, _nm_crates(mt, 1), Vector3(e + 1.8, 0, s + 1.6), -0.3)
+
+static func _nm_place(parent: Node3D, p: Node3D, pos: Vector3, rot: float) -> void:
+	p.position = pos
+	p.rotation.y = rot
+	parent.add_child(p)
+
+## Kleiner Spiess-Kiosk: Tresen, Markise (rot/creme), leuchtende Menue-Tafel, Spiess
+static func _nm_kiosk(mt: Dictionary) -> Node3D:
+	var r := Node3D.new()
+	r.name = "Kiosk"
+	box(r, "Base", Vector3(1.8, 1.0, 1.0), Vector3(0, 0.5, 0), mt["wood"])
+	box(r, "Top", Vector3(1.95, 0.08, 1.1), Vector3(0, 1.04, 0), mt["cream"])
+	box(r, "Back", Vector3(1.8, 1.6, 0.12), Vector3(0, 1.85, 0.44), mt["wood_d"])
+	for px: float in [-0.85, 0.85]:
+		box(r, "Post", Vector3(0.09, 1.7, 0.09), Vector3(px, 1.9, -0.4), mt["wood_d"])
+	for j in 5:
+		var a := box(r, "Awn", Vector3(0.4, 0.06, 1.2), Vector3(-0.8 + j * 0.4, 2.75, 0.0), mt["red"] if j % 2 == 0 else mt["cream"])
+		a.rotation.x = -0.3
+		a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bd := box(r, "Board", Vector3(1.1, 0.55, 0.04), Vector3(0, 1.9, 0.37), mt["board"])
+	bd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for k in 3:
+		box(r, "Line%d" % k, Vector3(0.8 - k * 0.15, 0.05, 0.02), Vector3(-0.05 * k, 2.05 - k * 0.14, 0.34), mt["wood_d"])
+	cyl(r, "Spit", 0.14, 0.2, 0.55, Vector3(0.55, 1.38, 0.05), mt["wood"])
+	cyl(r, "Rod", 0.02, 0.02, 0.8, Vector3(0.55, 1.45, 0.05), mt["metal"])
+	return r
+
+## Kistenstapel mit Gemuese (levels 1..3)
+static func _nm_crates(mt: Dictionary, levels: int) -> Node3D:
+	var r := Node3D.new()
+	r.name = "Crates"
+	var spots := [Vector3(-0.33, 0.25, 0), Vector3(0.33, 0.25, 0.05), Vector3(0.0, 0.75, 0.02)]
+	var cnt := 1 if levels <= 1 else (2 if levels == 2 else 3)
+	for i in cnt:
+		var b := box(r, "Crate%d" % i, Vector3(0.6, 0.5, 0.5), spots[i], mt["crate"])
+		b.rotation.y = 0.12 * (i - 1)
+		box(r, "Slat%d" % i, Vector3(0.62, 0.06, 0.52), spots[i] + Vector3(0, 0.12, 0), mt["wood_d"])
+	var top: Vector3 = spots[cnt - 1] + Vector3(0, 0.27, 0)
+	for k in 3:
+		var v := sphere(r, "Veg%d" % k, 0.11, top + Vector3(-0.16 + k * 0.16, 0.04, 0.02 * k), mt["veg%d" % k])
+		v.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return r
+
+## Lampion-Traube am Pfahl (3 Papierlampions, leuchtend)
+static func _nm_lanterns(mt: Dictionary) -> Node3D:
+	var r := Node3D.new()
+	r.name = "Lanterns"
+	cyl(r, "Pole", 0.05, 0.07, 2.6, Vector3(0, 1.3, 0), mt["wood_d"])
+	box(r, "Bar", Vector3(1.2, 0.06, 0.06), Vector3(0, 2.55, 0), mt["wood_d"])
+	cyl(r, "Foot", 0.3, 0.35, 0.12, Vector3(0, 0.06, 0), mt["metal"])
+	var lp := [Vector3(-0.5, 2.2, 0), Vector3(0.5, 2.25, 0), Vector3(0.0, 1.95, 0.12)]
+	for i in lp.size():
+		var l := sphere(r, "Lantern%d" % i, 0.22, lp[i], mt["lam%d" % i], Vector3(1, 1.25, 1))
+		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cyl(r, "Cap%d" % i, 0.09, 0.12, 0.06, lp[i] + Vector3(0, 0.29, 0), mt["wood_d"])
+	return r
+
+## Tisch + Bank, dampfender Topf
+static func _nm_table(mt: Dictionary) -> Node3D:
+	var r := Node3D.new()
+	r.name = "Table"
+	box(r, "TTop", Vector3(1.5, 0.07, 0.7), Vector3(0, 0.75, 0), mt["wood"])
+	for px: float in [-0.65, 0.65]:
+		box(r, "TLeg", Vector3(0.07, 0.72, 0.6), Vector3(px, 0.36, 0), mt["wood_d"])
+	box(r, "Bench", Vector3(1.5, 0.06, 0.32), Vector3(0, 0.44, 0.6), mt["wood"])
+	for px: float in [-0.6, 0.6]:
+		box(r, "BLeg", Vector3(0.06, 0.42, 0.28), Vector3(px, 0.21, 0.6), mt["wood_d"])
+	cyl(r, "Pot", 0.22, 0.2, 0.26, Vector3(0.2, 0.92, 0), mt["pot"])
+	cyl(r, "Soup", 0.2, 0.2, 0.02, Vector3(0.2, 1.05, 0), mt["veg0"])
+	sphere(r, "Bowl", 0.11, Vector3(-0.35, 0.8, 0.1), mt["cream"], Vector3(1, 0.5, 1))
+	if not _HL:
+		var st := CPUParticles3D.new()
+		st.name = "Steam"
+		st.position = Vector3(0.2, 1.1, 0)
+		st.amount = 6
+		st.lifetime = 1.6
+		st.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		st.emission_sphere_radius = 0.12
+		st.direction = Vector3.UP
+		st.spread = 10.0
+		st.gravity = Vector3(0, 0.4, 0)
+		st.initial_velocity_min = 0.3
+		st.initial_velocity_max = 0.5
+		var sm := SphereMesh.new()
+		sm.radius = 0.1
+		sm.height = 0.2
+		sm.radial_segments = 6
+		sm.rings = 3
+		var smt := StandardMaterial3D.new()
+		smt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smt.vertex_color_use_as_albedo = true
+		smt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.material = smt
+		st.mesh = sm
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.4))
+		g.set_color(1, Color(1, 1, 1, 0.0))
+		st.color_ramp = g
+		var cv := Curve.new()
+		cv.add_point(Vector2(0, 0.6))
+		cv.add_point(Vector2(1, 1.8))
+		st.scale_amount_curve = cv
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		r.add_child(st)
+	return r
+
+## Muelltonne mit Neon-Pfeil (sign=false: nur Tonne, niedrig)
+static func _nm_bin(mt: Dictionary, with_sign := true) -> Node3D:
+	var r := Node3D.new()
+	r.name = "Bin"
+	cyl(r, "Body", 0.3, 0.26, 0.8, Vector3(0, 0.4, 0), mt["bin"])
+	cyl(r, "Lid", 0.33, 0.33, 0.06, Vector3(0, 0.83, 0), mt["metal"])
+	sphere(r, "Trash", 0.1, Vector3(0.12, 0.9, 0.05), mt["cream"], Vector3(1.2, 0.8, 1))
+	if with_sign:
+		cyl(r, "SPole", 0.035, 0.035, 2.0, Vector3(0.45, 1.0, 0.1), mt["metal"])
+		var nm := Node3D.new()
+		nm.name = "NeonSign"
+		nm.position = Vector3(0.45, 1.9, 0.1)
+		r.add_child(nm)
+		var b0 := box(nm, "NBar", Vector3(0.7, 0.07, 0.05), Vector3(0, 0, 0), mt["neon"])
+		var b1 := box(nm, "NTip1", Vector3(0.3, 0.07, 0.05), Vector3(-0.28, 0.09, 0), mt["neon"])
+		b1.rotation.z = -0.7
+		var b2 := box(nm, "NTip2", Vector3(0.3, 0.07, 0.05), Vector3(-0.28, -0.09, 0), mt["neon"])
+		b2.rotation.z = 0.7
+		var b3 := box(nm, "NRing", Vector3(0.12, 0.12, 0.05), Vector3(0.38, 0.25, 0), mt["neon2"])
+		b3.rotation.z = PI / 4
+		for b: MeshInstance3D in [b0, b1, b2, b3]:
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return r
 
 ## Alberne Kantine um/auf ein Rect2 (x/z, Meter). Ohne Licht/Env (macht Core).
 ## Deko steht ausserhalb der Banden, im Feld nur flache Flecken (keine Kollision noetig).
