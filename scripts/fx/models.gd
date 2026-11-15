@@ -370,7 +370,7 @@ static func _heat_steam() -> CPUParticles3D:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not _HL: p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 0.8))
 	g.set_color(g.get_point_count() - 1, Color(0.85, 0.85, 0.9, 0))
@@ -589,7 +589,7 @@ static func wasabi_whale(r: float = 3.0) -> Node3D:
 		spm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		spm.vertex_color_use_as_albedo = true
 		sm.material = spm
-		st.mesh = sm
+		if not _HL: st.mesh = sm
 		bh.add_child(st)
 		var su := CPUParticles3D.new()
 		su.name = "Suck"
@@ -621,7 +621,7 @@ static func wasabi_whale(r: float = 3.0) -> Node3D:
 		bmm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		bmm.vertex_color_use_as_albedo = true
 		bm.material = bmm
-		su.mesh = bm
+		if not _HL: su.mesh = bm
 		var ug := Gradient.new()
 		ug.set_color(0, Color(0.8, 1, 0.7, 0.0))
 		ug.add_point(0.3, Color(0.9, 1, 0.8, 0.8))
@@ -1056,7 +1056,7 @@ static func eisdiele(rect: Rect2) -> Node3D:
 		smat.albedo_color = Color(1, 1, 1, 0.85)
 		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		qm.material = smat
-		snow.mesh = qm
+		if not _HL: snow.mesh = qm
 		root.add_child(snow)
 	outline(root, OL_PROP)   # merged + Outline wie alle Props
 	return root
@@ -1256,7 +1256,7 @@ static func cantine(rect: Rect2) -> Node3D:
 	floor_mi.name = "Floor"
 	var pm := PlaneMesh.new()
 	pm.size = size
-	floor_mi.mesh = pm
+	if not _HL: floor_mi.mesh = pm
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/arena_floor.gdshader")
 	sm.set_shader_parameter("tiles", size / 1.5)
@@ -1514,7 +1514,7 @@ static func _dust_motes(rect: Rect2) -> Node3D:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not _HL: p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 0.95, 0.75, 0.0))
 	g.add_point(0.5, Color(1, 0.95, 0.75, 0.6))
@@ -1553,7 +1553,7 @@ static func _flies(pos: Vector3) -> Node3D:
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mt.albedo_color = Color(0.05, 0.05, 0.05)
 	m.material = mt
-	p.mesh = m
+	if not _HL: p.mesh = m
 	return p
 
 ## Deko im Spielfeld (flach, ohne Kollision): Pfuetzen, verlorene Tabletts, Toepfe an der Bande
@@ -1649,7 +1649,7 @@ static func _steam(pos: Vector3) -> Node3D:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not _HL: p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 0.35))
 	g.set_color(1, Color(1, 1, 1, 0.0))
@@ -1789,7 +1789,7 @@ static func _flame() -> CPUParticles3D:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not _HL: p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 0.95, 0.4, 1))
 	g.add_point(0.4, Color(1, 0.4, 0.05, 0.9))
@@ -2216,7 +2216,7 @@ static func steam_zone(r: float) -> Node3D:
 		p.scale_amount_min = 0.6
 		p.scale_amount_max = 1.2
 		var sm := SphereMesh.new(); sm.radius = 0.25; sm.height = 0.5; sm.radial_segments = 8; sm.rings = 4
-		p.mesh = sm
+		if not _HL: p.mesh = sm
 		p.material_override = _alpha(Color(1, 1, 1, 0.35))
 		var g := Gradient.new()
 		g.set_color(0, Color(1, 1, 1, 0.0)); g.add_point(0.2, Color(1, 1, 1, 0.5)); g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0.0))

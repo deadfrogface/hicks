@@ -95,7 +95,7 @@ func _hit_sparks(pos: Vector3) -> void:
 		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mt.vertex_color_use_as_albedo = true
 		m.material = mt
-		p.mesh = m
+		if not FxModels._HL: p.mesh = m
 		var g := Gradient.new()
 		g.set_color(0, Color(1, 1, 0.85))
 		g.add_point(0.4, Color(1, 0.75, 0.25))
@@ -543,7 +543,7 @@ static func _unique_mats(root: Node3D) -> void:
 			for si in am.get_surface_count():
 				var sm := am.surface_get_material(si)
 				if sm: am.surface_set_material(si, sm.duplicate())
-			mi.mesh = am
+			if not FxModels._HL: mi.mesh = am
 
 func build_bear() -> Node3D: return _cached("bear", &"_mk_bear")   # Kotz-Zombie
 func _mk_bear() -> Node3D: return FxModels.outline(FxModels.zombie(1), FxModels.OL_CHAR)
@@ -599,7 +599,7 @@ func blink(from: Vector3, to: Vector3, col: Color = Color(1, 0.7, 0.25)) -> void
 		return
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new(); bm.size = Vector3(0.12, 0.12, 1.0)
-	mi.mesh = bm
+	if not FxModels._HL: mi.mesh = bm
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -661,7 +661,7 @@ func _ice_trail(pos: Vector3, d: Vector3) -> void:
 			_trail_mat.vertex_color_use_as_albedo = true
 		mi = MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = Vector3(1, 0.01, 1)
-		mi.mesh = bm
+		if not FxModels._HL: mi.mesh = bm
 		mi.material_override = _trail_mat.duplicate()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_fx_parent().add_child(mi)
@@ -847,7 +847,7 @@ func _perk_tick() -> void:
 		if g == null:
 			g = MeshInstance3D.new()
 			var tm := TorusMesh.new(); tm.inner_radius = 0.62; tm.outer_radius = 0.7; tm.rings = 32; tm.ring_segments = 6
-			g.mesh = tm
+			if not FxModels._HL: g.mesh = tm
 			var m := StandardMaterial3D.new()
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1084,7 +1084,7 @@ func _revive_tick() -> void:
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 				m.albedo_color = player_color(int(p.get("pid"))).lightened(0.3)
 				arc.material_override = m
-				arc.mesh = ImmediateMesh.new()
+				if not FxModels._HL: arc.mesh = ImmediateMesh.new()
 				_fx_parent().add_child(arc)
 				st["arc"] = arc
 			arc.global_position = (p as Node3D).global_position + Vector3.UP * 0.06
@@ -1104,6 +1104,8 @@ func _revive_tick() -> void:
 			_rev.erase(id)
 
 func _arc_mesh(im: ImmediateMesh, prog: float, r: float) -> void:
+	if im == null:
+		return   # headless: kein Mesh (Dummy-Renderer)
 	im.clear_surfaces()
 	var segs := maxi(2, int(40.0 * prog))
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -1254,7 +1256,7 @@ func chain_poly(pts: Array, col: Color = Color.WHITE, bolts := true) -> void:
 			im.surface_set_color(Color(col.r, col.g, col.b, 0.35))
 			im.surface_add_vertex(Vector3(v.x, 0.08, v.z))
 	im.surface_end()
-	fill.mesh = im
+	if not FxModels._HL: fill.mesh = im
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
@@ -1313,7 +1315,7 @@ func _bolt_mesh(bolts: Array[MeshInstance3D], pa: Vector3, pb: Vector3, segs: in
 			im.surface_set_color(col)
 			im.surface_add_vertex(pts[i] + side * w - Vector3.UP * w * 0.5)
 		im.surface_end()
-		bolts[k].mesh = im
+		if not FxModels._HL: bolts[k].mesh = im
 
 func _on_hiccup(p: Node) -> void:
 	if not (p is Node3D) or not is_instance_valid(p):
@@ -1400,7 +1402,7 @@ func _gold_up(em: Node3D) -> void:
 	p.initial_velocity_max = 1.6
 	var sm := SphereMesh.new(); sm.radius = 0.05; sm.height = 0.1; sm.radial_segments = 4; sm.rings = 2
 	sm.material = _gold_aura_mat
-	p.mesh = sm
+	if not FxModels._HL: p.mesh = sm
 	var cv := Curve.new(); cv.add_point(Vector2(0, 1)); cv.add_point(Vector2(1, 0))
 	p.scale_amount_curve = cv
 	p.position = Vector3(0, 0.1, 0)
@@ -1412,7 +1414,7 @@ func elite_tell(e: Node, r: float = 2.8) -> void:
 		return
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = 1.0; cm.bottom_radius = 1.0; cm.height = 0.01; cm.radial_segments = 24; cm.rings = 1
-	mi.mesh = cm
+	if not FxModels._HL: mi.mesh = cm
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1500,7 +1502,7 @@ func _muzzle_cone(pos: Vector3, aim: Vector3, col: Color) -> void:
 		var m := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.0; cm.bottom_radius = 0.38; cm.height = 1.0; cm.radial_segments = 8; cm.rings = 1
-		m.mesh = cm
+		if not FxModels._HL: m.mesh = cm
 		var mt := StandardMaterial3D.new()
 		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1634,7 +1636,7 @@ func confetti(pos: Vector3, n: int = 120) -> void:
 	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	q.material = mt
-	p.mesh = q
+	if not FxModels._HL: p.mesh = q
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8])
 	g.colors = PackedColorArray([Color(1, 0.3, 0.3), Color(1, 0.85, 0.2), Color(0.3, 0.9, 0.4), Color(0.3, 0.6, 1), Color(0.9, 0.4, 1)])
@@ -1674,7 +1676,7 @@ func _splat(pos: Vector3, col: Color, r: float) -> void:
 	if _splats.size() < 24:
 		mi = MeshInstance3D.new()
 		var cm := CylinderMesh.new(); cm.top_radius = 0.5; cm.bottom_radius = 0.5; cm.height = 0.01; cm.radial_segments = 10; cm.rings = 1
-		mi.mesh = cm
+		if not FxModels._HL: mi.mesh = cm
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1809,7 +1811,7 @@ func _vortex() -> CPUParticles3D:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not FxModels._HL: p.mesh = m
 	p.particle_flag_align_y = true
 	var g := Gradient.new()
 	g.set_color(0, Color(0.8, 0.95, 1, 0))
@@ -1839,7 +1841,7 @@ func _dust() -> CPUParticles3D:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not FxModels._HL: p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(0.75, 0.65, 0.5, 0.9))
 	g.set_color(g.get_point_count() - 1, Color(0.5, 0.42, 0.35, 0))
@@ -1869,7 +1871,7 @@ func _bubble_emitter() -> CPUParticles3D:
 		p.explosiveness = 0.85
 		p.amount = 12
 		p.lifetime = 0.8
-		p.mesh = _bubble_mesh
+		if not FxModels._HL: p.mesh = _bubble_mesh
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 		p.emission_sphere_radius = 0.25
 		p.direction = Vector3.UP
@@ -1961,8 +1963,9 @@ func _sour_emitter() -> CPUParticles3D:
 	g.set_color(1, Color(0.4, 0.85, 0.15, 0.0))
 	e.color_ramp = g
 	var m := e.mesh as SphereMesh
-	m.radius = 0.07
-	m.height = 0.18
+	if m:
+		m.radius = 0.07
+		m.height = 0.18
 	return e
 
 func _sprint_emitter(pid: int) -> CPUParticles3D:
@@ -2001,7 +2004,7 @@ func _sprint_emitter(pid: int) -> CPUParticles3D:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.vertex_color_use_as_albedo = true
 	m.material = mat
-	e.mesh = m
+	if not FxModels._HL: e.mesh = m
 	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return e
 
@@ -2062,7 +2065,7 @@ func _frost_shell(p: Node3D) -> MeshInstance3D:
 		sm.height = 1.5
 		sm.radial_segments = 16
 		sm.rings = 8
-		mi.mesh = sm
+		if not FxModels._HL: mi.mesh = sm
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -2091,7 +2094,7 @@ func _frost_shell(p: Node3D) -> MeshInstance3D:
 		bmt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		bmt.albedo_color = Color(0.9, 1.0, 1.0)
 		bm.material = bmt
-		sn.mesh = bm
+		if not FxModels._HL: sn.mesh = bm
 		sn.emitting = false
 		mi.add_child(sn)
 	return mi
@@ -2139,7 +2142,7 @@ func burp_cloud(pos: Vector3, dash_vel: Vector3) -> void:
 	p.amount = 14
 	p.lifetime = 0.9
 	p.local_coords = false
-	p.mesh = _burp_mesh
+	if not FxModels._HL: p.mesh = _burp_mesh
 	p.position = pos + Vector3.UP * 0.8
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 0.35
@@ -2178,7 +2181,7 @@ func prop_puddle(pos: Vector3, col: Color) -> void:
 		cm.height = 0.02
 		cm.radial_segments = 16
 		cm.rings = 1
-		mi.mesh = cm
+		if not FxModels._HL: mi.mesh = cm
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = col
@@ -2219,7 +2222,7 @@ func mole_crater(pos: Vector3, big: bool = false) -> void:
 		cm.height = 0.02
 		cm.radial_segments = 14
 		cm.rings = 1
-		hole.mesh = cm
+		if not FxModels._HL: hole.mesh = cm
 	var hm := StandardMaterial3D.new()
 	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	hm.albedo_color = Color(0.22, 0.14, 0.08, 0.95)
@@ -2237,7 +2240,7 @@ func mole_crater(pos: Vector3, big: bool = false) -> void:
 			var bm := BoxMesh.new()
 			var sz := randf_range(0.22, 0.38)
 			bm.size = Vector3(sz, sz * 0.6, sz)
-			b.mesh = bm
+			if not FxModels._HL: b.mesh = bm
 		hm = mt.duplicate()
 		hm.albedo_color = rim.darkened(randf_range(0.0, 0.25))
 		b.material_override = hm
@@ -2262,7 +2265,7 @@ func mole_crater(pos: Vector3, big: bool = false) -> void:
 	var m := BoxMesh.new()
 	m.size = Vector3(0.14, 0.14, 0.14)
 	m.material = _dirt_mat()
-	p.mesh = m
+	if not FxModels._HL: p.mesh = m
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 0.5
 	p.direction = Vector3.UP
@@ -2316,7 +2319,7 @@ func build_spit_glob() -> Node3D:
 		m.radial_segments = 6
 		m.rings = 3
 		m.material = FxModels.toon(SPIT_COL.darkened(0.1))
-		p.mesh = m
+		if not FxModels._HL: p.mesh = m
 		var cv := Curve.new()
 		cv.add_point(Vector2(0, 1.0))
 		cv.add_point(Vector2(1, 0.1))
@@ -2422,7 +2425,7 @@ func _on_powerup(kind: String, on: bool, p: Node) -> void:
 			var b := MeshInstance3D.new()
 			b.name = tag
 			var sm := SphereMesh.new(); sm.radius = 0.85; sm.height = 1.7; sm.radial_segments = 20; sm.rings = 10
-			b.mesh = sm
+			if not FxModels._HL: b.mesh = sm
 			b.material_override = _shield_mat
 			b.position = Vector3.UP * 0.7
 			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -2452,7 +2455,7 @@ func _on_powerup(kind: String, on: bool, p: Node) -> void:
 			m.albedo_color = col
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 			qm.material = m
-			pt.mesh = qm
+			if not FxModels._HL: pt.mesh = qm
 			pn.add_child(pt)
 	else:
 		if old != null and is_instance_valid(old):
@@ -2527,14 +2530,14 @@ func _weather(pickles: bool) -> CPUParticles3D:
 		var cm := CylinderMesh.new(); cm.top_radius = 0.16; cm.bottom_radius = 0.16; cm.height = 0.04; cm.radial_segments = 8; cm.rings = 1
 		m.albedo_color = Color(0.45, 0.78, 0.25)
 		cm.material = m
-		p.mesh = cm
+		if not FxModels._HL: p.mesh = cm
 		p.particle_flag_rotate_y = true
 	else:
 		var sp := SphereMesh.new(); sp.radius = 0.05; sp.height = 0.1; sp.radial_segments = 4; sp.rings = 2
 		m.albedo_color = Color(1, 1, 1, 0.85)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		sp.material = m
-		p.mesh = sp
+		if not FxModels._HL: p.mesh = sp
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
 

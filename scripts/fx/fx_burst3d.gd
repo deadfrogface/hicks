@@ -83,7 +83,7 @@ static func make(pos: Vector3, color: Color, n: int, power: float, smoke: bool) 
 	p.initial_velocity_max = 8.0 * power * (0.4 if smoke else 1.0)
 	p.damping_min = 2.0
 	p.damping_max = 4.0
-	p.mesh = _mesh(smoke, power)
+	if not FxModels._HL: p.mesh = _mesh(smoke, power)
 	p.scale_amount_curve = _curve(smoke)
 	p.color_ramp = _grad(color)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

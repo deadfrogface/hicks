@@ -30,7 +30,7 @@ func _ready() -> void:
 			tm.outer_radius = 0.25
 			tm.rings = 16
 			tm.ring_segments = 6
-			r.mesh = tm
+			if not FxModels._HL: r.mesh = tm
 		r.material_override = rm
 		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		r.rotation = Vector3(PI / 2, 0, 0) if k == 0 else Vector3(PI / 2, PI / 2, 0)
@@ -57,7 +57,7 @@ func _ready() -> void:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not FxModels._HL: p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 0.9, 1))
 	g.add_point(0.3, col.lightened(0.3))
@@ -92,7 +92,7 @@ func _add_trail(b: Node) -> void:
 		_trail_mesh.top_radius = 0.11; _trail_mesh.bottom_radius = 0.0; _trail_mesh.height = 1.0
 		_trail_mesh.radial_segments = 6; _trail_mesh.rings = 1
 	_trail = MeshInstance3D.new()
-	_trail.mesh = _trail_mesh
+	if not FxModels._HL: _trail.mesh = _trail_mesh
 	_trail.material_override = _trail_mats[key]
 	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ball := get_node_or_null("Ball") as Node3D

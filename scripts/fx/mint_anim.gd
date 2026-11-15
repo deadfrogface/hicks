@@ -24,7 +24,7 @@ func _ready() -> void:
 	mt.vertex_color_use_as_albedo = true
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mt
-	p.mesh = m
+	if not FxModels._HL: p.mesh = m
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 0.95))
 	g.set_color(g.get_point_count() - 1, Color(0.7, 1.0, 0.95, 0.0))
