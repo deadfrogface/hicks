@@ -293,6 +293,11 @@ func _physics_process(delta: float) -> void:
 	_contact_cd = maxf(_contact_cd - delta, 0.0)
 	var v := think(delta)
 	if has_meta("gold_elite") and _elite_tick(delta): v = Vector3.ZERO
+	if has_meta("straggler") and hover <= 0.0:
+		var sp := nearest_player()
+		if sp:
+			var tp := flat(to_player(sp))
+			if tp.length() > 2.5: v = v.lerp(tp.normalized() * maxf(speed, 2.5), 0.7)
 	var vy := velocity.y
 	velocity = Vector3(v.x, 0, v.z) + knockback
 	if hover > 0.0:

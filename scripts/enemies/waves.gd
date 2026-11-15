@@ -127,6 +127,7 @@ func _process(delta: float) -> void:
 			_announce(to_spawn.pop_front())
 			spawn_timer = maxf(0.2, 0.9 - wave * 0.04 - maxi(0, wave - 3) * 0.06) * (1.0 if is_solo() else 1.0)
 		return
+	_straggler(delta)
 	if alive_enemies() == 0 and pending == 0:
 		if wave > 0 and _cleared_wave != wave:
 			_cleared_wave = wave
@@ -134,6 +135,23 @@ func _process(delta: float) -> void:
 		gap -= delta
 		if gap <= -(pause_between * (0.5 if is_solo() else 1.0)) or wave == 0 and gap <= 0:
 			_begin_wave(wave + 1)
+
+## Nachzuegler (kein Boss): ist nur noch 1-2 Gegner uebrig und nichts mehr im Spawn, nach 20 s meta "straggler"
+## (enemy_base zieht ihn zum Spieler, kein Rueckzug), nach 35 s zusaetzlich 4 %/s HP-Verlust -> Welle haengt nie.
+var _strag_t := 0.0
+func _straggler(delta: float) -> void:
+	var es := get_tree().get_nodes_in_group("enemies")
+	if es.size() == 0 or es.size() > 2 or pending > 0 or wave % 5 == 0:
+		_strag_t = 0.0
+		return
+	_strag_t += delta
+	if _strag_t < 20.0: return
+	for e in es:
+		if not is_instance_valid(e) or e.get("dead") == true: continue
+		if not e.has_meta("straggler"): e.set_meta("straggler", true)
+		if _strag_t >= 35.0 and e.has_method("take_damage") and e.get("max_hp") != null:
+			e.hp -= float(e.max_hp) * 0.04 * delta
+			if e.hp <= 0.0 and e.has_method("die"): e.die()
 
 ## Nachtmarkt: 2 Grillplatten liegen fest, Marktstaende kippen alle 5-8 s neben Spielern um.
 func _market(delta: float) -> void:
