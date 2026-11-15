@@ -30,6 +30,7 @@ const SCOOP := preload("res://scenes/enemies/scoop_buddy.tscn")
 const LANTERN := preload("res://scenes/enemies/lantern_ghost.tscn")
 const RUTSCH := preload("res://scenes/enemies/rutsch_kugel.tscn")
 const GRABSCHER := preload("res://scenes/enemies/grabscher.tscn")
+const KNOEDEL := preload("res://scenes/enemies/knoedel.tscn")
 const MOEWE := preload("res://scenes/enemies/zapfen_moewe.tscn")
 const VS_HAZ := preload("res://scripts/enemies/vs_hazard.gd")
 const POPCORN := preload("res://scenes/enemies/popcorn_bag.tscn")
@@ -308,6 +309,11 @@ func _announce_theme(n: int) -> void:
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("play"): sx.play("wave_" + wave_theme)
 
+## Ebenen aktiv (Core: game.platforms nicht leer; aus in Versus/HICKS_NO_LEVELS)
+func _has_levels() -> bool:
+	var g := get_tree().get_first_node_in_group("game")
+	return g != null and "platforms" in g and not g.platforms.is_empty()
+
 func _pick_kind(n: int) -> String:
 	var w := {"bear": 1.0, "ghost": clampf(0.25 + n * 0.08, 0.25, 0.8)}
 	if n >= 3: w["hedgehog"] = clampf(0.2 + (n - 3) * 0.08, 0.2, 0.6)
@@ -321,6 +327,7 @@ func _pick_kind(n: int) -> String:
 	if _arena() == "eisdiele": w["moewe"] = clampf(0.25 + (n - 11) * 0.025, 0.25, 0.45) * (0.6 if is_solo() else 1.0)
 	if _arena() == "eisdiele": w["scoop"] = clampf(0.3 + (n - 11) * 0.03, 0.3, 0.5) * (0.6 if is_solo() else 1.0)
 	if _arena() == "kueche" and n >= 2: w["grabscher"] = clampf(0.25 + (n - 2) * 0.04, 0.25, 0.45) * (0.6 if is_solo() else 1.0)
+	if n >= 3 and _has_levels(): w["knoedel"] = clampf(0.15 + (n - 3) * 0.04, 0.15, 0.4) * (0.6 if is_solo() else 1.0)
 	if n >= (6 if is_solo() else 7): w["pretzel"] = clampf(0.1 + (n - 6) * 0.03, 0.1, 0.3) * (0.5 if is_solo() else 1.0)
 	var total := 0.0
 	for k in w: total += w[k]
@@ -362,7 +369,7 @@ func _announce(kind: String) -> void:
 		_spawn(kind, pos)
 		return
 	pending += 1
-	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85), "lantern": Color(1, 0.7, 0.25), "popcorn": Color(0.95, 0.3, 0.3), "rutsch": Color(0.7, 0.9, 1.0), "moewe": Color(0.92, 0.95, 1.0), "grabscher": Color(0.5, 0.65, 0.4)}.get(kind, Color.WHITE)
+	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85), "lantern": Color(1, 0.7, 0.25), "popcorn": Color(0.95, 0.3, 0.3), "rutsch": Color(0.7, 0.9, 1.0), "moewe": Color(0.92, 0.95, 1.0), "grabscher": Color(0.5, 0.65, 0.4), "knoedel": Color(0.93, 0.82, 0.55)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(_tel_ring.bind(pos, col))
@@ -454,6 +461,10 @@ func _spawn(kind: String, at = null) -> Node:
 		"mint":
 			e = MINT.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
+		"knoedel":
+			e = KNOEDEL.instantiate()
+			e.position = at if at is Vector3 else _edge_point()
+			e.dmg_mult = 0.7 if is_solo() else 1.0
 		"mole":
 			e = MOLE.instantiate()
 			e.position = at if at is Vector3 else _edge_point()
