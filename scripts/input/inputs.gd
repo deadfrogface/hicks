@@ -1484,7 +1484,20 @@ func _snack_tick_rumble() -> void:
 			if n is Node3D and _xz(n.global_position).distance_to(_xz(h.global_position)) < float(h.get("r")) + 1.0:
 				rumble_event(pid, "snack_tell")
 	_ic_seen = iseen
+	# Grabscher: Erdriss-Ansage (CRACK) unter/neben dir -> snack_tell, einmal pro Riss
+	var gseen := {}
+	for e in _group("enemies"):
+		if not (e is Node3D) or not is_instance_valid(e) or not _script_is(e, "grabscher.gd") or int(e.get("state")) != 3: continue
+		var gid: int = e.get_instance_id()
+		gseen[gid] = true
+		if _gr_seen.has(gid): continue
+		for pid in joined_pids():
+			var n = _player_node(pid)
+			if n is Node3D and _xz(n.global_position).distance_to(_xz(e.global_position)) < 3.5:
+				rumble_event(pid, "snack_tell")
+	_gr_seen = gseen
 var _ic_seen := {}
+var _gr_seen := {}
 
 ## Miniboss wird wütend (<40 % HP): kurzer Doppelstoß für alle in 20 m.
 func _on_raged(e = null) -> void:
@@ -1801,6 +1814,8 @@ func _dangers() -> Array:
 			_dz_cache.append([e.global_position, 4.2])
 		elif _script_is(e, "rutsch_kugel.gd") and int(e.get("state")) in [1, 2] and e.get("dir") is Vector3:   # Rutsch-Kugel TELL/ROLL: Bahn meiden
 			_dz_cache.append([e.global_position, 1.8, e.global_position + e.dir * 9.0 * (1.1 if int(e.get("state")) == 1 else maxf(float(e.get("timer")), 0.2))])
+		elif _script_is(e, "grabscher.gd") and int(e.get("state")) == 3:   # Grabscher CRACK: Erdriss, gleich packt er (r 1.5)
+			_dz_cache.append([e.global_position, 2.4])
 	for m in _group("minibosses"):
 		if _script_is(m, "grill_master.gd") and int(m.get("state")) in [2, 3]:   # FLAMBIER!: weg von allen Grills
 			for g in _group("market_hazards"):
