@@ -1039,6 +1039,10 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	if mk.ends_with("_intro") or mk.ends_with("_die"):
 		_mb_kick()
 	key = ALIASES.get(key, key)
+	if (key == "stats_tick" or key == "stats_done") and _vs_end_t > 0.0:
+		var rm := _vs_end_remap(key, player_id)
+		key = rm[0]
+		player_id = rm[1]
 	if key.begins_with("ui_"):
 		pos = null   # menu sounds are always global
 	if pos is Node3D and is_instance_valid(pos) and "pid" in pos:
@@ -2756,28 +2760,26 @@ func _on_vs_match_won(pid = -1, wins = {}) -> void:
 		_play_jingle("versus_match_draw")   # UNENTSCHIEDEN: no winner fanfare
 	else:
 		music_versus_match_win(p)
-	_vs_podium_schedule(p, wins if wins is Dictionary else {})
+	_vs_end_t = Time.get_ticks_msec() / 1000.0
+	_vs_end_winner = p
+	_vs_end_n = (wins as Dictionary).size() if wins is Dictionary else 0
 
 
-## Versus end screen (versus.gd _draw_winner, t = 0 at vs_match_won): podium blocks fly in, last places
-## first (enter = 0.5 + (n-1-i)*0.22 s, ~0.3 s to land), winner last + crown (not on a draw).
-const VS_PODIUM_LAND := 0.3
-func _vs_podium_schedule(winner: int, wins: Dictionary) -> void:
-	var ids: Array = wins.keys()
-	var n := ids.size()
-	if n == 0:
-		return
-	ids.sort_custom(func(a, b):
-		var wa := int(wins.get(a, 0))
-		var wb := int(wins.get(b, 0))
-		if wa != wb: return wa > wb
-		return int(a) == winner)
-	for i in n:
-		var land := 0.5 + (n - 1 - i) * 0.22 + VS_PODIUM_LAND
-		var v := 2 if (i == 0 and winner >= 0) else (1 if i <= 1 else 0)
-		_sched_add(land, "vs_podium", v)
-	if winner >= 0:
-		_sched_add(0.5 + (n - 1) * 0.22 + VS_PODIUM_LAND + 0.15, "go_mvp", winner)
+## Versus end screen: versus.gd (Build) times the podium entries itself (last places first) and calls
+## stats_tick(i) per entry / stats_done(1) for the winner. Within VS_END_WINDOW after vs_match_won those
+## are played as vs_podium thumps (v0 low places, v1 2nd, v2 winner) + go_mvp crown in the winner's voice.
+const VS_END_WINDOW := 4.0
+var _vs_end_t := -100.0
+var _vs_end_winner := -1
+var _vs_end_n := 0
+func _vs_end_remap(key: String, v: int) -> Array:
+	if Time.get_ticks_msec() / 1000.0 - _vs_end_t > VS_END_WINDOW or not _versus_now():
+		return [key, v]
+	if key == "stats_tick":
+		return ["vs_podium", 1 if (v >= 0 and v == _vs_end_n - 2) else 0]
+	if _vs_end_winner >= 0:
+		_sched_add(0.15, "go_mvp", _vs_end_winner)
+	return ["vs_podium", 2]
 
 
 ## ---- delayed one-shots (real time, keeps running while paused) ------------------------------
@@ -2860,6 +2862,8 @@ func _boss_phase_enum(b) -> Dictionary:
 ## Game over screen (game_over.gd: stats_done when the numbers finish): "NEUER REKORD!" stamp on a
 ## record, MVP crown pling (coop, highest score, same pick as the screen) in the MVP's voice.
 func _go_extras(rec: bool) -> void:
+	if _versus_now():
+		return
 	if rec:
 		_sched_add(0.12, "go_record")
 	if _run_stats.size() > 1:
