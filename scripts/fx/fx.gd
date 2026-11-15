@@ -512,7 +512,7 @@ func _flash3d_end(nid: int, meshes: Array) -> void:
 		nn.set_meta("fx_flashing", false)
 	for m in meshes:
 		if is_instance_valid(m):
-			m.material_overlay = m.get_meta("fx_ov", null)   # Boss-Wut bleibt
+			m.material_overlay = m.get_meta("fx_ov") if m.has_meta("fx_ov") else null   # Boss-Wut bleibt (get_meta(k, null) meckert)
 
 ## Modelle (3D). Alle stehen auf y=0 und schauen nach -Z.
 ## Outline-Standard: FxModels.OL_CHAR/OL_PICK/OL_PROP/OL_BOSS, Tinte FxModels.INK (Eis: INK_ICE)
@@ -635,7 +635,7 @@ func animate_rutsch_kugel(model: Node3D, state: int = 0, spin: float = 0.0) -> v
 	FxModels.animate_rutsch_kugel(model, state, spin, _time)
 	if state != 2 or FxModels._HL or not model.is_inside_tree(): return
 	var p := model.global_position
-	var lp = model.get_meta("fx_lp", null)
+	var lp = model.get_meta("fx_lp") if model.has_meta("fx_lp") else null
 	if lp == null or not (lp is Vector3): model.set_meta("fx_lp", p); return
 	var d: Vector3 = p - (lp as Vector3); d.y = 0
 	if d.length() < 0.7: return
