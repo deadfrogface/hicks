@@ -54,8 +54,8 @@ func _physics_process(dt: float) -> void:
 	if life <= 0.0 or (game and not game.play_rect.has_point(Vector2(position.x, position.z))):
 		queue_free()
 		return
-	# Ebenen: Boden / Plattform-Seite trifft den Schuss
-	if position.y < 0.02 or (game and game.has_method("solid_at") and game.solid_at(position)):
+	# Ebenen: Boden schluckt den Schuss. Plattformen sind KEINE Deckung (Bot-Sim 4P: Schrot an Kanten -> W3/W4 Game Over).
+	if position.y < 0.02:
 		G.fx("burst", [global_position, color, 3])
 		queue_free()
 		return
