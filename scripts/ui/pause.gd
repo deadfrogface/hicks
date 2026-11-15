@@ -3,10 +3,10 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, TUTOR, BOTLV, STICKS, DEADZ, P_AIM, P_RUMBLE, P_INVY, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_RESET, B_PROFILE, TITLE }
-const N_ITEMS := 21
+enum { RESUME, SFXV, MUSICV, AMBV, AIM, RUMBLE, TUTOR, BOTLV, STICKS, DEADZ, P_AIM, P_RUMBLE, P_INVY, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_JUMP, B_RESET, B_PROFILE, TITLE }
+const N_ITEMS := 22
 const POPT := {P_AIM: "aim_assist", P_RUMBLE: "rumble", P_INVY: "invert_y"}
-const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash", B_SPRINT: "sprint", B_RECENTER: "recenter"}
+const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash", B_SPRINT: "sprint", B_RECENTER: "recenter", B_JUMP: "jump"}
 var pid := 0
 var capturing := ""
 var t := 0.0
@@ -59,8 +59,10 @@ func _process(delta: float) -> void:
 				var s := UiUtil.autoload("Sfx")
 				if s and s.has_method("music"): s.music(false)
 				get_tree().change_scene_to_file(TITLE_SCENE)
-			B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER:
-				if inp and inp.has_method("start_capture"):
+			B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_JUMP:
+				if sel == B_JUMP and not UiUtil.has_action("jump"):
+					pass
+				elif inp and inp.has_method("start_capture"):
 					capturing = BIND[sel]
 					inp.start_capture(pid, capturing)
 			B_RESET:
@@ -174,45 +176,76 @@ func _nav() -> Vector2i:
 		latch[dev] = on
 	return d
 
+func _gl(inp: Node, a: String) -> String:
+	if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
+	if a == "jump" and not UiUtil.has_action("jump"): return "-"
+	return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
+
 func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
-	draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0.65))
-	var c := Vector2(sz.x * 0.33, sz.y * 0.12)
-	var s := 1.0 + 0.05 * sin(t * 4)
-	draw_rect(Rect2(c + Vector2(-30, -36) * s, Vector2(20, 72) * s), Color.WHITE)
-	draw_rect(Rect2(c + Vector2(10, -36) * s, Vector2(20, 72) * s), Color.WHITE)
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]), PackedColorArray([Color(0.1, 0.03, 0.14, 0.78), Color(0.06, 0.02, 0.1, 0.7), Color(0.03, 0.01, 0.05, 0.82), Color(0.08, 0.02, 0.1, 0.85)]))
 	var inp := UiUtil.autoload("Inputs")
-	var gl := func(a: String) -> String:
-		if capturing == a: return "..." if fmod(t * 3.0, 1.0) > 0.5 else "?"
-		return inp.glyph(pid, a) if inp and inp.has_method("glyph") else a
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE STAERKE", _aim_text(inp)], ["RUMBLE GESAMT", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["BOTS", ("< %s >" % inp.bot_level_name()) if inp and inp.has_method("bot_level_name") else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["ZIELHILFE P%d" % (pid + 1), _popt(inp, "aim_assist")], ["VIBRATION P%d" % (pid + 1), _popt(inp, "rumble", true)], ["Y INVERT. P%d" % (pid + 1), _popt(inp, "invert_y")], ["CHILI", gl.call("chili")], ["WASSER", gl.call("water")], ["DASH", gl.call("dash")], ["SPRINT", gl.call("sprint")], ["KAMERA", gl.call("recenter")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
+	var mcol: Color = inp.menu_color() if inp and inp.has_method("menu_color") else UiUtil.ORANGE
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["ZIELHILFE STAERKE", _aim_text(inp)], ["RUMBLE GESAMT", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["BOTS", ("< %s >" % inp.bot_level_name()) if inp and inp.has_method("bot_level_name") else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["ZIELHILFE P%d" % (pid + 1), _popt(inp, "aim_assist")], ["VIBRATION P%d" % (pid + 1), _popt(inp, "rumble", true)], ["Y INVERT. P%d" % (pid + 1), _popt(inp, "invert_y")], ["CHILI", _gl(inp, "chili")], ["WASSER", _gl(inp, "water")], ["PUPS-DASH", _gl(inp, "dash")], ["SPRINT", _gl(inp, "sprint")], ["KAMERA", _gl(inp, "recenter")], ["SPRUNG", _gl(inp, "jump")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
+	# Menue-Panel links mit PAUSE-Kopf
+	var rh := minf(42.0, sz.y * 0.72 / items.size())
+	var mx := sz.x * 0.06
+	var mw := sz.x * 0.5
+	var top := sz.y * 0.17
+	UiUtil.panel(self, Rect2(Vector2(mx, top - 16), Vector2(mw, rh * items.size() + 30)), UiUtil.PANEL, 18.0, Color(UiUtil.ORANGE, 0.6), 1.0, 2.0, 16.0)
+	var hc := Vector2(mx + 24, top - 34)
+	var s := 1.0 + 0.04 * sin(t * 4)
+	UiUtil.panel(self, Rect2(hc + Vector2(0, -26) * s, Vector2(12, 36) * s), UiUtil.CREAM, 3.0, UiUtil.INK, 1.0, 2.0, 4.0)
+	UiUtil.panel(self, Rect2(hc + Vector2(18, -26) * s, Vector2(12, 36) * s), UiUtil.CREAM, 3.0, UiUtil.INK, 1.0, 2.0, 4.0)
+	UiUtil.title(self, hc + Vector2(44, 8), "PAUSE", 42, UiUtil.CREAM, 0)
+	UiUtil.text(self, hc + Vector2(200, 4), "P%d" % (pid + 1), 18, mcol, 0, 3, UiUtil.bold())
+	var fs := int(clampf(rh * 0.68, 12, 22))
 	for i in items.size():
-		var rh := minf(46.0, sz.y * 0.74 / items.size())
-		var p := Vector2(sz.x * 0.12, sz.y * 0.22 + i * rh)
+		var p := Vector2(mx + 30, top + i * rh + rh * 0.5)
 		var on := i == sel
+		var sect := i == 1 or i == 13 or i == items.size() - 3
+		if sect:
+			draw_line(Vector2(mx + 20, top + i * rh + 1), Vector2(mx + mw - 20, top + i * rh + 1), Color(UiUtil.CREAM, 0.12), 1.0)
 		if on:
-			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), Color(1, 1, 1, 0.15))
-			draw_rect(Rect2(p - Vector2(20, rh * 0.75), Vector2(sz.x * 0.46, rh - 2)), inp.menu_color() if inp and inp.has_method("menu_color") else Color.WHITE, false, 3.0)
-		var col := Color(1, 1, 1, 1.0 if on else 0.55)
-		var fs := int(clampf(rh * 0.8, 12, 26))
-		draw_string(font, p, items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
-		if items[i][1] != "":
-			draw_string(font, p + Vector2(sz.x * 0.27, 0), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffd94d") if on else col)
+			var rr := Rect2(Vector2(mx + 12, top + i * rh + 2), Vector2(mw - 24, rh - 4))
+			UiUtil.panel(self, rr, Color(mcol, 0.22), minf(10.0, rh * 0.4), mcol, 1.0, 2.0, 0.0)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-12, -6), p + Vector2(-4, 0), p + Vector2(-12, 6)]), mcol)
+		var col := Color(UiUtil.CREAM, 1.0 if on else 0.6)
+		UiUtil.text(self, p + Vector2(0, fs * 0.36), items[i][0], fs, col, 0, 3 if on else 0, UiUtil.bold() if on else null)
+		if i >= 1 and i <= 3:   # Lautstaerke als echter Balken
+			var v := int(opts.get(["sfx", "music", "amb"][i - 1], 7))
+			var bx := mx + mw * 0.52
+			var bwid := mw * 0.36
+			UiUtil.text(self, Vector2(bx, p.y + fs * 0.36), "<", fs, Color(UiUtil.GOLD, 1.0 if on else 0.4), 0, 0)
+			UiUtil.bar(self, Rect2(Vector2(bx + 16, p.y - 5), Vector2(bwid, 10)), v / 10.0, UiUtil.ORANGE, UiUtil.GOLD, -1.0, 1.0 if on else 0.6, 10)
+			UiUtil.text(self, Vector2(bx + bwid + 24, p.y + fs * 0.36), ">", fs, Color(UiUtil.GOLD, 1.0 if on else 0.4), 0, 0)
+		elif items[i][1] != "":
+			UiUtil.text(self, p + Vector2(mw * 0.52, fs * 0.36), items[i][1], fs, UiUtil.GOLD if on else Color(UiUtil.GOLD, 0.6), 0, 3 if on else 0)
 	# Highscores
-	var hx := sz.x * 0.66
-	draw_rect(Rect2(Vector2(hx - 20, sz.y * 0.24), Vector2(sz.x * 0.3, sz.y * 0.56)), Color(1, 1, 1, 0.06))
-	draw_string(font, Vector2(hx, sz.y * 0.31), "* HIGHSCORES", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd94d"))
+	var hx := sz.x * 0.62
+	var hr := Rect2(Vector2(hx, sz.y * 0.17 - 16), Vector2(sz.x * 0.33, sz.y * 0.5))
+	UiUtil.panel(self, hr, UiUtil.PANEL, 18.0, Color(UiUtil.GOLD, 0.5), 1.0, 2.0, 16.0)
+	UiUtil.title(self, hr.position + Vector2(24, 46), "HIGHSCORES", 28, UiUtil.GOLD, 0)
 	if table.is_empty():
-		draw_string(font, Vector2(hx, sz.y * 0.4), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, 0.5))
+		UiUtil.text(self, hr.position + Vector2(24, 100), "-", 24, Color(UiUtil.CREAM, 0.5), 0, 0)
 	for i in table.size():
 		var e: Dictionary = table[i]
-		var y := sz.y * 0.4 + i * 44
-		draw_string(font, Vector2(hx, y), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.6))
-		draw_string(font, Vector2(hx + 40, y), str(e.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		var y := hr.position.y + 100 + i * 44
+		if i % 2 == 0:
+			UiUtil.panel(self, Rect2(Vector2(hr.position.x + 12, y - 28), Vector2(hr.size.x - 24, 40)), Color(1, 1, 1, 0.05), 8.0, Color(0, 0, 0, 0), 1.0, 0.0, 0.0)
+		UiUtil.text(self, Vector2(hr.position.x + 24, y), "%d." % (i + 1), 22, Color(UiUtil.GOLD, 0.8), 0, 0)
+		UiUtil.text(self, Vector2(hr.position.x + 64, y), str(e.get("score", 0)), 22, UiUtil.CREAM, 0, 0, UiUtil.bold())
 		if str(e.get("name", "")) != "":
-			draw_string(font, Vector2(hx + 40, y + 14), str(e.get("name")).substr(0, 23), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.5))
-		draw_string(font, Vector2(hx + 160, y), "W%d %s" % [int(e.get("wave", 0)), {"solo": "1P", "daily": "DAILY"}.get(e.get("mode", ""), "KOOP")], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.6))
+			UiUtil.text(self, Vector2(hr.position.x + 64, y + 13), str(e.get("name")).substr(0, 23), 11, Color(UiUtil.CREAM, 0.5), 0, 0)
+		UiUtil.text(self, Vector2(hr.position.x + 184, y), "W%d %s" % [int(e.get("wave", 0)), {"solo": "1P", "daily": "DAILY"}.get(e.get("mode", ""), "KOOP")], 18, Color(UiUtil.CREAM, 0.6), 0, 0)
+	# Tasten-Hinweis
+	if inp and inp.has_method("glyph_code"):
+		var bc := Vector2(hr.position.x + hr.size.x * 0.5, hr.end.y + 44)
+		var parts := [["confirm", "WAEHLEN"], ["back", "WEITER"]]
+		var pw := UiUtil.draw_prompts(self, bc, parts, 26.0, 1.0, pid, true)
+		UiUtil.pill(self, Rect2(bc - Vector2(pw / 2 + 18, 20), Vector2(pw + 36, 40)), UiUtil.PANEL, Color(UiUtil.CREAM, 0.4))
+		UiUtil.draw_prompts(self, bc, parts, 26.0, 1.0, pid)
 
 func _popt(inp: Node, key: String, arrows := false) -> String:
 	if not (inp and inp.has_method("popt_label")): return "-"

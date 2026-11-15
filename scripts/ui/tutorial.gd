@@ -16,6 +16,14 @@ const HINTS := [
 	["CHILI", "Aufsammeln und mit {k} essen: schneller hicksen, aber die Hitze steigt. Bei 100 platzt du!", "ff4030", "chili"],
 	["WASSER", "Aufsammeln und mit {k} trinken: kühlt dich ab, der Hicks wird langsamer.", "4dc3ff", "water"],
 ]
+const JUMP_HINT := ["SPRINGEN", "Mit {k} springen: auf Ebenen, Rampen und Brücken – und über Angriffe drüber.", "7dd34a", "jump"]
+
+## Hinweise inkl. Sprung, sobald Input die Action "jump" hat.
+func _hints() -> Array:
+	if _hint_cache.is_empty():
+		_hint_cache = HINTS.duplicate()
+		if UiUtil.has_action("jump"): _hint_cache.append(JUMP_HINT)
+	return _hint_cache
 
 var active := false
 var done := false
@@ -23,6 +31,7 @@ var forced := false
 var idx := -1
 var t := 0.0
 var _hooked := {}
+var _hint_cache: Array = []
 
 func _ready() -> void:
 	name = "TutorialOverlay"
@@ -63,11 +72,11 @@ func _process(delta: float) -> void:
 		return
 	t += delta
 	var slot := START + (idx + 1) * (SHOW + GAP)
-	if t >= slot and idx + 1 < HINTS.size():
+	if t >= slot and idx + 1 < _hints().size():
 		idx += 1
 		hint_shown.emit(idx)
-		if idx == HINTS.size() - 1: _mark_seen()
-	if idx >= HINTS.size() - 1 and t >= START + HINTS.size() * (SHOW + GAP):
+		if idx == _hints().size() - 1: _mark_seen()
+	if idx >= _hints().size() - 1 and t >= START + _hints().size() * (SHOW + GAP):
 		_finish(true)
 		return
 	queue_redraw()
@@ -124,12 +133,12 @@ func _key(action: String) -> String:
 	return "[%s]" % str(inp.glyph(pid, action))
 
 func _draw() -> void:
-	if not active or idx < 0 or idx >= HINTS.size(): return
+	if not active or idx < 0 or idx >= _hints().size(): return
 	var lt := t - (START + idx * (SHOW + GAP))
 	if lt < 0.0 or lt > SHOW: return
 	var a := clampf(lt * 4.0, 0.0, 1.0) * clampf((SHOW - lt) * 3.0, 0.0, 1.0)
 	var pop := 1.0 + 0.12 * maxf(0.0, 1.0 - lt * 5.0)
-	var h: Array = HINTS[idx]
+	var h: Array = _hints()[idx]
 	var col := Color(String(h[2]))
 	var body := String(h[1]).replace("{k}", _key(String(h[3])))
 	var sz := get_viewport_rect().size
@@ -141,23 +150,22 @@ func _draw() -> void:
 	var lines := font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, tw, fs_b, 3).y
 	var hh := 18.0 + fs_t + 6.0 + lines + 14.0
 	var pos := Vector2(sz.x * 0.5 - w * 0.5, clampf(sz.y * 0.26, 150.0, 200.0))
-	draw_rect(Rect2(pos + Vector2(4, 5), Vector2(w, hh)), Color(0, 0, 0, 0.35 * a))
-	draw_rect(Rect2(pos, Vector2(w, hh)), Color(0.08, 0.04, 0.14, 0.86 * a))
-	draw_rect(Rect2(pos, Vector2(6, hh)), Color(col, a))
-	draw_rect(Rect2(pos, Vector2(w, hh)), Color(col, 0.7 * a), false, 2.0)
+	pos.y += (1.0 - UiUtil.ease_out(lt * 4.0)) * -20.0
+	UiUtil.panel(self, Rect2(pos, Vector2(w, hh)), UiUtil.PANEL, 16.0, Color(col, 0.8), a, 2.0, 14.0)
+	draw_circle(pos + Vector2(38, hh * 0.5), 24, Color(col, 0.16 * a))
 	# Icon: Hicks-Blase / Chili / Glas
 	var ic := pos + Vector2(38, hh * 0.5)
 	_icon(idx, ic, col, a)
 	var tp := pos + Vector2(64, 16 + fs_t * 0.85)
-	draw_string_outline(font, tp, String(h[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t, 6, Color(0, 0, 0, 0.8 * a))
-	draw_string(font, tp, String(h[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t, Color(col, a))
-	var step := "%d/%d" % [idx + 1, HINTS.size()]
-	var sw := font.get_string_size(step, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	draw_string(font, pos + Vector2(w - sw - 10, 20), step, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.5 * a))
-	draw_multiline_string(font, pos + Vector2(64, 16 + fs_t + 6 + fs_b * 0.9), body, HORIZONTAL_ALIGNMENT_LEFT, tw, fs_b, 3, Color(1, 1, 1, 0.92 * a))
+	UiUtil.title(self, tp, String(h[0]), fs_t, Color(col.lerp(Color.WHITE, 0.15), a), 0)
+	var step := "%d/%d" % [idx + 1, _hints().size()]
+	var sw := UiUtil.text_w(step, 13)
+	UiUtil.pill(self, Rect2(pos + Vector2(w - sw - 30, 10), Vector2(sw + 18, 20)), Color(UiUtil.INK, 0.8), Color(col, 0.5), a)
+	UiUtil.text(self, pos + Vector2(w - sw - 21, 25), step, 13, Color(UiUtil.CREAM, 0.7 * a), 0, 0)
+	draw_multiline_string(font, pos + Vector2(64, 16 + fs_t + 6 + fs_b * 0.9), body, HORIZONTAL_ALIGNMENT_LEFT, tw, fs_b, 3, Color(UiUtil.CREAM, 0.92 * a))
 	# Fortschritt
-	var bw := (w - 12.0) * clampf(1.0 - lt / SHOW, 0.0, 1.0)
-	draw_rect(Rect2(pos + Vector2(6, hh - 4), Vector2(bw, 4)), Color(col, 0.6 * a))
+	var bw := (w - 32.0) * clampf(1.0 - lt / SHOW, 0.0, 1.0)
+	UiUtil.grad_rect(self, Rect2(pos + Vector2(16, hh - 6), Vector2(bw, 3)), Color(col, 0.3 * a), Color(col, 0.9 * a))
 
 func _icon(i: int, c: Vector2, col: Color, a: float) -> void:
 	var bob := sin(t * 5.0) * 2.0
@@ -174,6 +182,12 @@ func _icon(i: int, c: Vector2, col: Color, a: float) -> void:
 		var ol := pts.duplicate(); ol.append(pts[0])
 		draw_polyline(ol, Color(0, 0, 0, a), 2.0)
 		draw_line(c + Vector2(0, -16), c + Vector2(4, -23), Color(0.3, 0.8, 0.2, a), 3.0)
+	elif i == 3:
+		var hop := absf(sin(t * 4.0)) * 8.0
+		draw_rect(Rect2(c + Vector2(-16, 12), Vector2(32, 5)), Color(col, 0.5 * a))
+		draw_circle(c + Vector2(0, -hop), 10, Color(col, a))
+		draw_arc(c + Vector2(0, -hop), 10, 0, TAU, 20, Color(0, 0, 0, a), 2.0)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -hop - 14), c + Vector2(5, -hop - 14), c + Vector2(0, -hop - 22)]), Color(UiUtil.CREAM, a))
 	else:
 		var gl := PackedVector2Array([c + Vector2(-11, -16), c + Vector2(11, -16), c + Vector2(8, 16), c + Vector2(-8, 16)])
 		var wl := sin(t * 5.0) * 1.5
