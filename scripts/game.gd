@@ -218,9 +218,9 @@ static func daily_seed() -> int:
 
 func _ready() -> void:
 	add_to_group("game")
-	if not versus and Fx.has_method("prewarm"): Fx.prewarm()   # Gegner-Templates vorab (kein Ruckler beim 1. Spawn)
 	daily = OS.get_environment("HICKS_DAILY") == "1" or bool(Engine.get_meta("hicks_daily", false))
 	versus = OS.get_environment("HICKS_VERSUS") == "1" or bool(Engine.get_meta("hicks_versus", false))
+	if not versus and Fx.has_method("prewarm"): Fx.prewarm()   # Gegner-Templates vorab (kein Ruckler beim 1. Spawn)
 	if daily:
 		seed(daily_seed())
 		var env_mod := OS.get_environment("HICKS_DAILY_MOD")

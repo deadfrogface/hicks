@@ -26,6 +26,9 @@ const PELLET_DMG := 1.35
 const PELLET_KNOCK := 2.2
 ## Doener: heilt, ist aber scharf (Hitze + Tempo)
 const DOENER_HEAL := 35.0
+## 1P: Schrot reicht weiter + etwas staerker (Bot-Sim skill 0.5 starb sonst schon in W3)
+const SOLO_PELLET_RANGE := 1.25
+const SOLO_PELLET_DMG := 1.15
 
 var pid := 0
 var color := Color.WHITE
@@ -355,6 +358,7 @@ func do_hiccup() -> void:
 	# Schrotflinte: Schrotgarbe mit Streuung, kurzer Reichweite und Rueckstoss auf Gegner.
 	# Versus behaelt die schmale 3er-Salve (sonst One-Shot).
 	var vs: bool = is_instance_valid(_game_ref) and _game_ref.get("versus") == true
+	var solo: bool = not vs and is_instance_valid(_game_ref) and _game_ref.has_method("is_solo") and _game_ref.is_solo()
 	var n := (3 + int(heat / 34.0)) if vs else (PELLETS + int(heat / 34.0) * 2)
 	var spread := 0.22 if vs else PELLET_SPREAD
 	var base := atan2(aim.x, aim.z)
@@ -368,10 +372,10 @@ func do_hiccup() -> void:
 		b.position = muzzle
 		b.color = color.lightened(0.3)
 		b.shooter = self
-		b.dmg = (BULLET_DMG if vs else PELLET_DMG) * dmg_mul
+		b.dmg = (BULLET_DMG if vs else PELLET_DMG * (SOLO_PELLET_DMG if solo else 1.0)) * dmg_mul
 		b.pid = pid
 		if not vs:
-			b.life = randf_range(0.42, 0.55)
+			b.life = randf_range(0.42, 0.55) * (SOLO_PELLET_RANGE if solo else 1.0)
 			b.radius = 0.24
 			b.knock = PELLET_KNOCK
 			b.falloff = true
