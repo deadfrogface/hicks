@@ -1,0 +1,36 @@
+name: Release
+# Baut HICKS! (Windows + Linux) mit Godot 4.3 und veröffentlicht ein GitHub-Release,
+# sobald ein Tag v* gepusht wird (z. B. git tag v1.1.0 && git push origin v1.1.0).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.3 + Export-Templates
+        run: |
+          set -e
+          cd /tmp
+          curl -sSL -o g.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q g.zip && sudo mv Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sSL -o t.tpz https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -q t.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          cp templates/linux_release.x86_64 templates/windows_release_x86_64.exe templates/version.txt ~/.local/share/godot/export_templates/4.3.stable/
+      - name: Build (Import, Smoke-Test, Export)
+        run: DIRTY=1 GODOT=/usr/local/bin/godot bash scripts/ui/build.sh
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/HICKS_windows.zip
+            dist/HICKS_linux.zip
+          generate_release_notes: false
+          body_path: .github/release_notes.md
