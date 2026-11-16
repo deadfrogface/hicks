@@ -521,12 +521,20 @@ func _spawn(kind: String, at = null) -> Node:
 	return e
 
 func spawn_minions(at: Vector3, n: int) -> void:
+	var many := player_count() >= 3
+	if many:
+		n = mini(n, maxi(0, 4 - get_tree().get_nodes_in_group("boss_adds").size()))
 	for i in n:
 		var e: Node3D = (GHOST if i % 2 == 0 else BEAR).instantiate()
 		e.arena = arena
 		e.position = Vector3(at.x, 0.0, at.z) + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / n) * 4.0
 		e.died.connect(_on_died)
 		_target().add_child(e)
+		e.add_to_group("boss_adds")
+		if many:
+			e.contact_damage *= 0.6
+			e.max_hp *= 0.75
+			e.hp = minf(e.hp, e.max_hp)
 
 ## Brezel-Bande: 2 Kumpel mit gleichen Werten neben den ersten setzen.
 func _pretzel_squad(lead: Node3D) -> void:
