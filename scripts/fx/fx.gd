@@ -199,7 +199,7 @@ const SPARK_POOL := 10
 var _sparks: Array = []  # untyped: may hold freed objects
 var _spark_i := 0
 
-func _hit_sparks(pos: Vector3) -> void:
+func _hit_sparks(pos: Vector3, pid: int = -1) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_sparks = _alive(_sparks)
@@ -231,6 +231,7 @@ func _hit_sparks(pos: Vector3) -> void:
 		g.add_point(0.4, Color(1, 0.75, 0.25))
 		g.set_color(g.get_point_count() - 1, Color(0.9, 0.3, 0.1))
 		p.color_ramp = g
+		_spark_default = g
 		var cv := Curve.new()
 		cv.add_point(Vector2(0, 1.0))
 		cv.add_point(Vector2(1, 0.0))
@@ -239,8 +240,227 @@ func _hit_sparks(pos: Vector3) -> void:
 		_sparks.append(p)
 	var e := _sparks[_spark_i % _sparks.size()] as CPUParticles3D
 	_spark_i += 1
+	if pid >= 0:
+		e.color_ramp = _spark_grad(pid)
+	elif _spark_default != null:
+		e.color_ramp = _spark_default
 	e.global_position = pos
 	e.restart()
+
+# ---------------- Hit-FX pro Spielerfarbe (4P-Lesbarkeit) ----------------
+## Gegner-Treffer: Funken weiss -> Spielerfarbe + kurzer heller Kern + Ring in Spielerfarbe (feste Pool-Groesse).
+## Schuetze: source (falls Gegner ihn durchreicht) > naechstes Projektil (bullet.pid) > naechster Spieler.
+const HITMARK_POOL := 10
+var _spark_default: Gradient = null
+var _spark_grads := {}
+var _hitmarks: Array = []  # untyped: may hold freed objects
+var _hm_i := 0
+var _hm_torus: TorusMesh = null
+var _hm_core: SphereMesh = null
+
+func _spark_grad(pid: int) -> Gradient:
+	if not _spark_grads.has(pid):
+		var c := player_color(pid)
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 0.95))
+		g.add_point(0.3, c.lightened(0.3))
+		g.set_color(g.get_point_count() - 1, Color(c.darkened(0.15), 0.0))
+		_spark_grads[pid] = g
+	return _spark_grads[pid]
+
+func _hit_pid(enemy: Node3D, source) -> int:
+	if source is Node and is_instance_valid(source):
+		var s := source as Node
+		var sh = s.get("shooter")
+		if sh is Node and is_instance_valid(sh) and sh.get("pid") != null:
+			return int(sh.get("pid"))
+		if s.get("pid") != null:
+			return int(s.get("pid"))
+	var ep := enemy.global_position
+	var er := 0.6
+	var rr = enemy.get("radius")
+	if rr is float or rr is int:
+		er = float(rr)
+	var best := (er + 1.6) * (er + 1.6)
+	var pid := -1
+	for b in grp("bullets"):
+		if not is_instance_valid(b) or not (b is Node3D) or b.get("pid") == null:
+			continue
+		var bp := (b as Node3D).global_position
+		var d := Vector2(bp.x - ep.x, bp.z - ep.z).length_squared()
+		if d < best:
+			best = d
+			pid = int(b.get("pid"))
+	if pid >= 0:
+		return pid
+	var bd := 1e9
+	for p in grp("players"):
+		if not is_instance_valid(p) or not (p is Node3D) or p.get("pid") == null:
+			continue
+		var pp := (p as Node3D).global_position
+		var d2 := Vector2(pp.x - ep.x, pp.z - ep.z).length_squared()
+		if d2 < bd:
+			bd = d2
+			pid = int(p.get("pid"))
+	return pid
+
+func _hit_mark(enemy: Node3D, pid: int) -> void:
+	if FxModels._HL or not is_instance_valid(enemy):
+		return
+	# max. 1 Ring pro Gegner alle 0.07 s (Schrot = viele Treffer pro Frame)
+	if enemy.has_meta("fx_hm_t") and _time - float(enemy.get_meta("fx_hm_t")) < 0.07:
+		return
+	enemy.set_meta("fx_hm_t", _time)
+	_hitmarks = _alive(_hitmarks)
+	if _hitmarks.size() < HITMARK_POOL:
+		_hitmarks.append(_mk_hitmark())
+	var h := _hitmarks[_hm_i % _hitmarks.size()] as Node3D
+	_hm_i += 1
+	if h.has_meta("fx_tw"):
+		var old = h.get_meta("fx_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var c := player_color(pid)
+	var er := 0.6
+	var rr = enemy.get("radius")
+	if rr is float or rr is int:
+		er = clampf(float(rr), 0.4, 2.5)
+	h.global_position = enemy.global_position + Vector3.UP * 0.9
+	h.visible = true
+	var ring := h.get_child(0) as MeshInstance3D
+	var core := h.get_child(1) as MeshInstance3D
+	var rm := ring.material_override as StandardMaterial3D
+	var cm := core.material_override as StandardMaterial3D
+	rm.albedo_color = Color(c, 0.95)
+	cm.albedo_color = Color(1, 1, 0.95, 1.0)
+	var r0 := er * 0.55
+	var tw := h.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(er + 0.45, 1.0, er + 0.45), 0.2).from(Vector3(r0, 1.0, r0)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(rm, "albedo_color:a", 0.0, 0.2).set_delay(0.05)
+	tw.tween_property(core, "scale", Vector3.ONE * 0.2, 0.09).from(Vector3.ONE * 1.0)
+	tw.tween_property(cm, "albedo_color:a", 0.0, 0.09)
+	tw.chain().tween_callback(_hitmark_off.bind(h))
+	h.set_meta("fx_tw", tw)
+
+func _hitmark_off(h) -> void:
+	if is_instance_valid(h) and h is Node3D:
+		(h as Node3D).visible = false
+
+func _mk_hitmark() -> Node3D:
+	if _hm_torus == null:
+		_hm_torus = TorusMesh.new()
+		_hm_torus.inner_radius = 0.82
+		_hm_torus.outer_radius = 1.0
+		_hm_torus.rings = 20
+		_hm_torus.ring_segments = 4
+		_hm_core = SphereMesh.new()
+		_hm_core.radius = 0.22
+		_hm_core.height = 0.44
+		_hm_core.radial_segments = 8
+		_hm_core.rings = 4
+	var h := Node3D.new()
+	h.name = "FxHitMark"
+	h.visible = false
+	for i in 2:
+		var mi := MeshInstance3D.new()
+		if not FxModels._HL: mi.mesh = _hm_torus if i == 0 else _hm_core
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if i == 1 else BaseMaterial3D.BLEND_MODE_MIX
+		m.no_depth_test = i == 0
+		m.render_priority = 2
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		h.add_child(mi)
+	_fx_parent().add_child(h)
+	return h
+
+## Spieler-Visual -> Spieler-Node (oder null)
+func _hurt_player_of(n: Node) -> Node:
+	var q: Node = n
+	for i in 4:
+		if q == null:
+			return null
+		if q.is_in_group("players"):
+			return q
+		q = q.get_parent()
+	return null
+
+var _hurt_mat: StandardMaterial3D = null
+var _vign := {}  # pid -> [CanvasLayer, ColorRect, ShaderMaterial]
+
+func _player_hurt(p: Node3D, visual: Node3D) -> void:
+	var pid := int(p.get("pid")) if p.get("pid") != null else 0
+	var c := player_color(pid)
+	if _hurt_mat == null:
+		_hurt_mat = StandardMaterial3D.new()
+		_hurt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hurt_mat.albedo_color = Color(1.0, 0.35, 0.3, 0.8)
+		_hurt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_flash3d(visual)
+	get_tree().create_timer(0.09, true, false, true).timeout.connect(_flash3d_red.bind(visual))
+	if FxModels._HL:
+		return
+	var gp := p.global_position
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(gp + Vector3.UP * 0.06, Color(c, 0.95), 1.7, 0.32))
+	par.add_child(FxBurst3D.ring(gp + Vector3.UP * 0.1, Color(1.0, 0.22, 0.15, 0.85), 1.05, 0.22))
+	_hurt_vignette(pid, c)
+
+func _flash3d_red(v) -> void:
+	if is_instance_valid(v) and v is Node3D:
+		_flash3d(v, _hurt_mat, 0.12)
+
+func _hurt_vignette(pid: int, c: Color) -> void:
+	var host: Node = self
+	var gm := get_tree().get_first_node_in_group("game")
+	if is_instance_valid(gm):
+		var sp = gm.get("split")
+		if sp is Node and is_instance_valid(sp):
+			var views = sp.get("views")
+			if views is Dictionary and (views as Dictionary).has(pid) and views[pid] is Dictionary:
+				var vp = (views[pid] as Dictionary).get("viewport")
+				if vp is SubViewport and is_instance_valid(vp):
+					host = vp
+	var row = _vign.get(pid)
+	if not (row is Array) or not is_instance_valid(row[0]) or (row[0] as Node).get_parent() != host:
+		if row is Array and is_instance_valid(row[0]):
+			(row[0] as Node).queue_free()
+		var cl := CanvasLayer.new()
+		cl.name = "FxHurtVignette%d" % pid
+		cl.layer = 4
+		var rect := ColorRect.new()
+		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/hurt_vignette.gdshader")
+		rect.material = sm
+		rect.visible = false
+		cl.add_child(rect)
+		host.add_child(cl)
+		row = [cl, rect, sm]
+		_vign[pid] = row
+	var rc := row[1] as ColorRect
+	var mat := row[2] as ShaderMaterial
+	mat.set_shader_parameter("rim", c)
+	mat.set_shader_parameter("amount", 0.55 if FxBurst3D.lite() else 0.42)
+	rc.visible = true
+	if rc.has_meta("fx_tw"):
+		var old = rc.get_meta("fx_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var tw := rc.create_tween()
+	tw.tween_method(_vign_set.bind(mat), 1.0, 0.0, 0.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(_hitmark_off_ci.bind(rc))
+	rc.set_meta("fx_tw", tw)
+
+func _vign_set(v: float, mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("strength", v)
+
+func _hitmark_off_ci(rc) -> void:
+	if is_instance_valid(rc) and rc is CanvasItem:
+		(rc as CanvasItem).visible = false
 
 func player_color(pid: int) -> Color:
 	return PLAYER_COLORS[posmod(pid, PLAYER_COLORS.size())]
@@ -364,13 +584,22 @@ func pop_text(pos, text: String, color: Color = Color.WHITE) -> void:
 	t.setup(pos, text, color)
 	_fx_parent().add_child(t)
 
-## Weisser Treffer-Blitz auf einem CanvasItem
-func hit_flash(node: Node) -> void:
+## Weisser Treffer-Blitz. source optional (Schuetze/Projektil) -> Treffer-FX in dessen Spielerfarbe.
+## Spieler-Visual -> Schadens-FX (rot-weiss, Bodenring in Spielerfarbe, Rand-Puls im eigenen View).
+func hit_flash(node: Node, source = null) -> void:
 	hit_squash(node)
 	if node is Node3D and is_instance_valid(node):
+		var hp := _hurt_player_of(node)
+		if hp != null:
+			_player_hurt(hp as Node3D, node as Node3D)
+			return
 		_flash3d(node)
 		if node.is_in_group("enemies"):
-			_hit_sparks((node as Node3D).global_position + Vector3.UP * 0.9)
+			var en := node as Node3D
+			var pid := _hit_pid(en, source)
+			_hit_sparks(en.global_position + Vector3.UP * 0.9, pid)
+			if pid >= 0:
+				_hit_mark(en, pid)
 		return
 	if not (node is CanvasItem) or not is_instance_valid(node):
 		return
@@ -606,7 +835,7 @@ func draw_arena(ci: CanvasItem, rect: Rect2, tile: float = 64.0) -> void:
 
 var _flash_mat: StandardMaterial3D
 
-func _flash3d(n) -> void:
+func _flash3d(n, mat: Material = null, dur: float = 0.08) -> void:
 	if not is_instance_valid(n) or not (n is Node3D):
 		return
 	if _flash_mat == null:
@@ -631,10 +860,11 @@ func _flash3d(n) -> void:
 		return
 	n.set_meta("fx_flashing", true)
 	var nid: int = n.get_instance_id()
+	var fm: Material = mat if mat != null else _flash_mat
 	for m in meshes:
 		if is_instance_valid(m):
-			m.material_overlay = _flash_mat
-	get_tree().create_timer(0.08, true, false, true).timeout.connect(_flash3d_end.bind(nid, meshes))
+			m.material_overlay = fm
+	get_tree().create_timer(dur, true, false, true).timeout.connect(_flash3d_end.bind(nid, meshes))
 
 func _flash3d_end(nid: int, meshes: Array) -> void:
 	var nn = instance_from_id(nid)
