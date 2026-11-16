@@ -79,7 +79,7 @@
 ##                 "boss", "igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap",
 ##                 "combo", "life_lost", "boss_stinger", "game_over", "victory",
 ##                 "llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit",
-##                 "elite_die", "ui_move", "ui_select", "ui_back", "ui_error", "ui_pause",
+##                 "elite_die", "ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_join", "ui_leave", "title_hic",
 ##                 "ui_unpause"  (aliases: "hick", "hiccup" + ALIASES below; unknown -> push_warning)
 ##                 ui_* sounds always play globally (pos ignored).
 ##       pos:      Vector3 or Node3D -> positional AudioStreamPlayer3D (pooled)   [default for 3D]
@@ -248,6 +248,7 @@ const GAIN_DB := {
 	# Welt-Elites (world_elite.gd): tells = telegraph (clear, over the carpet), attacks heavy; boeller hiss is dense -> -2
 	"elite_walze_tell": -2.0, "elite_boeller_tell": -3.5, "elite_frost_tell": -2.0, "elite_walze": -1.0, "elite_boeller": 0.0, "elite_frost": -1.5,
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
+	"ui_join": -2.0, "ui_leave": -4.0, "title_hic": -9.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
 	"mega_hicks": 1.0, "overheat": -4.0,
 	"barrel_hit": -3.0, "barrel_break": -1.0, "crate_hit": -4.0, "crate_break": -1.0,
@@ -396,7 +397,9 @@ const ALIASES := {
 	"elite_move": "elite_stomp", "elite_shockwave": "elite_stomp",
 	"ui_click": "ui_select", "ui_confirm": "ui_select", "ui_accept": "ui_select", "menu_select": "ui_select",
 	"ui_cancel": "ui_back", "menu_back": "ui_back",
-	"ui_focus": "ui_move", "ui_tick": "ui_move", "menu_move": "ui_move",
+	"ui_focus": "ui_move", "ui_tick": "ui_move", "menu_move": "ui_move", "ui_nav": "ui_move",
+	"ui_ready": "ui_select", "player_join": "ui_join", "player_joined": "ui_join", "player_leave": "ui_leave", "player_left": "ui_leave",
+	"ui_hic": "title_hic", "logo_hic": "title_hic",
 	"ui_deny": "ui_error",
 	"hint": "tutorial_hint", "ui_hint": "tutorial_hint", "tutorial_tip": "tutorial_hint", "tip": "tutorial_hint", "hint_blip": "tutorial_hint",
 }
@@ -405,7 +408,7 @@ const VOICE_LIMIT := {
 	"hicks": 8, "shot": 8, "hit": 6, "explode": 4, "enemy_die": 5, "burp": 4,
 	"igel_roll": 3, "igel_fart": 3, "combo": 2, "boss_stinger": 1, "game_over": 1, "victory": 1,
 	"puddle_step": 2, "elite_spawn": 2, "elite_hit": 3, "elite_tell": 2, "elite_stomp": 2,
-	"elite_walze_tell": 2, "elite_boeller_tell": 2, "elite_frost_tell": 2, "elite_walze": 2, "elite_boeller": 2, "elite_frost": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
+	"elite_walze_tell": 2, "elite_boeller_tell": 2, "elite_frost_tell": 2, "elite_walze": 2, "elite_boeller": 2, "elite_frost": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2, "ui_join": 2, "ui_leave": 2, "title_hic": 1,
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
@@ -444,7 +447,7 @@ const DENSITY_DB_PER_DOUBLING := 2.5
 const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.07, "elite_tell": 0.2, "elite_stomp": 0.12,
 	"elite_walze_tell": 0.25, "elite_boeller_tell": 0.25, "elite_frost_tell": 0.25, "elite_walze": 0.15, "elite_boeller": 0.15, "elite_frost": 0.15,
-	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
+	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.05, "ui_select": 0.04, "ui_back": 0.05, "title_hic": 0.2, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
 	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "edge_teeter": 2.0, "fall_warn": 0.3, "drop_ping": 0.12, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
@@ -984,6 +987,14 @@ var _baked_count := 0
 var _synth_count := 0
 var _raw_count := 0           # baked WAVs read without the import cache (fallback)
 
+const UI_MOVE_REPEAT_WIN := 0.22   # ui_move within this of the previous one = held stick repeat
+const UI_MOVE_REPEAT_DB := -4.0
+const UI_MOVE_REPEAT_MIN := 0.11
+const JOIN_STAGGER := 0.16          # several joins at once (autojoin, 4 pads) -> one after the other
+var _ui_move_last := -10.0
+var _join_q: Array = []             # [key, pid]
+var _join_next := 0.0
+
 var _music_player: AudioStreamPlayer          # the active (newest) music player
 var _music_players: Array[AudioStreamPlayer] = []   # ring of 3 for crossfades
 var _jingle_player: AudioStreamPlayer
@@ -1013,6 +1024,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.connect(_on_node_added)
+	_connect_ui_inputs.call_deferred()
 	_rng.randomize()
 	if AudioServer.get_bus_index(_sfx_bus) == -1:
 		_enter_tree()
@@ -1070,6 +1082,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _join_q.is_empty():
+		_join_tick()
 	var prof := profile_enabled
 	if prof:
 		_prof_last = Time.get_ticks_usec()
@@ -1224,6 +1238,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	if mk.ends_with("_intro") or mk.ends_with("_die"):
 		_mb_kick()
 	key = ALIASES.get(key, key)
+	if key == "ui_select" and _title_logo_hic():
+		key = "title_hic"   # title.gd:55 uses ui_select for the logo hiccup -> own soft blip (confirm stays ui_select)
 	if LAND_VARIANT.has(key):
 		_land_v = int(LAND_VARIANT[key])
 		key = "land"
@@ -1583,6 +1599,23 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		if lvl > arr.size():   # beyond the baked levels: keep climbing (whole tones), capped
 			pitch = pow(2.0, minf(float(lvl - arr.size()) * 2.0, 12.0) / 12.0)
 		player_id = -1
+	elif (key == "ui_join" or key == "ui_leave") and _bank.has(key):
+		var arr: Array = _bank[key]   # v = pid (player's own hiccup voice + key)
+		stream = arr[maxi(player_id, 0) % arr.size()]
+		player_id = -1
+		pos = null
+	elif key == "ui_move" and _bank.has(key):
+		var arr: Array = _bank[key]   # 4 pentatonic ticks, no-repeat; stick hold-repeat gets quieter
+		var now_m := Time.get_ticks_msec() / 1000.0
+		stream = arr[_rr_next(arr.size(), key)]
+		rr_bag = key
+		rr_cands = arr
+		pitch = _rng.randf_range(0.99, 1.01)
+		if now_m - _ui_move_last < UI_MOVE_REPEAT_WIN:
+			if now_m - _ui_move_last < UI_MOVE_REPEAT_MIN:
+				return   # accelerated stick repeat: max ~9 ticks/s
+			extra_db = UI_MOVE_REPEAT_DB
+		_ui_move_last = now_m
 	elif _bank.has(key):
 		var arr: Array = _bank[key]
 		var bag := "%s:%d" % [key, player_id] if (key == "shot" or key.ends_with("_shot")) and player_id >= 0 else key
@@ -1701,6 +1734,50 @@ func _fire_voice(key: String, stream: AudioStream, pitch: float, extra_db: float
 
 
 var _rr_played := {}   # bag -> last stream actually played
+
+
+## ---- UI: join/leave from the Inputs autoload (Build has no sfx call there), logo hiccup on the title.
+func _connect_ui_inputs() -> void:
+	var inp := get_node_or_null("/root/Inputs")
+	if inp == null:
+		return
+	if inp.has_signal("player_joined") and not inp.is_connected("player_joined", _on_player_joined):
+		inp.connect("player_joined", _on_player_joined)
+	if inp.has_signal("player_left") and not inp.is_connected("player_left", _on_player_left):
+		inp.connect("player_left", _on_player_left)
+
+
+func _on_player_joined(pid: int) -> void:
+	if Time.get_ticks_msec() < 1500:
+		return   # boot autojoin (HICKS_PLAYERS / solo pad) stays silent
+	_join_q.append(["ui_join", pid])
+	_join_tick()
+
+
+func _on_player_left(pid: int) -> void:
+	_join_q.append(["ui_leave", pid])
+	_join_tick()
+
+
+func _join_tick() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _join_next or _join_q.is_empty():
+		return
+	var e: Array = _join_q.pop_front()
+	_join_next = now + JOIN_STAGGER
+	play(String(e[0]), null, int(e[1]))
+
+
+func _title_logo_hic() -> bool:
+	var cs := get_tree().current_scene
+	if cs == null or cs.get_script() == null or not String(cs.get_script().resource_path).ends_with("ui/title.gd"):
+		return false
+	var inp := get_node_or_null("/root/Inputs")
+	if inp and inp.has_method("any_pressed") and int(inp.any_pressed("confirm")) != -1:
+		return false
+	if InputMap.has_action("confirm") and Input.is_action_just_pressed("confirm"):
+		return false
+	return not Input.is_action_just_pressed("ui_accept")
 
 
 func _rr_next(n: int, bag_key: String) -> int:

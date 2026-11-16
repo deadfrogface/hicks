@@ -45,7 +45,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die",
 	"gr_break", "wave_zombies", "wave_geister",
 	"elite_walze_tell", "elite_walze", "elite_boeller_tell", "elite_boeller", "elite_frost_tell", "elite_frost",
-	"edge_teeter", "fall_warn", "drop_ping", "heartbeat"]
+	"edge_teeter", "fall_warn", "drop_ping", "heartbeat", "ui_join", "ui_leave", "title_hic"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -79,7 +79,8 @@ const PICKLE_VARIANTS := 6
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
 const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
-	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
+	"ui_move": 4, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
+	"ui_join": 4, "ui_leave": 4, "title_hic": 3,   # ui_join/ui_leave v = pid
 	"mega_hicks": 8,   # player p uses variants 2p, 2p+1 (voice pitch per player)
 	"overheat": 8,     # v = 2*player + urgent (0 = >=70 % steam burst, 1 = >=90 % kettle + alarm)
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 2, "mole_burp": 3,
@@ -192,6 +193,7 @@ const CATEGORY := {
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
+	"ui_join": "ui", "ui_leave": "ui", "title_hic": "ui",
 }
 const PEAK_CEILING := 0.95
 
@@ -1204,39 +1206,87 @@ func _gen_elite_die(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	return b
 
 
-## UI: tiny focus tick.
-func _gen_ui_move(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
-	var b := Synth.sweep(0.035, 1900.0, 1700.0, 1, 0.0008, 0.008, 0.25)
-	Synth.mix_into(b, Synth.sweep(0.035, 3800.0, 3400.0, 0, 0.0005, 0.004), 0, 0.3)
-	return b
-
-
-## UI: confirm – quick rising two-note blip.
-func _gen_ui_select(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+## ---- UI (Build design pass a7319bd/ce97a89/de90848: warm chili/orange/gold pills, pop-in cards, bubbles).
+## Sound family: round wooden marimba "pops" in C-major pentatonic + bubble blips, nothing harsh/chippy-thin.
+## ui_move (= ui_nav): tiny soft marimba tick, 4 pentatonic pitches (no-repeat bag in Sfx), very short.
+func _gen_ui_move(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(0.16)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(88), int(0.05 * R), 1, 0.25, false), 0, 0.8)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(93), int(0.09 * R), 1, 0.25, false), int(0.05 * R), 0.8)
-	return b
+	var f := Synth.midi_hz([84, 86, 88, 91][v % 4])
+	var b := Synth.buf(0.07)
+	Synth.mix_into(b, _marimba(f, int(0.06 * R)), 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.012, f * 2.0, f * 2.4, 0, 0.0005, 0.004), 0, 0.15)   # tiny tap
+	return Synth.fade_tail(b, 0.02)
 
 
-## UI: back – falling two-note blip.
-func _gen_ui_back(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+## UI confirm (ui_select / ui_confirm): bubble "pop" + marimba up a major third + fifth sparkle (card pop-in).
+func _gen_ui_select(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(0.16)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(88), int(0.05 * R), 1, 0.5, false), 0, 0.8)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(81), int(0.09 * R), 1, 0.5, false), int(0.05 * R), 0.8)
-	return b
+	var b := Synth.buf(0.26)
+	Synth.mix_into(b, Synth.sweep(0.04, 380.0, 900.0, 0, 0.001, 0.015), 0, 0.5)   # pop
+	Synth.mix_into(b, _marimba(Synth.midi_hz(79), int(0.12 * R)), int(0.015 * R), 0.6)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(84), int(0.18 * R)), int(0.07 * R), 0.65)
+	Synth.mix_into(b, _bell(Synth.midi_hz(103), 0.14, 0.04), int(0.07 * R), 0.12)
+	return Synth.fade_tail(b, 0.03)
 
 
-## UI: error – low double buzz.
+## UI back: soft muffled two-note marimba fall + little "pff" (card slides away).
+func _gen_ui_back(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.24)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(81), int(0.1 * R)), 0, 0.6)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(74), int(0.16 * R)), int(0.06 * R), 0.55)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.06, 0.005, 0.03, 0.6, rng), 1200.0, 600.0, 600.0), int(0.04 * R), 0.12)
+	return Synth.fade_tail(b, 0.03)
+
+
+## UI error: rounded low "nuh-uh" (two short dull marimba thuds, second lower) + a tiny hiccup at the end.
 func _gen_ui_error(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(0.22)
-	for k in 2:
-		Synth.mix_into(b, _chip_note(Synth.midi_hz(46), int(0.07 * R), 1, 0.5, false), int(k * 0.1 * R), 0.7)
-		Synth.mix_into(b, _chip_note(Synth.midi_hz(47), int(0.07 * R), 3, 0.5, false), int(k * 0.1 * R), 0.4)
-	return b
+	var b := Synth.buf(0.3)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(55), int(0.09 * R)), 0, 0.8)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(54), int(0.12 * R)), int(0.11 * R), 0.8)
+	Synth.mix_into(b, Synth.sweep(0.04, 500.0, 1100.0, 1, 0.001, 0.015, 0.3), int(0.24 * R), 0.12)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Spieler tritt bei (Inputs.player_joined): his own hiccup (player voice/pitch) + rising arpeggio in his key.
+## v = pid.
+func _gen_ui_join(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var p := v % PLAYER_VOICES.size()
+	var mul: float = HICKS_PITCH[p]
+	var b := Synth.buf(0.55)
+	Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul, p, 0.11), 0.55), 0)
+	var root: int = 72 + [0, 4, -5, 2][p]
+	var notes := [0, 4, 7, 12]
+	for i in notes.size():
+		Synth.mix_into(b, _marimba(Synth.midi_hz(root + notes[i]), int(0.16 * R)), int((0.13 + 0.05 * i) * R), 0.4 + 0.05 * i)
+	Synth.mix_into(b, _bell(Synth.midi_hz(root + 24), 0.2, 0.06), int(0.3 * R), 0.12)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Spieler geht (Inputs.player_left): falling arpeggio in his key + small sad hiccup. v = pid.
+func _gen_ui_leave(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var p := v % PLAYER_VOICES.size()
+	var mul: float = HICKS_PITCH[p]
+	var b := Synth.buf(0.5)
+	var root: int = 72 + [0, 4, -5, 2][p]
+	var notes := [12, 7, 4, 0]
+	for i in notes.size():
+		Synth.mix_into(b, _marimba(Synth.midi_hz(root + notes[i] - 5), int(0.14 * R)), int((0.05 * i) * R), 0.45)
+	Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul * 0.85, p, 0.09), 0.35), int(0.24 * R))
+	return Synth.fade_tail(b, 0.04)
+
+
+## Titel-Logo huepft (title.gd hic): tiny "hic!" blip, a different one each time (3 v), soft.
+func _gen_title_hic(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.14)
+	var f: float = [520.0, 600.0, 460.0][v % 3]
+	Synth.mix_into(b, Synth.sweep(0.07, f, f * 2.3, 1, 0.002, 0.028, 0.3), 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.sweep(0.07, f, f * 2.3, 2, 0.002, 0.03), 1400.0, 2200.0, 500.0), 0, 0.4)
+	return Synth.fade_tail(b, 0.02)
 
 
 ## UI: pause – falling "bloop" ending in a tiny hiccup.
@@ -3074,6 +3124,36 @@ func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 		if bar == 15:   # snare fill back into the hook
 			for k in 4:
 				Synth.mix_wrap(out, _snare(rng), bar_off + 6 * STEP + k * STEP / 2, 0.15 + 0.04 * k)
+		# ---- design pass (Build a7319bd: warm chili/orange/gold palette, bubbles, pop-in cards, "Doener-Schluckauf")
+		# warm pad: soft detuned saw triad under the oom-pah (body instead of only thin square "pah")
+		for iv in [12, 12 + third, 19]:
+			var fp := Synth.midi_hz(r + iv)
+			var pad := Synth.sweep(float(8 * STEP) / Synth.RATE, fp, fp, 3, 0.12, 2.0)
+			var pad2 := Synth.sweep(float(8 * STEP) / Synth.RATE, fp * 1.006, fp * 1.006, 3, 0.12, 2.0)
+			for q in pad.size():
+				pad[q] = (pad[q] + pad2[q]) * 0.5
+			Synth.mix_wrap(out, Synth.resonate(pad, 900.0, 700.0, 500.0), bar_off, 0.035)
+		# B part (bars 9-12): darbuka doum/tek groove -> Doener flavour, contrast to the A part
+		if bar >= 8 and bar < 12:
+			for e in 8:
+				if e == 0 or e == 5:
+					Synth.mix_wrap(out, _darbuka(rng, true), bar_off + e * STEP, 0.3)
+				elif e == 2 or e == 3 or e == 6:
+					Synth.mix_wrap(out, _darbuka(rng, false), bar_off + e * STEP, 0.13 if e != 3 else 0.08)
+		# A'' (bars 13-16): marimba offbeat arpeggio lifts the last round
+		if bar >= 12:
+			for e in [1, 3, 5, 7]:
+				var iv2: int = [12, 12 + third, 19, 24][(e / 2) % 4]
+				Synth.mix_wrap(out, _marimba(Synth.midi_hz(r + iv2 + 12), STEP - 200), bar_off + e * STEP, 0.09)
+		# bubbles (the title's floating bubbles): two tiny pops per bar on off-16ths
+		for k in 2:
+			var bb := _bubble(rng, 700.0, 1400.0)
+			Synth.mix_wrap(out, bb, bar_off + (rng.randi_range(0, 7) * 2 + 1) * STEP / 2, 0.06)
+		# bar 12 (triple hic gag): the four players' own hiccups answer in turn (Hickser-Motiv)
+		if bar == 11:
+			for k in 4:
+				var hv := Synth.normalize(_hicks_once(rng, HICKS_PITCH[k], k, 0.09), 0.5)
+				Synth.mix_wrap(out, hv, bar_off + (k * 2 + 1) * STEP, 0.16)
 
 
 ## Fight: driving A-minor arpeggios, four-on-the-floor, ~165 BPM.
