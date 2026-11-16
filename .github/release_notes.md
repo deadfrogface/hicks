@@ -1,4 +1,4 @@
-## HICKS! v1.2.1
+## HICKS! v1.3.1
 
 Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schuss.
 
