@@ -88,7 +88,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
 	"gr_crack": 2, "wave_zombies": 1, "wave_geister": 1,
-	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 3, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
+	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 6, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
 	"versus_round_win": 4,     # v = winner pid (voice colour)
@@ -5331,12 +5331,16 @@ func _gen_jump(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 
 
 ## land: v0 leicht (Tapp + Staub), v1 mittel (Plumps + Knie-Federn), v2 schwer (dumpfer Wumms + Staubwolke + Klapper).
-func _gen_land(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+## v0-2 light/medium/heavy, v3-5 alternates (other body pitch + scuff colour) so repeated landings rotate.
+func _gen_land(rng: RandomNumberGenerator, v_in: int) -> PackedFloat32Array:
 	var R := Synth.RATE
+	var v: int = v_in % 3
+	var alt: int = v_in / 3
 	var b := Synth.buf(0.35 + 0.15 * v)
-	var low: float = [150.0, 110.0, 75.0][v]
+	var low: float = [150.0, 110.0, 75.0][v] * (0.88 if alt == 1 else 1.0)
 	Synth.mix_into(b, Synth.sweep(0.08 + 0.05 * v, low * 1.6, low, 0, 0.001, 0.035 + 0.03 * v), 0, 0.5 + 0.2 * v)
-	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.012, 0.8, rng), 900.0, 600.0, 700.0), 0, 0.55)
+	var sc: float = 1150.0 if alt == 1 else 900.0
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.012, 0.8, rng), sc, sc * 2.0 / 3.0, 700.0), 0, 0.55)
 	Synth.mix_into(b, Synth.noise(0.2 + 0.12 * v, 0.01, 0.06 + 0.04 * v, 0.25, rng), int(0.01 * R), 0.25 + 0.1 * v)
 	if v >= 1:
 		Synth.mix_into(b, Synth.sweep(0.1, 300.0, 520.0, 2, 0.005, 0.04), int(0.07 * R), 0.12)   # knee spring

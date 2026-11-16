@@ -786,4 +786,7 @@ const SFX_KEYS := [
 	"jump_pad_v0",
 	"jump_pad_v1",
 	"jump_pad_v2",
+	"land_v3",
+	"land_v4",
+	"land_v5",
 ]
