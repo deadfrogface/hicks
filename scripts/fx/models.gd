@@ -287,6 +287,32 @@ static func _shadow(parent: Node3D, r: float) -> void:
 	mi.position.y = 0.02
 	parent.add_child(mi)
 
+## ---- X-Ray-Silhouette (Spieler hinter Turm/Deck/Tier-2): 1 Billboard-Quad pro Spieler, Mesh geteilt,
+## Material pro Spielerfarbe gecacht. Sichtbar nur, wo Szenen-Tiefe deutlich vor dem Spieler liegt (Shader).
+static var _xr_mesh: QuadMesh = null
+static var _xr_mats := {}
+static func xray_silhouette(col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "FxXray"
+	if _xr_mesh == null:
+		_xr_mesh = QuadMesh.new()
+		_xr_mesh.size = Vector2(1.1, 2.0)
+	if not _HL:
+		mi.mesh = _xr_mesh
+	var key := col.to_html()
+	if not _xr_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/xray_silhouette.gdshader")
+		sm.set_shader_parameter("col", col)
+		sm.set_shader_parameter("half_size", Vector2(0.55, 1.0))
+		sm.render_priority = 6
+		_xr_mats[key] = sm
+	mi.material_override = _xr_mats[key]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 1.0
+	mi.position.y = 0.95
+	return mi
+
 ## ---- Kontaktschatten: 1 Quad-Mesh + 1 Material geteilt (shaders/contact_shadow.gdshader) ----
 ## Pickups: Material pro Ringfarbe gecacht (Schatten + Bodenring in einem Quad). Hoehe -> contact_air().
 static var _cs_mesh: QuadMesh = null

@@ -2609,6 +2609,8 @@ func _physics_process(delta: float) -> void:
 			p.connect("fell_out", _on_player_fell_out)
 		if p is Node3D and p.get_node_or_null("FxBlob") == null:
 			blob_shadow(p)
+		if p is Node3D and p.get_node_or_null("FxXray") == null and not FxModels._HL:
+			(p as Node3D).add_child(FxModels.xray_silhouette(player_color(int(p.get("pid")) if p.get("pid") != null else 0)))
 	_ensure_plat_reg()
 	_perf_tick()
 	_hook_jump_pads()
