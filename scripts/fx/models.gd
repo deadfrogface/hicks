@@ -66,12 +66,14 @@ static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
 		_collect_static(ch, Transform3D.IDENTITY, skip, items)
 	for it: Array in items:
 		var mi: MeshInstance3D = it[0]
-		var k := _mat_key(mi.material_override)
+		# Outline (next_pass) bleibt erhalten -> auch schon umrandete Deko laesst sich mergen
+		var np: Material = (mi.material_override as BaseMaterial3D).next_pass
+		var k := _mat_key(mi.material_override) + "|np%d" % (np.get_instance_id() if np else 0)
 		if not groups.has(k):
 			var mm := (mi.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
 			mm.vertex_color_use_as_albedo = true
 			mm.albedo_color = Color.WHITE
-			mm.next_pass = null
+			mm.next_pass = np
 			if mi.material_override.has_meta("no_ol"):
 				mm.set_meta("no_ol", true)
 			groups[k] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "m": mm}
@@ -1622,7 +1624,26 @@ static func cantine(rect: Rect2) -> Node3D:
 		sphere(root, "Bulb%d" % i, 0.2, lp + Vector3(0, -0.3, 0), mat(Color(1, 0.95, 0.7), 0.2, 3.0))
 	_decor(root, rect, steel)
 	_props(root, rect)
+	merge_scenery(root)
 	return root
+
+## Perf: statische Arena-Deko zusammenfassen (Kantine hatte ~250 Einzel-Meshes -> pro Splitscreen-View je 1 Draw).
+## Knoten mit Skript (zerstoerbare Props, Animationen) und deren Teilbaum bleiben unangetastet.
+static func merge_scenery(root: Node3D) -> void:
+	if _HL:
+		return
+	var nodes: Array[Node] = [root]
+	var i := 0
+	while i < nodes.size():
+		var n := nodes[i]
+		i += 1
+		for c in n.get_children():
+			if c is Node3D and c.get_script() == null and not (c is CPUParticles3D) and not (c is MeshInstance3D and c.get_child_count() == 0):
+				nodes.append(c)
+	# Oberste Ebene bleibt einzeln: arena_theme blendet Kinder per Name aus und faerbt Wall0-3 um
+	for n in nodes:
+		if is_instance_valid(n) and n != root:
+			merge_static(n as Node3D)
 
 ## Zerstoerbare Props im Feld: 2 Chili-Kisten, 1 Wasserfass (Logik in prop.gd)
 static func _props(root: Node3D, rect: Rect2) -> void:

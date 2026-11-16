@@ -66,7 +66,7 @@ func _draw() -> void:
 		var p := PackedVector2Array([c, c + Vector2.from_angle(a) * sz.x, c + Vector2.from_angle(a + 0.12) * sz.x])
 		draw_colored_polygon(p, Color(1, 0.85, 0.3, 0.06 * k))
 	var txt := "SIEG!" if bosses <= 1 else "SIEG! x%d" % bosses
-	var fs := int(110 * (1.0 + 0.06 * sin(t * 6)))
+	var fs := UiUtil.snap_fs(110 * (1.0 + 0.06 * sin(t * 6)))
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, Vector2(c.x - w / 2 + 5, c.y + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.6 * k))
 	draw_string(font, Vector2(c.x - w / 2, c.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Color("ffd94d").lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 9)), k))

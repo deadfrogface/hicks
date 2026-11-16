@@ -256,9 +256,17 @@ static func bar(ci: CanvasItem, r: Rect2, ratio: float, c1: Color, c2: Color, gh
 		ci.draw_line(Vector2(x, inner.position.y + 1), Vector2(x, inner.end.y - 1), Color(0, 0, 0, 0.35 * a), 1.0)
 
 ## Text mit Outline. align: 0 links, 1 mittig (pos.x = Mitte), 2 rechts. Gibt Breite zurueck.
+## Perf: animierte Schriftgroessen auf Stufen runden. Jede neue Groesse zwingt Godot, alle Glyphen (+Outline)
+## neu zu rastern -> 10-17 ms pro Frame bei Pop-Animationen. Mit Stufen greift der Glyphen-Cache.
+static func snap_fs(size: float) -> int:
+	var s := int(round(size))
+	if s <= 24:
+		return maxi(6, s)
+	return int(round(s / 4.0)) * 4
+
 static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align: int = 0, outline: int = -1, f: Font = null) -> float:
 	var font: Font = f if f != null else ThemeDB.fallback_font
-	size = maxi(6, size)
+	size = snap_fs(size)
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var x := pos.x - (w * 0.5 if align == 1 else (w if align == 2 else 0.0))
 	var ol := outline if outline >= 0 else maxi(3, int(size * 0.18))
@@ -270,6 +278,7 @@ static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color,
 ## Ueberschrift: fett, mit weichem Schlagschatten.
 static func title(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align: int = 1) -> float:
 	var f := bold()
+	size = snap_fs(size)
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var x := pos.x - (w * 0.5 if align == 1 else (w if align == 2 else 0.0))
 	var off := Vector2(0, maxf(2.0, size * 0.06))

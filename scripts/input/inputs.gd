@@ -1729,7 +1729,9 @@ func _nearest_rival(me: Node, from: Vector3):
 ## Bot-Sprung: Ziel höher (Plattform), Stufe vor den Füßen oder festgelaufen -> "jump" (Kante, Cooldown 0.7 s).
 ## Richtung Rampenfuß -> Rampe hoch, wenn goal auf einer Plattform deutlich höher liegt; sonst ZERO.
 ## Etage 2 (tier 2, keine Rampe): erst auf die Eltern-Plattform, dann an edge+axis*1.4 Anlauf und springen (b.climb_jump).
-func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
+## tier1_only: Rekursionsstufe "erst auf die Eltern-Plattform" – Etage 2 dort ignorieren (sonst Endlosrekursion,
+## weil die Eltern-Mitte meist unter der Etage-2-Flaeche liegt).
+func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, tier1_only := false) -> Vector2:
 	var g = _game_node()
 	var pls = g.get("platforms") if g else null
 	if not (pls is Array):
@@ -1739,6 +1741,8 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
 	var best = null
 	for pl in pls:
 		if not (pl is Dictionary and pl.get("rect") is Rect2 and pl.get("ramp") is Rect2) or pl.get("bridge", false):
+			continue
+		if tier1_only and int(pl.get("tier", 1)) == 2:
 			continue
 		if pl.rect.has_point(gx) and float(pl.top) > pos.y + 0.8 and (best == null or float(pl.top) > float(best.top)):
 			best = pl
@@ -1755,7 +1759,9 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
 		if par == null:
 			return Vector2.ZERO
 		if not (par.rect.has_point(p) and pos.y > float(par.top) - 0.4):
-			return _bot_climb(pos, Vector3(par.rect.get_center().x, float(par.top), par.rect.get_center().y), b)
+			if tier1_only:
+				return Vector2.ZERO
+			return _bot_climb(pos, Vector3(par.rect.get_center().x, float(par.top), par.rect.get_center().y), b, true)
 		var stage := edge + ax * 1.4
 		if p.distance_to(stage) > 0.7:
 			tgt = stage

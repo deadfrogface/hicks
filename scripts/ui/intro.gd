@@ -426,7 +426,7 @@ func _draw() -> void:
 	if t > END_T - 3.0:
 		var k := clampf((t - (END_T - 3.0)) / 0.5, 0.0, 1.0)
 		var title := "HICKS!"
-		var tfs := int(140 + sin(t * 9.0) * 6)
+		var tfs := UiUtil.snap_fs(140 + sin(t * 9.0) * 6)
 		var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
 		draw_string_outline(font, Vector2(sz.x / 2 - w / 2, sz.y * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, 18, Color(0.1, 0.02, 0.05, k))
 		draw_string(font, Vector2(sz.x / 2 - w / 2, sz.y * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, Color(1, 0.45, 0.2, k))
