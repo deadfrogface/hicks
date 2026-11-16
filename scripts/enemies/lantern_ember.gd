@@ -8,6 +8,7 @@ var damage := 0.5
 var speed := 6.0
 var life := 3.5
 var t := 0.0
+var _y := -1.0
 
 func _ready() -> void:
 	var f := EB.al("Fx")
@@ -27,6 +28,7 @@ func _ready() -> void:
 		add_child(mi)
 
 func _physics_process(delta: float) -> void:
+	if _y < 0.0: _y = maxf(1.0, global_position.y)
 	t += delta
 	if t > life:
 		EB.call_al("Fx", "burst", [global_position, Color(1, 0.7, 0.3), 4])
@@ -36,7 +38,8 @@ func _physics_process(delta: float) -> void:
 		var want := EB.flat(target.global_position - global_position).normalized()
 		dir = dir.lerp(want, clampf(delta * 1.6, 0.0, 1.0)).normalized()
 	global_position += dir * speed * delta
-	global_position.y = 1.0 + sin(t * 8.0) * 0.1
+	_y = move_toward(_y, 1.0, 3.5 * delta)   # vom Turm aus: sanft auf Spielerhoehe sinken
+	global_position.y = _y + sin(t * 8.0) * 0.1
 	if fmod(t, 0.15) < delta: EB.call_al("Fx", "burst", [global_position, Color(1, 0.75, 0.3, 0.6), 1])
 	for p in EB.grp(self, "players"):
 		if not (p is Node3D) or not is_instance_valid(p) or p.get("dead") == true or p.is_in_group("downed"): continue

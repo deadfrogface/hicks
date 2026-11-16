@@ -27,6 +27,9 @@ var _mats: Array[StandardMaterial3D] = []
 var _flash_on := false
 var model: Node3D = null   # Art-Modell aus Fx.build_* (schaut nach -Z)
 var world_elite: Node = null   # Welt-Elite-Komponente (world_elite.gd), setzt waves.gd
+## Turm-Posten (setzt waves.gd ab W3): Bewegung bleibt im XZ-Rechteck des Turmdecks, kein Rampen-Routing.
+## Wird er Nachzuegler (meta "straggler"), gibt er den Posten auf und kommt runter.
+var perch := Rect2()
 
 func _ready() -> void:
 	hp = max_hp
@@ -372,7 +375,19 @@ func _drop_loot() -> void:
 		g.spawn_pickup.call_deferred("water", pos + Vector3(-1.5, 0, 0))
 		return
 	var ch := 0.4 if (has_meta("elite") or has_meta("gold_elite")) else 0.05
-	if randf() < ch: g.spawn_pickup.call_deferred("chili" if randf() < 0.5 else "water", pos)
+	if randf() < ch: g.spawn_pickup.call_deferred("chili" if randf() < 0.5 else "water", _tower_drop(g, pos))
+
+## Turm-Drops: 25 % der normalen Kill-Drops landen oben auf dem Turmdeck (lockt hoch). spawn_pickup legt
+## pos.y > 0 per surface_below auf die Deckflaeche.
+const TOWER_DROP := 0.25
+static func _tower_drop(g: Node, pos: Vector3) -> Vector3:
+	if randf() >= TOWER_DROP or not ("platforms" in g): return pos
+	for pl in g.platforms:
+		if not pl.get("tower", false) or not is_instance_valid(pl.get("node")): continue
+		var r: Rect2 = pl.rect.grow(-0.7)
+		var top: float = pl.top
+		return Vector3(randf_range(r.position.x, r.end.x), top, randf_range(r.position.y, r.end.y))
+	return pos
 
 func _physics_process(delta: float) -> void:
 	if dead: return
@@ -387,7 +402,8 @@ func _physics_process(delta: float) -> void:
 		if sp:
 			var tp := flat(to_player(sp))
 			if tp.length() > 2.5: v = v.lerp(tp.normalized() * maxf(speed, 2.5), 0.7)
-	if hover <= 0.0: v = _avoid_pads(_route_platform(v))
+	if perch.has_area() and has_meta("straggler"): perch = Rect2()
+	if hover <= 0.0 and not perch.has_area(): v = _avoid_pads(_route_platform(v))
 	var vy := velocity.y
 	velocity = Vector3(v.x, 0, v.z) + knockback
 	if hover > 0.0:
@@ -408,6 +424,10 @@ func _physics_process(delta: float) -> void:
 	var a := arena.grow(-radius)
 	global_position.x = clampf(global_position.x, a.position.x, a.end.x)
 	global_position.z = clampf(global_position.z, a.position.y, a.end.y)
+	if perch.has_area():
+		var pr := perch.grow(-minf(radius + 0.15, perch.size.x * 0.45))
+		global_position.x = clampf(global_position.x, pr.position.x, pr.end.x)
+		global_position.z = clampf(global_position.z, pr.position.y, pr.end.y)
 	if hover <= 0.0 and global_position.y < 0.0: global_position.y = 0.0
 	var f := flat(v)
 	if f.length() > 0.1 and visual:

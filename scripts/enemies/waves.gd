@@ -272,6 +272,9 @@ func _begin_wave(n: int) -> void:
 		# Nachtmarkt 3. Welle: Zuckerwatte-Zausel (W8, W23, ...)
 		elif (n - 1) % 5 == 2 and _arena_for(n) == "nachtmarkt":
 			to_spawn.insert(mini(3, to_spawn.size()), "zausel")
+		# Turm-Posten ab W3: genau 1 Fernkaempfer oben auf dem Turmdeck (nicht Versus/Boss, nur mit Turm)
+		if n >= 3 and not versus_mode() and not _tower().is_empty():
+			to_spawn.insert(mini(2, to_spawn.size()), "perch")
 	if n % 5 == 0: wave_theme = ""
 	spawn_timer = 0.3
 	if wave_theme != "": _announce_theme(n)
@@ -376,6 +379,13 @@ func _edge2() -> Vector2:
 ## Bodenmarker + Puff, dann erst Gegner spawnen (faire Ansage).
 func _announce(kind: String) -> void:
 	var pos := _edge_point()
+	if kind == "perch":
+		var tw := _tower()
+		if tw.is_empty(): kind = _pick_kind(wave)   # Turm weg (Arenawechsel): normaler Spawn
+		else:
+			var r: Rect2 = tw.rect.grow(-1.0)
+			var top: float = tw.top
+			pos = Vector3(randf_range(r.position.x, r.end.x), top, randf_range(r.position.y, r.end.y))
 	if kind == "boss" or telegraph <= 0.0:
 		_spawn(kind, pos)
 		return
@@ -401,7 +411,25 @@ func _tel_spawn(kind: String, pos: Vector3, col: Color) -> void:
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("burst"): fx.burst(pos + Vector3.UP * 0.5, col, 10)
 
+## Turmdeck der aktuellen Arena (Core: game.platforms-Eintrag mit tower=true), sonst {}.
+func _tower() -> Dictionary:
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or not ("platforms" in g): return {}
+	for pl in g.platforms:
+		if pl.get("tower", false) and is_instance_valid(pl.get("node")): return pl
+	return {}
+
+## Turm-Fernkaempfer je Welt: Kueche/Eisdiele Spuck-Lama (Bogenschuss nach unten), Nachtmarkt Laternen-Geist.
+const PERCH_KIND := {"kueche": "llama", "nachtmarkt": "lantern", "eisdiele": "llama"}
+
 func _spawn(kind: String, at = null) -> Node:
+	var perch_r := Rect2()
+	if kind == "perch":
+		var tw := _tower()
+		kind = PERCH_KIND.get(_arena(), "llama")
+		if not tw.is_empty() and at is Vector3:
+			perch_r = tw.rect
+			at = Vector3(at.x, float(tw.top) + 0.05, at.z)
 	var e: Node3D
 	match kind:
 		"boss":
@@ -512,6 +540,9 @@ func _spawn(kind: String, at = null) -> Node:
 				e.set_meta("gold_elite", true)
 			var sx := get_node_or_null("/root/Sfx")
 			if sx: sx.play("elite_spawn", e.position)
+	if perch_r.has_area():
+		e.set("perch", perch_r)
+		e.set_meta("perched", true)
 	e.died.connect(_on_died)
 	_target().add_child(e)
 	if e.has_meta("elite") and e.get("visual") is Node3D:
