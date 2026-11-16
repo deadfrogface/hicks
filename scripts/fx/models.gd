@@ -4190,104 +4190,157 @@ static func animate_jump_pad(model: Node3D, t: float) -> void:
 	if is_instance_valid(ol_top) and ol_top is Node3D:
 		(ol_top as Node3D).scale = Vector3(1.0 + 0.04 * pulse, 1.0, 1.0 + 0.04 * pulse)
 
-## Landezonen-Telegraph (Knoedel u. a.). Unshaded Decal, Origin = Boden, Radius r.
+## Landezonen-Telegraph (Boss-Slam, Knoedel u. a.). Shader-Marke (1 Quad pro Flaeche), Origin = Boden, Radius r.
+## Ebenen-treu: beim ersten animate (Position bekannt) per hazard_split auf Boden/Deck/Rampe verteilt.
 static func boss_target(r: float) -> Node3D:
+	return hazard_marker(r, Color(1.0, 0.2, 0.28), 0.0, 1.6)
+
+static func animate_boss_target(model: Node3D, k: float, _t: float) -> void:
+	hazard_k(model, k)
+
+## ---- Ebenen-treue Warnmarke (shaders/hazard_marker.gdshader) ----
+## band_dy: Hoehenunterschied, in dem der Treffer noch zaehlt (Boss-Slam 1.6) -> nur diese Flaechen bekommen ein Stueck.
+static var _hz_shader: Shader
+static var _hz_gm = null   # untyped: may be freed
+const HZ_MAX := 6
+
+static func hazard_marker(r: float, col: Color, style: float = 0.0, band_dy: float = 1.6) -> Node3D:
 	var root := Node3D.new()
-	root.name = "BossTarget"
+	root.name = "HazardMark"
 	var rad := maxf(r, 0.4)
-	var fill := MeshInstance3D.new()
-	fill.name = "Fill"
-	var cm := CylinderMesh.new()
-	cm.top_radius = rad
-	cm.bottom_radius = rad
-	cm.height = 0.025
-	cm.radial_segments = 28
-	cm.rings = 1
-	if not _HL:
-		fill.mesh = cm
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fm.albedo_color = Color(1.0, 0.35, 0.08, 0.32)
-	fm.disable_receive_shadows = true
-	fill.material_override = fm
-	fill.position.y = 0.03
-	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(fill)
-	var rim := MeshInstance3D.new()
-	rim.name = "Rim"
-	var tm := TorusMesh.new()
-	tm.inner_radius = rad * 0.86
-	tm.outer_radius = rad * 1.02
-	tm.rings = 24
-	tm.ring_segments = 8
-	if not _HL:
-		rim.mesh = tm
-	var rm := StandardMaterial3D.new()
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rm.albedo_color = Color(1.0, 0.55, 0.12, 0.85)
-	rm.emission_enabled = true
-	rm.emission = Color(1.0, 0.4, 0.05)
-	rm.emission_energy_multiplier = 2.4
-	rm.disable_receive_shadows = true
-	rim.material_override = rm
-	rim.position.y = 0.04
-	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(rim)
-	var inner := MeshInstance3D.new()
-	inner.name = "Inner"
-	var tm2 := TorusMesh.new()
-	tm2.inner_radius = rad * 0.28
-	tm2.outer_radius = rad * 0.42
-	tm2.rings = 16
-	tm2.ring_segments = 6
-	if not _HL:
-		inner.mesh = tm2
-	var im := StandardMaterial3D.new()
-	im.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	im.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	im.albedo_color = Color(1.0, 0.85, 0.3, 0.7)
-	im.disable_receive_shadows = true
-	inner.material_override = im
-	inner.position.y = 0.045
-	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(inner)
-	# Crosshair ticks (no outline: unshaded)
-	var tick_m := StandardMaterial3D.new()
-	tick_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tick_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tick_m.albedo_color = Color(1.0, 0.9, 0.4, 0.8)
-	tick_m.set_meta("no_ol", true)
-	for i in 4:
-		var ang := float(i) * PI * 0.5
-		var tick := box(root, "Tick%d" % i, Vector3(0.08, 0.03, rad * 0.22), Vector3(sin(ang) * rad * 0.58, 0.05, cos(ang) * rad * 0.58), tick_m)
-		tick.rotation.y = ang
-		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.set_meta("hz_r", rad)
+	root.set_meta("hz_col", col)
+	root.set_meta("hz_style", style)
+	root.set_meta("hz_band", band_dy)
+	_hz_piece(root, 0)
 	return root
 
-static func animate_boss_target(model: Node3D, k: float, t: float) -> void:
-	if not is_instance_valid(model):
+static func _hz_piece(root: Node3D, i: int) -> MeshInstance3D:
+	var rad := float(root.get_meta("hz_r")) if root.has_meta("hz_r") else 1.0
+	var mi := MeshInstance3D.new()
+	mi.name = "Hz%d" % i
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(rad * 2.16, rad * 2.16)
+	if not _HL:
+		mi.mesh = pm
+	if _hz_shader == null:
+		_hz_shader = load("res://shaders/hazard_marker.gdshader") as Shader
+	var sm := ShaderMaterial.new()
+	sm.shader = _hz_shader
+	sm.render_priority = 4   # ueber Rampen-Pfeilen / Deck-Toenung (transparent sortiert)
+	if root.has_meta("hz_col"):
+		var c: Color = root.get_meta("hz_col")
+		sm.set_shader_parameter("col", c)
+		sm.set_shader_parameter("hi", c.lerp(Color(1.0, 0.95, 0.7), 0.7))
+	if root.has_meta("hz_style"):
+		sm.set_shader_parameter("style", float(root.get_meta("hz_style")))
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-rad * 1.1, -8.0, -rad * 1.1), Vector3(rad * 2.2, 16.0, rad * 2.2))
+	mi.position.y = 0.03
+	root.add_child(mi)
+	return mi
+
+## Ladung k 0..1 an alle Stuecke; teilt beim ersten Aufruf (bzw. nach >0.4 m Versatz) auf die Flaechen auf.
+static func hazard_k(model, k: float) -> void:
+	if not is_instance_valid(model) or not (model is Node3D):
 		return
-	var kk := clampf(k, 0.0, 1.0)
-	var blink := 0.55 + 0.45 * absf(sin(t * (6.0 + 14.0 * kk)))
-	var fill = model.get_node_or_null("Fill")
-	if is_instance_valid(fill) and fill is MeshInstance3D:
-		var mat0 = (fill as MeshInstance3D).material_override
-		if mat0:
-			mat0.albedo_color.a = 0.16 + 0.28 * blink * kk
-	var rim = model.get_node_or_null("Rim")
-	if is_instance_valid(rim) and rim is MeshInstance3D:
-		var mat1 = (rim as MeshInstance3D).material_override
-		if mat1:
-			mat1.albedo_color.a = 0.4 + 0.5 * blink
-			if "emission_energy_multiplier" in mat1:
-				mat1.emission_energy_multiplier = 1.4 + 2.0 * blink
-		(rim as Node3D).rotation.y = t * (1.2 + 2.0 * kk)
-	var inner = model.get_node_or_null("Inner")
-	if is_instance_valid(inner) and inner is Node3D:
-		(inner as Node3D).rotation.y = -t * 2.5
-		(inner as Node3D).scale = Vector3.ONE * (0.85 + 0.25 * blink)
+	var m := model as Node3D
+	if not m.is_inside_tree():
+		return
+	var gp := m.global_position
+	var need := not m.has_meta("hz_at")
+	if not need:
+		var at: Vector3 = m.get_meta("hz_at")
+		need = Vector2(at.x - gp.x, at.z - gp.z).length() > 0.4 or absf(at.y - gp.y) > 0.3
+	if need:
+		hazard_split(m)
+	for c in m.get_children():
+		if c is MeshInstance3D and String(c.name).begins_with("Hz"):
+			var sm = (c as MeshInstance3D).material_override
+			if sm is ShaderMaterial:
+				(sm as ShaderMaterial).set_shader_parameter("k", k)
+
+## Flaechen unter dem Kreis (game.platforms: Deck/Tier-2/Turm flach, Rampen/Treppen schraeg) im Gefahrenband.
+static func hazard_split(m: Node3D) -> void:
+	var gp := m.global_position
+	m.set_meta("hz_at", gp)
+	var rad := float(m.get_meta("hz_r")) if m.has_meta("hz_r") else 1.0
+	var band := float(m.get_meta("hz_band")) if m.has_meta("hz_band") else 1.6
+	var sc := maxf(absf(m.global_transform.basis.x.length()), 0.01)
+	var rw := rad * maxf(sc, 1.0)   # Welt-Radius (Marke waechst bis 1.0)
+	var loop = Engine.get_main_loop()
+	var gm = null
+	if loop is SceneTree:
+		if not is_instance_valid(_hz_gm) or not (_hz_gm as Node).is_inside_tree():
+			_hz_gm = (loop as SceneTree).get_first_node_in_group("game")
+		gm = _hz_gm
+	var c2 := Vector2(gp.x, gp.z)
+	var lvl := gp.y - 0.04
+	if is_instance_valid(gm) and gm.has_method("surface_below"):
+		lvl = float(gm.surface_below(gp + Vector3.UP * 0.3, 0.35))
+	var box := Rect2(c2 - Vector2(rw, rw), Vector2(rw, rw) * 2.0)
+	var pieces: Array = []   # [surf, h, clip Rect2 | null, ramp Dictionary]
+	if absf(lvl) < band:
+		pieces.append([1, 0.0, null, {}])
+	if is_instance_valid(gm) and "platforms" in gm:
+		var arr = gm.get("platforms")
+		if arr is Array:
+			for pl in arr:
+				if pieces.size() >= HZ_MAX:
+					break
+				if not (pl is Dictionary):
+					continue
+				var nd = pl.get("node")
+				if nd != null and (not is_instance_valid(nd) or (nd as Node).is_queued_for_deletion()):
+					continue
+				var top := float(pl.get("top", 0.0))
+				var rect: Rect2 = pl.get("rect", Rect2())
+				var rr: Rect2 = pl.get("ramp", Rect2())
+				var run := float(pl.get("run", 0.0))
+				var is_ramp := rr.has_area() and run > 0.0
+				if is_ramp and rr.intersects(box) and lvl - band < top and lvl + band > 0.0:
+					var ax: Vector2 = pl.get("axis", Vector2.RIGHT)
+					var ed: Vector2 = pl.get("edge", rr.get_center())
+					pieces.append([2, top, rr, {"edge": ed, "axis": ax, "run": run}])
+				if rect.has_area() and not (is_ramp and rect == rr) and rect.intersects(box) and absf(top - lvl) < band and top > 0.05:
+					pieces.append([1, top, rect, {}])
+	if pieces.is_empty():
+		pieces.append([1, lvl, null, {}])
+	var have: Array = []
+	for c in m.get_children():
+		if c is MeshInstance3D and String(c.name).begins_with("Hz"):
+			have.append(c)
+	while have.size() < pieces.size():
+		have.append(_hz_piece(m, have.size()))
+	for i in have.size():
+		var mi := have[i] as MeshInstance3D
+		if i >= pieces.size():
+			mi.visible = false
+			continue
+		mi.visible = true
+		var pc: Array = pieces[i]
+		var sm := mi.material_override as ShaderMaterial
+		if sm == null:
+			continue
+		var mode: int = pc[0]
+		sm.set_shader_parameter("surf", mode)
+		sm.set_shader_parameter("surf_h", float(pc[1]))
+		sm.set_shader_parameter("lift", 0.06 if float(pc[1]) > 0.05 else 0.045)
+		sm.set_shader_parameter("band", Vector2(lvl - band, lvl + band))
+		var cr = pc[2]
+		if cr is Rect2:
+			var r2 := cr as Rect2
+			sm.set_shader_parameter("use_clip", 1)
+			sm.set_shader_parameter("clip", Vector4(r2.position.x, r2.position.y, r2.end.x, r2.end.y))
+		else:
+			sm.set_shader_parameter("use_clip", 0)
+		if mode == 2:
+			var rd: Dictionary = pc[3]
+			sm.set_shader_parameter("r_edge", rd["edge"])
+			sm.set_shader_parameter("r_axis", rd["axis"])
+			sm.set_shader_parameter("r_run", float(rd["run"]))
+			sm.set_shader_parameter("r_top", float(pc[1]))
 
 ## Knoedel-Hopser: Semmelknoedel mit Gesicht. Outline 0.035, Gesicht ohne Outline (detail/toon_detail).
 static func knoedel() -> Node3D:

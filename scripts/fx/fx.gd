@@ -4611,13 +4611,12 @@ func _elite_tell(host, kind: String, d) -> void:
 
 ## Hoher Kontrast: dunkler Unterring + heller Rand + wachsende Fuellung (Countdown bis Ausloesung)
 func _elite_ring_marker(parent: Node3D, r: float, col: Color) -> void:
-	var und := _elite_mi(parent, "Under", "torus_fat", _elite_unshaded(Color(FxModels.INK, 0.6)))
-	und.scale = Vector3(r, 1.0, r)
-	var edge := _elite_mi(parent, "Edge", "torus", _elite_unshaded(Color(col.lightened(0.25), 0.95)))
-	edge.scale = Vector3(r, 1.4, r)
-	var fill := _elite_mi(parent, "Fill", "disc", _elite_unshaded(Color(col, 0.5)))
-	fill.scale = Vector3(0.05, 1.0, 0.05)
+	# Ebenen-treue Shader-Marke (Ink-Saum + heller Rand + wachsende Fuellung), 1 Quad pro Flaeche
+	var hz := FxModels.hazard_marker(r, col, 1.0, 1.4)
+	hz.name = "Hz"
+	parent.add_child(hz)
 	parent.set_meta("fx_r", r)
+	FxModels.hazard_k(hz, 0.0)
 
 func _elite_tick() -> void:
 	if _elite_tells.is_empty() and _elite_marks.is_empty():
@@ -4676,6 +4675,10 @@ func _elite_tell_upd(vis: Node3D, h: Node3D, kind: String, k: float) -> void:
 	for hd in holders:
 		var hn := hd as Node3D
 		if hn == null:
+			continue
+		var hz = hn.get_node_or_null("Hz")
+		if is_instance_valid(hz):
+			FxModels.hazard_k(hz, k)
 			continue
 		var r := float(hn.get_meta("fx_r", 1.0))
 		var f := hn.get_node_or_null("Fill") as MeshInstance3D
