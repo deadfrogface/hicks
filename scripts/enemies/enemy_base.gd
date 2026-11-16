@@ -143,7 +143,7 @@ func alive_players() -> Array:
 		if ok: return _ap
 	_ap_frame = f
 	_ap = []
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in grp(self, "players"):
 		if not (p is Node3D) or not is_instance_valid(p): continue
 		if p.get("dead") == true or p.is_in_group("downed"): continue
 		if p.get("hp") != null and p.hp <= 0: continue
@@ -198,6 +198,15 @@ func _set_tgt(p: Node3D) -> void:
 ## --- Ebenen: Hoehe der Oberflaeche unter pos (Core: game.ground_height), 0 ohne Plattformen.
 static var _game_ref: Node = null
 ## below=true: nur Flaechen unter pos.y+0.6 (unter Bruecke/2. Etage -> darunter liegender Boden)
+## Gruppen-Lookup ueber Inputs._group (pro Frame gecacht); Ergebnis nicht veraendern.
+var _hover_base := 0.0
+var _hb_t := 0.0
+
+static func grp(n: Node, g: String) -> Array:
+	var i := n.get_node_or_null("/root/Inputs")
+	if i and i.has_method("_group"): return i._group(g)
+	return n.get_tree().get_nodes_in_group(g)
+
 func ground_at(pos, below := false) -> float:
 	if not is_instance_valid(_game_ref):
 		_game_ref = get_tree().get_first_node_in_group("game")
@@ -381,7 +390,11 @@ func _physics_process(delta: float) -> void:
 	velocity = Vector3(v.x, 0, v.z) + knockback
 	if hover > 0.0:
 		# Flieger halten Abstand zur Oberflaeche (inkl. Vorausblick), schweben ueber Plattformen
-		var base := maxf(ground_at(global_position), ground_at(global_position + flat(v) * 0.6))
+		_hb_t -= delta
+		if _hb_t <= 0.0:   # Perf: Hoehe nur ~15x/s abfragen
+			_hb_t = 0.066
+			_hover_base = maxf(ground_at(global_position), ground_at(global_position + flat(v) * 0.6))
+		var base := _hover_base
 		velocity.y = (base + hover + sin(t * 3.0) * 0.15 - global_position.y) * 6.0
 	else:
 		velocity.y = 0.0 if is_on_floor() and vy <= 0.0 else vy - gravity * delta

@@ -40,11 +40,11 @@ func _physics_process(delta: float) -> void:
 	if t > life:
 		queue_free()
 		return
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if not (p is Node3D) or not is_instance_valid(p) or p.get("dead") == true or p.is_in_group("downed"): continue
 		if EB.flat(p.global_position - global_position).length() > r: continue
 		if p.get("heat") != null: p.heat = minf(100.0, p.heat + heat_rate * delta)
-		var k := p.get_instance_id()
+		var k: int = p.get_instance_id()
 		if t - float(_pop.get(k, -9.0)) > 1.2:
 			_pop[k] = t
 			EB.call_al("Fx", "pop_text", [p.global_position + Vector3.UP * 2.0, "HEISS!", Color(1, 0.6, 0.2)])

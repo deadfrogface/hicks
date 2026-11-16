@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 	blob.global_position = p
 	marker.scale = Vector3.ONE * (0.5 + 0.5 * k)
 	if k < 1.0: return
-	for pl in get_tree().get_nodes_in_group("players"):
+	for pl in EB.grp(self, "players"):
 		if pl is Node3D and is_instance_valid(pl) and not pl.is_in_group("downed") and pl.get("dead") != true:
 			var d: Vector3 = pl.global_position - global_position
 			d.y = 0.0

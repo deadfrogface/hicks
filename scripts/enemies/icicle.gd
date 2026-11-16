@@ -59,7 +59,7 @@ func _physics_process(delta: float) -> void:
 func _impact() -> void:
 	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	var c := global_position
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if not (p is Node3D) or not is_instance_valid(p) or p.get("alive") == false: continue
 		if EB.flat(p.global_position - c).length() < r + 0.35:
 			EB.hurt_player(p, damage, c)

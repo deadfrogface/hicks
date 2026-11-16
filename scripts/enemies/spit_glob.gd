@@ -65,7 +65,7 @@ func _physics_process(delta: float) -> void:
 	tick -= delta
 	if tick <= 0.0:
 		tick = 0.4
-		for pl in get_tree().get_nodes_in_group("players"):
+		for pl in EB.grp(self, "players"):
 			if pl is Node3D and not pl.is_in_group("downed") and pl.get("dead") != true:
 				var d: Vector3 = pl.global_position - global_position
 				d.y = 0.0
@@ -94,7 +94,7 @@ func _land() -> void:
 	if f and f.has_method("spit_splash"): f.spit_splash(global_position)
 	else: EB.call_al("Fx", "burst", [global_position + Vector3.UP * 0.3, COL, 12])
 	EB.call_al("Sfx", "play", ["puddle_splat", global_position])
-	for pl in get_tree().get_nodes_in_group("players"):
+	for pl in EB.grp(self, "players"):
 		if pl is Node3D and not pl.is_in_group("downed"):
 			var d: Vector3 = pl.global_position - global_position
 			d.y = 0.0

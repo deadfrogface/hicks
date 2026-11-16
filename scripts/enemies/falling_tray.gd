@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 			shadow.visible = false
 			EB.call_al("Fx", "burst", [global_position + Vector3.UP * 0.3, Color(0.9, 0.85, 0.7), 10])
 			EB.call_al("Sfx", "play", ["hit", global_position])
-			for p in get_tree().get_nodes_in_group("players"):
+			for p in EB.grp(self, "players"):
 				if p is Node3D and not p.is_in_group("downed"):
 					var d: Vector3 = p.global_position - global_position
 					var dy := absf(d.y)

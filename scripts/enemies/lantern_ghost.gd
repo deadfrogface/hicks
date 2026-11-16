@@ -54,7 +54,7 @@ func take_damage(amount: float, source = null) -> void:
 
 ## Spieler-Hicks abonnieren (Hotjoin-fest, gebundene Methode).
 func _hook_players() -> void:
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in grp(self, "players"):
 		if p.has_signal("hiccup") and not p.is_connected("hiccup", _on_hiccup):
 			p.connect("hiccup", _on_hiccup)
 
