@@ -804,4 +804,9 @@ const SFX_KEYS := [
 	"elite_frost_v0",
 	"elite_frost_v1",
 	"elite_frost_v2",
+	"edge_teeter_v0",
+	"edge_teeter_v1",
+	"edge_teeter_v2",
+	"fall_warn_v0",
+	"fall_warn_v1",
 ]

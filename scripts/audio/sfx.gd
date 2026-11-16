@@ -270,7 +270,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"gr_break": -2.0, "wave_zombies": 0.0, "wave_geister": 0.0,
 	"gr_spawn": -6.0, "gr_dig": -4.0, "gr_crack": -1.0, "gr_burst": -2.0, "gr_grab": 0.0, "gr_release": -3.0, "gr_die": -3.0,
-	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -2.5, "kn_jump": -7.0, "kn_land": -3.0, "jump_pad": -2.0,
+	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -2.5, "kn_jump": -7.0, "kn_land": -3.0, "jump_pad": -2.0, "edge_teeter": -9.0, "fall_warn": -6.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
@@ -423,7 +423,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"gr_break": 2, "wave_zombies": 1, "wave_geister": 1,
 	"gr_spawn": 2, "gr_dig": 2, "gr_crack": 3, "gr_burst": 2, "gr_grab": 2, "gr_release": 2, "gr_die": 3,
-	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 2, "kn_jump": 3, "kn_land": 3, "jump_pad": 2,
+	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 2, "kn_jump": 3, "kn_land": 3, "jump_pad": 2, "edge_teeter": 2, "fall_warn": 2,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
@@ -447,7 +447,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "edge_teeter": 2.0, "fall_warn": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
@@ -892,6 +892,29 @@ const STEP_STRIDE := 1.7        # m per platform step (SPEED 8 -> ~4.7 steps/s)
 const STEP_MIN_SPEED := 1.2
 const STEP_MIN_Y := 0.3         # standing higher than this on a floor = platform / ramp / bridge
 var _fell_t := {}               # pid -> last fall_respawn (s), dedup signal vs. fallback
+## Hoehen-Cues: jump/land/jump_pad/stomp a bit brighter per level (tier 0 ground / 1 island / 2 upper level,
+## from the y of the sound's player node or position; game.gd island tops 1.2-2.0 m, tier 2 3.5-3.8 m).
+## Multiplies onto the usual pitch spread + pid voice; tells are not in the list.
+const HEIGHT_PITCH_KEYS := ["jump", "land", "jump_pad", "stomp"]
+const HEIGHT_TIER_Y := [0.5, 2.8]
+const HEIGHT_PITCH := [1.0, 1.03, 1.06]
+## Kanten-Warnung (_update_edge, 10 Hz): standing/creeping on a raised floor with a drop >= EDGE_DROP within
+## EDGE_PROBE m (game.ground_height probes) for EDGE_HOLD s -> soft positional "edge_teeter" at the player.
+## Re-arms only after EDGE_REARM s away from the edge, per player max one per EDGE_THROTTLE s. Running over the
+## edge / jumping down (speed >= EDGE_SLOW or airborne) stays silent - normal platform gameplay.
+## Below the arena floor (y < VOID_Y, falling): "fall_warn" whistle once, stopped on player.fell_out (the
+## fall_respawn cue takes over) or when the player is caught (y back >= 0).
+const EDGE_SCAN := 0.1
+const EDGE_PROBE := 0.45
+const EDGE_DROP := 1.0
+const EDGE_MIN_Y := 0.9
+const EDGE_SLOW := 1.5
+const EDGE_HOLD := 0.5
+const EDGE_REARM := 0.8
+const EDGE_THROTTLE := 8.0
+const VOID_Y := -0.8
+var _edge := {}                 # pid -> {"near": s near, "away": s away, "armed": bool, "t": last cue, "fall": bool, "voice": player}
+var _edge_acc := 0.0
 const RESPAWN_JUMP_Y := 3.0     # y rises this much in one frame from below -2 = _fall_respawn teleport
 var _jump_api := false          # game calls jump/land itself -> auto-detection for that kind stops
 var _land_api := false
@@ -1063,6 +1086,7 @@ func _process(delta: float) -> void:
 	if prof: _pt("frost")
 	_update_sprint(delta)
 	_update_air(delta)
+	_update_edge(delta)
 	if prof: _pt("sprint")
 	_update_game_hooks(delta)
 	_update_tutorial()
@@ -1544,6 +1568,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	else:
 		push_warning("Sfx: unknown sound '%s'" % sfx_name)
 		return
+	if key in HEIGHT_PITCH_KEYS:
+		pitch *= HEIGHT_PITCH[_height_tier(pos)]
 	if stream == null or not _rate_ok(key) or not _interval_ok(key):
 		return
 	# a pick dropped by the rate/interval limits still advanced the bag: never play the same file twice in a row
@@ -2000,6 +2026,8 @@ func _on_fell_out(player = null) -> void:
 	if not is_instance_valid(player):
 		return
 	var pv = player.get("pid")
+	if pv is int:
+		_fall_warn_stop(pv)
 	_fall_respawn_play(player, pv if pv is int else 0)
 
 
@@ -2011,6 +2039,97 @@ func _fall_respawn_play(p, pv: int) -> void:
 	if _pst.has(pv) and p is Node3D:
 		_pst[pv]["y"] = (p as Node3D).global_position.y   # no fallback re-trigger on the same teleport
 	play("fall_respawn", p, pv)
+
+
+func _height_tier(pos) -> int:
+	var y := 0.0
+	if pos is Vector3:
+		y = pos.y
+	elif pos is Node3D and is_instance_valid(pos) and (pos as Node3D).is_inside_tree():
+		y = (pos as Node3D).global_position.y
+	else:
+		return 0
+	return 0 if y < HEIGHT_TIER_Y[0] else (1 if y < HEIGHT_TIER_Y[1] else 2)
+
+
+func _update_edge(delta: float) -> void:
+	_edge_acc += delta
+	if _edge_acc < EDGE_SCAN:
+		return
+	var dt := _edge_acc
+	_edge_acc = 0.0
+	var g = _game_node()
+	var gh_ok: bool = g != null and g.has_method("ground_height")
+	var now := Time.get_ticks_msec() / 1000.0
+	for p in _grp("players"):
+		if not is_instance_valid(p) or not (p is CharacterBody3D) or not p.is_in_group("players"):
+			continue
+		var pv = p.get("pid")
+		if not pv is int:
+			continue
+		var cb := p as CharacterBody3D
+		var es: Dictionary = _edge.get(pv, {})
+		if es.is_empty():
+			es = {"near": 0.0, "away": 9.0, "armed": true, "t": -99.0, "fall": false, "voice": null}
+			_edge[pv] = es
+		var pos := cb.global_position
+		# below the arena floor: falling out (fell_out comes at player.FALL_RESPAWN_Y)
+		if pos.y < VOID_Y and cb.velocity.y < -1.0 and p.get("alive") != false:
+			if not es["fall"]:
+				es["fall"] = true
+				es["voice"] = _play_tracked("fall_warn", p, pv)
+		elif es["fall"] and pos.y >= 0.0:
+			_fall_warn_stop(pv)   # caught (or respawned without fell_out)
+		if not gh_ok or p.get("alive") == false or not cb.is_on_floor() or pos.y < EDGE_MIN_Y:
+			es["near"] = 0.0
+			es["away"] = float(es["away"]) + dt
+			if float(es["away"]) >= EDGE_REARM:
+				es["armed"] = true
+			continue
+		var hv := Vector2(cb.velocity.x, cb.velocity.z)
+		var near := false
+		if hv.length() < EDGE_SLOW:
+			var dirs: Array = [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]
+			if hv.length() > 0.4:
+				dirs = [hv.normalized()]
+			for d in dirs:
+				var q := Vector3(pos.x + d.x * EDGE_PROBE, pos.y, pos.z + d.y * EDGE_PROBE)
+				if pos.y - float(g.ground_height(q)) >= EDGE_DROP:
+					near = true
+					break
+		if near:
+			es["away"] = 0.0
+			es["near"] = float(es["near"]) + dt
+			if es["armed"] and float(es["near"]) >= EDGE_HOLD and now - float(es["t"]) >= EDGE_THROTTLE:
+				es["armed"] = false
+				es["t"] = now
+				play("edge_teeter", p, pv)
+		else:
+			es["near"] = 0.0
+			es["away"] = float(es["away"]) + dt
+			if float(es["away"]) >= EDGE_REARM:
+				es["armed"] = true
+
+
+## play() and return the voice that started it (to stop it later), or null.
+func _play_tracked(key: String, at, pid: int):
+	play(key, at, pid)
+	var arr: Array = _bank.get(key, [])
+	for v in _pool3d + _pool:
+		if v.playing and v.stream in arr and v.get_playback_position() < 0.1:
+			return v
+	return null
+
+
+func _fall_warn_stop(pv: int) -> void:
+	var es: Dictionary = _edge.get(pv, {})
+	if es.is_empty():
+		return
+	es["fall"] = false
+	var v = es.get("voice")
+	es["voice"] = null
+	if v != null and is_instance_valid(v) and v.playing and v.stream in _bank.get("fall_warn", []):
+		v.stop()
 
 
 ## Signal autoconnect for one player node; returns whether it has fell_out (-> no teleport fallback).
@@ -2620,6 +2739,7 @@ func get_bus_volume(bus: String) -> float:
 
 func stop_all() -> void:
 	_jitter_q.clear()
+	_edge.clear()
 	_water_until.clear()
 	_chili_on_pid.clear()
 	_rhy_chili_n = 0
