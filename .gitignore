@@ -1,4 +1,3 @@
 .godot/
 *.import
-dist/*.zip
-dist/build/
+dist/
