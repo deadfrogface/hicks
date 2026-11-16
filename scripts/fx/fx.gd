@@ -62,6 +62,7 @@ func _perf_tick() -> void:
 	FxBurst3D.views = maxi(1, n)
 	var lite := FxBurst3D.lite() and not FxModels._HL
 	var lods := get_tree().get_nodes_in_group("fx_lod")
+	FxModels.set_scenery_outlines(lite)
 	if lite != _lite or lods.size() != _lod_n:
 		_lite = lite
 		_lod_n = lods.size()
@@ -1032,8 +1033,8 @@ func build_sausage() -> Node3D:
 		var g := FxModels.box(r, "Mark%d" % i, Vector3(0.3, 0.03, 0.05), Vector3(0, -0.12 + i * 0.12, -0.13), FxModels.toon(Color(0.25, 0.1, 0.05)))
 		g.rotation.z = 0.5
 	return FxModels.outline(r, FxModels.OL_PICK)
-func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), FxModels.OL_PROP)
-func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.045)
+func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), FxModels.OL_PROP, FxModels.INK, false, true)
+func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.045, FxModels.INK, false, true)
 func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), FxModels.OL_PICK)
 func build_schild() -> Node3D: return FxModels.schild()
 func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.045)
@@ -1870,8 +1871,8 @@ func animate_scoop_buddy(model: Node3D, roll: float = 0.0, _tier: int = 3) -> vo
 	if not is_instance_valid(model): return
 	var face := model.get_node_or_null("Mouth") as Node3D
 	if face: face.rotation.x = roll
-func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), FxModels.OL_PROP)
-func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), FxModels.OL_PROP)
+func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), FxModels.OL_PROP, FxModels.INK, false, true)
+func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), FxModels.OL_PROP, FxModels.INK, false, true)
 ## Core-Hook Hicks-Kette
 func chain_bolt(pa: Vector3, pb: Vector3, col: Color = Color.WHITE) -> void:
 	chain_lightning(pa - Vector3.UP * 0.9, pb - Vector3.UP * 0.9, -1, -1, col)

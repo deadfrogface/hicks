@@ -163,7 +163,33 @@ static func merge_tree(root: Node3D) -> Node3D:
 
 ## Toon-Outline (Inverted Hull) fuer alle opaken Meshes eines Modells
 static var _outline_mats := {}
-static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := false) -> Node3D:
+## 4P-Perf: Scenery-Outlines (Props, Plattformen, Rampen, Treppen, Bruecken, Arena-Deko, Marker) ab 3 Views aus.
+## Registry: [WeakRef(Basis-Material), Outline-Material]; Fx._perf_tick schaltet per set_scenery_outlines.
+static var _scen: Array = []
+static var _scen_lite := false
+
+static func set_scenery_outlines(lite: bool) -> void:
+	if lite == _scen_lite:
+		return
+	_scen_lite = lite
+	var keep: Array = []
+	for row in _scen:
+		var m = (row[0] as WeakRef).get_ref()
+		if m == null or not (m is Material):
+			continue
+		(m as Material).next_pass = null if lite else (row[1] as Material)
+		keep.append(row)
+	_scen = keep
+
+static func _ol_set(m: Material, om: Material, scen: bool) -> void:
+	if scen:
+		_scen.append([weakref(m), om])
+		m.next_pass = null if _scen_lite else om
+	else:
+		m.next_pass = om
+
+## scen = Scenery (ab 3 Views ohne Outline), Figuren/Gegner/Pickups/Boss immer mit
+static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := false, scen := false) -> Node3D:
 	var key := "%.3f%s" % [w, c.to_html()]
 	if not _outline_mats.has(key):
 		var o := StandardMaterial3D.new()
@@ -184,13 +210,13 @@ static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := f
 			for si in mi.mesh.get_surface_count():
 				var sm := mi.mesh.surface_get_material(si) as BaseMaterial3D
 				if sm and not sm.has_meta("no_ol") and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and sm.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (sm.next_pass == null or force):
-					sm.next_pass = om
+					_ol_set(sm, om, scen)
 			continue
 		var m := mi.material_override as BaseMaterial3D
 		if m == null or m.has_meta("no_ol") or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			continue
 		if m.next_pass == null or force:
-			m.next_pass = om
+			_ol_set(m, om, scen)
 	return root
 
 static var _HL := DisplayServer.get_name() == "headless"
@@ -1162,7 +1188,7 @@ static func eisdiele(rect: Rect2) -> Node3D:
 		qm.material = smat
 		if not _HL: snow.mesh = qm
 		root.add_child(snow)
-	outline(root, OL_PROP)   # merged + Outline wie alle Props
+	outline(root, OL_PROP, INK, false, true)   # merged + Outline wie alle Props
 	return root
 
 ## Kugel-Kumpel (Gegner): rollende Eiskugel mit Gesicht, flavor 0..5, teilt sich (r = Radius)
@@ -1346,7 +1372,7 @@ static func nachtmarkt(rect: Rect2) -> Node3D:
 	var grill: Node3D = root.get_node("Stall6")
 	root.add_child(_steam(grill.position + Vector3(0, 1.4, 0)))
 	_nm_props(root, rect)
-	outline(root, OL_PROP)   # merged + Outline wie alle Props
+	outline(root, OL_PROP, INK, false, true)   # merged + Outline wie alle Props
 	return root
 
 ## Nachtmarkt-Prop-Set (nur ausserhalb des Felds, gemeinsame Materialien, je Prop 1 Node -> merge_tree):
@@ -1662,7 +1688,7 @@ static func _props(root: Node3D, rect: Rect2) -> void:
 		holder.position = Vector3(c.x + v.x * rect.size.x, 0, c.y + v.y * rect.size.y)
 		holder.rotation.y = randf() * TAU
 		var m := chili_crate() if kind == "crate" else water_barrel()
-		holder.add_child(outline(m, OL_PROP))
+		holder.add_child(outline(m, OL_PROP, INK, false, true))
 		holder.set_script(ps)
 		holder.set("kind", kind)
 		root.add_child(holder)
@@ -3786,7 +3812,7 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 		for sz: float in [-1.0, 1.0]:
 			box(root, "Foot", Vector3(0.28, 0.14, 0.28), Vector3(sx * (size.x * 0.5 - 0.18), 0.07, sz * (size.z * 0.5 - 0.18)), bm)
 	_drop_shadow(root, Vector2(size.x + 1.6, size.z + 1.6), Vector3(0, 0.02, 0), 0.38)
-	outline(root, OL_PROP)
+	outline(root, OL_PROP, INK, false, true)
 	return root
 
 static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
@@ -3830,7 +3856,7 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	var strip2 := box(root, "Rail2", Vector3(hyp, 0.06, 0.08), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.04 + Vector3(0, 0, -w * 0.5 - 0.02), em)
 	strip2.rotation.z = ang
 	_drop_shadow(root, Vector2(run + 0.8, w + 1.0), Vector3(run * 0.5, 0.02, 0), 0.32)
-	outline(root, OL_PROP)
+	outline(root, OL_PROP, INK, false, true)
 	return root
 
 static func _drop_shadow(parent: Node3D, size: Vector2, pos: Vector3, a: float) -> void:
@@ -3918,7 +3944,7 @@ static func stairs_look(run: float, h: float, width: float, theme: String = "kue
 		box(root, "Step%d" % i, Vector3(step_run, y, width), Vector3(x, y * 0.5, 0), bm)
 		box(root, "Tread%d" % i, Vector3(step_run + 0.02, 0.05, width + 0.04), Vector3(x, y + 0.02, 0), tm)
 		box(root, "Nose%d" % i, Vector3(0.05, 0.05, width + 0.06), Vector3(x + step_run * 0.5, y + 0.04, 0), em)
-	outline(root, OL_PROP)
+	outline(root, OL_PROP, INK, false, true)
 	return root
 
 static func bridge_look(length: float, h: float, width: float, thick: float, theme: String = "kueche") -> Node3D:
@@ -3934,7 +3960,7 @@ static func bridge_look(length: float, h: float, width: float, thick: float, the
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			box(root, "Post", Vector3(0.16, h, 0.16), Vector3(sx * (length * 0.5 - 0.15), h * 0.5, sz * (width * 0.5 - 0.1)), post)
-	outline(root, OL_PROP)
+	outline(root, OL_PROP, INK, false, true)
 	return root
 
 
@@ -4006,7 +4032,7 @@ static func jump_pad(radius: float, theme: String = "kueche") -> Node3D:
 		root.add_child(l)
 	_jump_pad_idle_fx(root, r, edge)
 	# force: Merge ueberspringen, damit Ring/Glow/Arrow/Partikel ihre Namen behalten
-	outline(root, OL_PROP, INK, true)
+	outline(root, OL_PROP, INK, true, true)
 	return root
 
 static var _pad_spark_mesh: SphereMesh
@@ -4429,7 +4455,7 @@ static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String 
 	for n in [sign, mark]:
 		(n as Node3D).add_to_group("fx_lod")
 	# force: Namen fuer Animation behalten
-	outline(root, OL_PROP, INK, true)
+	outline(root, OL_PROP, INK, true, true)
 	return root
 
 static func animate_tier2_mark(model: Node3D, t: float) -> void:
