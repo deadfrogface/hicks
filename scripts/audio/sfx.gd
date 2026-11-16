@@ -456,6 +456,20 @@ const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
 const PAUSE_DB := -4.0
 const PAUSE_SWEEP := 0.5
+## Breather between waves (waves.wave_cleared -> next wave_started / music_wave): the arena music goes
+## darker and a bit quieter (Music-bus low-pass ~2 kHz, -2.5 dB), kitchen stems drop to base+lead;
+## everything opens again with the next wave (stage switch on the bar). Not during boss music.
+const BREAK_LPF_X := 0.69      # pause-sweep position -> 20 kHz * (700/20000)^0.69 ~ 2 kHz
+const BREAK_DB := -2.5
+const BREAK_IN := 0.9
+const BREAK_OUT := 0.45
+var _break_on := false
+var _break_x := 0.0
+## Danger -> intensity stem (same stem as chili heat): enemy density (alive / 16) + hurt/downed players
+## (e.g. 7 enemies + whole team < 35 % HP, or 16 enemies + half the team hurt).
+const DANGER_SCAN := 0.5
+var _danger := 0.0
+var _danger_t := 0.0
 const EMOTE_THROTTLE := 0.35
 const SPRINT_ON_DELAY := 0.08     # sprinting must hold this long before the loop starts
 const SPRINT_OFF_DELAY := 0.25    # ... and be off this long before it stops (hysteresis)
@@ -1637,27 +1651,31 @@ func _update_pause(delta: float) -> void:
 	if AUTO_PAUSE_FILTER and not _pause_manual and is_inside_tree():
 		_pause_on = get_tree().paused and _music_on
 	var target := 1.0 if _pause_on else 0.0
-	if is_equal_approx(_pause_x, target):
+	var btarget := 1.0 if (_break_on and _music_on and not _is_boss_key(_cur_key)) else 0.0
+	if is_equal_approx(_pause_x, target) and is_equal_approx(_break_x, btarget):
 		return
 	_pause_x = move_toward(_pause_x, target, delta / PAUSE_SWEEP)
-	_pause_db = PAUSE_DB * _pause_x
+	_break_x = move_toward(_break_x, btarget, delta / (BREAK_IN if btarget > _break_x else BREAK_OUT))
+	_pause_db = PAUSE_DB * _pause_x + BREAK_DB * _break_x
+	var fx := maxf(_pause_x, BREAK_LPF_X * _break_x)
 	var b := AudioServer.get_bus_index(BusSetup.MUSIC_BUS)
 	if b == -1:
 		return
 	for i in AudioServer.get_bus_effect_count(b):
 		var e := AudioServer.get_bus_effect(b, i)
 		if e is AudioEffectLowPassFilter:
-			var on := _pause_x > 0.001
+			var on := fx > 0.001
 			if AudioServer.is_bus_effect_enabled(b, i) != on:
 				AudioServer.set_bus_effect_enabled(b, i, on)
 			# exponential sweep 20 kHz -> cutoff
-			(e as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(PAUSE_CUTOFF_HZ / 20000.0, _pause_x)
+			(e as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(PAUSE_CUTOFF_HZ / 20000.0, fx)
 			return
 
 
 func music(on: bool, track: String = "") -> void:
 	if not on:
 		_music_on = false
+		_break_on = false
 		_want_key = ""
 		_cur_key = ""
 		_fade_all_out()
@@ -1824,6 +1842,13 @@ func _update_title_guard() -> void:
 			ambient(false)   # quit via pause menu never stops the arena ambience (game over does)
 	if _title_guard_until > 0.0 and not _music_on and Time.get_ticks_msec() / 1000.0 < _title_guard_until:
 		music_track("title")
+
+
+func _on_wave_cleared(_n = 0) -> void:
+	if _versus_now() or not _music_on or _is_boss_key(_cur_key):
+		return
+	_break_on = true
+	_apply_wave(false)
 
 
 ## ---- Hoehenwind (tier 2) ----------------------------------------------------------------------
@@ -2000,6 +2025,7 @@ func music_boss_phase(phase: int, stinger: bool = true) -> void:
 
 func music_wave(wave: int) -> void:
 	_wave = maxi(wave, 1)
+	_break_on = false
 	_theme_eval()
 	var st := _endless_stage_for(_wave)
 	if st != _endless_stage:
@@ -2101,12 +2127,37 @@ func music_rhythm_level(kind: String = "chili") -> float:
 	return _rhy_water_g if kind == "water" else _rhy_chili_g
 
 
+## 0..0.9: 0.5 * enemy density (alive / 16) + 0.5 * share of players below 35 % HP or downed.
+## Crosses MHEAT_ON (0.70) only when it is crowded AND the team is hurting.
+func _danger_level(delta: float) -> float:
+	_danger_t -= delta
+	if _danger_t > 0.0:
+		return _danger
+	_danger_t = DANGER_SCAN
+	_danger = 0.0
+	if not is_inside_tree() or _game_ref == null or _game_ref.get_ref() == null or _versus_now():
+		return 0.0
+	var n := get_tree().get_nodes_in_group("enemies").size()
+	var pl := get_tree().get_nodes_in_group("players")
+	var hurt := 0
+	for p in pl:
+		if not is_instance_valid(p):
+			continue
+		var hp = p.get("hp")
+		var mh = p.get("max_hp")
+		if p.get("alive") == false or p.is_in_group("downed") or ((hp is float or hp is int) and (mh is float or mh is int) and float(mh) > 0.0 and float(hp) < 0.35 * float(mh)):
+			hurt += 1
+	_danger = clampf(0.5 * minf(n / 16.0, 1.0) + 0.5 * (float(hurt) / maxf(pl.size(), 1)), 0.0, 0.9)
+	return _danger
+
+
 func _update_music_heat(delta: float) -> void:
 	var raw := _mheat_manual
 	if raw < 0.0:
 		raw = 0.0
 		for pid in _heat:
 			raw = maxf(raw, float(_heat[pid]))
+		raw = maxf(raw, _danger_level(delta))
 	var tau := MHEAT_RISE if raw > _mheat_smooth else MHEAT_FALL
 	_mheat_smooth += (raw - _mheat_smooth) * clampf(delta / tau, 0.0, 1.0)
 	if _mheat_manual >= 0.0:
@@ -2717,12 +2768,15 @@ func _is_boss_key(k: String) -> bool:
 	return k.begins_with("boss") or k.begins_with("whale_p")
 
 
+## Intensity stage s0..s6 by wave: kitchen W1-5 builds with its stems (_wave_layers), from W6 the
+## arena tracks climb every ~2.5 waves (W6-7 s0, W8-9 s1, W11-12 s2, W13-14 s3, W16-17 s4, W18-19 s5,
+## W21+ s6). Boss waves keep the stage; the switch happens on the next bar (_request).
 func _endless_stage_for(wave: int) -> int:
-	if wave < 11:
+	if wave < 6:
 		return 0
 	if wave % 5 == 0:
 		return _endless_stage   # boss wave: keep
-	return mini(1 + (wave - 11) / 2, SfxGen.ENDLESS_STAGES)
+	return clampi(int(0.4 * float(wave - 6) + 0.5), 0, SfxGen.ENDLESS_STAGES)
 
 
 ## Ask for a music key; starts now if nothing plays, else switches on the next bar line.
@@ -2873,6 +2927,8 @@ func _apply_wave(instant: bool) -> void:
 	if _fight_sync == null:
 		return
 	var layers := _wave_layers(_wave)
+	if _break_on:
+		layers = mini(layers, 2)   # breather: base + lead
 	for i in mini(_fight_sync.stream_count, SfxGen.FIGHT_STEMS.size()):   # heat stem: _update_music_heat
 		var target := 0.0 if i < layers else STEM_OFF_DB
 		var cur := _fight_sync.get_sync_stream_volume(i)
@@ -3994,6 +4050,8 @@ func _update_game_hooks(delta: float) -> void:
 		var wv = g.get("waves")
 		if wv is Node and is_instance_valid(wv) and wv.has_signal("theme_wave") and not wv.is_connected("theme_wave", _on_theme_wave):
 			wv.connect("theme_wave", _on_theme_wave)
+		if wv is Node and is_instance_valid(wv) and wv.has_signal("wave_cleared") and not wv.is_connected("wave_cleared", _on_wave_cleared):
+			wv.connect("wave_cleared", _on_wave_cleared)
 	if g == null or (_game_ref != null and _game_ref.get_ref() == g):
 		return
 	_game_ref = weakref(g)
