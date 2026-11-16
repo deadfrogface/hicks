@@ -63,6 +63,12 @@ func _perf_tick() -> void:
 	var lite := FxBurst3D.lite() and not FxModels._HL
 	var lods := get_tree().get_nodes_in_group("fx_lod")
 	FxModels.set_scenery_outlines(lite)
+	var offs := get_tree().get_nodes_in_group("fx_lite_off")
+	if lite != _lite or offs.size() != _off_n:
+		_off_n = offs.size()
+		for o in offs:
+			if is_instance_valid(o) and o is Node3D:
+				(o as Node3D).visible = not lite
 	if lite != _lite or lods.size() != _lod_n:
 		_lite = lite
 		_lod_n = lods.size()
@@ -70,6 +76,7 @@ func _perf_tick() -> void:
 			_apply_lod(l)
 	_light_budget()
 
+var _off_n := -1
 func _apply_lod(n) -> void:
 	if not is_instance_valid(n) or not (n is Node):
 		return
@@ -403,6 +410,7 @@ func _player_hurt(p: Node3D, visual: Node3D) -> void:
 	if FxModels._HL:
 		return
 	var gp := p.global_position
+	gp.y = floor_y(gp)
 	var par := _fx_parent()
 	par.add_child(FxBurst3D.ring(gp + Vector3.UP * 0.06, Color(c, 0.95), 1.7, 0.32))
 	par.add_child(FxBurst3D.ring(gp + Vector3.UP * 0.1, Color(1.0, 0.22, 0.15, 0.85), 1.05, 0.22))
@@ -548,7 +556,9 @@ func explosion(pos, radius: float = 120.0) -> void:
 		var par := _fx_parent()
 		par.add_child(FxBurst3D.make(pos, Color(1, 0.45, 0.1), 40, rad / 1.5, false))
 		par.add_child(FxBurst3D.make(pos, Color(0.35, 0.3, 0.35, 0.8), 16, rad / 2.0, true))
-		par.add_child(FxBurst3D.ring(pos, Color(1, 0.85, 0.4), rad))
+		var fy := floor_y(pos)
+		var rp: Vector3 = Vector3(pos.x, fy + 0.05, pos.z) if pos.y - fy < 2.5 else pos
+		par.add_child(FxBurst3D.ring(rp, Color(1, 0.85, 0.4), rad))
 		par.add_child(FxBurst3D.flash_light(pos, Color(1, 0.6, 0.2), rad * 2.0))
 		shake(0.8)
 		hitstop(0.08)
@@ -1064,7 +1074,7 @@ func _ice_trail(pos: Vector3, d: Vector3) -> void:
 		mi = v
 	var m := mi.material_override as StandardMaterial3D
 	m.albedo_color = Color(1, 1, 1, 0.85)
-	mi.global_position = Vector3(pos.x, 0.02, pos.z)
+	mi.global_position = Vector3(pos.x, floor_y(pos) + 0.02, pos.z)
 	mi.rotation = Vector3(0, atan2(d.x, d.z), 0)
 	mi.scale = Vector3(0.9, 1, d.length() + 0.15)
 	mi.visible = true
@@ -1430,6 +1440,21 @@ static func height_at(xz: Vector2) -> float:
 		return float(gm.ground_height(xz))
 	return _height_from_group(tree, xz)
 
+## Bodenhoehe fuer Boden-FX (Ringe, Krater, Pfuetzen, Blob-Schatten): Flaeche unter pos (unter Bruecke -> Boden).
+## pos.y ~0 innerhalb eines Inselblocks (Aufrufer ohne Hoehe) -> Oberseite via ground_height. Nur lesend (Core-API).
+static func floor_y(pos: Vector3) -> float:
+	var loop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return 0.0
+	if not is_instance_valid(_gm_cache) or not (_gm_cache as Node).is_inside_tree():
+		_gm_cache = (loop as SceneTree).get_first_node_in_group("game")
+	var gm = _gm_cache
+	if is_instance_valid(gm) and gm.has_method("surface_below"):
+		if pos.y <= 0.15 and gm.has_method("solid_at") and bool(gm.solid_at(pos + Vector3.UP * 0.05)):
+			return float(gm.ground_height(pos))
+		return float(gm.surface_below(pos, 0.35))
+	return height_at(Vector2(pos.x, pos.z))
+
 ## Gruppen-Abfrage ueber Inputs._group (pro Frame gecacht), sonst direkt. Ergebnis nicht veraendern.
 var _inputs_node: Node = null
 func grp(g: String) -> Array:
@@ -1534,14 +1559,14 @@ func _blob_tick() -> void:
 			_blobs.remove_at(i)
 			continue
 		var gp: Vector3 = p.global_position
-		var gh := height_at(Vector2(gp.x, gp.z))
+		var gh := floor_y(gp)
 		sh.global_position = Vector3(gp.x, gh + 0.035, gp.z)
 		var air := maxf(0.0, gp.y - gh)
 		var sc := 1.0 + air * 0.35
 		sh.scale = Vector3(sc, 1.0, sc)
 		var mat = sh.material_override
 		if mat:
-			mat.albedo_color.a = clampf(0.45 - air * 0.08, 0.12, 0.45)
+			mat.albedo_color.a = clampf(0.52 - air * 0.08, 0.14, 0.52)
 		i += 1
 
 func _on_player_jumped(p) -> void:
@@ -1557,7 +1582,6 @@ func _on_player_landed(p, fall_speed = 0.0) -> void:
 func _on_player_stomped(p, fall_speed = 0.0) -> void:
 	if is_instance_valid(p) and p is Node3D:
 		var pos: Vector3 = (p as Node3D).global_position
-		pos.y = height_at(Vector2(pos.x, pos.z))
 		stomp(pos, float(fall_speed))
 
 # [player, pos] — letzte Position vor einem fell_out-Teleport
@@ -1683,6 +1707,7 @@ func _respawn_sparkle(pos: Vector3) -> void:
 
 ## Stampfer: umrandeter Schockring, Staubwolke, Splitter, Riss, Shake nach Fallgeschwindigkeit.
 func stomp(pos: Vector3, fall_speed: float = 12.0) -> void:
+	pos.y = floor_y(pos)
 	var s := clampf(absf(fall_speed) / 14.0, 0.6, 1.8)
 	var par := _fx_parent()
 	_outlined_ring(pos, Color(1.0, 0.85, 0.45), 1.75 * s, 0.36)
@@ -2256,7 +2281,7 @@ func grab_crack(pos: Vector3, r: float = 1.5) -> void:
 	var root := Node3D.new()
 	root.name = "GrabCrack"
 	_fx_parent().add_child(root)
-	root.global_position = Vector3(pos.x, 0.035, pos.z)
+	root.global_position = Vector3(pos.x, floor_y(pos) + 0.035, pos.z)
 	var cm := StandardMaterial3D.new()
 	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -3548,7 +3573,7 @@ func prop_puddle(pos: Vector3, col: Color) -> void:
 	m.metallic_specular = 0.9
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(pos.x, 0.025, pos.z)
+	mi.position = Vector3(pos.x, floor_y(pos) + 0.025, pos.z)
 	mi.scale = Vector3(0.2, 1, 0.2)
 	_fx_parent().add_child(mi)
 	var tw := mi.create_tween()
@@ -3562,9 +3587,8 @@ var _crater_mat: StandardMaterial3D
 ## Erdkrater + Erdbrocken-Fontaene beim Eingraben/Auftauchen. big=true beim Auftauchen.
 func mole_crater(pos: Vector3, big: bool = false) -> void:
 	var par := _fx_parent()
-	var floor_y := 0.03
 	var root := Node3D.new()
-	root.position = Vector3(pos.x, floor_y, pos.z)
+	root.position = Vector3(pos.x, floor_y(pos) + 0.03, pos.z)
 	root.rotation.y = randf() * TAU
 	par.add_child(root)
 	var mt := StandardMaterial3D.new()

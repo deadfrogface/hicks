@@ -298,7 +298,7 @@ static func _shadow(parent: Node3D, r: float) -> void:
 	g.fill_from = Vector2(0.5, 0.5)
 	g.fill_to = Vector2(1.0, 0.5)
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0, 0, 0, 0.45))
+	grad.set_color(0, Color(0, 0, 0, 0.55))
 	grad.set_color(1, Color(0, 0, 0, 0))
 	g.gradient = grad
 	m.albedo_texture = g
@@ -3783,6 +3783,12 @@ static func _plat_cols(theme: String) -> Dictionary:
 		return {"body": Color(0.68, 0.82, 0.9), "top": Color(0.86, 0.93, 0.98), "edge": Color(0.95, 0.55, 0.72), "band": Color(0.5, 0.7, 0.82), "ice": 1.0}
 	return {"body": Color(0.52, 0.4, 0.3), "top": Color(0.66, 0.6, 0.5), "edge": Color(0.95, 0.55, 0.3), "band": Color(0.32, 0.22, 0.16), "ice": 0.0}
 
+## Lauf-/Deckfarbe aller Ebenen: leicht abgedunkelt; Eis kraeftig blau (helles Deck verschwand im Frost-Boden)
+static func _deck_col(col: Dictionary) -> Color:
+	if float(col["ice"]) > 0.5:
+		return (col["top"] as Color).lerp(Color(0.26, 0.42, 0.62), 0.85)
+	return (col["top"] as Color).darkened(0.08)
+
 static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	var root := Node3D.new()
 	root.name = "PlatformLook"
@@ -3798,16 +3804,28 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	var bh := maxf(h - 0.07, 0.08)
 	box(root, "Body", Vector3(size.x, bh, size.z), Vector3(0, 0.02 + bh * 0.5, 0), body_m)
 	# Darker sides: height reads from the high camera
-	var side_m: Material = toon(body_c.darkened(0.42))
+	var side_m: Material = toon(body_c.darkened(0.42 if float(col["ice"]) < 0.5 else 0.6))
 	var st := 0.06
 	var sh := maxf(bh - 0.04, 0.06)
 	box(root, "SideN", Vector3(size.x + 0.02, sh, st), Vector3(0, 0.02 + sh * 0.5, size.z * 0.5 + st * 0.4), side_m)
 	box(root, "SideS", Vector3(size.x + 0.02, sh, st), Vector3(0, 0.02 + sh * 0.5, -size.z * 0.5 - st * 0.4), side_m)
 	box(root, "SideE", Vector3(st, sh, size.z + 0.02), Vector3(size.x * 0.5 + st * 0.4, 0.02 + sh * 0.5, 0), side_m)
 	box(root, "SideW", Vector3(st, sh, size.z + 0.02), Vector3(-size.x * 0.5 - st * 0.4, 0.02 + sh * 0.5, 0), side_m)
+	# Ebenen-Lesbarkeit: dunkler AO-Fuss an der Bodenkante (gleiche Toon-Klasse -> verschmilzt, 0 Draw-Calls)
+	box(root, "AoFoot", Vector3(size.x + 0.14, 0.16, size.z + 0.14), Vector3(0, 0.08, 0), toon(body_c.darkened(0.62)))
 	# Deck: bottom ~h-0.05, top ~h+0.01 (flush with collision, no overlap with Body)
-	var top_m: Material = toon(col["top"]) if float(col["ice"]) < 0.5 else mat(col["top"], 0.2, 0.25)
+	# Deck leicht abgedunkelt (Eis: ohne Emission), damit helle Figuren/Hit-FX darauf abheben
+	var deck_c: Color = _deck_col(col)
+	var top_m: Material = toon(deck_c)
 	box(root, "Top", Vector3(size.x + 0.12, 0.06, size.z + 0.12), Vector3(0, h - 0.02, 0), top_m)
+	# Innen-AO-Band entlang der Deckkante: Kante liest sich als Stufe (Fake-Occlusion, merged)
+	var ao_m: Material = toon(deck_c.darkened(0.3))
+	var ab := 0.26
+	var ay := h + 0.016
+	box(root, "AoN", Vector3(size.x - 0.04, 0.012, ab), Vector3(0, ay, size.z * 0.5 - 0.03 - ab * 0.5), ao_m)
+	box(root, "AoS", Vector3(size.x - 0.04, 0.012, ab), Vector3(0, ay, -size.z * 0.5 + 0.03 + ab * 0.5), ao_m)
+	box(root, "AoE", Vector3(ab, 0.012, size.z - 0.04 - ab * 2.0), Vector3(size.x * 0.5 - 0.03 - ab * 0.5, ay, 0), ao_m)
+	box(root, "AoW", Vector3(ab, 0.012, size.z - 0.04 - ab * 2.0), Vector3(-size.x * 0.5 + 0.03 + ab * 0.5, ay, 0), ao_m)
 	box(root, "Lip", Vector3(size.x + 0.08, 0.04, size.z + 0.08), Vector3(0, h - 0.07, 0), toon(col["band"]))
 	var em := mat(col["edge"], 0.3, 1.35)
 	var ew := 0.12
@@ -3820,7 +3838,7 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			box(root, "Foot", Vector3(0.28, 0.14, 0.28), Vector3(sx * (size.x * 0.5 - 0.18), 0.07, sz * (size.z * 0.5 - 0.18)), bm)
-	_drop_shadow(root, Vector2(size.x + 1.6, size.z + 1.6), Vector3(0, 0.02, 0), 0.38)
+	_drop_shadow(root, Vector2(size.x + 1.6, size.z + 1.6), Vector3(0, 0.02, 0), 0.5)
 	outline(root, OL_PROP, INK, false, true)
 	return root
 
@@ -3841,7 +3859,7 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	var ang := -atan2(h, run)
 	var nrm := Vector3(h, run, 0).normalized()
 	# Walk surface slightly above the wedge so the path reads and does not z-fight
-	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, toon(col["top"]))
+	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, toon(_deck_col(col)))
 	walk.rotation.z = ang
 	var tm := toon((col["band"] as Color).lightened(0.08))
 	var steps := maxi(3, int(round(hyp / 0.55)))
@@ -3867,6 +3885,11 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	_drop_shadow(root, Vector2(run + 0.8, w + 1.0), Vector3(run * 0.5, 0.02, 0), 0.32)
 	outline(root, OL_PROP, INK, false, true)
 	return root
+
+## Zusatz-Deko nur 1-2P: Fx._perf_tick blendet Gruppe "fx_lite_off" ab 3 Views aus (Draw-Call-Budget 4P).
+static func _lite_off(n) -> void:
+	if n is Node:
+		(n as Node).add_to_group("fx_lite_off")
 
 static func _drop_shadow(parent: Node3D, size: Vector2, pos: Vector3, a: float) -> void:
 	var shad := MeshInstance3D.new()
@@ -3944,7 +3967,7 @@ static func stairs_look(run: float, h: float, width: float, theme: String = "kue
 	var steps := maxi(2, int(ceil(h / 0.22)))
 	var rise := h / float(steps)
 	var step_run := run / float(steps)
-	var tm := toon(col["top"])
+	var tm := toon(_deck_col(col))
 	var bm := toon(col["body"])
 	var em := mat(col["edge"], 0.35, 0.5)
 	for i in steps:
@@ -3953,6 +3976,8 @@ static func stairs_look(run: float, h: float, width: float, theme: String = "kue
 		box(root, "Step%d" % i, Vector3(step_run, y, width), Vector3(x, y * 0.5, 0), bm)
 		box(root, "Tread%d" % i, Vector3(step_run + 0.02, 0.05, width + 0.04), Vector3(x, y + 0.02, 0), tm)
 		box(root, "Nose%d" % i, Vector3(0.05, 0.05, width + 0.06), Vector3(x + step_run * 0.5, y + 0.04, 0), em)
+	_drop_shadow(root, Vector2(run + 0.9, width + 1.0), Vector3(run * 0.5, 0.02, 0), 0.34)
+	_lite_off(root.get_node("DropShadow"))
 	outline(root, OL_PROP, INK, false, true)
 	return root
 
@@ -3961,7 +3986,7 @@ static func bridge_look(length: float, h: float, width: float, thick: float, the
 	root.name = "BridgeLook"
 	var col: Dictionary = _plat_cols(theme)
 	# origin: Bodenmitte, Span in +X, Oberkante bei y=h
-	box(root, "Deck", Vector3(length, thick, width), Vector3(0, h - thick * 0.5, 0), toon(col["top"]))
+	box(root, "Deck", Vector3(length, thick, width), Vector3(0, h - thick * 0.5, 0), toon(_deck_col(col)))
 	var em := mat(col["edge"], 0.35, 0.55)
 	box(root, "RailL", Vector3(length + 0.05, 0.12, 0.08), Vector3(0, h + 0.22, width * 0.5 - 0.04), em)
 	box(root, "RailR", Vector3(length + 0.05, 0.12, 0.08), Vector3(0, h + 0.22, -width * 0.5 + 0.04), em)
@@ -3969,6 +3994,10 @@ static func bridge_look(length: float, h: float, width: float, thick: float, the
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			box(root, "Post", Vector3(0.16, h, 0.16), Vector3(sx * (length * 0.5 - 0.15), h * 0.5, sz * (width * 0.5 - 0.1)), post)
+	# Unterseite dunkler (Steg liest sich als schwebende Ebene) + Bodenschatten darunter
+	box(root, "DeckUnder", Vector3(length - 0.04, 0.05, width - 0.04), Vector3(0, h - thick - 0.02, 0), toon((col["band"] as Color).darkened(0.35)))
+	_drop_shadow(root, Vector2(length + 0.6, width + 1.2), Vector3(0, 0.02, 0), 0.4)
+	_lite_off(root.get_node("DropShadow"))
 	outline(root, OL_PROP, INK, false, true)
 	return root
 
@@ -4363,6 +4392,9 @@ static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String 
 	var hz := size.z * 0.5
 	var deck := size.y
 	var ew := 0.1
+	# Hoehen-Farbabstufung: Ebene 2 mit leicht kuehl getoentem Deck (toon -> verschmilzt mit Pfosten, 0 Draw-Calls)
+	var t2deck: Color = (pal["top"] as Color).darkened(0.12).lerp(TIER2.darkened(0.4), 0.35)
+	box(root, "T2Deck", Vector3(size.x - 0.1, 0.012, size.z - 0.1), Vector3(0, deck + 0.022, 0), toon(t2deck))
 	box(root, "T2EdgeN", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, hz + 0.04), glow)
 	box(root, "T2EdgeS", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, -hz - 0.04), glow)
 	box(root, "T2EdgeE", Vector3(ew, 0.07, size.z + 0.22), Vector3(hx + 0.04, deck + 0.06, 0), glow)
