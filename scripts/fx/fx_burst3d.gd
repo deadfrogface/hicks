@@ -139,25 +139,47 @@ static func _ring_go(mi: MeshInstance3D, m: StandardMaterial3D, radius: float, l
 static func _flash_dec() -> void:
 	_flash_live = maxi(0, _flash_live - 1)
 
+## Blitz: leuchtendes Billboard statt echtem OmniLight. Ein neues Punktlicht zwingt den Compatibility-Renderer zu
+## neuen Shader-Varianten (Kompilier-Haenger bei JEDEM Hicks auf Laptops) und zeichnet alles in Reichweite erneut.
+## Das Sprite sieht aehnlich aus (heller Glutball), kostet aber nur 1 Draw und keine Kompilierung.
+static var _glow_tex: GradientTexture2D
 static func flash_light(pos: Vector3, color: Color, range_m: float) -> Node3D:
 	if _flash_live >= (MAX_FLASH_LITE if lite() else MAX_FLASH):
-		# Licht-Budget voll (jedes Omni kostet im Compatibility-Renderer einen Extra-Pass pro Objekt und View)
 		var dummy := Node3D.new()
 		dummy.position = pos
 		_autofree(dummy, 0.1)
 		return dummy
 	_flash_live += 1
-	var l := OmniLight3D.new()
-	l.name = "FxFlash"
-	l.tree_exited.connect(FxBurst3D._flash_dec)
-	if lite():
-		range_m *= 0.75
-	l.position = pos + Vector3(0, 1.0, 0)
-	l.light_color = color
-	l.omni_range = range_m
-	l.light_energy = 4.0
-	l.ready.connect(FxBurst3D._light_go.bind(l))
-	return l
+	if _glow_tex == null:
+		_glow_tex = GradientTexture2D.new()
+		_glow_tex.width = 64
+		_glow_tex.height = 64
+		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+		_glow_tex.fill_from = Vector2(0.5, 0.5)
+		_glow_tex.fill_to = Vector2(1.0, 0.5)
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.9))
+		g.add_point(0.35, Color(1, 1, 1, 0.35))
+		g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0.0))
+		_glow_tex.gradient = g
+	var sp := Sprite3D.new()
+	sp.name = "FxFlash"
+	sp.texture = _glow_tex
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.shaded = false
+	sp.no_depth_test = false
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sp.modulate = Color(color.lightened(0.3), 0.75)
+	sp.pixel_size = clampf(range_m, 2.0, 8.0) * 0.55 / 64.0   # Durchmesser ~ 0.55 x Lichtreichweite
+	sp.position = pos + Vector3(0, 0.8, 0)
+	sp.tree_exited.connect(FxBurst3D._flash_dec)
+	sp.ready.connect(FxBurst3D._flash_go.bind(sp))
+	return sp
+
+static func _flash_go(sp: Sprite3D) -> void:
+	var tw := sp.create_tween()
+	tw.tween_property(sp, "modulate:a", 0.0, 0.22)
+	tw.tween_callback(sp.queue_free)
 
 static func _light_go(l: OmniLight3D) -> void:
 	var tw := l.create_tween()

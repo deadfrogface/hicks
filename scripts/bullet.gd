@@ -38,6 +38,15 @@ func _ready() -> void:
 	add_child(v)
 
 static var _game: Node
+static var _fx_frame := -1
+static var _fx_n := 0
+static func _fx_ok() -> bool:
+	var f := Engine.get_physics_frames()
+	if f != _fx_frame:
+		_fx_frame = f
+		_fx_n = 0
+	_fx_n += 1
+	return _fx_n <= 2
 
 ## Perf: Gruppen einmal pro Frame (Inputs-Cache), Game-Ref gecacht, look_at nur einmal (Flugrichtung konstant).
 func _enter_tree() -> void:
@@ -95,8 +104,10 @@ func _physics_process(dt: float) -> void:
 			if is_instance_valid(e) and e.get("knockback") is Vector3:
 				var km = e.get("knock_mult")
 				e.knockback += Vector3(vel.x, 0, vel.z).normalized() * knock * (float(km) if km != null else 1.0)
-			G.fx("burst", [global_position, color, 4])
-			Sfx.play("hit", global_position)
+			# Schrotgarbe: 7-10 Kugeln treffen oft im selben Frame -> nur 2 Partikel/Sounds pro Frame und Schuetze
+			if _fx_ok():
+				G.fx("burst", [global_position, color, 4])
+				Sfx.play("hit", global_position)
 			if pierce > 0:
 				pierce -= 1
 				_hit.append(e)

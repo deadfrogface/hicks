@@ -284,6 +284,7 @@ static func hurt_player(p: Node, amount: float, source = null) -> void:
 	elif p.get("hp") != null:
 		p.hp -= amount
 
+var _hit_fx_frame := -1
 func take_damage(amount: float, source = null) -> void:
 	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	if dead: return
@@ -293,8 +294,12 @@ func take_damage(amount: float, source = null) -> void:
 	elif source is Node3D and is_instance_valid(source):
 		knockback += flat(global_position - source.global_position).normalized() * 6.0 * knock_mult
 	flash = 0.12
-	call_al("Fx", "hit_flash", [self, source])
-	sfx("elite_hit" if has_meta("elite") else "hit")
+	# Schrotgarbe trifft mit mehreren Kugeln im selben Frame: Blitz + Sound nur einmal pro Frame
+	var fr := Engine.get_physics_frames()
+	if fr != _hit_fx_frame:
+		_hit_fx_frame = fr
+		call_al("Fx", "hit_flash", [self, source])
+		sfx("elite_hit" if has_meta("elite") else "hit")
 	if hp <= 0: die()
 	else: check_rage()
 

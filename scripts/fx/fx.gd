@@ -488,6 +488,7 @@ func hitstop(dur: float = 0.05) -> void:
 	Engine.time_scale = 0.05
 
 func _process(delta: float) -> void:
+	if not FxModels._HL: Gfx.dyn_tick(delta / maxf(Engine.time_scale, 0.0001))
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	_time += real_dt
 	if _hitstop_left > 0.0:
@@ -933,6 +934,63 @@ func prewarm() -> void:
 		if not has_method(b): continue
 		var m = call(b)
 		if m is Node: (m as Node).free()
+
+## GPU-Vorlauf: Der Compatibility-Renderer kompiliert den Shader eines Materials erst beim ersten Zeichnen ->
+## Haenger beim ersten Zombie/Geist/Treffer/Pickup mitten im Kampf. Hier rendert eine winzige unsichtbare Kamera
+## ein paar Frames lang alle Modelle, Kugeln und Effekte (unter Sonne + Punktlicht, Treffer-Overlay), weit unter der
+## Arena. Danach ist alles vorbereitet. Aufruf im Warte-Bildschirm (game._ready).
+func gpu_warmup(world: Node3D) -> void:
+	if FxModels._HL or world == null or not world.is_inside_tree():
+		return
+	var at := Vector3(0, -60, 0)
+	var w := Node3D.new()
+	w.name = "FxWarmup"
+	w.position = at
+	world.add_child(w)
+	var i := 0
+	var first: Node3D = null
+	for b in PREWARM_CACHED + PREWARM_SHADERS + ["build_player", "build_cough_cloud", "build_ghost"]:
+		if not has_method(b): continue
+		var m = call(b, 0) if b == "build_player" else call(b)
+		if not (m is Node3D): continue
+		(m as Node3D).position = Vector3((i % 6 - 2.5) * 1.6, 0, (int(i / 6) - 2) * 1.6)
+		w.add_child(m)
+		if first == null: first = m
+		i += 1
+	# Effekte: Partikel (normal/Rauch), Ring, Comic-Text, Blitz, Schrotkugeln jeder Spielerfarbe
+	w.add_child(FxBurst3D.make(Vector3(0, 0, 3), Color.WHITE, 4, 1.0, false))
+	w.add_child(FxBurst3D.make(Vector3(1, 0, 3), Color.WHITE, 4, 1.0, true))
+	w.add_child(FxBurst3D.ring(Vector3(-1, 0, 3), Color.WHITE, 1.0))
+	w.add_child(FxBurst3D.pop_text(Vector3(0, 0, -3), "HICKS!", Color.WHITE))
+	w.add_child(FxBurst3D.flash_light(Vector3(2, 0, -3), Color.WHITE, 4.0))
+	for pid in 4:
+		var fb := Node3D.new()
+		fb.position = Vector3(-3 + pid, 0.5, -3)
+		w.add_child(fb)
+		fb.add_child(build_bullet(pid))
+	# Punktlicht -> "omni-beleuchtete" Shader-Varianten gleich mit kompilieren
+	var ol := OmniLight3D.new()
+	ol.position = Vector3(0, 3, 0)
+	ol.omni_range = 12.0
+	ol.set_meta("keep_light", true)
+	w.add_child(ol)
+	if first:
+		_flash3d(first)   # Treffer-Overlay-Material
+	var vp := SubViewport.new()
+	vp.name = "FxWarmupView"
+	vp.size = Vector2i(160, 90)
+	vp.world_3d = world.get_world_3d()
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var cam := Camera3D.new()
+	cam.fov = 70.0
+	vp.add_child(cam)
+	world.add_child(vp)
+	cam.look_at_from_position(at + Vector3(0, 9, 7), at, Vector3.UP)
+	get_tree().create_timer(0.5, true, false, true).timeout.connect(_warmup_done.bind(w, vp))
+
+func _warmup_done(w, vp) -> void:
+	if is_instance_valid(w): (w as Node).queue_free()
+	if is_instance_valid(vp): (vp as Node).queue_free()
 
 func _exit_tree() -> void:
 	for t in _tpl.values():

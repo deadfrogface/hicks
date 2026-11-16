@@ -266,6 +266,7 @@ func _ready() -> void:
 	versus = OS.get_environment("HICKS_VERSUS") == "1" or bool(Engine.get_meta("hicks_versus", false))
 	if not versus and Fx.has_method("prewarm"): Fx.prewarm()   # Gegner-Templates vorab (kein Ruckler beim 1. Spawn)
 	_lobby_music.call_deferred()
+	if Fx.has_method("gpu_warmup"): Fx.gpu_warmup.call_deferred(world)   # Shader-Vorlauf im Warte-Bildschirm
 	if daily:
 		seed(daily_seed())
 		var env_mod := OS.get_environment("HICKS_DAILY_MOD")

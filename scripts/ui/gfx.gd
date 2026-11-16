@@ -47,7 +47,44 @@ static func level_name() -> String:
 	return NAMES[level()]
 
 static func render_scale() -> float:
-	return [0.7, 1.0, 1.0][level()]
+	return [0.7, 1.0, 1.0][level()] * dyn_scale
+
+# ---------------- Automatische Aufloesung (immer an) ----------------
+## Faellt die Bildrate merklich unter 60, wird die 3D-Aufloesung in Schritten gesenkt (bis 60 % der Stufe),
+## bei stabil guter Bildrate wieder angehoben. Hilft Onboard-GPUs, die meist an der Pixelmenge haengen.
+static var dyn_scale := 1.0
+static var _acc := 0.0
+static var _dts: PackedFloat32Array = PackedFloat32Array()
+static var _good := 0.0
+static func dyn_tick(delta: float) -> void:
+	if Engine.time_scale < 0.99:
+		return   # Hitstop/Zeitlupe verfaelscht die Messung
+	_acc += delta
+	_dts.append(delta)
+	if _acc < 1.0:
+		return
+	_acc = 0.0
+	# 75. Perzentil statt Mittelwert: einzelne Lade-/Kompilier-Spitzen senken die Aufloesung nicht
+	var s := _dts.duplicate()
+	s.sort()
+	var avg := s[int(s.size() * 0.75)]
+	_dts.clear()
+	var old := dyn_scale
+	if avg > 1.0 / 56.0 and dyn_scale > 0.6:
+		dyn_scale = maxf(0.6, dyn_scale - (0.15 if avg > 1.0 / 40.0 else 0.08))
+		_good = 0.0
+	elif avg < 1.0 / 64.0:
+		_good += 1.0
+		if _good >= 2.0 and dyn_scale < 1.0:
+			dyn_scale = minf(1.0, dyn_scale + 0.05)
+			_good = 0.0
+	else:
+		_good = 0.0
+	if not is_equal_approx(old, dyn_scale):
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree:
+			for v in tree.get_nodes_in_group("hires_views"):
+				v.call("refresh")
 
 static func msaa(views: int) -> Viewport.MSAA:
 	match level():
