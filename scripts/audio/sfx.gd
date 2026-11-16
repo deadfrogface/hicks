@@ -479,6 +479,32 @@ const CHAIN_DUCK_DB := -3.0
 const INTRO_DUCK_DB := -6.0
 const EK_DIE_DUCK_DB := -10.0       # eiskoenig_die: short near-silence for the shatter
 const FLAMBE_DUCK_DB := -3.0       # grillmeister_sizzle (gm_flambe) whoosh
+## Telegraph duck: boss_tell/boss_lock/gr_crack/kn_crouch dip the music + ambience (wind) through the stinger
+## duck (_duck_for, same-depth requests only extend the hold -> no re-attack) and the carpet voices (shots,
+## hits, steps) via _tell_x at fire time. Spam guard: >= TELL_SPAM_N tells in TELL_SPAM_WIN s -> half depth,
+## the hold just keeps extending (one steady dip instead of pumping).
+const TELL_DUCK_KEYS := ["boss_tell", "boss_lock", "gr_crack", "kn_crouch"]
+const TELL_MUSIC_DB := -4.0
+const TELL_CARPET_DB := -4.0
+const TELL_HOLD := 0.35
+const TELL_ATTACK := 0.03
+const TELL_RELEASE := 0.6
+const TELL_SPAM_N := 4
+const TELL_SPAM_WIN := 4.0
+var _tell_until := 0.0
+var _tell_x := 0.0
+var _tell_times: Array = []
+## 4P chaos: SFX-bus envelope / voice count -> carpet voices up to CHAOS_CARPET_DB quieter and, above
+## CHAOS_STEAL_X, limited to half their voice limit (new ones dropped), so tells + hiccups come through.
+const CHAOS_CARPET_DB := 3.0
+const CHAOS_ENV_FROM_DB := -14.0
+const CHAOS_ENV_FULL_DB := -8.0
+const CHAOS_STEAL_X := 0.5
+var _chaos_x := 0.0
+## Small level spread for repeated sounds (carpet, tier <= 2 and VOL_RAND_EXTRA), +- dB.
+const VOL_RAND_DB := 1.0
+const VOL_RAND_EXTRA := ["land", "jump_pad", "pickup", "chili_pickup", "water_pickup", "pickle_pickup", "burp", "kn_land",
+	"gr_grab", "gr_release", "gr_break", "gr_burst", "enemy_die"]
 const DUCK_ATTACK := 0.06          # s, one-pole in dB
 const DUCK_RELEASE := 0.8
 const STINGER_DENSITY_SCALE := 0.55  # at full density duck, stinger ducks are 55 % shallower (fewer pumps)
@@ -1184,6 +1210,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	var stream: AudioStream
 	var pitch := 1.0
 	var extra_db := 0.0
+	var rr_bag := ""          # no-repeat guard after the rate/interval checks (see below)
+	var rr_cands: Array = []
 	if key == "hicks" or key == "hick" or key == "hiccup":
 		key = "hicks"
 		if _hicks_bank.is_empty():
@@ -1226,24 +1254,24 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream, INTRO_DUCK_DB)
 	elif (key == "eiskoenig_intro" or key == "eiskoenig_die") and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[(1 if _wave >= 20 else 0) % arr.size()] if key == "eiskoenig_intro" else arr[_rng.randi() % arr.size()]
+		stream = arr[(1 if _wave >= 20 else 0) % arr.size()] if key == "eiskoenig_intro" else arr[_rr_next(arr.size(), key)]
 		if key == "eiskoenig_intro":
 			pos = null   # jingle: global
 		_duck(stream, INTRO_DUCK_DB if key == "eiskoenig_intro" else EK_DIE_DUCK_DB)
 	elif key == "grillmeister_intro" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pos = null   # jingle: global
 		_duck(stream, INTRO_DUCK_DB)
 	elif key == "grillmeister_sizzle" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.96, 1.04)
 		if _interval_peek(key):
 			_duck(stream, FLAMBE_DUCK_DB)
 	elif key == "revive" and _bank.has(key):
 		var arr: Array = _bank[key]   # player colour: sung a bit higher/lower per voice
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.4) if player_id >= 0 else 1.0
 		player_id = -1
 	elif key == "chain_chord" and _bank.has(key):
@@ -1284,11 +1312,11 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	elif key == "mole_warn" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = 1.0   # exact length: must end right before the burst
 	elif key == "mole_burp" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.94, 1.04)
 		if _interval_peek(key):
 			_duck(stream, MOLE_DUCK_DB)
@@ -1315,14 +1343,14 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream)
 	elif key == "perk_offer" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = pow(2.0, float(_chain_semis()) / 12.0)   # built in A minor/C -> music key
 		pos = null
 		player_id = -1
 		_duck(stream, PERK_DUCK_DB)
 	elif key == "perk_pick" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id = level 1..; _perk_pick_pid = player colour
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		var lv := clampi(player_id, 1, PERK_LEVEL_SEMIS.size()) - 1
 		pitch = pow(2.0, float(PERK_LEVEL_SEMIS[lv] + _chain_semis()) / 12.0)
 		if _perk_pick_pid >= 0:
@@ -1336,7 +1364,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		player_id = -1
 	elif key == "popcorn_pop" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.88, 1.15)   # every volley a bit different
 	elif key.begins_with("mod_") and _bank.has(key):
 		var arr: Array = _bank[key]   # built in C / A minor -> music key
@@ -1347,12 +1375,12 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream, PERK_DUCK_DB)
 	elif (key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break") and _bank.has(key):
 		var arr: Array = _bank[key]   # pid-aware: pitch toward the player's voice; turbo/schild start the active loop on the player
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.3) * _rng.randf_range(0.98, 1.02) if player_id >= 0 else _rng.randf_range(0.97, 1.03)
 		_powerup_loop(key, pos)
 	elif key == "rutschkugel_bounce" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id >= 0: speed in m/s (9 = dash) -> pitch
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = clampf(0.8 + float(player_id) / 30.0, 0.8, 1.3) if player_id >= 0 else _rng.randf_range(0.95, 1.08)
 		player_id = -1
 	elif key == "laternengeist_shot" and _bank.has(key):
@@ -1366,7 +1394,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_elite_burst = _elite_burst + 1 if now - _elite_burst_t < 1.5 else 0
 		_elite_burst_t = now
 		extra_db = -3.0 * minf(float(_elite_burst), 3.0)
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.97, 1.03)
 	elif key == "versus_round_start" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id = 0..2 count, 3 (or -1) = "LOS!"
@@ -1383,7 +1411,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		if player_id < 0 and _bank.has("versus_round_draw"):
 			arr = _bank["versus_round_draw"]
 			key = "versus_round_draw"
-		stream = arr[_rng.randi() % arr.size()] if player_id < 0 else arr[player_id % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)] if player_id < 0 else arr[player_id % arr.size()]
 		pos = null
 		player_id = -1
 		_duck(stream, PERK_DUCK_DB - 2.0)
@@ -1396,7 +1424,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_stats_tick_n = player_id if player_id >= 0 else (_stats_tick_n + 1 if now - _stats_tick_t < 0.35 else 0)
 		_stats_tick_t = now
 		var n := mini(_stats_tick_n, 14)
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = pow(2.0, float(12 * (n / 5) + int(COMBO_TICK_DEGREES[n % 5])) / 12.0) * _rng.randf_range(0.995, 1.005)
 		pos = null
 		player_id = -1
@@ -1413,10 +1441,13 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var fv := _force_v
 		_force_v = -1
 		if fv < 0:
-			fv = 1 if key == "stomp" else _step_mat() * 4 + _rng.randi() % 4
+			fv = 1 if key == "stomp" else _step_mat() * 4 + _rr_next(4, "plat_step:%d" % player_id)
 		stream = arr[clampi(fv, 0, arr.size() - 1)]
 		if key == "plat_step":
 			pitch = _rng.randf_range(0.94, 1.06)
+			var m0: int = clampi(fv, 0, arr.size() - 1) / 4 * 4
+			rr_cands = arr.slice(m0, mini(m0 + 4, arr.size()))
+			rr_bag = "plat_step:%d" % player_id
 		else:
 			var now_s := Time.get_ticks_msec() / 1000.0
 			if now_s - float(_stomp_t.get(player_id, -9.0)) < 0.2:
@@ -1427,8 +1458,13 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 				_stop_key_voices("land")   # landed() came first: the stomp replaces that thud
 	elif key == "land" and _bank.has(key):
 		var arr: Array = _bank[key]   # v0 light / v1 medium / v2 heavy: land(who, height) / land_soft / land_heavy, default medium
-		var li := clampi(_land_v if _land_v >= 0 else 1, 0, arr.size() - 1)
-		stream = arr[li]
+		var li := clampi(_land_v if _land_v >= 0 else 1, 0, 2)
+		if arr.size() >= 6:   # v0-2 light/medium/heavy, v3-5 alternates of the same heights
+			rr_cands = [arr[li], arr[li + 3]]
+			rr_bag = "land:%d" % li
+			stream = rr_cands[_rr_next(2, rr_bag)]
+		else:
+			stream = arr[mini(li, arr.size() - 1)]
 		extra_db += [-4.0, -1.5, 0.0][li]   # light drop quieter, heavy one full
 		_land_v = -1
 		pitch = _rng.randf_range(0.95, 1.05)
@@ -1447,7 +1483,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream, ARENA_STINGER_DUCK_DB)
 	elif key == "miniboss_rage" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.97, 1.03)
 		_duck(stream, CHAIN_DUCK_DB)
 		_mb_kick()
@@ -1489,6 +1525,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var arr: Array = _bank[key]
 		var bag := "%s:%d" % [key, player_id] if (key == "shot" or key.ends_with("_shot")) and player_id >= 0 else key
 		stream = arr[_rr_next(arr.size(), bag)]
+		rr_bag = bag
+		rr_cands = arr
 		if key == "shot" or key.ends_with("_shot"):
 			pitch = _rng.randf_range(1.0 - SHOT_RAND, 1.0 + SHOT_RAND)
 		else:
@@ -1500,6 +1538,14 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	if stream == null or not _rate_ok(key) or not _interval_ok(key):
 		return
+	# a pick dropped by the rate/interval limits still advanced the bag: never play the same file twice in a row
+	if rr_bag != "" and rr_cands.size() > 1 and stream == _rr_played.get(rr_bag):
+		var ci := rr_cands.find(stream)
+		stream = rr_cands[(ci + 1 + _rng.randi() % (rr_cands.size() - 1)) % rr_cands.size()]
+	if rr_bag != "":
+		_rr_played[rr_bag] = stream
+	if VOL_RAND_DB > 0.0 and (key in VOL_RAND_EXTRA or (_tier(key) < 3 and not key.ends_with("_tell"))):
+		extra_db += _rng.randf_range(-VOL_RAND_DB, VOL_RAND_DB)
 	if (key == "hicks" or key == "shot") and (HICKS_JITTER > 0.0 or SHOT_JITTER > 0.0):
 		var jmax: float = HICKS_JITTER if key == "hicks" else SHOT_JITTER
 		if jmax > 0.0:
@@ -1543,6 +1589,14 @@ func _fire_voice(key: String, stream: AudioStream, pitch: float, extra_db: float
 		return
 	if tier < 3:
 		vol -= float(TIER_DUCK_DB[tier]) * clampf(float(gv - TIER_DUCK_FROM) / float(GLOBAL_VOICE_LIMIT - TIER_DUCK_FROM), 0.0, 1.0)
+	if _is_carpet(key):
+		if _chaos_x >= CHAOS_STEAL_X and active >= maxi(2, int(VOICE_LIMIT.get(key, VOICE_LIMIT_DEFAULT)) / 2):
+			if profile_enabled:
+				_prof["chaos_drop:" + key] = int(_prof.get("chaos_drop:" + key, 0)) + 1
+			return
+		vol += TELL_CARPET_DB * _tell_x - CHAOS_CARPET_DB * _chaos_x
+	elif key in TELL_DUCK_KEYS:
+		_tell_duck()
 	_last_stream = stream
 	var p3 = null
 	if pos is Vector3:
@@ -1574,6 +1628,9 @@ func _fire_voice(key: String, stream: AudioStream, pitch: float, extra_db: float
 		pl.play()
 		if profile_enabled:
 			_prof["p:" + key] = int(_prof.get("p:" + key, 0)) + 1
+
+
+var _rr_played := {}   # bag -> last stream actually played
 
 
 func _rr_next(n: int, bag_key: String) -> int:
@@ -2003,7 +2060,7 @@ func _update_air(delta: float) -> void:
 			ps["acc"] = float(ps["acc"]) + hv * delta
 			if float(ps["acc"]) >= STEP_STRIDE:
 				ps["acc"] = 0.0
-				_air_play("plat_step", p, _step_mat() * 4 + _rng.randi() % 4)
+				_air_play("plat_step", p, _step_mat() * 4 + _rr_next(4, "plat_step:%d" % int(pv)))
 		else:
 			ps["acc"] = minf(float(ps["acc"]), STEP_STRIDE * 0.6)   # first step comes soon after stepping up
 		if _jump_api and _land_api:
@@ -3031,6 +3088,33 @@ func _duck(stream: AudioStream, amount_db: float = DUCK_DB) -> void:
 	_duck_reqs.append([amount_db, until])
 
 
+## Duck request with an explicit hold (s) instead of the stream length.
+func _duck_for(amount_db: float, hold: float) -> void:
+	var until := Time.get_ticks_msec() / 1000.0 + hold
+	for r in _duck_reqs:
+		if is_equal_approx(float(r[0]), amount_db):
+			r[1] = maxf(float(r[1]), until)
+			return
+	_duck_reqs.append([amount_db, until])
+
+
+func _tell_duck() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	while not _tell_times.is_empty() and now - float(_tell_times[0]) > TELL_SPAM_WIN:
+		_tell_times.pop_front()
+	_tell_times.append(now)
+	var k := 0.5 if _tell_times.size() >= TELL_SPAM_N else 1.0
+	_tell_until = maxf(_tell_until, now + TELL_HOLD)
+	_duck_for(TELL_MUSIC_DB * k, TELL_HOLD)
+
+
+## Carpet = repeated background voices: shots, hits, steps (never tier-3 feedback/tells).
+func _is_carpet(key: String) -> bool:
+	if _tier(key) >= 3:
+		return false
+	return key == "shot" or key.ends_with("_shot") or key == "hit" or key.ends_with("_hit") or key.ends_with("_step") or _tier(key) == 1
+
+
 ## Stinger duck envelope (music + ambience): deepest live request, one-pole attack/release.
 func _update_duck(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
@@ -3045,6 +3129,10 @@ func _update_duck(delta: float) -> void:
 	target *= 1.0 - STINGER_DENSITY_SCALE * clampf(-_dyn_duck_db / DYN_DUCK_MAX_DB, 0.0, 1.0)
 	var tc := DUCK_ATTACK if target < _duck_db else DUCK_RELEASE
 	_duck_db += (target - _duck_db) * clampf(delta / tc, 0.0, 1.0)
+	var tt := 1.0 if now < _tell_until else 0.0
+	if _tell_times.size() >= TELL_SPAM_N:
+		tt *= 0.5
+	_tell_x += (tt - _tell_x) * clampf(delta / (TELL_ATTACK if tt > _tell_x else TELL_RELEASE), 0.0, 1.0)
 	if absf(_duck_db) < 0.01 and target == 0.0:
 		_duck_db = 0.0
 
@@ -4824,6 +4912,10 @@ func _update_dyn_duck(delta: float) -> void:
 	target = minf(target, -DYN_DUCK_MAX_DB * clampf((voices - 6) / 12.0, 0.0, 1.0))
 	var tc2 := DYN_DUCK_ATTACK if target < _dyn_duck_db else DYN_DUCK_RELEASE
 	_dyn_duck_db += (target - _dyn_duck_db) * clampf(delta / tc2, 0.0, 1.0)
+	var cx := clampf(float(voices - 10) / 8.0, 0.0, 1.0)
+	if _sfx_env > 0.0:
+		cx = maxf(cx, clampf((linear_to_db(_sfx_env) - CHAOS_ENV_FROM_DB) / (CHAOS_ENV_FULL_DB - CHAOS_ENV_FROM_DB), 0.0, 1.0))
+	_chaos_x += (cx - _chaos_x) * clampf(delta / (DYN_DUCK_ATTACK if cx > _chaos_x else DYN_DUCK_RELEASE), 0.0, 1.0)
 
 
 ## would _interval_ok pass? (no side effect)
