@@ -1035,11 +1035,27 @@ static func animate_pickup(model: Node3D, t: float) -> void:
 	if is_instance_valid(l):
 		l.light_energy = 1.7 + 1.0 * pulse
 
+## Perf: Mesh + Material pro Farbe teilen (4P x 7-10 Schrot pro Hicks -> sonst je Kugel neues Mesh/Material)
+static var _bullet_res := {}
 static func bullet(color: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = "BulletModel"
-	var mi := sphere(root, "Ball", 0.15, Vector3(0, 0.5, 0), mat(color.lightened(0.3), 0.2, 2.0))
+	var key := color.to_html()
+	if not _bullet_res.has(key):
+		var sm := SphereMesh.new()
+		sm.radius = 0.15
+		sm.height = 0.3
+		sm.radial_segments = 10
+		sm.rings = 5
+		_bullet_res[key] = [sm, mat(color.lightened(0.3), 0.2, 2.0)]
+	var res: Array = _bullet_res[key]
+	var mi := MeshInstance3D.new()
+	mi.name = "Ball"
+	if not _HL: mi.mesh = res[0]
+	mi.material_override = res[1]
+	mi.position = Vector3(0, 0.5, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 	return root
 
 ## Arena: Schachbrett-Boden, Wand-Bande, Licht, Environment. size in Metern (x, z), zentriert um 0
