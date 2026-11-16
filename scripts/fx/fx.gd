@@ -627,6 +627,8 @@ static func _poly(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
 		area += a.x * b.y - b.x * a.y
 	if absf(area) < 0.5:
 		return
+	if Geometry2D.triangulate_polygon(pts).is_empty():
+		return
 	ci.draw_colored_polygon(pts, c)
 
 func _outline_circle(ci: CanvasItem, p: Vector2, r: float, c: Color) -> void:
