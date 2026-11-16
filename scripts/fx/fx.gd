@@ -1484,6 +1484,67 @@ func _pad_vis_tick() -> void:
 		FxModels.animate_jump_pad(vis, _time)
 		i += 1
 
+var _tier2_vis: Array = []
+
+func _hook_tier2_markers() -> void:
+	var gm = get_tree().get_first_node_in_group("game")
+	if not is_instance_valid(gm) or not ("platforms" in gm):
+		return
+	var arr = gm.get("platforms")
+	if not (arr is Array):
+		return
+	for pl in arr:
+		_maybe_dress_tier2(pl)
+
+func _maybe_dress_tier2(pl) -> void:
+	if not (pl is Dictionary):
+		return
+	var n = pl.get("node")
+	if not is_instance_valid(n) or not (n is Node3D):
+		return
+	var tier := 0
+	if pl.has("tier"):
+		tier = int(pl["tier"])
+	elif n.has_meta("tier"):
+		tier = int(n.get_meta("tier"))
+	if tier != 2:
+		return
+	if n.has_meta("fx_tier2_mark") and bool(n.get_meta("fx_tier2_mark")):
+		return
+	var existing = n.get_node_or_null("Tier2Mark")
+	if is_instance_valid(existing) and existing is Node3D:
+		n.set_meta("fx_tier2_mark", true)
+		_tier2_vis.append(existing)
+		return
+	var size := Vector3(3.5, 1.6, 2.5)
+	if n.has_meta("size"):
+		size = n.get_meta("size")
+	var base := 0.0
+	if n.has_meta("base"):
+		base = float(n.get_meta("base"))
+	else:
+		base = (n as Node3D).global_position.y
+	var axis := Vector2(0, 1)
+	if pl.has("axis") and pl["axis"] is Vector2:
+		axis = pl["axis"]
+	var theme := "kueche"
+	if n.has_meta("theme"):
+		theme = str(n.get_meta("theme"))
+	var vis := FxModels.tier2_mark(size, base, axis, theme)
+	n.add_child(vis)
+	n.set_meta("fx_tier2_mark", true)
+	_tier2_vis.append(vis)
+
+func _tier2_vis_tick() -> void:
+	var i := 0
+	while i < _tier2_vis.size():
+		var vis = _tier2_vis[i]
+		if not is_instance_valid(vis) or not (vis is Node3D):
+			_tier2_vis.remove_at(i)
+			continue
+		FxModels.animate_tier2_mark(vis, _time)
+		i += 1
+
 func _hook_high_picks() -> void:
 	for pk in get_tree().get_nodes_in_group("pickups"):
 		if not is_instance_valid(pk) or not (pk is Node3D):
@@ -1876,6 +1937,7 @@ func _physics_process(delta: float) -> void:
 	_theme_tick(delta)
 	_jump_juice_tick(delta)
 	_pad_vis_tick()
+	_tier2_vis_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
@@ -1902,6 +1964,7 @@ func _physics_process(delta: float) -> void:
 			blob_shadow(p)
 	_ensure_plat_reg()
 	_hook_jump_pads()
+	_hook_tier2_markers()
 	_hook_high_picks()
 	var gm := get_tree().get_first_node_in_group("game")
 	if gm and gm.has_signal("perk_chosen") and not gm.is_connected("perk_chosen", _on_perk_chosen):

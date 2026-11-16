@@ -11,6 +11,7 @@ const OL_CHAR := 0.035    # Spieler, Gegner, Minibosse
 const OL_PICK := 0.03     # Pickups, Geschosse, Kleinkram
 const OL_PROP := 0.035    # Arena-Props, Deckung, Buden
 const OL_BOSS := 0.055    # Bosse (Mesh-Skalierung > 2)
+const TIER2 := Color(0.32, 0.92, 1.0)  # Ebene-2-Marker, themenunabhaengig lesbar
 
 static func mat(c: Color, rough := 0.6, emit := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -4289,3 +4290,139 @@ static func animate_knoedel(model: Node3D, st: int, k: float, t: float) -> void:
 			if is_instance_valid(eye) and eye is Node3D:
 				var squint := 0.55 if st == 1 else (1.15 if st == 2 else 1.0)
 				(eye as Node3D).scale.y = squint
+
+## Hoehen-Marker fuer Ebene 2: Eckpfosten, leuchtende Kante, Boden-Schatten/Falllinien,
+## Absprung-Markierung auf Ebene 1. Origin = Plattform-Node (y = parent.top / base).
+static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String = "kueche") -> Node3D:
+	var root := Node3D.new()
+	root.name = "Tier2Mark"
+	var pal: Dictionary = _plat_cols(theme)
+	var col: Color = TIER2.lerp(pal["edge"] as Color, 0.16)
+	var glow: Material = mat(col, 0.25, 2.6)
+	var ink: Material = toon(INK)
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var deck := size.y
+	var ew := 0.1
+	box(root, "T2EdgeN", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, hz + 0.04), glow)
+	box(root, "T2EdgeS", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, -hz - 0.04), glow)
+	box(root, "T2EdgeE", Vector3(ew, 0.07, size.z + 0.22), Vector3(hx + 0.04, deck + 0.06, 0), glow)
+	box(root, "T2EdgeW", Vector3(ew, 0.07, size.z + 0.22), Vector3(-hx - 0.04, deck + 0.06, 0), glow)
+	var i := 0
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			i += 1
+			var cx := sx * (hx - 0.08)
+			var cz := sz * (hz - 0.08)
+			var post := Node3D.new()
+			post.name = "Post%d" % i
+			post.position = Vector3(cx, deck, cz)
+			root.add_child(post)
+			box(post, "Pole", Vector3(0.09, 0.85, 0.09), Vector3(0, 0.42, 0), ink)
+			var strip := box(post, "Strip", Vector3(0.05, 0.78, 0.05), Vector3(sx * 0.05, 0.44, sz * 0.05), glow)
+			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var cap := cyl(post, "Cap", 0.07, 0.07, 0.08, Vector3(0, 0.88, 0), glow)
+			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var side_h := maxf(deck - 0.1, 0.2)
+			var side := box(root, "Down%d" % i, Vector3(0.05, side_h, 0.05), Vector3(sx * (hx + 0.02), deck - side_h * 0.5, sz * (hz + 0.02)), glow)
+			side.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var floor_y := 0.03 - base
+			var line_h := maxf(base + deck - 0.05, 0.25)
+			var lm := mat(Color(col.r, col.g, col.b, 0.42), 0.5, 1.4)
+			var line := cyl(root, "Drop%d" % i, 0.025, 0.025, line_h, Vector3(sx * hx, floor_y + line_h * 0.5, sz * hz), lm)
+			line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shad_y := 0.025 - base
+	_drop_shadow(root, Vector2(size.x + 0.9, size.z + 0.9), Vector3(0, shad_y, 0), 0.34)
+	var foot := MeshInstance3D.new()
+	foot.name = "FloorPrint"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size.x + 0.18, size.z + 0.18)
+	qm.orientation = PlaneMesh.FACE_Y
+	if not _HL:
+		foot.mesh = qm
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(col.r, col.g, col.b, 0.22)
+	fm.disable_receive_shadows = true
+	foot.material_override = fm
+	foot.position = Vector3(0, shad_y + 0.012, 0)
+	foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(foot)
+	var ax := axis
+	if ax.length() < 0.1:
+		ax = Vector2(0, 1)
+	ax = ax.normalized()
+	var sign := Node3D.new()
+	sign.name = "Sign"
+	sign.position = Vector3(ax.x * (hx + 0.2), deck - 0.18, ax.y * (hz + 0.2))
+	sign.rotation.y = atan2(ax.x, ax.y)
+	root.add_child(sign)
+	box(sign, "Board", Vector3(0.72, 0.56, 0.06), Vector3.ZERO, toon(Color(0.12, 0.16, 0.2)))
+	box(sign, "Hang", Vector3(0.05, 0.22, 0.05), Vector3(0, 0.36, 0), ink)
+	box(sign, "Bar", Vector3(0.55, 0.05, 0.05), Vector3(0, 0.46, 0), ink)
+	var c1 := box(sign, "ChevL", Vector3(0.28, 0.07, 0.07), Vector3(-0.08, 0.1, 0.045), glow)
+	c1.rotation.z = 0.7
+	var c2 := box(sign, "ChevR", Vector3(0.28, 0.07, 0.07), Vector3(0.08, 0.1, 0.045), glow)
+	c2.rotation.z = -0.7
+	var lab := Label3D.new()
+	lab.name = "Num"
+	lab.text = "2"
+	lab.font_size = 64
+	lab.outline_size = 16
+	lab.outline_modulate = INK
+	lab.modulate = col
+	lab.pixel_size = 0.006
+	lab.position = Vector3(0, -0.14, 0.04)
+	sign.add_child(lab)
+	var mark := Node3D.new()
+	mark.name = "JumpFrom"
+	mark.position = Vector3(ax.x * (hx + 0.58), 0.04, ax.y * (hz + 0.58))
+	# local +Z = +axis, Pfeil entlang -Z zeigt auf die Plattform
+	mark.rotation.y = atan2(-ax.x, ax.y)
+	root.add_child(mark)
+	var disc := cyl(mark, "Disc", 0.44, 0.44, 0.04, Vector3(0, 0.02, 0), mat(col, 0.3, 2.0))
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shaft := box(mark, "Shaft", Vector3(0.14, 0.05, 0.45), Vector3(0, 0.05, -0.12), glow)
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hl := box(mark, "HeadL", Vector3(0.12, 0.05, 0.32), Vector3(-0.12, 0.05, -0.4), glow)
+	hl.rotation.y = 0.55
+	hl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hr := box(mark, "HeadR", Vector3(0.12, 0.05, 0.32), Vector3(0.12, 0.05, -0.4), glow)
+	hr.rotation.y = -0.55
+	hr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _HL:
+		var lamp := OmniLight3D.new()
+		lamp.name = "T2Light"
+		lamp.light_color = col
+		lamp.light_energy = 1.35
+		lamp.omni_range = 6.0
+		lamp.position = Vector3(0, deck + 0.7, 0)
+		lamp.shadow_enabled = false
+		root.add_child(lamp)
+	# force: Namen fuer Animation behalten
+	outline(root, OL_PROP, INK, true)
+	return root
+
+static func animate_tier2_mark(model: Node3D, t: float) -> void:
+	if not is_instance_valid(model):
+		return
+	var pulse := 0.5 + 0.5 * sin(t * 3.2)
+	var sign = model.get_node_or_null("Sign")
+	if is_instance_valid(sign) and sign is Node3D:
+		if not sign.has_meta("fx_base_y"):
+			sign.set_meta("fx_base_y", (sign as Node3D).position.y)
+		if sign.has_meta("fx_base_y"):
+			(sign as Node3D).position.y = float(sign.get_meta("fx_base_y")) + 0.04 * pulse
+		(sign as Node3D).rotation.z = 0.06 * sin(t * 1.6)
+	var jf = model.get_node_or_null("JumpFrom")
+	if is_instance_valid(jf) and jf is Node3D:
+		(jf as Node3D).scale = Vector3.ONE * (1.0 + 0.08 * pulse)
+	var fp = model.get_node_or_null("FloorPrint")
+	if is_instance_valid(fp) and fp is MeshInstance3D:
+		var m = (fp as MeshInstance3D).material_override
+		if m:
+			m.albedo_color.a = 0.14 + 0.12 * pulse
+	var lamp = model.get_node_or_null("T2Light")
+	if is_instance_valid(lamp) and lamp is OmniLight3D:
+		(lamp as OmniLight3D).light_energy = 1.0 + 0.55 * pulse
