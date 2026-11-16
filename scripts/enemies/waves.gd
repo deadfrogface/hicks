@@ -253,6 +253,7 @@ func _begin_wave(n: int) -> void:
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
 		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.7 + 0.08 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
+		if n > 10: count = int(round(count * 0.75))   # W11+: weniger, dafuer haertere Gegner (QA: W11 >4 min Zaeh-Stillstand)
 		wave_theme = _theme_for(n)
 		if wave_theme == "geister": count = int(round(count * 0.9))
 		for i in count:
@@ -479,13 +480,14 @@ func _spawn(kind: String, at = null) -> Node:
 	var pc := player_count()
 	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.07) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.08)
 	hp_scale *= 1.0 + (mini(wave, 20) - 10 if wave > 10 else 0) * 0.1 + maxi(0, wave - 20) * 0.05
-	if is_solo(): hp_scale *= 1.0 + maxi(0, wave - 7) * 0.2   # Solo-Ziel GO W9-11
+	if is_solo(): hp_scale *= 1.0 + clampi(wave - 7, 0, 4) * 0.2   # Solo-Ziel GO W9-11; ab W11 kein Extra-Zuwachs (sonst Zaeh-Stillstand)
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		var dw := mini(wave, 20) + int(maxi(0, wave - 20) * 0.3)   # Endlos: Schaden waechst ab W20 langsamer
 		e.contact_damage *= (1.0 + maxi(0, dw - 3) * 0.1 + maxi(0, dw - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
+		if wave > 10: e.contact_damage *= 1.0 + mini(wave - 10, 5) * 0.06   # W11-15: Druck ueber Schaden statt HP
 		if kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"]: e.max_hp *= 0.6 if is_solo() else 1.0
 		# Elite ab Welle 6: groesser, zaeher, haerter
 		if not kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
