@@ -810,6 +810,7 @@ var _land_v := -1
 var _force_v := -1              # stomp / plat_step variant for the next play()
 var _stomp_t := {}              # pid -> time of last stomp (swallows the landed() thud of the same touch-down)
 var _pst := {}                  # pid -> {"y": last y, "acc": step distance}
+const STOMP_H := [2.7, 4.0]     # every landing >= 1.2 m is a stomp (Core): normal jump (2.4 m) = light v0
 const STEP_STRIDE := 1.7        # m per platform step (SPEED 8 -> ~4.7 steps/s)
 const STEP_MIN_SPEED := 1.2
 const STEP_MIN_Y := 0.3         # standing higher than this on a floor = platform / ramp / bridge
@@ -1366,7 +1367,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			var now_s := Time.get_ticks_msec() / 1000.0
 			if now_s - float(_stomp_t.get(player_id, -9.0)) < 0.2:
 				return   # same stomp from signal + direct Sfx.stomp/play call: once
-			extra_db += [-3.0, -1.0, 0.0][clampi(fv, 0, 2)]
+			extra_db += [-4.0, -1.5, 0.0][clampi(fv, 0, 2)]
 			_stomp_t[player_id] = now_s
 			if _last_land_t >= 0.0 and Time.get_ticks_msec() / 1000.0 - _last_land_t < 0.2:
 				_stop_key_voices("land")   # landed() came first: the stomp replaces that thud
@@ -1712,15 +1713,29 @@ func land(who = null, height = 1.5) -> void:
 
 
 ## Sprung-Angriff (Core): Sfx.stomp(who, fall_height_m) - or play("stomp", pos, pid), or a player signal
-## stomped(player, fall_speed) (auto-connected). < 1.5 m v0, < 3 m v1, else v2. Priority + sub budget.
+## stomped(player, fall_speed) (auto-connected). < 2.7 m v0 (normal jump, -4 dB), < 4 m v1, else v2. Priority + sub budget.
 func stomp(who = null, height = 2.0) -> void:
 	var h: float = float(height) if (height is float or height is int) else 2.0
-	_air_play("stomp", who, 0 if h < 1.5 else (1 if h < 3.0 else 2))
+	_air_play("stomp", who, 0 if h < STOMP_H[0] else (1 if h < STOMP_H[1] else 2))
 
 
 func _on_stomped(player = null, fall_speed = 0.0) -> void:
 	var v: float = absf(float(fall_speed)) if (fall_speed is float or fall_speed is int) else 0.0
-	stomp(player if is_instance_valid(player) else null, v * v / (2.0 * LAND_GRAVITY) if v > 0.0 else 2.0)
+	var h := v * v / (2.0 * LAND_GRAVITY) if v > 0.0 else 2.0
+	if is_instance_valid(player):
+		var fh = player.get("last_fall_h")
+		if fh is float or fh is int:
+			h = float(fh)
+	stomp(player if is_instance_valid(player) else null, h)
+
+
+func _stomp_min_h(player) -> float:
+	var sc = player.get_script()
+	if sc is Script:
+		var m: Dictionary = (sc as Script).get_script_constant_map()
+		if m.has("STOMP_MIN_H"):
+			return float(m["STOMP_MIN_H"])
+	return 1.2
 
 
 ## arena family -> step material: 0 wood (nachtmarkt), 1 metal (kueche), 2 ice (eisdiele)
@@ -1758,6 +1773,12 @@ func _on_jumped(player = null) -> void:
 func _on_landed(player = null, fall_speed = 0.0) -> void:
 	var v: float = absf(float(fall_speed)) if (fall_speed is float or fall_speed is int) else 0.0
 	var h := v * v / (2.0 * LAND_GRAVITY)   # impact speed -> equivalent drop height
+	if is_instance_valid(player) and player.has_signal("stomped"):
+		var fh = player.get("last_fall_h")   # player.gd sets it right before landed(); >= STOMP_MIN_H -> stomped() follows
+		if fh is float or fh is int:
+			h = float(fh)
+			if h >= _stomp_min_h(player):
+				return   # the stomp hit replaces the landing thud
 	if h < LAND_AUTO_MIN_H:
 		return   # hiccup hops / tiny steps stay silent
 	_air_play("land", player if is_instance_valid(player) else null, 0 if h < LAND_H[0] else (1 if h < LAND_H[1] else 2))
