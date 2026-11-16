@@ -2457,6 +2457,7 @@ func _physics_process(delta: float) -> void:
 	_jump_juice_tick(delta)
 	_pad_vis_tick()
 	_tier2_vis_tick()
+	_elite_tick()
 	_fall_cache_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
@@ -4303,3 +4304,383 @@ func _register_plat(rect: Rect2, top: float, ramp: Rect2, edge: Vector2, axis: V
 	var arr = gm.get("platforms")
 	if arr is Array:
 		arr.append({"rect": rect, "top": top, "ramp": ramp, "edge": edge, "axis": axis, "run": run, "node": node})
+
+# ---------------- Welt-Eliten (world_elite.gd, Gegner) ----------------
+## Hooks: world_elite_mark(host, kind, color) ersetzt deren Fallback-Krone; elite_<kind>_tell(host, d) / elite_<kind>(pos, d)
+## kommen ZUSAETZLICH zu deren Hazard-Marker + pop_text/ring/burst. d = {"dir": Vector3, "targets": Array[Vector3], "t": Ansagezeit}.
+## Eigene Visuals haengen an _fx_parent (nicht an Gegner-Markern, nicht in "hazards") und raeumen sich pro Tick selbst auf:
+## Ansage endet, sobald Wirt/Elite weg ist oder elite.state != 1 (Akt, Abbruch, Boss-Phasenwechsel).
+const ELITE_ICE := Color(0.55, 0.9, 1.0)
+var _elite_tells: Array = []   # [vis, host, elite, kind, t0, dur]
+var _elite_marks: Array = []   # [crown, ring, host]
+var _elite_mesh := {}
+
+func _elite_unshaded(c: Color, add := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if add:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = c
+	m.disable_receive_shadows = true
+	m.render_priority = 1
+	return m
+
+func _elite_mi(parent: Node3D, nm: String, key: String, m: Material) -> MeshInstance3D:
+	if not _elite_mesh.has(key):
+		var mesh: Mesh = null
+		match key:
+			"torus":
+				var t := TorusMesh.new()
+				t.inner_radius = 0.9
+				t.outer_radius = 1.0
+				t.rings = 40
+				t.ring_segments = 4
+				mesh = t
+			"torus_fat":
+				var t2 := TorusMesh.new()
+				t2.inner_radius = 0.84
+				t2.outer_radius = 1.06
+				t2.rings = 40
+				t2.ring_segments = 4
+				mesh = t2
+			"disc":
+				var c := CylinderMesh.new()
+				c.top_radius = 1.0
+				c.bottom_radius = 1.0
+				c.height = 0.02
+				c.radial_segments = 32
+				c.rings = 1
+				mesh = c
+			_:
+				var b := BoxMesh.new()
+				b.size = Vector3.ONE
+				mesh = b
+		_elite_mesh[key] = mesh
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	if not FxModels._HL:
+		mi.mesh = _elite_mesh[key]
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+func _elite_of(host) -> Node:
+	if not is_instance_valid(host) or not (host is Node):
+		return null
+	for c in (host as Node).get_children():
+		if c.has_method("steer") and c.get("state") != null and c.get("kind") != null:
+			return c
+	return null
+
+## Dauer-Kennzeichen: Krone in Weltfarbe + Emblem (Nudelholz/Boeller/Eiskristall) + Bodenreif am Wirt.
+func world_elite_mark(host, kind: String = "walze", color: Color = Color.WHITE) -> void:
+	if not is_instance_valid(host) or not (host is Node3D):
+		return
+	var h := host as Node3D
+	var vis = h.get("visual")
+	var anchor: Node3D = vis as Node3D if vis is Node3D and is_instance_valid(vis) else h
+	if anchor.get_node_or_null("FxEliteCrown") != null:
+		return
+	var r := 0.7
+	var rr = h.get("radius")
+	if rr is float or rr is int:
+		r = float(rr)
+	var crown := Node3D.new()
+	crown.name = "FxEliteCrown"
+	crown.position = Vector3(0, r * 2.0 + 0.5, 0)
+	crown.scale = Vector3.ONE * 1.3
+	var gold := FxModels.mat(color.lerp(Color(1, 0.85, 0.3), 0.35), 0.35, 1.2)
+	var band := FxModels.cyl(crown, "Band", 0.38, 0.34, 0.16, Vector3.ZERO, gold)
+	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 5:
+		var a := float(i) * TAU / 5.0
+		var sp := FxModels.cyl(crown, "Spike%d" % i, 0.0, 0.09, 0.26, Vector3(cos(a) * 0.32, 0.2, sin(a) * 0.32), gold)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var em := FxModels.mat(color, 0.3, 2.2)
+	match kind:
+		"walze":
+			var pin := FxModels.cyl(crown, "Pin", 0.08, 0.08, 0.62, Vector3(0, 0.3, 0), FxModels.mat(Color(0.85, 0.62, 0.38), 0.7))
+			pin.rotation.z = PI / 2
+			for sx: float in [-1.0, 1.0]:
+				var hd := FxModels.cyl(crown, "Grip", 0.035, 0.035, 0.16, Vector3(sx * 0.38, 0.3, 0), em)
+				hd.rotation.z = PI / 2
+		"boeller":
+			FxModels.cyl(crown, "Cracker", 0.09, 0.09, 0.3, Vector3(0, 0.34, 0), em)
+			FxModels.cyl(crown, "Fuse", 0.015, 0.015, 0.14, Vector3(0.03, 0.55, 0), FxModels.mat(Color(0.2, 0.15, 0.1)))
+			FxModels.sphere(crown, "Spark", 0.05, Vector3(0.04, 0.63, 0), FxModels.mat(Color(1, 0.9, 0.4), 0.2, 3.0))
+		_:
+			for k in 3:
+				var bar := FxModels.box(crown, "Ice%d" % k, Vector3(0.06, 0.42, 0.06), Vector3(0, 0.36, 0), em)
+				bar.rotation.z = float(k) * PI / 3.0
+	FxModels.outline(crown, FxModels.OL_CHAR, FxModels.INK, true)
+	anchor.add_child(crown)
+	var ring := Node3D.new()
+	ring.name = "FxEliteRing"
+	ring.position = Vector3(0, 0.05, 0)
+	h.add_child(ring)
+	var ink := _elite_mi(ring, "Under", "torus_fat", _elite_unshaded(Color(FxModels.INK, 0.55)))
+	ink.scale = Vector3(r + 0.35, 1.0, r + 0.35)
+	var rim := _elite_mi(ring, "Rim", "torus", _elite_unshaded(Color(color, 0.85)))
+	rim.scale = Vector3(r + 0.35, 1.0, r + 0.35)
+	_elite_marks.append([crown, ring, h])
+
+## ---- Ansagen ----
+func elite_walze_tell(host, d = {}) -> void:
+	_elite_tell(host, "walze", d)
+func elite_boeller_tell(host, d = {}) -> void:
+	_elite_tell(host, "boeller", d)
+func elite_frost_tell(host, d = {}) -> void:
+	_elite_tell(host, "frost", d)
+
+func _elite_tell(host, kind: String, d) -> void:
+	if FxModels._HL or not is_instance_valid(host) or not (host is Node3D):
+		return
+	var dd: Dictionary = d if d is Dictionary else {}
+	var h := host as Node3D
+	var dur := float(dd.get("t", 0.8))
+	var col: Color = Color(1.0, 0.25, 0.15) if kind == "walze" else (Color(1.0, 0.6, 0.1) if kind == "boeller" else ELITE_ICE)
+	var root := Node3D.new()
+	root.name = "FxEliteTell"
+	_fx_parent().add_child(root)
+	var hp := h.global_position
+	root.global_position = Vector3(hp.x, hp.y + 0.07, hp.z)
+	match kind:
+		"walze":
+			var dir: Vector3 = dd.get("dir", Vector3.FORWARD)
+			dir.y = 0.0
+			if dir.length() < 0.01:
+				dir = Vector3.FORWARD
+			var ln := 16.0 * 0.45 + 0.8
+			var lane := Node3D.new()
+			lane.name = "Lane"
+			root.add_child(lane)
+			lane.look_at(lane.global_position + dir.normalized(), Vector3.UP)
+			var und := _elite_mi(lane, "Under", "box", _elite_unshaded(Color(FxModels.INK, 0.5)))
+			und.scale = Vector3(1.6, 0.01, ln + 0.2)
+			und.position = Vector3(0, -0.01, -ln * 0.5)
+			for sx: float in [-1.0, 1.0]:
+				var rail := _elite_mi(lane, "Rail", "box", _elite_unshaded(Color(col.lightened(0.2), 0.95)))
+				rail.scale = Vector3(0.12, 0.02, ln)
+				rail.position = Vector3(sx * 0.68, 0.01, -ln * 0.5)
+			var fill := _elite_mi(lane, "Fill", "box", _elite_unshaded(Color(col, 0.6)))
+			fill.scale = Vector3(1.24, 0.015, 0.01)
+			for k in 3:
+				for sx2: float in [-1.0, 1.0]:
+					var ch := _elite_mi(lane, "Chev", "box", _elite_unshaded(Color(1, 0.95, 0.85, 0.9)))
+					ch.scale = Vector3(0.1, 0.02, 0.55)
+					ch.position = Vector3(sx2 * 0.2, 0.02, -ln * (0.3 + 0.25 * k))
+					ch.rotation.y = -sx2 * 0.7
+			root.set_meta("fx_len", ln)
+		"boeller":
+			var tg = dd.get("targets", [])
+			if tg is Array:
+				for i in (tg as Array).size():
+					var tp = tg[i]
+					if not (tp is Vector3):
+						continue
+					var mk := Node3D.new()
+					mk.name = "Bomb%d" % i
+					root.add_child(mk)
+					mk.global_position = (tp as Vector3) + Vector3.UP * 0.07
+					_elite_ring_marker(mk, 1.7, col)
+		_:
+			_elite_ring_marker(root, 3.4, col)
+	_elite_tells.append([root, h, _elite_of(h), kind, _time, maxf(dur, 0.1)])
+
+## Hoher Kontrast: dunkler Unterring + heller Rand + wachsende Fuellung (Countdown bis Ausloesung)
+func _elite_ring_marker(parent: Node3D, r: float, col: Color) -> void:
+	var und := _elite_mi(parent, "Under", "torus_fat", _elite_unshaded(Color(FxModels.INK, 0.6)))
+	und.scale = Vector3(r, 1.0, r)
+	var edge := _elite_mi(parent, "Edge", "torus", _elite_unshaded(Color(col.lightened(0.25), 0.95)))
+	edge.scale = Vector3(r, 1.4, r)
+	var fill := _elite_mi(parent, "Fill", "disc", _elite_unshaded(Color(col, 0.5)))
+	fill.scale = Vector3(0.05, 1.0, 0.05)
+	parent.set_meta("fx_r", r)
+
+func _elite_tick() -> void:
+	if _elite_tells.is_empty() and _elite_marks.is_empty():
+		return
+	var i := 0
+	while i < _elite_tells.size():
+		var row: Array = _elite_tells[i]
+		var vis = row[0]
+		var h = row[1]
+		var el = row[2]
+		var k := (_time - float(row[4])) / float(row[5])
+		var alive: bool = is_instance_valid(vis) and is_instance_valid(h) and (h as Node).is_inside_tree() and h.get("dead") != true
+		if alive and el != null:
+			alive = is_instance_valid(el) and el.get("state") == 1
+		if not alive or k > 1.15:
+			if is_instance_valid(vis):
+				(vis as Node).queue_free()
+			_elite_tells.remove_at(i)
+			continue
+		_elite_tell_upd(vis as Node3D, h as Node3D, str(row[3]), clampf(k, 0.0, 1.0))
+		i += 1
+	var j := 0
+	while j < _elite_marks.size():
+		var mr: Array = _elite_marks[j]
+		if not is_instance_valid(mr[0]) or not is_instance_valid(mr[2]):
+			if is_instance_valid(mr[1]):
+				(mr[1] as Node).queue_free()
+			_elite_marks.remove_at(j)
+			continue
+		var cr := mr[0] as Node3D
+		cr.rotation.y = _time * 1.6
+		var hv = (mr[2] as Node).get("dead")
+		if hv == true and is_instance_valid(mr[1]):
+			(mr[1] as Node3D).visible = false
+		j += 1
+
+func _elite_tell_upd(vis: Node3D, h: Node3D, kind: String, k: float) -> void:
+	var blink := 0.6 + 0.4 * absf(sin(k * (8.0 + 22.0 * k)))
+	if kind == "walze":
+		var lane := vis.get_node_or_null("Lane") as Node3D
+		if lane == null:
+			return
+		var ln := float(vis.get_meta("fx_len", 8.0))
+		var fill := lane.get_node_or_null("Fill") as MeshInstance3D
+		if fill:
+			fill.scale.z = maxf(0.01, ln * k)
+			fill.position = Vector3(0, 0.005, -ln * k * 0.5)
+		for c in lane.get_children():
+			if String(c.name).begins_with("Rail") and c is MeshInstance3D:
+				((c as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.a = blink
+		return
+	if kind == "frost":
+		var hp := h.global_position
+		vis.global_position = Vector3(hp.x, vis.global_position.y, hp.z)
+	var holders: Array = [vis] if vis.has_meta("fx_r") else vis.get_children()
+	for hd in holders:
+		var hn := hd as Node3D
+		if hn == null:
+			continue
+		var r := float(hn.get_meta("fx_r", 1.0))
+		var f := hn.get_node_or_null("Fill") as MeshInstance3D
+		if f:
+			var s := maxf(0.05, r * k)
+			f.scale = Vector3(s, 1.0, s)
+			(f.material_override as StandardMaterial3D).albedo_color.a = 0.35 + 0.3 * k
+		var e := hn.get_node_or_null("Edge") as MeshInstance3D
+		if e:
+			(e.material_override as StandardMaterial3D).albedo_color.a = blink
+
+## ---- Aktionen ----
+func elite_walze(pos: Vector3, d = {}) -> void:
+	if FxModels._HL:
+		return
+	var dd: Dictionary = d if d is Dictionary else {}
+	var dir: Vector3 = dd.get("dir", Vector3.FORWARD)
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		dir = Vector3.FORWARD
+	dir = dir.normalized()
+	var col := Color(1.0, 0.25, 0.15)
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1, 0.85, 0.7, 0.9), 1.9, 0.25))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 12, 0.9, true))
+	# Staubschleppe entlang des Sturmlaufs (1 Emitter, folgt per Tween), Aufprall am Ende
+	var p := CPUParticles3D.new()
+	p.name = "FxWalzeTrail"
+	p.amount = 12 if FxBurst3D.lite() else 22
+	p.lifetime = 0.55
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.gravity = Vector3(0, 1.2, 0)
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 2.0
+	if not FxModels._HL: p.mesh = FxBurst3D._mesh(true, 0.7)
+	p.scale_amount_curve = FxBurst3D._curve(true)
+	p.color_ramp = FxBurst3D._grad(Color(0.78, 0.66, 0.5, 0.85))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.set_meta("fx_budgeted", true)
+	par.add_child(p)
+	p.global_position = pos + Vector3.UP * 0.3
+	var end := pos + dir * (16.0 * 0.45)
+	var tw := p.create_tween()
+	tw.tween_property(p, "global_position", end + Vector3.UP * 0.3, 0.45)
+	tw.tween_callback(_walze_impact.bind(p, end, col))
+	tw.tween_interval(0.7)
+	tw.tween_callback(p.queue_free)
+
+func _walze_impact(p, end: Vector3, col: Color) -> void:
+	if is_instance_valid(p) and p is CPUParticles3D:
+		(p as CPUParticles3D).emitting = false
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(end + Vector3.UP * 0.08, Color(col, 0.9), 2.2, 0.3))
+	par.add_child(FxBurst3D.make(end + Vector3.UP * 0.2, Color(0.8, 0.68, 0.5), 14, 1.1, true))
+	_hit_sparks(end + Vector3.UP * 0.6)
+	shake(0.15)
+
+func elite_boeller(pos: Vector3, d = {}) -> void:
+	if FxModels._HL:
+		return
+	var dd: Dictionary = d if d is Dictionary else {}
+	var tg = dd.get("targets", [])
+	if not (tg is Array):
+		return
+	var par := _fx_parent()
+	for tp in tg:
+		if not (tp is Vector3):
+			continue
+		var at := tp as Vector3
+		par.add_child(FxBurst3D.make(at + Vector3.UP * 0.4, Color(1.0, 0.55, 0.1), 24, 1.1, false))
+		par.add_child(FxBurst3D.make(at + Vector3.UP * 0.5, Color(1.0, 0.95, 0.4), 10, 1.4, false))
+		par.add_child(FxBurst3D.make(at + Vector3.UP * 0.3, Color(0.3, 0.27, 0.3, 0.8), 8, 0.8, true))
+		par.add_child(FxBurst3D.flash_light(at, Color(1.0, 0.6, 0.2), 4.5))
+		_scorch(at, 1.5)
+
+func _scorch(at: Vector3, r: float) -> void:
+	var sc := Node3D.new()
+	sc.name = "FxScorch"
+	_fx_parent().add_child(sc)
+	sc.global_position = at + Vector3.UP * 0.035
+	var m := _elite_unshaded(Color(0.08, 0.05, 0.05, 0.45))
+	var mi := _elite_mi(sc, "Disc", "disc", m)
+	mi.scale = Vector3(r, 1.0, r)
+	var tw := sc.create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, 1.4).set_delay(0.6)
+	tw.tween_callback(sc.queue_free)
+
+func elite_frost(pos: Vector3, d = {}) -> void:
+	if FxModels._HL:
+		return
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.4, Color(0.85, 0.97, 1.0), 16, 1.2, false))
+	var holder := Node3D.new()
+	holder.name = "FxFrostNova"
+	par.add_child(holder)
+	holder.global_position = pos + Vector3.UP * 0.05
+	var frost := _elite_unshaded(Color(0.8, 0.95, 1.0, 0.55))
+	var disc := _elite_mi(holder, "Frost", "disc", frost)
+	disc.scale = Vector3(0.5, 1.0, 0.5)
+	var shard_m := FxModels.mat(Color(0.75, 0.93, 1.0), 0.1, 0.9)
+	var n := 7 if FxBurst3D.lite() else 10
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(disc, "scale", Vector3(3.4, 1.0, 3.4), 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(frost, "albedo_color:a", 0.0, 0.7).set_delay(0.35)
+	for i in n:
+		var a := float(i) * TAU / float(n) + randf_range(-0.15, 0.15)
+		var sh := MeshInstance3D.new()
+		sh.name = "Shard%d" % i
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.13
+		cm.height = randf_range(0.5, 0.85)
+		cm.radial_segments = 4
+		cm.rings = 1
+		if not FxModels._HL:
+			sh.mesh = cm
+		sh.material_override = shard_m
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(sh)
+		var out := Vector3(cos(a), 0, sin(a))
+		sh.position = out * 0.4
+		sh.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)
+		sh.scale = Vector3.ONE * 0.2
+		tw.tween_property(sh, "position", out * randf_range(2.2, 3.2) + Vector3.UP * 0.2, 0.25).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sh, "scale", Vector3.ONE, 0.18)
+		tw.tween_property(sh, "scale", Vector3.ZERO, 0.3).set_delay(0.55)
+	tw.chain().tween_callback(holder.queue_free)
