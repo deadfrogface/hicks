@@ -16,6 +16,11 @@
 #     boss stinger -10) attack 60 ms / release 0.8 s, retrigger extends hold; density duck <= 4 dB
 #     (attack 220 ms / release 1.8 s), music = min(stinger, density) floor -8 dB; ambience + 1.5 dB sidechain.
 #     Pump check: music-gain swings >= 2 dB within 1.5 s < 2/min.
+#   W11-W15 wave accents (2026-11-16, 4P bots): mb_i1/i2/i3/wv own slot, -3 dB under zh/gs theme layers.
+#     W11 run (300 s): Master med -18.1 / SFX -16.8 / Music -25.9 (p10 -27.1, dips>3 dB 1.1 %, 0 jumps) / peak -4.4
+#     W15 whale run (100 s): Master -18.9 / SFX -17.7 / Music -27.2 (1 jump>3 dB/400 ms = boss switch) / peak -4.1
+#     tells vs shot med -20.6: zapfenmoewe -16.5, eiszapfen -17, rutschkugel -18, elite -15, boss_tell -13.9
+#     Sfx._process (main thread): med 0.21 ms, p99 1.1 ms, max 5.9 ms (one-off sync build ice_s3)
 #   Mix pass 2 (4P stress W15 dauerhicks / W23 gurkenregen / W29 glaskanone / Versus, /home/box/audiotest t_mix.gd):
 #     tiers 3 hicks+feedback+tells > 2 enemy hits > 1 details; global budget 18 voices (tier 1 dropped from 12),
 #     tier 1/2 extra duck 4/3 dB at full budget; hicks density 1.5 dB/doubling.
@@ -744,6 +749,10 @@ music/mb_gs_s3               -9.3  -16.9  -20.3
 music/mb_gs_s4               -8.6  -16.6  -20.0
 music/mb_gs_s5               -8.7  -16.4  -19.8
 music/mb_gs_s6               -8.3  -16.0  -19.5
+music/mb_i1_s2               -8.2  -17.3  -20.5
+music/mb_i2_s2               -6.4  -16.0  -20.5
+music/mb_i3_s3               -5.4  -15.1  -20.3
+music/mb_wv_s3               -5.1  -12.6  -20.3
 music/versus_s0              -0.9    -10.4    -17.0
 music/versus_s1              -0.8    -10.9    -16.5
 music/versus_s2              -0.7    -10.8    -16.0

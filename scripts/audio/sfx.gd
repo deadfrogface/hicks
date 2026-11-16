@@ -465,8 +465,8 @@ const BREAK_IN := 0.9
 const BREAK_OUT := 0.45
 var _break_on := false
 var _break_x := 0.0
-## Danger -> intensity stem (same stem as chili heat): enemy density (alive / 16) + hurt/downed players
-## (e.g. 7 enemies + whole team < 35 % HP, or 16 enemies + half the team hurt).
+## Danger -> intensity stem (same stem as chili heat): enemy density (alive / 12) + hurt/downed players
+## (whole team < 35 % HP + 2 enemies, or 12 enemies + half the team hurt; density alone never).
 const DANGER_SCAN := 0.5
 var _danger := 0.0
 var _danger_t := 0.0
@@ -495,7 +495,26 @@ const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 ## newest boss wins. Kinds by script: suppenkasper -> sk (kueche), zausel -> zw + grill_master -> gm
 ## (nachtmarkt), eiskoenig -> ek (eisdiele); a boss outside its arena gets no layer.
 const MB_KINDS := {"suppenkasper.gd": "sk", "zausel.gd": "zw", "grill_master.gd": "gm", "eiskoenig.gd": "ek"}
-const MB_SLOTS := {"kueche": ["sk", "zh", "gs"], "night": ["zw", "gm", "zh", "gs"], "ice": ["ek", "zh", "gs"]}
+const MB_SLOTS := {"kueche": ["sk", "zh", "gs"], "night": ["zw", "gm", "zh", "gs"], "ice": ["ek", "zh", "gs", "i1", "i2", "i3", "wv"]}
+## Eisdiele wave accents: own sample-locked slots next to the mb/theme slot (own gain, bar-synced), so
+## W11-W15 each sound their own on top of the stage: W11 i1 glass harmonica + sleigh bells, W12 i2 pizzicato
+## + snow crunch (under the ZOMBIE-HORDE layer), W13 i3 choir + storm + tom fills (under GEISTERSTUNDE),
+## W14 Eiskoenig (ek), after he is gone / in the break wv = whale pre-roll (drone, sonar, whale call) into the
+## W15 Wasabi-whale boss. Accents rest while a mini-boss lives and in the break (breather), except the
+## pre-roll; -3 dB while a theme layer plays. Only baked stages get a slot (mb_i1_s2 ...).
+const WAVE_ACCENT := {11: "i1", 12: "i2", 13: "i3", 14: "wv"}
+const ACCENT_KINDS := ["i1", "i2", "i3", "wv"]
+const ACC_FADE_IN := 0.5
+const ACC_FADE_OUT := 0.9
+const ACC_UNDER_THEME_DB := -3.0
+var _accent := ""                 # wanted accent (scan)
+var _acc_req := "-"               # pending bar-synced request ("-" none, "" off, kind)
+var _acc_cur := ""
+var _acc_up := false
+var _acc_g := 0.0
+var _acc_mul := 1.0
+var _acc_applied := 0.0
+var _wave_mb_gone := false        # a mini-boss left during this wave (W14: pre-roll may start)
 ## Theme waves (waves.theme_wave(n, theme) / waves.wave_theme, Gegner): the same layer slot plays mb_zh_sN
 ## (ZOMBIE-HORDE: dragging toms + groan drone + grumbling bassoon) or mb_gs_sN (GEISTERSTUNDE: theremin
 ## glides + clock ticks + airy pad) while no mini boss claims it; starts on the bar after the wave stinger,
@@ -1850,6 +1869,7 @@ func _on_wave_cleared(_n = 0) -> void:
 		return
 	_break_on = true
 	_apply_wave(false)
+	_mb_kick()
 
 
 ## ---- Hoehenwind (tier 2) ----------------------------------------------------------------------
@@ -2050,6 +2070,8 @@ func music_boss_phase(phase: int, stinger: bool = true) -> void:
 func music_wave(wave: int) -> void:
 	_wave = maxi(wave, 1)
 	_break_on = false
+	_wave_mb_gone = false
+	_mb_kick()
 	_theme_eval()
 	var st := _endless_stage_for(_wave)
 	if st != _endless_stage:
@@ -2151,7 +2173,7 @@ func music_rhythm_level(kind: String = "chili") -> float:
 	return _rhy_water_g if kind == "water" else _rhy_chili_g
 
 
-## 0..0.9: 0.5 * enemy density (alive / 16) + 0.5 * share of players below 35 % HP or downed.
+## 0..0.9: 0.4 * enemy density (alive / 12) + 0.6 * share of players below 35 % HP or downed.
 ## Crosses MHEAT_ON (0.70) only when it is crowded AND the team is hurting.
 func _danger_level(delta: float) -> float:
 	_danger_t -= delta
@@ -2171,7 +2193,7 @@ func _danger_level(delta: float) -> float:
 		var mh = p.get("max_hp")
 		if p.get("alive") == false or p.is_in_group("downed") or ((hp is float or hp is int) and (mh is float or mh is int) and float(mh) > 0.0 and float(hp) < 0.35 * float(mh)):
 			hurt += 1
-	_danger = clampf(0.5 * minf(n / 16.0, 1.0) + 0.5 * (float(hurt) / maxf(pl.size(), 1)), 0.0, 0.9)
+	_danger = clampf(0.4 * minf(n / 12.0, 1.0) + 0.6 * (float(hurt) / maxf(pl.size(), 1)), 0.0, 0.9)
 	return _danger
 
 
@@ -3045,6 +3067,8 @@ func _update_music() -> void:
 
 ## ---- mini-boss music layer --------------------------------------------------------------------
 func _mb_db_for(kind: String) -> float:
+	if kind in ACCENT_KINDS:
+		return linear_to_db(_acc_g * _acc_mul) if kind == _acc_cur and _acc_g > 0.001 else STEM_OFF_DB
 	return linear_to_db(_mb_g * _mb_lift) if kind == _mb_cur and _mb_g > 0.001 else STEM_OFF_DB
 
 
@@ -3075,10 +3099,15 @@ func _mb_scan() -> void:
 	if best == "" and _theme_layer != "":
 		best = _theme_layer
 		best_t = _theme_t - MB_INTRO_S + THEME_LAYER_DELAY
+	var acc := _accent_kind(live.is_empty())
+	if acc != _accent:
+		_accent = acc
+		_acc_req = acc
 	_mb_rage_on = best_rage and best == _mb_cur
 	for id in _mb_seen.keys():   # forget freed/dead ones
 		if not live.has(id):
 			_mb_seen.erase(id)
+			_wave_mb_gone = true
 	var want_on := _mb_cur if _mb_up else ""
 	var pending: String = _mb_req if _mb_req != "-" else want_on
 	if best != pending:
@@ -3088,9 +3117,32 @@ func _mb_scan() -> void:
 
 ## Bar line: apply a due layer request (fade starts exactly on the downbeat).
 func _mb_on_bar() -> void:
+	_acc_apply_req()
 	if _mb_req == "-" or Time.get_ticks_msec() / 1000.0 < _mb_req_after:
 		return
 	_mb_apply_req()
+
+
+func _accent_kind(no_mb: bool) -> String:
+	if not _music_on or _versus_now() or not _is_ice_key(_cur_key) or not no_mb:
+		return ""
+	var k: String = WAVE_ACCENT.get((_wave - 1) % 15 + 1, "")
+	if k == "wv":
+		return k if (_wave_mb_gone or _break_on) else ""
+	return "" if _break_on else k
+
+
+func _acc_apply_req() -> void:
+	if _acc_req == "-":
+		return
+	if _acc_req == "":
+		_acc_up = false
+	else:
+		if _acc_req != _acc_cur:
+			_acc_g = 0.0
+		_acc_cur = _acc_req
+		_acc_up = true
+	_acc_req = "-"
 
 
 func _mb_apply_req() -> void:
@@ -3112,13 +3164,22 @@ func _update_mb(delta: float) -> void:
 		_mb_scan()
 	if _mb_req != "-" and not (_music_on and _beat_ok()) and Time.get_ticks_msec() / 1000.0 >= _mb_req_after:
 		_mb_apply_req()   # no music / no beat clock: don't wait for a bar
+	if _acc_req != "-" and not (_music_on and _beat_ok()):
+		_acc_apply_req()
+	var atgt := 1.0 if _acc_up else 0.0
+	if _acc_g != atgt:
+		_acc_g = minf(_acc_g + delta / ACC_FADE_IN, 1.0) if _acc_up else maxf(_acc_g - delta / ACC_FADE_OUT, 0.0)
+	if _acc_g <= 0.0 and not _acc_up:
+		_acc_cur = ""
+	_acc_mul = move_toward(_acc_mul, db_to_linear(ACC_UNDER_THEME_DB) if (_mb_cur != "" and _mb_g > 0.0) else 1.0, delta)
 	var tgt := 1.0 if _mb_up else 0.0
 	if _mb_g != tgt:
 		_mb_g = minf(_mb_g + delta / MB_FADE_IN, 1.0) if _mb_up else maxf(_mb_g - delta / MB_FADE_OUT, 0.0)
 	_mb_lift = move_toward(_mb_lift, db_to_linear(MB_RAGE_DB) if _mb_rage_on else 1.0, delta)
-	if is_equal_approx(_mb_g * _mb_lift, _mb_applied):
+	if is_equal_approx(_mb_g * _mb_lift, _mb_applied) and is_equal_approx(_acc_g * _acc_mul, _acc_applied):
 		return
 	_mb_applied = _mb_g * _mb_lift
+	_acc_applied = _acc_g * _acc_mul
 	var syncs: Array = _endless_syncs.values()
 	if _fight_sync:
 		syncs.append(_fight_sync)

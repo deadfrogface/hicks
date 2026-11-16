@@ -240,7 +240,9 @@ const MUSIC_TRACKS := {
 	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,
 	# theme-wave layers (same slot): mb_zh ZOMBIE-HORDE, mb_gs GEISTERSTUNDE
 	"mb_zh_s0": 2000, "mb_zh_s1": 1930, "mb_zh_s2": 1864, "mb_zh_s3": 1803, "mb_zh_s4": 1746, "mb_zh_s5": 1693, "mb_zh_s6": 1642,
-	"mb_gs_s0": 2000, "mb_gs_s1": 1930, "mb_gs_s2": 1864, "mb_gs_s3": 1803, "mb_gs_s4": 1746, "mb_gs_s5": 1693, "mb_gs_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
+	"mb_gs_s0": 2000, "mb_gs_s1": 1930, "mb_gs_s2": 1864, "mb_gs_s3": 1803, "mb_gs_s4": 1746, "mb_gs_s5": 1693, "mb_gs_s6": 1642,
+	# eisdiele wave accents (same slot, only the stage that wave plays): W11 i1, W12 i2, W13 i3, W14 wv (whale pre-roll)
+	"mb_i1_s2": 1864, "mb_i2_s2": 1864, "mb_i3_s3": 1803, "mb_wv_s3": 1803,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
 	"versus_s0": 1879, "versus_s1": 1879, "versus_s2": 1879,   # versus duel music: 16th @ 176 BPM, s0 neutral / s1 lead / s2 match point
 	"versus_chili": 1879, "versus_water": 1879,
 	"stats_loop": 5600,   # game-over stats screen: STEP = one 8th @ ~118 BPM, 16 bars (~32.5 s), calm
@@ -4301,6 +4303,36 @@ func _song_mb(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, ki
 				Synth.mix_wrap(out, Synth.resonate(Synth.noise(float(STEP * 16) / Synth.RATE, 0.3, 0.5, 1.0, rng), 2200.0, 4200.0, 1500.0), bar_off, 0.05)
 				if bar % 4 == 0:
 					Synth.mix_wrap(out, _bell(Synth.midi_hz(r + 12), 1.2, 0.6), bar_off, 0.1)
+			"i1":   # W11 GLITZERFROST: glass-harmonica chord swells + sleigh-bell 8ths (offbeats)
+				if bar % 2 == 0:
+					for nt in [r + 24, r + 24 + third, r + 31]:
+						Synth.mix_wrap(out, _glass(Synth.midi_hz(nt), Synth.midi_hz(nt), float(STEP * 32) / Synth.RATE, 0.6, 1.0), bar_off, 0.07)
+				for s in [2, 6, 10, 14]:
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.09, 0.002, 0.05, 1.0, rng), 7200.0, 6400.0, 1800.0), bar_off + s * STEP, 0.12 if s == 6 or s == 14 else 0.08)
+				Synth.mix_wrap(out, _celesta(Synth.midi_hz(r + 43), 0.6), bar_off + 12 * STEP, 0.06)
+			"i2":   # W12 EISKRISTALL: 16th pizzicato ostinato (triangle plucks) + snow crunch on 2 and 4
+				var piz := [0, 7, 12, 7, third + 12, 7, 12, 19, 0, 7, 12, 7, third + 12, 12, 19, 24]
+				for s in 16:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r + 12 + piz[s]), STEP - 250, 2, 0.5, false), bar_off + s * STEP, 0.14 if s % 4 == 0 else 0.09)
+				for s in [4, 12]:
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.07, 0.001, 0.04, 1.0, rng), 1600.0, 1100.0, 900.0), bar_off + s * STEP, 0.16)
+			"i3":   # W13 SCHNEESTURM: "aah" choir pad, wind swell every 2 bars, low tom fill into bars 4 + 8
+				Synth.mix_wrap(out, _choir([r + 12, r + 12 + third, r + 19], STEP * 16 + STEP), bar_off, 0.5)
+				if bar % 2 == 0:
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(float(STEP * 32) / Synth.RATE, 0.9, 0.4, 1.0, rng), 500.0, 2400.0, 700.0), bar_off, 0.3)
+				if bar == 3 or bar == 7:
+					for k in 6:
+						Synth.mix_wrap(out, Synth.sweep(0.22, 140.0 - 8.0 * k, 70.0, 0, 0.002, 0.08), bar_off + (10 + k) * STEP, 0.08 + 0.012 * k)
+			"wv":   # W14 -> W15 WAL-VORLAUF: deep water drone, whale call glide, sonar pings, slow heartbeat
+				Synth.mix_wrap(out, _soft_pad([float(r - 12), float(r - 5)], STEP * 16 + STEP, 0.9, 0.9), bar_off, 0.16)
+				Synth.mix_wrap(out, Synth.sweep(0.12, 1250.0, 1180.0, 0, 0.002, 0.08), bar_off, 0.08)
+				Synth.mix_wrap(out, Synth.sweep(0.12, 1250.0, 1180.0, 0, 0.002, 0.08), bar_off + 3 * STEP, 0.03)   # echo
+				Synth.mix_wrap(out, Synth.sweep(0.3, 70.0, 48.0, 0, 0.004, 0.12), bar_off, 0.12)
+				Synth.mix_wrap(out, Synth.sweep(0.25, 64.0, 46.0, 0, 0.004, 0.1), bar_off + 3 * STEP, 0.08)
+				if bar % 4 == 1:
+					Synth.mix_wrap(out, _glass(Synth.midi_hz(r + 7), Synth.midi_hz(r + 15), float(STEP * 12) / Synth.RATE, 0.5, 0.6), bar_off + 4 * STEP, 0.09)
+				elif bar % 4 == 3:
+					Synth.mix_wrap(out, _glass(Synth.midi_hz(r + 15), Synth.midi_hz(r + 3), float(STEP * 12) / Synth.RATE, 0.4, 0.8), bar_off + 4 * STEP, 0.08)
 			"ek":
 				var tones := [r + 36, r + 36 + third, r + 43, r + 48]
 				var arp := [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 2]
@@ -4311,6 +4343,29 @@ func _song_mb(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, ki
 					var at: int = bar_off + int(h[0]) * STEP
 					Synth.mix_wrap(out, Synth.sweep(0.3, 105.0, 52.0, 0, 0.006, 0.11), at, float(h[1]))
 					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.08, 0.001, 0.025, 0.8, rng), 300.0, 180.0, 250.0), at, float(h[1]) * 0.6)
+
+
+## "aah" choir pad: detuned saws through two vowel formants (~700 / 1150 Hz), slow attack/release.
+func _choir(notes: Array, samples: int) -> PackedFloat32Array:
+	var raw := PackedFloat32Array()
+	raw.resize(samples)
+	for nt in notes:
+		for dt in [-0.08, 0.0, 0.09]:
+			var f := Synth.midi_hz(float(nt) + dt)
+			var ph := float(nt % 7) / 7.0
+			for i in samples:
+				ph = fmod(ph + f / Synth.RATE, 1.0)
+				raw[i] += (2.0 * ph - 1.0) * 0.1
+	var a := Synth.resonate(raw, 700.0, 700.0, 220.0)
+	var b2 := Synth.resonate(raw, 1150.0, 1150.0, 260.0)
+	var out := PackedFloat32Array()
+	out.resize(samples)
+	var att := 0.25 * samples
+	var rel := 0.3 * samples
+	for i in samples:
+		var e := minf(float(i) / att, 1.0) * minf(float(samples - i) / rel, 1.0)
+		out[i] = (a[i] + 0.6 * b2[i]) * e
+	return out
 
 
 ## ---- game-over / stats screen loop ---------------------------------------------------------------
