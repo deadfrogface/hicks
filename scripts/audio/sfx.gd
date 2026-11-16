@@ -245,6 +245,8 @@ const GAIN_DB := {
 	"game_over": 0.0, "victory": 0.0,
 	"llama_spit": -1.0, "puddle_splat": -2.0, "puddle_step": -5.0,
 	"elite_spawn": -1.0, "elite_hit": -3.0, "elite_die": -1.0, "elite_tell": -3.0, "elite_stomp": -1.0,
+	# Welt-Elites (world_elite.gd): tells = telegraph (clear, over the carpet), attacks heavy; boeller hiss is dense -> -2
+	"elite_walze_tell": -2.0, "elite_boeller_tell": -3.5, "elite_frost_tell": -2.0, "elite_walze": -1.0, "elite_boeller": 0.0, "elite_frost": -1.5,
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
 	"mega_hicks": 1.0, "overheat": -4.0,
@@ -402,7 +404,8 @@ const ALIASES := {
 const VOICE_LIMIT := {
 	"hicks": 8, "shot": 8, "hit": 6, "explode": 4, "enemy_die": 5, "burp": 4,
 	"igel_roll": 3, "igel_fart": 3, "combo": 2, "boss_stinger": 1, "game_over": 1, "victory": 1,
-	"puddle_step": 2, "elite_spawn": 2, "elite_hit": 3, "elite_tell": 2, "elite_stomp": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
+	"puddle_step": 2, "elite_spawn": 2, "elite_hit": 3, "elite_tell": 2, "elite_stomp": 2,
+	"elite_walze_tell": 2, "elite_boeller_tell": 2, "elite_frost_tell": 2, "elite_walze": 2, "elite_boeller": 2, "elite_frost": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
@@ -440,6 +443,7 @@ const DENSITY_DB_PER_DOUBLING := 2.5
 ## Minimum seconds between two triggers of the same sound (extra calls are dropped).
 const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.07, "elite_tell": 0.2, "elite_stomp": 0.12,
+	"elite_walze_tell": 0.25, "elite_boeller_tell": 0.25, "elite_frost_tell": 0.25, "elite_walze": 0.15, "elite_boeller": 0.15, "elite_frost": 0.15,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
@@ -483,7 +487,9 @@ const FLAMBE_DUCK_DB := -3.0       # grillmeister_sizzle (gm_flambe) whoosh
 ## duck (_duck_for, same-depth requests only extend the hold -> no re-attack) and the carpet voices (shots,
 ## hits, steps) via _tell_x at fire time. Spam guard: >= TELL_SPAM_N tells in TELL_SPAM_WIN s -> half depth,
 ## the hold just keeps extending (one steady dip instead of pumping).
-const TELL_DUCK_KEYS := ["boss_tell", "boss_lock", "gr_crack", "kn_crouch"]
+const TELL_DUCK_KEYS := ["boss_tell", "boss_lock", "gr_crack", "kn_crouch", "elite_walze_tell", "elite_boeller_tell", "elite_frost_tell"]
+## Tells baked to the exact world_elite.gd TELL time -> only tiny pitch spread (duration stays within ~2 %).
+const TELL_TIGHT_PITCH := ["elite_walze_tell", "elite_boeller_tell", "elite_frost_tell"]
 const TELL_MUSIC_DB := -4.0
 const TELL_CARPET_DB := -4.0
 const TELL_HOLD := 0.35
@@ -703,7 +709,7 @@ const WATER_HOLD := 5.0
 const RHYTHM_LIN := [0.0, 0.42, 0.68, 0.86, 1.0]   # gain by affected-player count 0..4
 const RHYTHM_FADE := 0.45
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
-const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
+const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn", "elite_walze", "elite_boeller", "elite_frost",
 	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die", "gr_burst", "boss_phase", "boss_spiess", "stomp", "kn_land"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
@@ -715,7 +721,7 @@ const GLOBAL_SOFT_LIMIT := 12        # tier-1 details are dropped from here on
 const TIER_DUCK_DB := {1: 4.0, 2: 3.0}   # extra duck at full budget (linear from 8 voices to the limit)
 const TIER_DUCK_FROM := 8
 const TIER_FEEDBACK := ["hicks", "mega_hicks", "burp", "life_lost", "revive", "pickup", "pickle_pickup", "chili", "water",
-	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp",
+	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp", "elite_walze", "elite_boeller", "elite_frost",
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_die", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_die",
 	"suppenkasper_throw", "suppenkasper_steam", "suppenkasper_die", "zuckerwatte_puff", "zuckerwatte_split", "zuckerwatte_die",
 	"whale_spawn", "whale_dive", "whale_crash", "whale_spout", "whale_suck", "whale_die", "explode", "gr_crack", "gr_grab", "gr_burst", "gr_break",
@@ -1529,6 +1535,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		rr_cands = arr
 		if key == "shot" or key.ends_with("_shot"):
 			pitch = _rng.randf_range(1.0 - SHOT_RAND, 1.0 + SHOT_RAND)
+		elif key in TELL_TIGHT_PITCH:
+			pitch = _rng.randf_range(0.98, 1.02)
 		else:
 			pitch = _rng.randf_range(0.95, 1.05)
 		if player_id >= 0 and (key == "shot" or key == "burp" or key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break"):
@@ -1596,7 +1604,8 @@ func _fire_voice(key: String, stream: AudioStream, pitch: float, extra_db: float
 			return
 		vol += TELL_CARPET_DB * _tell_x - CHAOS_CARPET_DB * _chaos_x
 	elif key in TELL_DUCK_KEYS:
-		_tell_duck()
+		# elite tells: hold through the whole tell (baked to world_elite.gd TELL), action then lands on a clear bed
+		_tell_duck(clampf(stream.get_length() / maxf(pitch, 0.5), TELL_HOLD, 0.9) if key in TELL_TIGHT_PITCH else TELL_HOLD)
 	_last_stream = stream
 	var p3 = null
 	if pos is Vector3:
@@ -3098,14 +3107,14 @@ func _duck_for(amount_db: float, hold: float) -> void:
 	_duck_reqs.append([amount_db, until])
 
 
-func _tell_duck() -> void:
+func _tell_duck(hold: float = TELL_HOLD) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	while not _tell_times.is_empty() and now - float(_tell_times[0]) > TELL_SPAM_WIN:
 		_tell_times.pop_front()
 	_tell_times.append(now)
 	var k := 0.5 if _tell_times.size() >= TELL_SPAM_N else 1.0
-	_tell_until = maxf(_tell_until, now + TELL_HOLD)
-	_duck_for(TELL_MUSIC_DB * k, TELL_HOLD)
+	_tell_until = maxf(_tell_until, now + hold)
+	_duck_for(TELL_MUSIC_DB * k, hold)
 
 
 ## Carpet = repeated background voices: shots, hits, steps (never tier-3 feedback/tells).

@@ -43,7 +43,8 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
 	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "boss_spiess", "boss_spiess_hit", "jump", "land", "chili_pickup", "water_pickup", "stomp", "fall_respawn", "plat_step", "kn_crouch", "kn_jump", "kn_land", "jump_pad",
 	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die",
-	"gr_break", "wave_zombies", "wave_geister"]
+	"gr_break", "wave_zombies", "wave_geister",
+	"elite_walze_tell", "elite_walze", "elite_boeller_tell", "elite_boeller", "elite_frost_tell", "elite_frost"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -88,6 +89,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
 	"gr_crack": 2, "wave_zombies": 1, "wave_geister": 1,
+	"elite_walze_tell": 2, "elite_boeller_tell": 2, "elite_frost_tell": 2,   # world elites (world_elite.gd): tells exact tell length
 	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 6, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
@@ -164,6 +166,7 @@ const CATEGORY := {
 	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"gr_break": "impact", "wave_zombies": "jingle", "wave_geister": "jingle",
+	"elite_walze_tell": "voice", "elite_walze": "impact", "elite_boeller_tell": "voice", "elite_boeller": "impact", "elite_frost_tell": "voice", "elite_frost": "impact",
 	"gr_spawn": "voice", "gr_dig": "impact", "gr_crack": "ambient", "gr_burst": "impact", "gr_grab": "voice", "gr_release": "voice", "gr_die": "impact",
 	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact", "boss_spiess": "impact", "boss_spiess_hit": "impact", "jump": "ui", "land": "impact", "chili_pickup": "ui", "water_pickup": "ui", "stomp": "impact", "fall_respawn": "ui", "plat_step": "ui", "kn_crouch": "voice", "kn_jump": "voice", "kn_land": "impact", "jump_pad": "impact",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
@@ -1049,6 +1052,106 @@ func _gen_elite_stomp(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	Synth.mix_into(b, _metal(rng, [330.0, 370.0, 294.0][v % 3], 0.16), 0, 0.22)
 	Synth.mix_into(b, Synth.noise(0.05, 0.001, 0.02, 0.6, rng), 0, 0.35)
 	return Synth.fade_tail(b, 0.04)
+
+
+## ---- Welt-Elites (world_elite.gd, ab W6): tells end right at the action (TELL walze 0.8 / boeller 0.85 / frost 0.7 s).
+## NUDELHOLZ-ELITE tell (0.78 s): wooden roll-pin wind-up – low rumble rising, wood clacks accelerating, whistle up at the end.
+func _gen_elite_walze_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.8)
+	var k: float = [1.0, 1.06][v % 2]
+	var rum := Synth.sweep(0.78, 55.0 * k, 150.0 * k, 3, 0.25, 0.4)
+	Synth.mix_into(b, Synth.resonate(rum, 300.0, 700.0, 250.0), 0, 0.55)
+	Synth.mix_into(b, Synth.sweep(0.78, 50.0 * k, 90.0 * k, 0, 0.3, 0.3), 0, 0.35)
+	var t := 0.0
+	var gap := 0.16
+	while t < 0.62:
+		var wb := _woodblock(gap < 0.08)
+		Synth.mix_into(b, wb, int(t * R), 0.35 + 0.25 * t)
+		t += gap
+		gap = maxf(0.045, gap * 0.78)
+	Synth.mix_into(b, Synth.sweep(0.22, 900.0 * k, 2200.0 * k, 0, 0.05, 0.12), int(0.55 * R), 0.22)
+	return Synth.fade_tail(b, 0.02)
+
+
+## NUDELHOLZ-ELITE charge (0.45 s sprint + hit): rolling wooden grind (18 Hz roll), rumble, crash at the end.
+func _gen_elite_walze(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var gr := Synth.resonate(Synth.noise(0.47, 0.01, 0.35, 0.7, rng), 450.0 + 60.0 * v, 900.0, 500.0)
+	for q in gr.size():
+		gr[q] *= 0.55 + 0.45 * sin(TAU * (16.0 + 4.0 * float(q) / gr.size() + v) * float(q) / R)
+	Synth.mix_into(b, gr, 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.47, 70.0 + 6.0 * v, 95.0, 3, 0.02, 0.4), 0, 0.25)
+	var hit := int(0.44 * R)
+	Synth.mix_into(b, Synth.sweep(0.32, 120.0 - 10.0 * v, 38.0, 0, 0.001, 0.12), hit, 0.95)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.0005, 0.04, 1.0, rng), 1400.0, 700.0, 900.0), hit, 0.55)
+	Synth.mix_into(b, _woodblock(true), hit, 0.4)
+	return Synth.fade_tail(b, 0.05)
+
+
+## BOELLER-ELITE tell (0.83 s): fuse hiss with sparks, brighter + denser towards the bang.
+func _gen_elite_boeller_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var hs := Synth.noise(0.83, 0.03, 0.83, 1.0, rng)
+	var n := hs.size()
+	for q in n:
+		var k := float(q) / n
+		hs[q] *= (0.35 + 0.65 * k) * (0.8 + 0.2 * sin(TAU * 31.0 * float(q) / R))
+	Synth.mix_into(b, Synth.resonate(hs, 3500.0 + 300.0 * v, 6500.0, 2500.0), 0, 0.55)
+	for i in 34:
+		var tk := pow(rng.randf(), 0.6) * 0.8   # sparks: more towards the end
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.008, 0.0003, 0.003, 1.0, rng), rng.randf_range(4000.0, 8000.0), 5000.0, 1500.0), int(tk * R), rng.randf_range(0.25, 0.55))
+	Synth.mix_into(b, Synth.sweep(0.83, 1200.0 + 80.0 * v, 2600.0, 0, 0.4, 0.1), 0, 0.06)   # faint rising whistle
+	return Synth.fade_tail(b, 0.01)
+
+
+## BOELLER-ELITE bang: hard crack + chest boom (bass budget) + firecracker pops + smoke hiss tail.
+func _gen_elite_boeller(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.0)
+	Synth.mix_into(b, Synth.noise(0.06, 0.0002, 0.018, 1.0, rng), 0, 1.0)
+	Synth.mix_into(b, Synth.sweep(0.45, 130.0 + 12.0 * v, 32.0, 0, 0.001, 0.16), 0, 1.1)
+	Synth.mix_into(b, Synth.noise(0.7, 0.002, 0.22, 0.12, rng), 0, 0.6)
+	for i in 5 + v:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.0003, 0.007, 1.0, rng), rng.randf_range(1800.0, 3500.0), 1500.0, 1200.0), int(rng.randf_range(0.12, 0.6) * R), rng.randf_range(0.25, 0.5))
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.05, 0.3, 0.8, rng), 2500.0, 1200.0, 2000.0), int(0.15 * R), 0.12)
+	return Synth.fade_tail(b, 0.05)
+
+
+## FROST-ELITE tell (0.68 s): ice crystals growing – ascending glass chimes accelerating + creaking ice.
+func _gen_elite_frost_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.7)
+	var notes := [76, 79, 83, 86, 88, 91, 95, 98]
+	var t := 0.0
+	var gap := 0.11
+	var i := 0
+	while t < 0.6 and i < notes.size():
+		Synth.mix_into(b, _bell(Synth.midi_hz(notes[i] + (1 if v == 1 else 0)), 0.25, 0.08), int(t * R), 0.16 + 0.03 * i)
+		t += gap
+		gap = maxf(0.05, gap * 0.85)
+		i += 1
+	var cr := Synth.resonate(Synth.noise(0.68, 0.2, 0.3, 1.0, rng), 1800.0, 5200.0, 600.0)
+	for q in cr.size():
+		cr[q] *= 0.5 + 0.5 * sin(TAU * 23.0 * float(q) / R)
+	Synth.mix_into(b, cr, 0, 0.3)
+	Synth.mix_into(b, Synth.sweep(0.68, 2000.0 + 100.0 * v, 4200.0, 0, 0.5, 0.05), 0, 0.05)
+	return Synth.fade_tail(b, 0.01)
+
+
+## FROST-ELITE nova: whoosh outwards, shattering ice, low thump, glassy ring-out.
+func _gen_elite_frost(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.1)
+	Synth.mix_into(b, Synth.sweep(0.35, 105.0 + 8.0 * v, 40.0, 0, 0.001, 0.13), 0, 0.85)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.005, 0.25, 1.0, rng), 4000.0, 900.0, 1500.0), 0, 0.6)
+	for i in 14:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.015, 0.0002, 0.006, 1.0, rng), rng.randf_range(3000.0, 9000.0), 4000.0, 1200.0), int(rng.randf_range(0.0, 0.35) * R), rng.randf_range(0.2, 0.5))
+	Synth.mix_into(b, _bell(Synth.midi_hz(95 + [0, 2, -2][v % 3]), 0.8, 0.35), int(0.03 * R), 0.12)
+	Synth.mix_into(b, _bell(Synth.midi_hz(88 + [0, 2, -2][v % 3]), 0.8, 0.4), int(0.06 * R), 0.1)
+	return Synth.fade_tail(b, 0.05)
 
 
 ## Elite death: explosion + descending metallic ring + low comic "wah".
