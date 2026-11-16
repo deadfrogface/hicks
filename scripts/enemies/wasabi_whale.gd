@@ -173,7 +173,7 @@ func think(delta: float) -> Vector3:
 			# unter Wasser: Schatten folgt dem Ziel, dann Einschlag
 			# letzte 0,55 s: Ziel fest (fair ausweichbar), Schatten waechst
 			if p and ptimer > 0.55: dive_to = dive_to.lerp(flat(p.global_position), delta * 2.0)
-			shadow.global_position = dive_to + Vector3.UP * 0.03
+			shadow.global_position = Vector3(dive_to.x, ground_at(dive_to) + 0.03, dive_to.z)
 			var sk := 1.0 + 0.35 * clampf(1.0 - ptimer / 0.55, 0.0, 1.0)
 			shadow.scale = Vector3(sk, 1.0, sk)
 			shadow.visible = fmod(ptimer, 0.2) > 0.05 or ptimer > 0.8
@@ -276,12 +276,13 @@ func _steam() -> void:
 func _update_steam(delta: float) -> void:
 	if steam_r < 0.0: return
 	steam_r += 9.0 * delta
-	steam_ring.global_position = Vector3(global_position.x, 0.3, global_position.z)
+	var gy := ground_at(global_position)
+	steam_ring.global_position = Vector3(global_position.x, gy + 0.3, global_position.z)
 	steam_ring.scale = Vector3(steam_r, 2.0, steam_r)
 	for pl in alive_players():
 		if _steam_hit.has(pl): continue
 		var d := flat(pl.global_position - global_position).length()
-		if absf(d - steam_r) < 0.8:
+		if absf(d - steam_r) < 0.8 and absf(pl.global_position.y - gy) < 1.5:
 			_steam_hit[pl] = true
 			hurt_player(pl, 1.0 * dmg_mult, self)
 	if steam_r > 13.0:

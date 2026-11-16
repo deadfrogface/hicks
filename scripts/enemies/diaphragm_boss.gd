@@ -426,6 +426,7 @@ func _spawn_ring() -> void:
 	rings.append([radius, {}, mi])
 
 func _update_rings(delta: float) -> void:
+	rings = rings.filter(func(r): return is_instance_valid(r[2]))
 	for r in rings:
 		r[0] += 10.0 * delta
 		var mi: MeshInstance3D = r[2]
