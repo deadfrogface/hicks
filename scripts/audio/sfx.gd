@@ -1882,13 +1882,13 @@ func _update_wind(delta: float) -> void:
 	if _wind_scan <= 0.0:
 		_wind_scan = 0.2
 		_wind_target = 0.0
-		var g := get_tree().get_first_node_in_group("game") if is_inside_tree() else null
+		var g = _game_node()
 		var plats = g.get("platforms") if g else null
 		if plats is Array:
 			var alive := 0
 			var up := 0
-			for p in get_tree().get_nodes_in_group("players"):
-				if not is_instance_valid(p) or not (p is Node3D) or p.get("alive") == false:
+			for p in _grp("players"):
+				if not is_instance_valid(p) or not (p is Node3D) or not p.is_in_group("players") or p.get("alive") == false:
 					continue
 				alive += 1
 				var pp := (p as Node3D).global_position
@@ -1947,24 +1947,42 @@ func _fall_respawn_play(p, pv: int) -> void:
 	play("fall_respawn", p, pv)
 
 
+## Signal autoconnect for one player node; returns whether it has fell_out (-> no teleport fallback).
+func _air_connect(p) -> bool:
+	if _air_conn.size() > 32:
+		for id in _air_conn.keys():
+			if not is_instance_id_valid(id):
+				_air_conn.erase(id)
+	if p.has_signal("jumped") and not p.is_connected("jumped", _on_jumped):
+		p.connect("jumped", _on_jumped)
+	if p.has_signal("jumped"):
+		_jump_api = true
+	if p.has_signal("landed") and not p.is_connected("landed", _on_landed):
+		p.connect("landed", _on_landed)
+	if p.has_signal("landed"):
+		_land_api = true
+	for sn in ["stomped", "stomp"]:
+		if p.has_signal(sn) and not p.is_connected(sn, _on_stomped):
+			p.connect(sn, _on_stomped)
+	var fell: bool = p.has_signal("fell_out")
+	if fell and not p.is_connected("fell_out", _on_fell_out):
+		p.connect("fell_out", _on_fell_out)
+	return fell
+
+
+var _air_conn := {}   # player instance id -> has fell_out (signals connected)
+
+
 func _update_air(delta: float) -> void:
 	if not is_inside_tree():
 		return
-	for p in get_tree().get_nodes_in_group("players"):
-		if not is_instance_valid(p) or not (p is CharacterBody3D):
+	for p in _grp("players"):
+		if not is_instance_valid(p) or not (p is CharacterBody3D) or not p.is_in_group("players"):
 			continue
-		if p.has_signal("jumped") and not p.is_connected("jumped", _on_jumped):
-			p.connect("jumped", _on_jumped)
-			_jump_api = true
-		if p.has_signal("landed") and not p.is_connected("landed", _on_landed):
-			p.connect("landed", _on_landed)
-			_land_api = true
-		for sn in ["stomped", "stomp"]:
-			if p.has_signal(sn) and not p.is_connected(sn, _on_stomped):
-				p.connect(sn, _on_stomped)
-		var fell_api: bool = p.has_signal("fell_out")
-		if fell_api and not p.is_connected("fell_out", _on_fell_out):
-			p.connect("fell_out", _on_fell_out)
+		var pid_i: int = p.get_instance_id()
+		if not _air_conn.has(pid_i):
+			_air_conn[pid_i] = _air_connect(p)   # once per player instance (was: has_signal/is_connected x5 per frame)
+		var fell_api: bool = _air_conn[pid_i]
 		var pv = p.get("pid")
 		if not pv is int or p.get("alive") == false:
 			continue
@@ -2183,8 +2201,14 @@ func _danger_level(delta: float) -> float:
 	_danger = 0.0
 	if not is_inside_tree() or _game_ref == null or _game_ref.get_ref() == null or _versus_now():
 		return 0.0
-	var n := get_tree().get_nodes_in_group("enemies").size()
-	var pl := get_tree().get_nodes_in_group("players")
+	var n := 0
+	for e in _grp("enemies"):
+		if is_instance_valid(e) and e.is_in_group("enemies"):
+			n += 1
+	var pl := []
+	for p in _grp("players"):
+		if is_instance_valid(p) and p.is_in_group("players"):
+			pl.append(p)
 	var hurt := 0
 	for p in pl:
 		if not is_instance_valid(p):
@@ -3082,8 +3106,8 @@ func _mb_scan() -> void:
 	var best_t := -1.0
 	var best_rage := false
 	var live := {}
-	for e in get_tree().get_nodes_in_group("minibosses"):
-		if not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("dead") == true:
+	for e in _grp("minibosses"):
+		if not is_instance_valid(e) or not e.is_in_group("minibosses") or e.is_queued_for_deletion() or e.get("dead") == true:
 			continue
 		var id: int = e.get_instance_id()
 		if not _mb_seen.has(id):
@@ -3257,9 +3281,7 @@ func _vs_set_stage(st: int) -> void:
 
 ## Is the running game a versus match? (game ref, else first node in group "game")
 func _versus_now() -> bool:
-	var g = _game_ref.get_ref() if _game_ref else null
-	if g == null and is_inside_tree():
-		g = get_tree().get_first_node_in_group("game")
+	var g = _game_node()
 	return g != null and is_instance_valid(g) and g.get("versus") == true
 
 
@@ -3390,13 +3412,13 @@ var _boss_tell_state := {}   # instance id -> [last phase, dive locked]
 func _update_boss_tell() -> void:
 	if not is_inside_tree():
 		return
-	var bosses := get_tree().get_nodes_in_group("bosses")
+	var bosses := _grp("bosses")
 	if bosses.is_empty():
 		if not _boss_tell_state.is_empty():
 			_boss_tell_state.clear()
 		return
 	for b in bosses:
-		if not is_instance_valid(b) or not (b is Node3D) or b.is_queued_for_deletion():
+		if not is_instance_valid(b) or not (b is Node3D) or not b.is_in_group("bosses") or b.is_queued_for_deletion():
 			continue
 		var ph = b.get("phase")
 		if not ph is int:
@@ -4015,8 +4037,8 @@ func _update_sprint(delta: float) -> void:
 	_sprint_acc = 0.0
 	var now := Time.get_ticks_msec() / 1000.0
 	var seen := {}
-	for n in get_tree().get_nodes_in_group("players"):
-		if not (n is Node3D) or not ("pid" in n):
+	for n in _grp("players"):
+		if not is_instance_valid(n) or not (n is Node3D) or not n.is_in_group("players") or not ("pid" in n):
 			continue
 		var pid := _as_pid(n.get("pid"))
 		if pid < 0:
@@ -4124,9 +4146,9 @@ func _update_game_hooks(delta: float) -> void:
 	if _game_scan_t > 0.0 or not is_inside_tree():
 		return
 	_game_scan_t = 0.5
-	var g := get_tree().get_first_node_in_group("game")
+	var g = _game_node()
 	if g and (_tut_ref == null or _tut_ref.get_ref() == null):
-		var tut := g.get_node_or_null("Tutorial")
+		var tut = g.get_node_or_null("Tutorial")
 		if tut and "step" in tut:
 			_tut_ref = weakref(tut)
 			_tut_step = -1
@@ -4381,9 +4403,63 @@ var _hint_rep := 0
 var _hint_vi := 0
 
 
+## ---- group cache (perf): per-frame scans used get_nodes_in_group every frame. Cached per group, refreshed
+## when a node of that group enters/leaves the tree (node_added immediately + deferred after _ready, which is
+## where add_to_group happens; node_removed) and at the latest every GRP_TTL_FRAMES frames (add/remove_from_group at
+## runtime, e.g. players on down/revive). Callers keep is_instance_valid + is_in_group checks while iterating.
+const GRP_TTL_FRAMES := 15   # ~0.25 s at 60 fps (frame-based: no clock read per call)
+var _grp_c := {}          # group -> Array (do not mutate)
+var _grp_dirty := {}      # group -> true
+var _grp_fr := {}         # group -> process frame of the last refresh
+var _grp_hooked := false
+
+
+func _grp(g: String) -> Array:
+	if not is_inside_tree():
+		return []
+	if not _grp_hooked:
+		_grp_hooked = true
+		if not get_tree().node_removed.is_connected(_grp_on_removed):
+			get_tree().node_removed.connect(_grp_on_removed)
+	var f := Engine.get_process_frames()
+	if not _grp_dirty.has(g) and f - int(_grp_fr.get(g, -100000)) < GRP_TTL_FRAMES:
+		return _grp_c[g]
+	_grp_c[g] = get_tree().get_nodes_in_group(g)
+	_grp_fr[g] = f
+	_grp_dirty.erase(g)
+	return _grp_c[g]
+
+
+## Live game node: weak ref first, else the cached "game" group.
+func _game_node():
+	var g = _game_ref.get_ref() if _game_ref else null
+	if g != null and is_instance_valid(g) and g.is_inside_tree():
+		return g
+	for n in _grp("game"):
+		if is_instance_valid(n) and n.is_in_group("game"):
+			return n
+	return null
+
+
+func _grp_mark(n) -> void:
+	if not is_instance_valid(n):
+		return
+	for g in _grp_c:
+		if n.is_in_group(g):
+			_grp_dirty[g] = true
+
+
+func _grp_on_removed(n) -> void:
+	_grp_mark(n)
+
+
 func _on_node_added(n) -> void:
 	if not is_instance_valid(n):
 		return
+	if not _grp_c.is_empty():
+		_grp_mark(n)
+		if n is CharacterBody3D or n.get_parent() == get_tree().root:
+			_grp_mark.call_deferred(n)
 	if not (n is CanvasLayer or n is Control):
 		return
 	if n.get_script() == null and not n.is_in_group("tutorial_hint") and not _hint_named(n) and not _is_hint_banner(n):
@@ -4451,8 +4527,8 @@ func _update_tutorial() -> void:
 
 func _player_node(pid: int):
 	if is_inside_tree():
-		for n in get_tree().get_nodes_in_group("players"):
-			if n is Node3D and "pid" in n and _as_pid(n.get("pid")) == pid:
+		for n in _grp("players"):
+			if is_instance_valid(n) and n is Node3D and n.is_in_group("players") and "pid" in n and _as_pid(n.get("pid")) == pid:
 				return n
 	return null
 
