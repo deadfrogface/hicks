@@ -230,6 +230,8 @@ static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := f
 
 static var _HL := DisplayServer.get_name() == "headless"
 
+## Figuren (geskinnt = 1 Draw) duerfen feiner tesselliert sein: humanoid() setzt _fine waehrend des Baus.
+static var _fine := false
 static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Material, scale := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = name
@@ -237,8 +239,8 @@ static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Mate
 	s.radius = r
 	s.height = r * 2.0
 	# Perf: 16x8 statt 24x12 (halbe Vertices; mit Toon-Outline doppelt relevant)
-	s.radial_segments = 16 if r > 0.25 else 10
-	s.rings = 8 if r > 0.25 else 5
+	s.radial_segments = 20 if _fine else (16 if r > 0.25 else 10)
+	s.rings = 10 if _fine else (8 if r > 0.25 else 5)
 	if not _HL:
 		mi.mesh = s  # Dummy-Renderer spammt sonst mesh_get_surface_count
 	mi.material_override = m
@@ -266,7 +268,7 @@ static func cyl(parent: Node3D, name: String, r_top: float, r_bot: float, h: flo
 	c.top_radius = r_top
 	c.bottom_radius = r_bot
 	c.height = h
-	c.radial_segments = 16 if maxf(r_top, r_bot) > 0.25 else 10
+	c.radial_segments = 18 if _fine else (16 if maxf(r_top, r_bot) > 0.25 else 10)
 	c.rings = 1
 	if not _HL:
 		mi.mesh = c  # Dummy-Renderer spammt sonst mesh_get_surface_count
@@ -3116,8 +3118,8 @@ static func cap(parent: Node3D, name: String, r: float, h: float, pos: Vector3, 
 	var c := CapsuleMesh.new()
 	c.radius = r
 	c.height = maxf(h, r * 2.0)
-	c.radial_segments = 10
-	c.rings = 2
+	c.radial_segments = 16 if _fine else 10
+	c.rings = 4 if _fine else 2
 	if not _HL:
 		mi.mesh = c
 	mi.material_override = m
@@ -3141,11 +3143,16 @@ static func _leg(hips: Node3D, name: String, x: float, s: float, pants: Material
 	var knee := leg if stiff else _pivot(leg, "Knee", Vector3(0, -0.44 * s, 0))
 	if stiff:
 		var sh := cap(leg, "Shin", 0.08 * s, 0.46 * s, Vector3(0, -0.64 * s, 0), skin if torn else pants)
-		box(leg, "Shoe", Vector3(0.15, 0.1, 0.27) * s, Vector3(0, -0.85 * s, -0.05 * s), shoe)
+		_shoe(leg, s, Vector3(0, -0.85 * s, -0.05 * s), shoe)
 		return leg
 	cap(knee, "Shin", 0.08 * s, 0.46 * s, Vector3(0, -0.2 * s, 0), skin if torn else pants)
-	box(knee, "Shoe", Vector3(0.15, 0.1, 0.27) * s, Vector3(0, -0.41 * s, -0.05 * s), shoe)
+	_shoe(knee, s, Vector3(0, -0.41 * s, -0.05 * s), shoe)
 	return leg
+
+## Abgerundeter Schuh (Kappe) mit heller Sohle
+static func _shoe(parent: Node3D, s: float, pos: Vector3, shoe: Material) -> void:
+	sphere(parent, "Shoe", 0.09 * s, pos + Vector3(0, 0.01 * s, -0.03 * s), shoe, Vector3(0.9, 0.62, 1.55))
+	box(parent, "Sole", Vector3(0.15, 0.035, 0.27) * s, pos + Vector3(0, -0.045 * s, -0.02 * s), toon(Color(0.92, 0.9, 0.85)))
 
 ## Ein Arm: Schulter -> Ellbogen -> Hand.
 static func _arm(torso: Node3D, name: String, x: float, s: float, sleeve: Material, skin: Material, short_sleeve: bool, stiff := false) -> Node3D:
@@ -3166,6 +3173,8 @@ static func humanoid(o: Dictionary) -> Node3D:
 	var s: float = o.get("s", 1.0)
 	var zombie: bool = o.get("zombie", false)
 	var fat: float = o.get("fat", 0.0)
+	var was_fine := _fine
+	_fine = Gfx.level() >= 1   # NIEDRIG: grobere Figuren (weniger Vertices)
 	var root := Node3D.new()
 	root.name = "HumanModel"
 	root.set_meta("humanoid", true)
@@ -3187,15 +3196,19 @@ static func humanoid(o: Dictionary) -> Node3D:
 	box(torso, "Belt", Vector3(0.36 + fat * 0.2, 0.12, 0.22 + fat * 0.12) * s, Vector3(0, 0.04 * s, 0), pants)
 	var sh := cap(torso, "Shirt", 0.2 * s, 0.62 * s, Vector3(0, 0.34 * s, 0), shirt, Vector3(1.15 + fat * 0.6, 1.0, 0.78 + fat * 0.55))
 	sh.name = "Shirt"
+	# Kragen
+	cyl(torso, "Collar", 0.1 * s, 0.13 * s, 0.05 * s, Vector3(0, 0.64 * s, 0), toon_detail(Color(o.get("shirt", Color(0.8, 0.2, 0.2))).darkened(0.25)))
 	if fat > 0.0:
 		sphere(torso, "Belly", 0.24 * s * (0.8 + fat), Vector3(0, 0.22 * s, -0.08 * s * (1.0 + fat)), shirt, Vector3(1.1, 0.95, 0.9))
 	if zombie:
 		# zerrissenes Hemd: Hautflecken + Rippen-Riss
 		sphere(torso, "Rip", 0.09 * s, Vector3(-0.1 * s, 0.4 * s, -0.15 * s * (1.0 + fat * 0.6)), skin, Vector3(1.4, 1, 0.5))
 		sphere(torso, "Wound", 0.05 * s, Vector3(0.09 * s, 0.25 * s, -0.16 * s * (1.0 + fat * 0.6)), detail(Color(0.45, 0.05, 0.08), 0.6))
-	var neck := _pivot(torso, "Neck", Vector3(0, 0.66 * s, 0))
+	var neck := _pivot(torso, "Neck", Vector3(0, (0.67 if zombie else 0.71) * s, 0))   # Platz fuer den groesseren Kopf
 	cap(torso, "NeckMesh", 0.06 * s, 0.14 * s, Vector3(0, 0.69 * s, 0), skin)
 	var head := _pivot(neck, "Head", Vector3(0, 0.2 * s, 0))
+	# Comic-Proportion: groesserer Kopf liest sich aus der Top-Down-Kamera viel besser
+	head.scale = Vector3.ONE * (1.12 if zombie else 1.28)
 	var face := sphere(head, "Face", 0.19 * s, Vector3.ZERO, skin, Vector3(0.95, 1.05, 1.0))
 	face.name = "Face"
 	sphere(head, "EarL", 0.05 * s, Vector3(-0.18 * s, 0, 0.01), skin, Vector3(0.5, 1, 0.8))
@@ -3213,14 +3226,23 @@ static func humanoid(o: Dictionary) -> Node3D:
 		var black := detail(OUTLINE, 0.2)
 		var brow_m := toon_detail(o.get("hair", Color(0.2, 0.12, 0.08)))
 		for side: float in [-1.0, 1.0]:
-			var e := sphere(head, "Eye%d" % int(side), 0.042 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.16 * s), white)
-			sphere(e, "Pupil", 0.022 * s, Vector3(0, 0, -0.03 * s), black)
+			var e := sphere(head, "Eye%d" % int(side), 0.046 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.158 * s), white, Vector3(1, 1.15, 1))
+			var pu := sphere(e, "Pupil", 0.026 * s, Vector3(0, -0.004 * s, -0.032 * s), black)
+			sphere(pu, "Glint", 0.009 * s, Vector3(0.008 * s, 0.01 * s, -0.02 * s), white)   # Glanzlicht
+			sphere(head, "Blush%d" % int(side), 0.035 * s, Vector3(side * 0.12 * s, -0.04 * s, -0.135 * s), toon_detail(skin_c.lerp(Color(1.0, 0.45, 0.45), 0.45)), Vector3(1.2, 0.6, 0.5))
 			var brow := box(head, "Brow%d" % int(side), Vector3(0.08, 0.02, 0.02) * s, Vector3(side * 0.075 * s, 0.1 * s, -0.175 * s), brow_m)
 			brow.rotation.z = side * 0.12
 	var mouth := box(head, "Mouth", Vector3(0.09, 0.025, 0.02) * s, Vector3(0, -0.08 * s, -0.178 * s), detail(Color(0.25, 0.05, 0.06), 0.6))
 	mouth.name = "Mouth"
 	if zombie:
 		box(head, "Teeth", Vector3(0.07, 0.015, 0.01) * s, Vector3(0, -0.065 * s, -0.19 * s), detail(Color(0.9, 0.88, 0.7), 0.5))
+		# Naht ueber der Stirn
+		var stitch := detail(Color(0.18, 0.1, 0.12), 0.8)
+		var seam := box(head, "Seam", Vector3(0.012, 0.012, 0.16) * s, Vector3(0.05 * s, 0.15 * s, -0.08 * s), stitch)
+		seam.rotation = Vector3(-0.9, 0.35, 0)
+		for k in 4:
+			var st := box(head, "Stitch%d" % k, Vector3(0.05, 0.01, 0.01) * s, Vector3(0.05 * s + 0.01 * s * k, 0.17 * s - 0.03 * s * k, -0.06 * s - 0.035 * s * k), stitch)
+			st.rotation.y = 0.35
 	# Haare / Kopfbedeckung
 	match int(o.get("hair_style", 0)):
 		0:  # kurz
@@ -3260,6 +3282,7 @@ static func humanoid(o: Dictionary) -> Node3D:
 		# Gesicht/Hemd werden nicht eingefaerbt -> umbenennen, damit sie mitgemerged werden
 		(torso.get_node("Shirt") as Node).name = "Chest"
 		(head.get_node("Face") as Node).name = "Skull"
+	_fine = was_fine
 	return root
 
 ## Doppelflinte (Fund aus dem Doenerladen). Muzzle-Marker an der Muendung.
