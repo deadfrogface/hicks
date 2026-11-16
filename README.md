@@ -52,6 +52,9 @@ Die Waffe feuert nur beim Hicksen (automatisch im Rhythmus). Chili beschleunigt 
 
 Gegner u. a.: Schlurf-, Kotz-, Spuck- und Grab-Zombies, Poltergeister, Boss „Der untote Dönermann“. Die Schrotflinte streut eine Schrotgarbe (Schaden fällt mit der Distanz ab, Treffer stoßen zurück). Scharf-Döner heilt 35 HP, heizt aber ein.
 
+- **Stampfer:** Aus großer Höhe landen (ab 2,6 m Fallhöhe, z. B. von der 2. Etage oder einem Sprungpolster) richtet im Umkreis Schaden an Gegnern an.
+- **Sprungpolster / 2. Etage:** Gelbe Polster katapultieren dich auf die obere Ebene (nur per Sprung erreichbar); eine Brücke verbindet die Inseln, darunter bleibt der Weg frei.
+
 Wellen-Arenen rotieren: Küche (W1–5), Nachtmarkt (W6–10), Eisdiele (W11–15), mit Minibossen und Gold-Elites ab W12. Zwischen Wellen gibt's Perks.
 
 ## Bauen

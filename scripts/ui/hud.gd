@@ -13,6 +13,8 @@ var boss_seen_max := 0.0
 var phase_flash := 0.0   # Core: game.boss_phase_changed
 var phase_n := 0
 var _phase_hook := int(OS.get_environment("HICKS_BOSSPHASE")) if OS.get_environment("HICKS_BOSSPHASE").is_valid_int() else 0
+var stomp_flash := 0.0   # Core: player.stomped
+var _stomp_hook := int(OS.get_environment("HICKS_STOMP")) if OS.get_environment("HICKS_STOMP").is_valid_int() else 0
 var solo_started := false
 var leave_prog := {}  # pid -> [progress, t]
 var combo_n := 0          # letzter Combo-Stand (game.combo_changed), global fuer alle Spieler
@@ -56,11 +58,15 @@ func _process(delta: float) -> void:
 			inp.join_enabled = n == 0 and not solo_started
 	wave_flash = max(0.0, wave_flash - delta)
 	phase_flash = max(0.0, phase_flash - delta)
+	stomp_flash = max(0.0, stomp_flash - delta)
 	if _phase_hook > 0 and Engine.get_process_frames() >= _phase_hook:   # QA: HICKS_BOSSPHASE=frame -> game.boss_phase(boss, 2)
 		_phase_hook = 0
 		var g2 := UiUtil.game()
 		var bs := get_tree().get_nodes_in_group("bosses") + get_tree().get_nodes_in_group("boss")
 		if g2 and g2.has_method("boss_phase") and not bs.is_empty(): g2.boss_phase(bs[0], 2)
+	if _stomp_hook > 0 and Engine.get_process_frames() >= _stomp_hook:   # QA: HICKS_STOMP=frame -> STAMPFER!-Banner
+		_stomp_hook = 0
+		_on_stomp(null, 12.0)
 	combo_pop = maxf(0.0, combo_pop - delta * 4.0)
 	combo_fade = maxf(0.0, combo_fade - delta)
 	chain_t = maxf(0.0, chain_t - delta)
@@ -79,6 +85,8 @@ func _hook_signals() -> void:
 		connected[id] = true
 		if p.has_signal("hiccup"):
 			p.hiccup.connect(_on_hiccup.bind(_pid(p)))
+		if p.has_signal("stomped"):
+			p.stomped.connect(_on_stomp)
 	var w := get_tree().get_first_node_in_group("waves")
 	if w == null:
 		w = get_tree().current_scene.find_child("Waves", true, false) if get_tree().current_scene else null
@@ -143,6 +151,9 @@ func _on_wave(n: int) -> void:
 func _on_boss_phase(_boss, n) -> void:
 	phase_n = int(n)
 	phase_flash = 2.2
+
+func _on_stomp(_player = null, _fall_speed = 0.0) -> void:
+	stomp_flash = 1.6
 
 func _pid(p: Node) -> int:
 	return int(UiUtil.prop(p, ["pid", "player_id", "id", "index"], 0))
@@ -311,6 +322,7 @@ func _draw() -> void:
 		_draw_wave(sz)
 		if wave_theme != "":
 			_draw_theme(sz, font)
+	_draw_stomp(sz, font)
 	if players.is_empty():
 		var c := Vector2(sz.x / 2, sz.y - 60)
 		var ja := 0.6 + 0.4 * sin(t * 5)
@@ -619,6 +631,31 @@ func _draw_theme(sz: Vector2, font: Font) -> void:
 	tw = UiUtil.text_w(txt, fs, UiUtil.bold())
 	UiUtil.pill(self, Rect2(Vector2(sz.x / 2 - tw / 2 - 18, y - fs * 0.95), Vector2(tw + 36, fs * 1.3)), UiUtil.PANEL, Color(col, 0.7), a)
 	UiUtil.title(self, Vector2(sz.x / 2 + wob, y), txt, fs, Color(col.r, col.g, col.b, a))
+
+## Stampfer-Banner: kurzer Impact-Pop, wenn ein Spieler aus der Höhe landet (player.stomped).
+func _draw_stomp(sz: Vector2, font: Font) -> void:
+	if stomp_flash <= 0.0:
+		return
+	var age := 1.6 - stomp_flash
+	var a := clampf(age * 10.0, 0.0, 1.0) * clampf(stomp_flash / 0.35, 0.0, 1.0)
+	var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - age * 6.0)
+	var shock := maxf(0.0, 1.0 - age * 4.0)
+	var sh := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 7.0 * shock
+	var txt := "STAMPFER!"
+	var fs := int(58 * pop)
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var y := sz.y * 0.38 + sh.y
+	var x := sz.x * 0.5 + sh.x
+	var bw := (tw + 80.0) * (0.7 + 0.3 * minf(age * 8.0, 1.0))
+	var bh := 96.0 * pop
+	var col := UiUtil.CHILI.lerp(UiUtil.ORANGE, 0.45 + 0.25 * sin(t * 20.0))
+	UiUtil.panel(self, Rect2(Vector2(x - bw * 0.5, y - bh * 0.7), Vector2(bw, bh)), UiUtil.PANEL, 18.0, Color(col, 0.95), a, 3.0 + 4.0 * shock, 16.0)
+	# Impact-Ringe
+	draw_arc(Vector2(x, y - 8), 28 + age * 90, 0, TAU, 32, Color(col, 0.45 * a * shock), 4.0)
+	draw_arc(Vector2(x, y - 8), 16 + age * 50, 0, TAU, 28, Color(UiUtil.GOLD, 0.6 * a * shock), 3.0)
+	UiUtil.title(self, Vector2(x, y + 8), txt, fs, Color(UiUtil.CREAM.lerp(Color.WHITE, shock), a))
+	var sub := "AOE"
+	UiUtil.text(self, Vector2(x, y + 28), sub, 16, Color(UiUtil.GOLD, 0.9 * a), 1, 3, UiUtil.bold())
 
 ## Ghost-Bars: nach kurzer Pause zum echten Wert nachziehen.
 func _tick_ghosts(delta: float) -> void:
