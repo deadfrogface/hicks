@@ -534,27 +534,17 @@ static func mint_ghost() -> Node3D:
 	body.name = "Body"
 	body.position.y = 0.9
 	root.add_child(body)
-	var m := toon(Color(0.55, 0.98, 0.82, 0.88))
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.emission_enabled = true
-	m.emission = Color(0.1, 0.35, 0.3)
-	sphere(body, "Head", 0.55, Vector3.ZERO, m)
-	cyl(body, "Sheet", 0.55, 0.65, 0.6, Vector3(0, -0.3, 0), m)
-	for i in 8:
-		var a := i * TAU / 8.0
-		sphere(body, "Tail%d" % i, 0.15, Vector3(cos(a) * 0.55, -0.64, sin(a) * 0.55), m)
-	var stripes := Node3D.new()
-	stripes.name = "Stripes"
-	body.add_child(stripes)
+	# Laken mit Geister-Shader (Minz-Toenung, eisblauer Rand) statt Kugel+Zylinder+Zipfelkugeln
+	var sheet := ghost_sheet(body, "Sheet", Color(0.55, 0.98, 0.82), Vector3(0, -0.02, 0), Vector3(1.22, 1.08, 1.22), Color(0.7, 0.95, 1.0))
+	var smm := (sheet.material_override as ShaderMaterial).duplicate() as ShaderMaterial
+	smm.set_shader_parameter("stripes", 1.0)
+	sheet.material_override = smm
 	var wm := toon(Color(1, 1, 1))
-	for i in 5:
-		var a := i * TAU / 5.0
-		var st := box(stripes, "Stripe%d" % i, Vector3(0.12, 0.95, 0.04), Vector3(cos(a) * 0.53, -0.12, sin(a) * 0.53), wm)
-		st.rotation = Vector3(0, -a + PI / 2, 0.45)
+	# Bonbon-Streifen jetzt im Geister-Shader (Spiralbaender auf dem Laken, drehen sich)
 	var ice := mat(Color(0.8, 0.97, 1.0), 0.1, 0.6)
 	for i in 6:
 		var a := i * TAU / 6.0 + 0.3
-		var ic := cyl(body, "Icicle%d" % i, 0.05, 0.0, 0.28, Vector3(cos(a) * 0.62, -0.86, sin(a) * 0.62), ice)
+		var ic := cyl(body, "Icicle%d" % i, 0.05, 0.0, 0.28, Vector3(cos(a) * 0.66, -0.92, sin(a) * 0.66), ice)
 		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var leaf := Node3D.new()
 	leaf.name = "Leaf"
@@ -2703,9 +2693,9 @@ static func laternen_geist() -> Node3D:
 	var tas := toon(Color(1, 0.8, 0.2))
 	cyl(body, "Tassel", 0.02, 0.06, 0.35, Vector3(0, -0.82, 0), tas)
 	var tail := Node3D.new(); tail.name = "Tail"; tail.position = Vector3(0, -0.7, 0.15); body.add_child(tail)
-	var wisp := _alpha(Color(1, 0.75, 0.45, 0.35))
-	for i in 3:
-		sphere(tail, "Wisp%d" % i, 0.22 - i * 0.05, Vector3(0, -i * 0.15, i * 0.22), wisp)
+	# Geister-Schweif: kleines Laken mit Geister-Shader in Laternen-Glut
+	var wisp := ghost_sheet(tail, "Wisp", Color(1.0, 0.78, 0.5), Vector3(0, -0.05, 0.05), Vector3(0.5, 0.55, 0.5), Color(1.0, 0.55, 0.2))
+	wisp.rotation.x = 0.5
 	return root
 
 ## state 0 idle (schaukelt), 1 tell (blaeht, flackert), 2 blink (duenn gestaucht); glow 0..1 Kernleuchten
@@ -5092,6 +5082,26 @@ static func _ghost_body_mesh() -> ArrayMesh:
 	_ghost_mesh = st2.commit()
 	return _ghost_mesh
 
+## Geister-Laken (Lathe-Mesh + Geister-Shader) als Kind von parent. Material pro Farbe gecacht.
+static func ghost_sheet(parent: Node3D, nm: String, c: Color, pos := Vector3.ZERO, scl := Vector3.ONE, rim := Color(0.45, 0.8, 1.0)) -> MeshInstance3D:
+	var key := c.to_html() + rim.to_html()
+	if not _ghost_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/ghost.gdshader")
+		sm.set_shader_parameter("base", Color(c, 0.8))
+		sm.set_shader_parameter("rim", c.lerp(rim, 0.6))
+		_ghost_mats[key] = sm
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	if not _HL:
+		mi.mesh = _ghost_body_mesh()
+	mi.material_override = _ghost_mats[key]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	mi.scale = scl
+	parent.add_child(mi)
+	return mi
+
 static func spook2(c: Color = Color(0.92, 0.96, 1.0)) -> Node3D:
 	var root := Node3D.new()
 	root.name = "GhostModel"
@@ -5100,20 +5110,7 @@ static func spook2(c: Color = Color(0.92, 0.96, 1.0)) -> Node3D:
 	body.name = "Body"
 	body.position.y = 0.9
 	root.add_child(body)
-	var key := c.to_html()
-	if not _ghost_mats.has(key):
-		var sm := ShaderMaterial.new()
-		sm.shader = load("res://shaders/ghost.gdshader")
-		sm.set_shader_parameter("base", Color(c, 0.8))
-		sm.set_shader_parameter("rim", c.lerp(Color(0.45, 0.8, 1.0), 0.6))
-		_ghost_mats[key] = sm
-	var mi := MeshInstance3D.new()
-	mi.name = "Sheet"
-	if not _HL:
-		mi.mesh = _ghost_body_mesh()
-	mi.material_override = _ghost_mats[key]
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	body.add_child(mi)
+	ghost_sheet(body, "Sheet", c)
 	# hohle Augen mit Glimmen + "O"-Mund (Nose: waechst beim Aufladen)
 	var hole := detail(Color(0.06, 0.03, 0.12), 0.9)
 	var glow := detail(Color(0.45, 1.0, 0.95), 0.2, 3.0)
