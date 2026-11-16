@@ -270,7 +270,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"gr_break": -2.0, "wave_zombies": 0.0, "wave_geister": 0.0,
 	"gr_spawn": -6.0, "gr_dig": -4.0, "gr_crack": -1.0, "gr_burst": -2.0, "gr_grab": 0.0, "gr_release": -3.0, "gr_die": -3.0,
-	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -2.5, "kn_jump": -7.0, "kn_land": -3.0, "jump_pad": -2.0, "edge_teeter": -9.0, "fall_warn": -6.0,
+	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -2.5, "kn_jump": -7.0, "kn_land": -3.0, "jump_pad": -2.0, "edge_teeter": -9.0, "fall_warn": -6.0, "drop_ping": -9.0, "heartbeat": -8.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
@@ -423,7 +423,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"gr_break": 2, "wave_zombies": 1, "wave_geister": 1,
 	"gr_spawn": 2, "gr_dig": 2, "gr_crack": 3, "gr_burst": 2, "gr_grab": 2, "gr_release": 2, "gr_die": 3,
-	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 2, "kn_jump": 3, "kn_land": 3, "jump_pad": 2, "edge_teeter": 2, "fall_warn": 2,
+	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 2, "kn_jump": 3, "kn_land": 3, "jump_pad": 2, "edge_teeter": 2, "fall_warn": 2, "drop_ping": 3, "heartbeat": 4,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
@@ -447,7 +447,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "edge_teeter": 2.0, "fall_warn": 0.3, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "edge_teeter": 2.0, "fall_warn": 0.3, "drop_ping": 0.12, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
@@ -721,7 +721,7 @@ const GLOBAL_SOFT_LIMIT := 12        # tier-1 details are dropped from here on
 const TIER_DUCK_DB := {1: 4.0, 2: 3.0}   # extra duck at full budget (linear from 8 voices to the limit)
 const TIER_DUCK_FROM := 8
 const TIER_FEEDBACK := ["hicks", "mega_hicks", "burp", "life_lost", "revive", "pickup", "pickle_pickup", "chili", "water",
-	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp", "elite_walze", "elite_boeller", "elite_frost",
+	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp", "elite_walze", "elite_boeller", "elite_frost", "heartbeat",
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_die", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_die",
 	"suppenkasper_throw", "suppenkasper_steam", "suppenkasper_die", "zuckerwatte_puff", "zuckerwatte_split", "zuckerwatte_die",
 	"whale_spawn", "whale_dive", "whale_crash", "whale_spout", "whale_suck", "whale_die", "explode", "gr_crack", "gr_grab", "gr_burst", "gr_break",
@@ -915,6 +915,30 @@ const EDGE_THROTTLE := 8.0
 const VOID_Y := -0.8
 var _edge := {}                 # pid -> {"near": s near, "away": s away, "armed": bool, "t": last cue, "fall": bool, "voice": player}
 var _edge_acc := 0.0
+## Drop-Spawn-Ping: pickup.gd nodes (group "pickups", kind) entering the tree -> soft 3D "drop_ping" at the drop
+## (variant chili / water / other), pitch per level like the height cues but wider (+0/+6/+12 %).
+## No spawn signal in game.gd (spawn_pickup) -> node_added + deferred check. Drop rain: max DROP_RAIN_N per s.
+const DROP_TIER_PITCH := [1.0, 1.06, 1.12]
+const DROP_RAIN_N := 3
+const DROP_GRACE := 1.5        # no pings in the first s of a scene (initial layout)
+var _drop_type := -1
+var _drop_times: Array = []
+var _scene_t0 := 0.0
+var _scene_id := 0
+## Low-HP-Herzschlag (_update_heart, polled 10 Hz via the players group cache): alive, not downed, hp < HB_ON of
+## max_hp (off >= HB_OFF) -> lub-dub at the player (3D, so each split-screen camera hears its own player loudest),
+## interval HB_SLOW (at HB_ON) .. HB_FAST (near 0). Several hurt players: -HB_SHARE_DB per doubling. Stops at
+## heal / down / death / game over / pause / versus off; danger stem on -> HB_DANGER_DB (no stacking with it).
+const HB_ON := 0.30
+const HB_OFF := 0.36
+const HB_SLOW := 0.95
+const HB_FAST := 0.45
+const HB_SHARE_DB := 3.0
+const HB_DANGER_DB := -2.0
+const HB_FADE_BEATS := 3       # first beats softer (fade in)
+var _hb := {}                  # pid -> {"on": bool, "next": t, "n": beats}
+var _hb_acc := 0.0
+var _hb_db := 0.0
 const RESPAWN_JUMP_Y := 3.0     # y rises this much in one frame from below -2 = _fall_respawn teleport
 var _jump_api := false          # game calls jump/land itself -> auto-detection for that kind stops
 var _land_api := false
@@ -1087,6 +1111,7 @@ func _process(delta: float) -> void:
 	_update_sprint(delta)
 	_update_air(delta)
 	_update_edge(delta)
+	_update_heart(delta)
 	if prof: _pt("sprint")
 	_update_game_hooks(delta)
 	_update_tutorial()
@@ -1486,6 +1511,13 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			_stomp_t[player_id] = now_s
 			if _last_land_t >= 0.0 and Time.get_ticks_msec() / 1000.0 - _last_land_t < 0.2:
 				_stop_key_voices("land")   # landed() came first: the stomp replaces that thud
+	elif key == "drop_ping" and _bank.has(key):
+		var arr: Array = _bank[key]
+		var ty := clampi(_drop_type if _drop_type >= 0 else 2, 0, 2)
+		_drop_type = -1
+		stream = arr[mini(ty * 2 + _rr_next(2, "drop_ping:%d" % ty), arr.size() - 1)]
+		pitch = _rng.randf_range(0.98, 1.02) * DROP_TIER_PITCH[_height_tier(pos)]
+		player_id = -1
 	elif key == "land" and _bank.has(key):
 		var arr: Array = _bank[key]   # v0 light / v1 medium / v2 heavy: land(who, height) / land_soft / land_heavy, default medium
 		var li := clampi(_land_v if _land_v >= 0 else 1, 0, 2)
@@ -1570,6 +1602,9 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	if key in HEIGHT_PITCH_KEYS:
 		pitch *= HEIGHT_PITCH[_height_tier(pos)]
+	elif key == "heartbeat":
+		extra_db += _hb_db
+		player_id = -1
 	if stream == null or not _rate_ok(key) or not _interval_ok(key):
 		return
 	# a pick dropped by the rate/interval limits still advanced the bag: never play the same file twice in a row
@@ -2739,6 +2774,7 @@ func get_bus_volume(bus: String) -> float:
 
 func stop_all() -> void:
 	_jitter_q.clear()
+	_hb.clear()
 	_edge.clear()
 	_water_until.clear()
 	_chili_on_pid.clear()
@@ -4677,11 +4713,97 @@ func _on_node_added(n) -> void:
 		_grp_mark(n)
 		if n is CharacterBody3D or n.get_parent() == get_tree().root:
 			_grp_mark.call_deferred(n)
+	if n is Node3D and not (n is CollisionObject3D) and not (n is VisualInstance3D):
+		var sc = n.get_script()
+		if sc is Script and (sc as Script).resource_path.ends_with("/pickup.gd"):
+			_drop_spawned.call_deferred(n)
+		return
 	if not (n is CanvasLayer or n is Control):
 		return
 	if n.get_script() == null and not n.is_in_group("tutorial_hint") and not _hint_named(n) and not _is_hint_banner(n):
 		return
 	_hint_check.call_deferred(n)
+
+
+func _drop_spawned(n) -> void:
+	if not is_instance_valid(n) or not n.is_inside_tree() or not n.is_in_group("pickups"):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var cs := get_tree().current_scene
+	var sid := cs.get_instance_id() if cs else 0
+	if sid != _scene_id:
+		_scene_id = sid
+		_scene_t0 = now
+	if now - _scene_t0 < DROP_GRACE:
+		return
+	while not _drop_times.is_empty() and now - float(_drop_times[0]) > 1.0:
+		_drop_times.pop_front()
+	if _drop_times.size() >= DROP_RAIN_N:
+		return
+	_drop_times.append(now)
+	var k := str(n.get("kind")).to_lower()
+	_drop_type = 0 if (k == "chili" or k == "chilli") else (1 if (k == "water" or k == "wasser") else 2)
+	play("drop_ping", (n as Node3D).global_position + Vector3.UP * 0.3)
+	_drop_type = -1
+
+
+func _update_heart(delta: float) -> void:
+	_hb_acc += delta
+	var now := Time.get_ticks_msec() / 1000.0
+	var scan := _hb_acc >= 0.1
+	if scan:
+		_hb_acc = 0.0
+	if not scan and _hb.is_empty():
+		return
+	var g = _game_node()
+	var stop_all_hb: bool = g == null or g.get("over") == true or get_tree().paused
+	var hurt := 0
+	var beats := []
+	for p in _grp("players"):
+		if not is_instance_valid(p) or not (p is Node3D) or not p.is_in_group("players"):
+			continue
+		var pv = p.get("pid")
+		if not pv is int:
+			continue
+		var hp = p.get("hp")
+		var mh = p.get("max_hp")
+		var x := 1.0
+		if (hp is float or hp is int) and (mh is float or mh is int) and float(mh) > 0.0:
+			x = float(hp) / float(mh)
+		var st: Dictionary = _hb.get(pv, {})
+		var ok: bool = not stop_all_hb and p.get("alive") != false and not p.is_in_group("downed") and x > 0.0
+		var on: bool = bool(st.get("on", false))
+		if ok and (x < HB_ON or (on and x < HB_OFF)):
+			if not on:
+				st = {"on": true, "next": now + 0.15, "n": 0}
+				_hb[pv] = st
+			hurt += 1
+			if now >= float(st["next"]):
+				var k := clampf(x / HB_ON, 0.0, 1.0)
+				st["next"] = now + lerpf(HB_FAST, HB_SLOW, k)
+				st["n"] = int(st["n"]) + 1
+				beats.append([p, int(st["n"])])
+		elif on:
+			_hb.erase(pv)   # heal / down / death / game over: no more beats (the running one is 0.3 s)
+	for pv in _hb.keys():
+		if not _is_pid_present(pv):
+			_hb.erase(pv)
+	if beats.is_empty():
+		return
+	var share := -HB_SHARE_DB * log(maxf(hurt, 1)) / log(2.0)
+	var danger := HB_DANGER_DB if _mheat_on else 0.0
+	for b in beats:
+		var fade := -6.0 * (1.0 - clampf(float(b[1] - 1) / HB_FADE_BEATS, 0.0, 1.0))
+		_hb_db = share + danger + fade
+		play("heartbeat", b[0])
+	_hb_db = 0.0
+
+
+func _is_pid_present(pv) -> bool:
+	for p in _grp("players"):
+		if is_instance_valid(p) and p.get("pid") == pv:
+			return true
+	return false
 
 
 func _hint_named(n) -> bool:

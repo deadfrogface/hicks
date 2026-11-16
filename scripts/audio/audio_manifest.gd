@@ -809,4 +809,13 @@ const SFX_KEYS := [
 	"edge_teeter_v2",
 	"fall_warn_v0",
 	"fall_warn_v1",
+	"drop_ping_v0",
+	"drop_ping_v1",
+	"drop_ping_v2",
+	"drop_ping_v3",
+	"drop_ping_v4",
+	"drop_ping_v5",
+	"heartbeat_v0",
+	"heartbeat_v1",
+	"heartbeat_v2",
 ]
