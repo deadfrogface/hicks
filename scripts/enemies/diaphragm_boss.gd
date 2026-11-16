@@ -306,6 +306,11 @@ func _lock_slam_target() -> void:
 	slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)
 	call_al("Fx", "ring", [slam_to + Vector3.UP * 0.1, Color(1, 0.2, 0.3), radius + 1.5])
 	_make_mark()
+	# Ziel auf anderer Ebene (Etage/Bruecke): Lichtsaeule + "!!" ueber dem Ziel, 0,25 s laengere Ansage
+	if absf(slam_to.y - global_position.y) > 1.0:
+		_add_beam()
+		call_al("Fx", "pop_text", [slam_to + Vector3.UP * 3.0, "!! HICKS !!", Color(1, 0.3, 0.3)])
+		ptimer += 0.25
 
 ## Slam-Telegraph: rote Scheibe am Zielpunkt, fuellt sich bis zur Landung, blinkt schneller.
 ## Hook (optional): Fx.build_boss_target(r) -> Node3D, Fx.animate_boss_target(m, k 0..1)
@@ -331,6 +336,31 @@ func _make_mark() -> void:
 	add_child(_mark)
 	_mark.global_position = Vector3(slam_to.x, slam_to.y + 0.04, slam_to.z)
 
+## Rote Lichtsaeule am Slam-Ziel (Kind der Marke, verschwindet mit ihr). Hook optional: Fx.build_boss_beam(h) -> Node3D
+func _add_beam() -> void:
+	if _mark == null or not is_instance_valid(_mark): return
+	var h := 7.0
+	var f := al("Fx")
+	if f and f.has_method("build_boss_beam"):
+		var v = f.build_boss_beam(h)
+		if v is Node3D:
+			v.name = "Beam"
+			_mark.add_child(v)
+			return
+	var mi := MeshInstance3D.new()
+	mi.name = "Beam"
+	var cm := CylinderMesh.new(); cm.top_radius = 0.05; cm.bottom_radius = 0.45; cm.height = h; cm.radial_segments = 12
+	if not FxModels._HL: mi.mesh = cm
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(1, 0.25, 0.3, 0.35)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position.y = h * 0.5
+	_mark.add_child(mi)
+
 func _update_mark() -> void:
 	if _mark == null or not is_instance_valid(_mark): return
 	var k := 0.0
@@ -341,6 +371,8 @@ func _update_mark() -> void:
 		return
 	var sc := 0.25 + 0.75 * k
 	_mark.scale = Vector3(sc, 1.0, sc)
+	var beam := _mark.get_node_or_null("Beam")
+	if beam: beam.scale = Vector3(1.0 / sc, 1.0, 1.0 / sc) * (1.0 + 0.25 * sin(t * 14.0))
 	if _mark_mat: _mark_mat.albedo_color.a = 0.2 + 0.4 * absf(sin(t * (6.0 + 18.0 * k)))
 	fx_anim_on(_mark, k)
 
