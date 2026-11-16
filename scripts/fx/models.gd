@@ -4386,6 +4386,192 @@ static func animate_knoedel(model: Node3D, st: int, k: float, t: float) -> void:
 
 ## Hoehen-Marker fuer Ebene 2: Eckpfosten, leuchtende Kante, Boden-Schatten/Falllinien,
 ## Absprung-Markierung auf Ebene 1. Origin = Plattform-Node (y = parent.top / base).
+## Turm (Core _add_tower, meta tower): Welt-Dressing aussen am 4x4-Block + Tier-3-Deck-Toenung + Rampen-Pfeile.
+## Nur duenn aussen (<= 0.12 m vor der Seitenflaeche), nichts ueber Deckhoehe ausser Kanten-Lippe (<= 0.1 m)
+## und Eckkappen ausserhalb der Grundflaeche. Origin = Bodenmitte des Turm-Bodys. ramp = meta "ramp" (dir/run/width/height).
+const TIER3 := Color(1.0, 0.78, 0.3)
+static func tower_dress(size: Vector3, theme: String, ramp: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "TowerDress"
+	var pal: Dictionary = _plat_cols(theme)
+	var h := size.y
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var dir := str(ramp.get("dir", "+x"))
+	var rax := (Vector2(1, 0) if dir.ends_with("x") else Vector2(0, 1)) * (1.0 if dir.begins_with("+") else -1.0)
+	# Tier-3: warm-gold getoentes Deck (AO-Ring bleibt frei) + goldene Kanten-Lippe
+	var t3: Color = _deck_col(pal).lerp(TIER3.darkened(0.25), 0.3)
+	box(root, "T3Deck", Vector3(maxf(size.x - 0.62, 0.3), 0.012, maxf(size.z - 0.62, 0.3)), Vector3(0, h + 0.022, 0), toon(t3))
+	var gold := mat(TIER3, 0.3, 1.6)
+	box(root, "T3EdgeN", Vector3(size.x + 0.2, 0.03, 0.08), Vector3(0, h + 0.085, hz + 0.05), gold)
+	box(root, "T3EdgeS", Vector3(size.x + 0.2, 0.03, 0.08), Vector3(0, h + 0.085, -hz - 0.05), gold)
+	box(root, "T3EdgeE", Vector3(0.08, 0.03, size.z + 0.2), Vector3(hx + 0.05, h + 0.085, 0), gold)
+	box(root, "T3EdgeW", Vector3(0.08, 0.03, size.z + 0.2), Vector3(-hx - 0.05, h + 0.085, 0), gold)
+	# Seiten ohne Rampenseite: [normal, tangent, halbe Laenge, Abstand Mitte]
+	var faces: Array = []
+	for n: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		if n.dot(rax) > 0.5:
+			continue
+		var along_x := absf(n.y) > 0.5
+		faces.append([n, Vector2(1, 0) if along_x else Vector2(0, 1), hx if along_x else hz, hz if along_x else hx])
+	var y0 := 0.22
+	var y1 := h - 0.16
+	if theme == "nachtmarkt":
+		_tower_nachtmarkt(root, faces, size, y0, y1)
+	elif theme == "eisdiele":
+		_tower_eisdiele(root, faces, size, y0, y1)
+	else:
+		_tower_kueche(root, faces, size, y0, y1)
+	# Rampe: Chevron-Decal bergauf (Shader), liegt knapp ueber der Lauf-Flaeche
+	var run := float(ramp.get("run", h * 2.2))
+	var w := float(ramp.get("width", 3.0))
+	var yaw := 0.0
+	match dir:
+		"-x": yaw = PI
+		"+z": yaw = -PI / 2
+		"-z": yaw = PI / 2
+	var half_ext := hx if absf(rax.x) > 0.5 else hz
+	var holder := Node3D.new()
+	holder.name = "RampDeco"
+	holder.position = Vector3(rax.x * half_ext, 0, rax.y * half_ext)
+	holder.rotation.y = yaw
+	root.add_child(holder)
+	var hyp := sqrt(run * run + h * h)
+	var nrm := Vector3(h, run, 0).normalized()
+	var dec := MeshInstance3D.new()
+	dec.name = "Arrows"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(hyp * 0.86, w * 0.62)
+	if not _HL:
+		dec.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/ramp_arrows.gdshader")
+	sm.set_shader_parameter("col", TIER3.lerp(pal["edge"] as Color, 0.3))
+	sm.set_shader_parameter("count", maxf(3.0, round(hyp / 1.4)))
+	dec.material_override = sm
+	dec.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dec.position = Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.085
+	dec.rotation.z = -atan2(h, run)
+	holder.add_child(dec)
+	outline(root, OL_PROP, INK, false, true)
+	return root
+
+static func _face_pos(f: Array, out: float, u: float, y: float) -> Vector3:
+	var n: Vector2 = f[0]
+	var t: Vector2 = f[1]
+	var d: float = f[3]
+	return Vector3(n.x * (d + out) + t.x * u, y, n.y * (d + out) + t.y * u)
+
+static func _face_box(root: Node3D, nm: String, f: Array, out: float, u: float, y: float, w: float, hh: float, th: float, m: Material) -> MeshInstance3D:
+	var t: Vector2 = f[1]
+	var sz := Vector3(w if absf(t.x) > 0.5 else th, hh, th if absf(t.x) > 0.5 else w)
+	return box(root, nm, sz, _face_pos(f, out, u, y), m)
+
+## Kueche: Kachel-Verkleidung (creme/tuerkis) + Edelstahl-Dunstabzug-Band oben + Gewuerzregal mit Glaesern
+static func _tower_kueche(root: Node3D, faces: Array, _size: Vector3, y0: float, y1: float) -> void:
+	var ta := toon(Color(0.93, 0.91, 0.85))
+	var tb := toon(Color(0.32, 0.64, 0.62))
+	var grout := toon(Color(0.42, 0.4, 0.38))
+	var steel := mat(Color(0.72, 0.74, 0.78), 0.3)
+	steel.metallic = 0.6
+	var wood := toon(Color(0.5, 0.3, 0.16))
+	var jar_cols := [Color(0.85, 0.2, 0.1), Color(0.95, 0.75, 0.15), Color(0.35, 0.65, 0.2), Color(0.55, 0.32, 0.15), Color(0.95, 0.5, 0.15)]
+	var ts := 0.5
+	for fi in faces.size():
+		var f: Array = faces[fi]
+		var hl: float = f[2]
+		var cols := int(floor(hl * 2.0 / ts))
+		var rows := int(floor((y1 - y0 - 0.5) / ts))
+		_face_box(root, "Grout%d" % fi, f, 0.075, 0.0, y0 + rows * ts * 0.5, hl * 2.0 - 0.1, rows * ts, 0.02, grout)
+		for r in rows:
+			for c in cols:
+				var u := -hl + ts * 0.5 + c * ts + (hl * 2.0 - cols * ts) * 0.5
+				_face_box(root, "Tile", f, 0.09, u, y0 + ts * 0.5 + r * ts, ts - 0.05, ts - 0.05, 0.03, ta if (r + c) % 2 == 0 else tb)
+		# Dunstabzug-Band (Edelstahl) unter der Deckkante
+		_face_box(root, "Hood%d" % fi, f, 0.1, 0.0, y1 - 0.18, hl * 2.0 + 0.1, 0.3, 0.05, steel)
+		_face_box(root, "HoodLip%d" % fi, f, 0.12, 0.0, y1 - 0.34, hl * 2.0 + 0.12, 0.05, 0.06, toon(Color(0.4, 0.42, 0.46)))
+		# Gewuerzregal: Brett + Glaeser
+		var sy := y0 + 0.62
+		_face_box(root, "Shelf%d" % fi, f, 0.2, 0.0, sy, hl * 2.0 - 0.4, 0.06, 0.2, wood)
+		var nj := int(floor((hl * 2.0 - 0.6) / 0.42))
+		for j in nj:
+			var u2 := -hl + 0.5 + j * 0.42
+			var jp := _face_pos(f, 0.2, u2, sy + 0.15)
+			cyl(root, "Jar", 0.075, 0.075, 0.22, jp, toon(jar_cols[(j + fi) % jar_cols.size()]))
+			cyl(root, "JarLid", 0.08, 0.08, 0.05, jp + Vector3(0, 0.13, 0), steel)
+
+## Nachtmarkt: dunkle Holzplanken, Bambus-Eckpfosten, Stoffbahnen, leuchtende Papierlaternen (Emission, kein Licht)
+static func _tower_nachtmarkt(root: Node3D, faces: Array, size: Vector3, y0: float, y1: float) -> void:
+	var plank_a := toon(Color(0.32, 0.18, 0.1))
+	var plank_b := toon(Color(0.26, 0.14, 0.08))
+	var bamboo := toon(Color(0.72, 0.62, 0.3))
+	var joint := toon(Color(0.5, 0.42, 0.18))
+	var cloth := [toon(Color(0.78, 0.12, 0.12)), toon(Color(0.95, 0.68, 0.18))]
+	var lantern := mat(Color(1.0, 0.45, 0.15), 0.5, 2.2)
+	var cap := toon(Color(0.15, 0.08, 0.06))
+	var h := size.y
+	for fi in faces.size():
+		var f: Array = faces[fi]
+		var hl: float = f[2]
+		var np := int(floor(hl * 2.0 / 0.26))
+		for k in np:
+			var u := -hl + 0.13 + k * 0.26 + (hl * 2.0 - np * 0.26) * 0.5
+			_face_box(root, "Plank", f, 0.08, u, (y0 + y1) * 0.5, 0.22, y1 - y0, 0.03, plank_a if k % 2 == 0 else plank_b)
+		# zwei Stoffbahnen haengen vom oberen Band
+		for sgn: float in [-1.0, 1.0]:
+			var u3 := sgn * hl * 0.45
+			_face_box(root, "Cloth", f, 0.11, u3, y1 - 0.85, 0.62, 1.5, 0.02, cloth[int(sgn > 0.0)])
+			_face_box(root, "ClothHem", f, 0.12, u3, y1 - 1.62, 0.66, 0.06, 0.03, cloth[int(sgn < 0.0)])
+		_face_box(root, "Rail%d" % fi, f, 0.11, 0.0, y1 - 0.06, hl * 2.0 + 0.08, 0.1, 0.06, cap)
+		# Laternen an der Wand (unter Deckhoehe)
+		for sgn2: float in [-1.0, 0.0, 1.0]:
+			var lp := _face_pos(f, 0.24, sgn2 * hl * 0.72, y1 - 0.45 - absf(sgn2) * 0.12)
+			sphere(root, "Lantern", 0.15, lp, lantern, Vector3(1, 1.25, 1))
+			cyl(root, "LanCap", 0.07, 0.09, 0.06, lp + Vector3(0, 0.2, 0), cap)
+	# Bambus-Eckpfosten ausserhalb der Grundflaeche, Kappe knapp ueber Deck (Sicht frei)
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var cp := Vector3(sx * (hx + 0.13), 0, sz * (hz + 0.13))
+			cyl(root, "Bamboo", 0.08, 0.09, h + 0.12, cp + Vector3(0, (h + 0.12) * 0.5, 0), bamboo)
+			var j := 0.55
+			while j < h:
+				cyl(root, "Joint", 0.1, 0.1, 0.05, cp + Vector3(0, j, 0), joint)
+				j += 0.6
+
+## Eisdiele: Waffel-Verkleidung (Rauten), Glasur-Kante mit Tropfen + Streusel
+static func _tower_eisdiele(root: Node3D, faces: Array, size: Vector3, y0: float, y1: float) -> void:
+	var waffle := toon(Color(0.82, 0.58, 0.3))
+	var waffle_d := toon(Color(0.62, 0.4, 0.18))
+	var glaze_c := Color(0.98, 0.55, 0.72)
+	var glaze := toon(glaze_c)
+	var spr := [toon(Color(1, 1, 1)), toon(Color(0.4, 0.8, 1.0)), toon(Color(1.0, 0.9, 0.3)), toon(Color(0.5, 0.9, 0.4))]
+	var h := size.y
+	for fi in faces.size():
+		var f: Array = faces[fi]
+		var hl: float = f[2]
+		_face_box(root, "Waffle%d" % fi, f, 0.07, 0.0, (y0 + y1) * 0.5 - 0.15, hl * 2.0, y1 - y0 - 0.3, 0.03, waffle)
+		# Rauten-Raster: diagonale Rippen (kurze gedrehte Leisten, innerhalb der Flaeche)
+		var step := 0.42
+		var nu := int(floor(hl * 2.0 / step))
+		var nv := int(floor((y1 - y0 - 0.5) / step))
+		for a in nu:
+			for b in nv:
+				var u := -hl + step * 0.5 + a * step + (hl * 2.0 - nu * step) * 0.5
+				var y := y0 + step * 0.5 + b * step
+				var rib := _face_box(root, "Rib", f, 0.09, u, y, 0.3, 0.05, 0.03, waffle_d)
+				var nn: Vector2 = f[0]
+				rib.rotate(Vector3(nn.x, 0, nn.y), 0.785 if (a + b) % 2 == 0 else -0.785)
+		# Glasur-Band oben + Tropfen
+		_face_box(root, "Glaze%d" % fi, f, 0.11, 0.0, h - 0.2, hl * 2.0 + 0.14, 0.32, 0.05, glaze)
+		var nd := int(floor(hl * 2.0 / 0.45))
+		for k in nd:
+			var u2 := -hl + 0.25 + k * 0.45
+			var dl := 0.16 + 0.14 * float((k * 7 + fi * 3) % 4) / 3.0
+			sphere(root, "Drip", 0.09, _face_pos(f, 0.12, u2, h - 0.38 - dl * 0.5), glaze, Vector3(1.0, 1.0 + dl * 4.0, 0.6))
+			box(root, "Sprinkle", Vector3(0.1, 0.03, 0.03), _face_pos(f, 0.14, u2 + 0.12, h - 0.14 - 0.08 * float(k % 2)), spr[(k + fi) % spr.size()])
+
 static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String = "kueche") -> Node3D:
 	var root := Node3D.new()
 	root.name = "Tier2Mark"
@@ -4399,7 +4585,7 @@ static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String 
 	var ew := 0.1
 	# Hoehen-Farbabstufung: Ebene 2 mit leicht kuehl getoentem Deck (toon -> verschmilzt mit Pfosten, 0 Draw-Calls)
 	var t2deck: Color = (pal["top"] as Color).darkened(0.12).lerp(TIER2.darkened(0.4), 0.35)
-	box(root, "T2Deck", Vector3(size.x - 0.1, 0.012, size.z - 0.1), Vector3(0, deck + 0.022, 0), toon(t2deck))
+	box(root, "T2Deck", Vector3(maxf(size.x - 0.62, 0.3), 0.012, maxf(size.z - 0.62, 0.3)), Vector3(0, deck + 0.022, 0), toon(t2deck))   # AO-Ring der Plattform bleibt sichtbar
 	box(root, "T2EdgeN", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, hz + 0.04), glow)
 	box(root, "T2EdgeS", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, -hz - 0.04), glow)
 	box(root, "T2EdgeE", Vector3(ew, 0.07, size.z + 0.22), Vector3(hx + 0.04, deck + 0.06, 0), glow)

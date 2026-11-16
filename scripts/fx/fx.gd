@@ -2032,6 +2032,35 @@ func _pad_vis_tick() -> void:
 
 var _tier2_vis: Array = []
 
+## Core-Turm (pl.tower / meta tower): Welt-Dressing einmalig anhaengen (Kollision bleibt Core)
+func _hook_towers() -> void:
+	var gm = get_tree().get_first_node_in_group("game")
+	if not is_instance_valid(gm) or not ("platforms" in gm):
+		return
+	var arr = gm.get("platforms")
+	if not (arr is Array):
+		return
+	for pl in arr:
+		if not (pl is Dictionary):
+			continue
+		var n = pl.get("node")
+		if not is_instance_valid(n) or not (n is Node3D):
+			continue
+		var is_tower: bool = bool(pl.get("tower", false)) or (n.has_meta("tower") and bool(n.get_meta("tower")))
+		if not is_tower or n.has_meta("fx_tower_dress"):
+			continue
+		n.set_meta("fx_tower_dress", true)
+		var size: Vector3 = Vector3(4, 3.6, 4)
+		if n.has_meta("size"):
+			size = n.get_meta("size")
+		var theme: String = "kueche"
+		if n.has_meta("theme"):
+			theme = str(n.get_meta("theme"))
+		var rp: Dictionary = {}
+		if n.has_meta("ramp") and n.get_meta("ramp") is Dictionary:
+			rp = n.get_meta("ramp")
+		(n as Node3D).add_child(FxModels.tower_dress(size, theme, rp))
+
 func _hook_tier2_markers() -> void:
 	var gm = get_tree().get_first_node_in_group("game")
 	if not is_instance_valid(gm) or not ("platforms" in gm):
@@ -2551,6 +2580,7 @@ func _physics_process(delta: float) -> void:
 	_perf_tick()
 	_hook_jump_pads()
 	_hook_tier2_markers()
+	_hook_towers()
 	_hook_high_picks()
 	var gm := get_tree().get_first_node_in_group("game")
 	if gm and gm.has_signal("perk_chosen") and not gm.is_connected("perk_chosen", _on_perk_chosen):
