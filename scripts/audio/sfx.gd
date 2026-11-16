@@ -445,7 +445,7 @@ const VOICE_LIMIT_DEFAULT := 4
 const DENSITY_DB_PER_DOUBLING := 2.5
 ## Minimum seconds between two triggers of the same sound (extra calls are dropped).
 const MIN_INTERVAL := {
-	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.07, "elite_tell": 0.2, "elite_stomp": 0.12,
+	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.07, "hit": 0.08, "elite_tell": 0.2, "elite_stomp": 0.12,
 	"elite_walze_tell": 0.25, "elite_boeller_tell": 0.25, "elite_frost_tell": 0.25, "elite_walze": 0.15, "elite_boeller": 0.15, "elite_frost": 0.15,
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.05, "ui_select": 0.04, "ui_back": 0.05, "title_hic": 0.2, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,

@@ -7,6 +7,7 @@ const DURATION := 3.0
 var source: Node = null
 var t := DURATION
 var next := 0.3
+static var _snd_ms := -10000
 
 static func apply(e: Node, src: Node) -> void:
 	if not is_instance_valid(e) or G.is_boss(e):
@@ -37,7 +38,11 @@ func _physics_process(dt: float) -> void:
 		_hick(e)
 
 func _hick(e: Node3D) -> void:
-	Sfx.play("hicks", e.global_position)
+	# Angesteckte Gegner hicksen oft gleichzeitig -> Laut global hoechstens alle 0.5 s (sonst Dauer-Hicks-Brei)
+	var now := Time.get_ticks_msec()
+	if now - _snd_ms >= 500:
+		_snd_ms = now
+		Sfx.play("hicks", e.global_position)
 	G.fx("burst", [e.global_position + Vector3.UP, Color("9cff6a"), 6])
 	var world := e.get_parent()
 	var a0 := randf() * TAU

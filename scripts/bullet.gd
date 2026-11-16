@@ -106,8 +106,7 @@ func _physics_process(dt: float) -> void:
 				e.knockback += Vector3(vel.x, 0, vel.z).normalized() * knock * (float(km) if km != null else 1.0)
 			# Schrotgarbe: 7-10 Kugeln treffen oft im selben Frame -> nur 2 Partikel/Sounds pro Frame und Schuetze
 			if _fx_ok():
-				G.fx("burst", [global_position, color, 4])
-				Sfx.play("hit", global_position)
+				G.fx("burst", [global_position, color, 4])   # Treffer-Sound spielt der Gegner selbst (nicht doppelt)
 			if pierce > 0:
 				pierce -= 1
 				_hit.append(e)
