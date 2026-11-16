@@ -169,9 +169,12 @@ func think(delta: float) -> Vector3:
 				call_al("Inputs", "rumble_event_all", ["boss_stomp"])
 				call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "GRAAAH!", Color(0.7, 1, 0.4)])
 				sfx("explode")
+				var slam_hit: Array = []
 				for pl in alive_players():
 					if to_player(pl).length() < radius + 1.5 and absf(pl.global_position.y - global_position.y) < 1.6:
 						hurt_player(pl, (1.5) * dmg_mult, self)
+						slam_hit.append(pl)
+				if level >= 2: _deck_stoss(slam_hit)
 				_clear_mark()
 				_spawn_ring()
 				if boss_phase >= 3: _spawn_ring_delayed(0.25)
@@ -404,6 +407,46 @@ func _start_phase(ph: int) -> void:
 			ptimer = 1.2
 			if spawner and spawner.has_method("spawn_minions"):
 				spawner.spawn_minions(global_position, 2 + level)
+
+## Deck-Stoss (Boss-Wellen ab W10): jeder Slam erschuettert die Tuerme. Spieler oben auf einem Turmdeck
+## (Core: game.platforms tower=true) bekommen 0,6 s Vorwarnung (Fx.ring auf Deckhoehe), wer dann noch
+## oben steht, kriegt Schaden wie ein Ring-Treffer. Turm-Camping ist nicht sicher.
+const DECK_WARN := 0.6
+func _deck_stoss(skip: Array) -> void:
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or not ("platforms" in g): return
+	for pl in g.platforms:
+		if not pl.get("tower", false) or not is_instance_valid(pl.get("node")): continue
+		var rect: Rect2 = pl.rect
+		var top: float = pl.top
+		var any := false
+		for p in alive_players():
+			if p in skip: continue
+			if _on_deck(p, rect, top): any = true
+		if not any: continue
+		var c := rect.get_center()
+		var at := Vector3(c.x, top + 0.08, c.y)
+		var rr := rect.size.length() * 0.5
+		call_al("Fx", "ring", [at, Color(1, 0.25, 0.3), rr])
+		call_al("Fx", "pop_text", [at + Vector3.UP * 2.5, "BEBEN!", Color(1, 0.4, 0.3)])
+		get_tree().create_timer(DECK_WARN * 0.5).timeout.connect(_deck_ring.bind(at, rr))
+		get_tree().create_timer(DECK_WARN).timeout.connect(_deck_hit.bind(rect, top, skip.map(func(s): return s.get_instance_id())))
+
+static func _on_deck(p: Node3D, rect: Rect2, top: float) -> bool:
+	return rect.grow(0.3).has_point(Vector2(p.global_position.x, p.global_position.z)) and absf(p.global_position.y - top) < 1.0
+
+func _deck_ring(at: Vector3, rr: float) -> void:
+	if not dead: call_al("Fx", "ring", [at, Color(1, 0.25, 0.3), rr])
+
+func _deck_hit(rect: Rect2, top: float, skip_ids: Array) -> void:
+	if dead or not is_inside_tree(): return
+	var c := rect.get_center()
+	call_al("Fx", "burst", [Vector3(c.x, top + 0.3, c.y), Color(1, 0.5, 0.6), 16])
+	fx_shake(4.0)
+	for p in alive_players():
+		var id: int = p.get_instance_id()
+		if id in skip_ids or not _on_deck(p, rect, top): continue
+		hurt_player(p, (0.7) * dmg_mult, self)
 
 func _spawn_ring() -> void:
 	pulse = 1.0
