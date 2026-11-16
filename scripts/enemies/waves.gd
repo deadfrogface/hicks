@@ -130,7 +130,7 @@ func _process(delta: float) -> void:
 		spawn_timer -= delta
 		if spawn_timer <= 0 and alive_enemies() + pending < max_alive() and (alive_enemies() < 4 or get_tree().get_node_count() < NODE_CAP):
 			_announce(to_spawn.pop_front())
-			spawn_timer = maxf(0.2, 0.9 - wave * 0.04 - maxi(0, wave - 3) * 0.06) * (1.0 if is_solo() else 1.0)
+			spawn_timer = maxf(0.2, 0.65 - wave * 0.03 - maxi(0, wave - 3) * 0.05)   # dichter (frueher 0.9 s Grundtakt)
 		return
 	_straggler(delta)
 	if alive_enemies() == 0 and pending == 0:
@@ -258,7 +258,7 @@ func _begin_wave(n: int) -> void:
 		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
 		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
-		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
+		if is_solo(): count = maxi(4, int(round(count * (1.0 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
 		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.7 + 0.08 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
 		if n > 10: count = int(round(count * 0.55))   # W11+: weniger, dafuer zaeher/schneller (Ziel <=2,5 min/Welle)
 		wave_theme = _theme_for(n)
@@ -348,7 +348,33 @@ func _pick_kind(n: int) -> String:
 		if r <= 0: return k
 	return "bear"
 
+## Gameplay: Gegner tauchen meist im Ring 9-15 m um einen lebenden Spieler auf (mit Boden-Ansage), statt nur am
+## Arena-Rand (60 x 34 m) -> vorher war ~60 % der Zeit kein Gegner in Reichweite ("Geh-Simulator").
+const NEAR_SPAWN_CHANCE := 0.7
+func _near_point() -> Vector3:
+	var ps: Array = []
+	for p in get_tree().get_nodes_in_group("players"):
+		if p is Node3D and is_instance_valid(p) and p.get("alive") != false: ps.append(p)
+	if ps.is_empty(): return Vector3.INF
+	var g := get_tree().get_first_node_in_group("game")
+	var a := arena.grow(-1.5)
+	for i in 12:
+		var p: Node3D = ps.pick_random()
+		var dir := Vector2.RIGHT.rotated(randf() * TAU)
+		var c2 := Vector2(p.global_position.x, p.global_position.z) + dir * randf_range(9.0, 15.0)
+		if not a.has_point(c2): continue
+		var c := Vector3(c2.x, 0.0, c2.y)
+		if g and g.has_method("solid_at") and g.solid_at(c + Vector3.UP * 0.3): continue
+		var ok := true
+		for q in ps:
+			if Vector2(q.global_position.x - c.x, q.global_position.z - c.z).length() < 7.0: ok = false; break
+		if ok: return c
+	return Vector3.INF
+
 func _edge_point() -> Vector3:
+	if randf() < NEAR_SPAWN_CHANCE:
+		var np := _near_point()
+		if np != Vector3.INF: return np
 	# nicht direkt neben einem Spieler spawnen
 	var best := Vector3.ZERO
 	var best_d := -1.0

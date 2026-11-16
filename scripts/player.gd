@@ -311,6 +311,8 @@ func _physics_process(dt: float) -> void:
 		hick_timer -= dt
 	if hick_timer <= 0.0:
 		do_hiccup()
+	elif not grabbed and Inputs.pressed(pid, "fire"):
+		_provoke()
 	tempo = move_toward(tempo, 1.0, dt * 0.08 / (1.0 + 0.35 * perk("chili")))
 	heat = maxf(0.0, heat - dt * (1.5 if tempo <= 1.0 else 0.0))
 	heat += dt * maxf(0.0, tempo - 1.0) * 4.0 * heat_mul
@@ -416,6 +418,32 @@ func _overheat_fx(dt: float) -> void:
 		if lvl == 2:
 			_rum2("overheat_tick", "shot")
 
+## Aktiv schiessen ("Hicks provozieren", Taste fire): ab FIRE_MIN Ladung des Hicks-Rings sofort hicksen.
+## Kurz vor dem natuerlichen Hicks (ab PERFECT_AT) = PERFEKT: +50 % Schaden, +2 Schrot. Zu frueh: nur ein Pfft.
+const FIRE_MIN := 0.35
+const PERFECT_AT := 0.8
+const PROVOKE_HEAT := 5.0
+const PERFECT_COOL := 4.0
+var _perfect := false
+var perfect_count := 0
+var _fizzle_t := 0.0
+func _provoke() -> void:
+	var pr := hick_progress()
+	if pr < FIRE_MIN:
+		if _now - _fizzle_t > 0.35:
+			_fizzle_t = _now
+			G.fx("burst", [global_position + aim * 0.8 + Vector3.UP * 1.0, Color(0.85, 0.85, 0.8, 0.7), 3])
+		return
+	_perfect = pr >= PERFECT_AT
+	if _perfect:
+		perfect_count += 1
+		heat = maxf(0.0, heat - PERFECT_COOL)   # Timing wird belohnt
+		G.fx("pop_text", [global_position + Vector3.UP * 2.9, "PERFEKT!", Color("ffe14a")])
+	else:
+		heat += PROVOKE_HEAT * heat_mul         # Spammen heizt auf -> Wasser/Ueberhitzung als Preis
+	do_hiccup()
+	_perfect = false
+
 func do_hiccup() -> void:
 	_next_hiccup()
 	_hick_times.append(_now)
@@ -432,7 +460,7 @@ func do_hiccup() -> void:
 	# Versus behaelt die schmale 3er-Salve (sonst One-Shot).
 	var vs: bool = is_instance_valid(_game_ref) and _game_ref.get("versus") == true
 	var solo: bool = not vs and is_instance_valid(_game_ref) and _game_ref.has_method("is_solo") and _game_ref.is_solo()
-	var n := (3 + int(heat / 34.0)) if vs else (PELLETS + int(heat / 34.0) * 2)
+	var n := (3 + int(heat / 34.0)) if vs else (PELLETS + int(heat / 34.0) * 2 + (2 if _perfect else 0))
 	var spread := 0.22 if vs else PELLET_SPREAD
 	var base := atan2(aim.x, aim.z)
 	var muzzle := global_position + aim * (radius + 0.45) + Vector3(0, 1.05, 0)
@@ -446,7 +474,7 @@ func do_hiccup() -> void:
 		b.position = muzzle
 		b.color = color.lightened(0.3)
 		b.shooter = self
-		b.dmg = (BULLET_DMG if vs else PELLET_DMG * (SOLO_PELLET_DMG if solo else 1.0)) * dmg_mul
+		b.dmg = (BULLET_DMG if vs else PELLET_DMG * (SOLO_PELLET_DMG if solo else 1.0)) * dmg_mul * (1.5 if _perfect else 1.0)
 		b.pid = pid
 		if not vs:
 			b.life = randf_range(0.42, 0.55) * (SOLO_PELLET_RANGE if solo else 1.0)

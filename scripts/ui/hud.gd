@@ -268,12 +268,12 @@ func _draw() -> void:
 		# Steuerungs-Hinweis die ersten 8 s (Glyphen aus Inputs)
 		if not join_time.has(pid):
 			join_time[pid] = t
-		if t - join_time[pid] < 8.0 and not dead:
+		if t - join_time[pid] < 12.0 and not dead:
 			var inp := UiUtil.autoload("Inputs")
 			if inp and inp.has_method("glyph_code"):
-				var parts := [["chili", "Chili"], ["water", "Wasser"], ["dash", "Pups"]]
+				var parts := [["fire", "Hicks!"], ["chili", "Chili"], ["water", "Wasser"], ["dash", "Pups"]]
 				if UiUtil.has_action("jump"): parts.append(["jump", "Sprung"])
-				var ha := clampf(8.0 - (t - join_time[pid]), 0.0, 1.0) * UiUtil.ease_out((t - join_time[pid]) * 3.0)
+				var ha := clampf(12.0 - (t - join_time[pid]), 0.0, 1.0) * UiUtil.ease_out((t - join_time[pid]) * 3.0)
 				var hy := 96.0 if o.y + 112.0 * hs < vr.end.y else -64.0   # unten kein Platz -> ueber dem Score
 				var pw := UiUtil.draw_prompts(self, Vector2.ZERO, parts, 24.0, ha, pid, true)
 				var hc := o + Vector2(pw * 0.5 + 12, hy)

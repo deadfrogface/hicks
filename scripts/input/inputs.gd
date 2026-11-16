@@ -51,7 +51,7 @@ var aim_assist: bool:
 var _lock: Array = [null, null, null, null]   # pid -> WeakRef aufs Soft-Lock-Ziel
 var heat_heartbeat := true
 var _beat_t := [0.0, 0.0, 0.0, 0.0]
-const ACTIONS := ["chili", "water", "dash", "confirm", "pause", "sprint", "recenter", "jump"]
+const ACTIONS := ["chili", "water", "dash", "confirm", "pause", "sprint", "recenter", "jump", "fire"]
 
 var join_enabled := true
 ## Test-Bots (HICKS_BOT=1): alle Spieler laufen/zielen/essen automatisch.
@@ -298,8 +298,8 @@ const PAD_LAYOUT := 4
 const OLD_PAD_V2 := {"dash": ["b:10", "b:9", "b:1"]}
 const OLD_KEY_V2 := {"dash": ["k:%d" % KEY_SHIFT, "k:%d" % KEY_SPACE]}
 const OLD_PAD_V1 := {"chili": ["t:5", "b:10"], "water": ["t:4", "b:9"], "dash": ["b:1"]}
-const DEFAULT_PAD := {"chili": ["t:5"], "water": ["t:4"], "dash": ["b:10", "b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"], "jump": ["b:9"]}
-const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P], "sprint": ["k:%d" % KEY_CTRL], "recenter": ["k:%d" % KEY_C], "jump": ["k:%d" % KEY_SPACE]}
+const DEFAULT_PAD := {"chili": ["t:5"], "water": ["t:4"], "dash": ["b:10", "b:1"], "confirm": ["b:0"], "pause": ["b:6"], "sprint": ["b:7"], "recenter": ["b:8"], "jump": ["b:9"], "fire": ["b:2"]}
+const DEFAULT_KEY := {"chili": ["k:%d" % KEY_E, "m:2"], "water": ["k:%d" % KEY_Q], "dash": ["k:%d" % KEY_SHIFT], "confirm": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER], "pause": ["k:%d" % KEY_ESCAPE, "k:%d" % KEY_P], "sprint": ["k:%d" % KEY_CTRL], "recenter": ["k:%d" % KEY_C], "jump": ["k:%d" % KEY_SPACE], "fire": ["m:1", "k:%d" % KEY_F]}
 const CFG_PATH := "user://settings.cfg"
 const OLD_CFG_PATH := "user://input.cfg"   # Migration
 var bind_pad := DEFAULT_PAD.duplicate(true)
@@ -365,7 +365,9 @@ func _code_on(dev: int, code: String) -> bool:
 	return false
 
 func _raw(dev: int, a: String) -> bool:
-	var codes: Array = _tbl(dev).get(a, [])
+	var t := _tbl(dev)
+	# Neue Aktionen (z. B. "fire") fehlen in aelteren gespeicherten Belegungen -> Standard nehmen
+	var codes: Array = t.get(a, []) if t.has(a) else _default_tbl(dev).get(a, (DEFAULT_KEY if dev == KEYBOARD else DEFAULT_PAD).get(a, []))
 	for c in codes:
 		if _code_on(dev, c):
 			return true
@@ -2399,7 +2401,7 @@ func glyph_code(pid: int, action: String) -> String:
 		var sk = slot_key[pid] if fam == "kb" else slot_pad[pid]
 		if sk is Dictionary: tbl = sk
 		elif fam != "kb" and slots[pid] != KEYBOARD: tbl = _pad_tbl(slots[pid])
-	var codes: Array = tbl.get(action, [])
+	var codes: Array = tbl.get(action, (DEFAULT_KEY if fam == "kb" else DEFAULT_PAD).get(action, []))
 	return codes[0] if not codes.is_empty() else ""
 func _fam_tick() -> void:
 	for pid in range(-1, MAX_PLAYERS):

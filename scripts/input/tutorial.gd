@@ -5,6 +5,7 @@ const STEPS := [
 	# [text, action die den Schritt beendet ("" = nur Zeit), min_s, max_s]
 	["{move} laufen   {aim} zielen", "", 3.0, 5.0],
 	# Hicks/Chili/Wasser erklärt Builds TutorialOverlay (scripts/ui/tutorial.gd)
+	["{fire} HICKS provozieren – kurz bevor er von selbst kommt: PERFEKT!", "fire", 1.0, 7.0],
 	["{dash} PUPS-DASH zum Ausweichen", "dash", 1.0, 5.0],
 ]
 var step := 0
@@ -28,7 +29,7 @@ func _ready() -> void:
 
 func text_for(i: int) -> String:
 	var s: String = STEPS[i][0]
-	for a in ["move", "aim", "chili", "water", "dash"]:
+	for a in ["move", "aim", "chili", "water", "dash", "fire"]:
 		s = s.replace("{%s}" % a, "[%s]" % Inputs.glyph(0, a))
 	return s
 
