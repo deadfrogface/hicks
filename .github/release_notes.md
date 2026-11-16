@@ -1,15 +1,23 @@
-## HICKS! – Döner, Zombies & Schrotflinte
+## HICKS! v1.2.1
+
+Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schuss.
 
 **Neu**
-- Story-Intro im Scharf-Imbiss: vier Freunde, eine Schrotflinte unterm Tisch, ein Zombie – HICKS!
-- Spieler als richtige Figuren (Kemal, Lena, Jay, Olli) mit Doppelflinte
-- Gegner: Kotz-, Spuck- und Grab-Zombies, Poltergeister; Boss „Der untote Dönermann“ (statt Zwerchfell)
-- Schrotflinte: Schrotgarbe mit Distanz-Abfall und Rückstoß
-- Scharf-Döner-Pickup: heilt 35 HP, heizt aber ein
+- Ebenen v2: 2. Etage, Brücke und Sprungpolster
+- Springen mit L1 / Leertaste
+- Stampfer: Landung mit Flächenschaden
+- Neuer Gegner: Knödel-Hopser
+- HUD- und Menü-Design-Pass, Tutorial für Stampfer und Sprungpolster
+- Pad-Glyphen mit deutschen Tastennamen
+- Rumble für Stampfer und Sprungpolster
+- Audio: Stampfer, Sprungpolster, Höhenwind
 
 **Fixes & Performance**
-- Musik/Sounds fehlten beim Start aus dem Quellcode ohne Import – behoben (+ `start.sh`/`start.bat`)
-- Deutlich weniger Ruckler: Gegner-Modelle werden vorgebaut und geklont, weniger Draw-Calls, Partikel-Budget, schnellere Kollision
-- Keine Echtzeit-Schatten bei 3–4 Spielern (Splitscreen)
+- Boss-Fixes für 3–4 Spieler auf Welle 5; Slam-Ansage, wenn der Treffer auf einer anderen Ebene landet
+- Balance der Wellen 11–15
+- Bots klettern auf die 2. Etage
+- Bugfix: Stack-Overflow ab Welle 11 (Bot-Kletter-Rekursion)
+- Musik startet wieder nach der Rückkehr ins Titelmenü
+- HUD ohne Ruckler: Schriftgrößen werden gestuft gecacht, ruhige Frames mit halber Rate
 
 **Download:** `HICKS_windows.zip` (HICKS.exe) bzw. `HICKS_linux.zip` (HICKS.x86_64) – entpacken, starten.
