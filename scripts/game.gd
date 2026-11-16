@@ -526,15 +526,37 @@ func _add_jump_pad(c: Vector2, theme: String) -> void:
 	_platform_root.add_child(pad)
 	jump_pads.append(pad)
 
+## Art haengt Eintraege per Fx._register_plat/_ensure_plat_reg an -> Doppel (gleiche node) entfernen.
+var _plat_n := 0
+func _dedupe_platforms() -> void:
+	if platforms.size() == _plat_n: return
+	var seen := {}
+	var out: Array = []
+	for pl in platforms:
+		var n = pl.get("node")
+		var k = n.get_instance_id() if n != null and is_instance_valid(n) else pl
+		if n != null and not is_instance_valid(n): continue
+		if seen.has(k): continue
+		seen[k] = true
+		out.append(pl)
+	platforms.assign(out)
+	_plat_n = platforms.size()
+
 func _pads_tick() -> void:
+	_dedupe_platforms()
 	if jump_pads.is_empty(): return
 	for pad in jump_pads:
 		if not is_instance_valid(pad): continue
 		var r: float = pad.get_meta("radius", JUMP_PAD_RADIUS)
 		for p in players.values():
 			if not is_instance_valid(p) or not p.alive or p.global_position.y > pad.global_position.y + 0.25: continue
-			if not p.is_on_floor() or dist_xz(p.global_position, pad.global_position) > r: continue   # erst landen (Stampfer), dann Abschuss
+			var d := dist_xz(p.global_position, pad.global_position)
+			if p.get("pad_lock") == pad:
+				if d > r + 0.4: p.pad_lock = null   # Polster verlassen -> wieder scharf
+				continue
+			if not p.is_on_floor() or d > r: continue   # erst landen (Stampfer), dann Abschuss
 			if p.has_method("launch") and p.launch(float(pad.get_meta("power", 14.7))):
+				p.pad_lock = pad
 				jump_pad_used.emit(pad, p)
 				fx("burst", [pad.global_position + Vector3.UP * 0.3, Color("ffe14a"), 10])
 
@@ -617,6 +639,29 @@ func _lift_bodies() -> void:
 			if n is Node3D and is_instance_valid(n):
 				if solid_at(n.global_position + Vector3.UP * 0.05):
 					n.global_position.y = ground_height(n.global_position) + 0.05
+	_lock_pads_under_players()
+
+## Wer beim Bau/Respawn schon auf einem Polster steht, wird nicht sofort abgeschossen.
+func _lock_pads_under_players() -> void:
+	for p in players.values():
+		if not is_instance_valid(p): continue
+		p.set("pad_lock", null)
+		for pad in jump_pads:
+			if is_instance_valid(pad) and dist_xz(p.global_position, pad.global_position) <= float(pad.get_meta("radius", JUMP_PAD_RADIUS)) + 0.4:
+				p.set("pad_lock", pad)
+
+## Sicherer Punkt nahe pos: in der Arena, nicht in fester Geometrie, nicht auf einem Polster; y = Oberflaeche.
+func safe_point(pos: Vector3, r := 0.6) -> Vector3:
+	var p := clamp_to_arena(pos, r + 0.2)
+	for pad in jump_pads:
+		if not is_instance_valid(pad): continue
+		var pr: float = float(pad.get_meta("radius", JUMP_PAD_RADIUS)) + r + 0.3
+		var d := Vector2(p.x - pad.global_position.x, p.z - pad.global_position.z)
+		if d.length() < pr:
+			d = (d.normalized() if d.length() > 0.05 else Vector2(1, 0)) * pr
+			p = clamp_to_arena(Vector3(pad.global_position.x + d.x, 0, pad.global_position.z + d.y), r + 0.2)
+	p.y = ground_height(p) + 0.05   # ueber einer Insel/Bruecke: oben drauf (nie im Block)
+	return p
 
 static func _plat_live(pl) -> bool:
 	var n = pl.get("node")
