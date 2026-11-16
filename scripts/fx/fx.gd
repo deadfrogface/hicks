@@ -2188,10 +2188,14 @@ func _hook_high_picks() -> void:
 			vis.set_meta("fx_pillar_h", 1.35)
 			vis.set_meta("fx_high_done", true)
 func build_doener() -> Node3D: return _drop_fx(FxModels.outline(FxModels.doener(), OL_DROP_S), Color(1.0, 0.7, 0.28), 0.9)
+## Normale Kugeln: leerer Platzhalter, gezeichnet gesammelt per MultiMesh (FxBulletBatch); MEGA: volles Modell.
 func build_bullet(pid: int) -> Node3D:
-	var m := FxModels.bullet(player_color(pid))
-	m.set_script(_bullet_mega_script)
+	var m := Node3D.new()
+	m.name = "BulletModel"
+	m.set_script(_bullet_proxy_script)
+	m.set("color", player_color(pid))
 	return m
+var _bullet_proxy_script: Script = load("res://scripts/fx/bullet_proxy.gd")
 var _bullet_mega_script: Script = load("res://scripts/fx/bullet_mega.gd")
 ## Arena inkl. Licht + WorldEnvironment, size in Metern (x, z), zentriert um den Ursprung
 func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D:
@@ -2300,7 +2304,8 @@ func make_water() -> Node3D:
 	m.set_script(load("res://scripts/fx/pickup_spin.gd"))
 	return m
 func make_bullet(pid: int) -> Node3D:
-	var m := build_bullet(pid)
+	var m := FxModels.bullet(player_color(pid))
+	m.set_script(_bullet_mega_script)
 	var b := m.get_node("Ball") as Node3D
 	b.position.y = 0.0  # Core setzt die Hoehe selbst
 	return m
