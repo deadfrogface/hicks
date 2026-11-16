@@ -116,7 +116,7 @@ func _light_budget() -> void:
 	rows.sort_custom(_cmp_first)
 	for i in rows.size():
 		var li2 := rows[i][1] as OmniLight3D
-		if i < LITE_OMNI_MAX:
+		if i < Gfx.lite_omni_max():
 			if li2.has_meta("fx_boff"):
 				li2.remove_meta("fx_boff")
 				li2.visible = true

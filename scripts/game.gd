@@ -842,7 +842,7 @@ func _tune_shadows() -> void:
 			sun.set_meta("casts", sun.shadow_enabled)
 		if not bool(sun.get_meta("casts")):
 			continue
-		if n <= 2:
+		if Gfx.shadows(n):
 			# Top-Down-Kamera: 2 Kaskaden reichen (4 Kaskaden rendern jeden Schattenwerfer 4x pro View)
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			sun.directional_shadow_max_distance = 50.0 if n == 1 else 42.0
@@ -850,7 +850,7 @@ func _tune_shadows() -> void:
 			# 3-4 Views: Echtzeit-Schatten aus (jede View rendert sonst eigene Shadow-Map), Blob-Schatten bleiben
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 			sun.directional_shadow_max_distance = 35.0
-		sun.shadow_enabled = n <= 2
+		sun.shadow_enabled = Gfx.shadows(n)
 
 func _on_player_joined(pid: int) -> void:
 	if players.has(pid) or over:

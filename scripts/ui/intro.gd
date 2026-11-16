@@ -56,17 +56,13 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		_go.call_deferred()
 		return
-	var c := SubViewportContainer.new()
-	c.stretch = true
+	var c := HiResView.new()   # native Aufloesung + MSAA nach Grafikstufe
 	c.show_behind_parent = true
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var vp := SubViewport.new()
+	var vp := c.viewport
 	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_2X
 	_stage = Node3D.new()
 	vp.add_child(_stage)
-	c.add_child(vp)
 	add_child(c)
 	_build()
 
