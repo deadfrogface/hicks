@@ -25,8 +25,10 @@ signal device_returned(pid: int)
 
 const MAX_PLAYERS := 4
 const KEYBOARD := -1
-const DEADZONE := 0.2
-const AIM_DEADZONE := 0.35
+const DEADZONE := 0.16          # Lauf-Stick (Drift wird per calibrate abgezogen)
+const AIM_DEADZONE := 0.3       # Ziel-Stick: an
+const AIM_RELEASE := 0.22       # Ziel-Stick: aus (Hysterese, kein Flackern am Rand)
+const MOVE_SNAP_DEG := 5.0      # Lauf-Stick rastet nahe der Achsen gerade ein
 const TRIGGER_ON := 0.55
 const TRIGGER_OFF := 0.35
 const AIM_ASSIST_ANGLE := 0.30   # rad, Kegel für Ziel-Hilfe (nur Pad)
@@ -945,6 +947,17 @@ func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
 		return Vector2.ZERO
 	return v / l * clampf((l - dz) / (OUTER_DZ - dz), 0.0, 1.0)   # äußere Totzone: abgenutzte Sticks erreichen 1.0
 
+var _aim_on := [false, false, false, false]
+
+## Nahe einer Achse (±MOVE_SNAP_DEG) exakt auf die Achse: gerade Läufe auf Stegen/Brücken.
+func _snap_axes(v: Vector2) -> Vector2:
+	if v == Vector2.ZERO: return v
+	var a := v.angle()
+	var q := roundf(a / (PI * 0.5)) * PI * 0.5
+	if absf(angle_difference(a, q)) < deg_to_rad(MOVE_SNAP_DEG):
+		return Vector2.from_angle(q) * v.length()
+	return v
+
 func get_move(pid: int) -> Vector2:
 	if not is_joined(pid):
 		return Vector2.ZERO
@@ -956,7 +969,7 @@ func get_move(pid: int) -> Vector2:
 		v.x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 		v.y = float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 		return v.normalized()
-	v = _stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, DEADZONE)
+	v = _snap_axes(_stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, DEADZONE))
 	var dp := Vector2(
 		float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)),
 		float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)))
@@ -984,7 +997,8 @@ func get_aim(pid: int) -> Vector2:
 				if a.length() < 4.0:
 					a = Vector2.ZERO
 	else:
-		a = _stick(dev, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, AIM_DEADZONE)
+		a = _stick(dev, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, AIM_RELEASE if _aim_on[pid] else AIM_DEADZONE)
+		_aim_on[pid] = a != Vector2.ZERO
 		if a == Vector2.ZERO:
 			# Kein rechter Stick: in Laufrichtung zielen
 			a = _stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, AIM_DEADZONE)
@@ -2141,10 +2155,18 @@ func glyph(pid: int, action: String) -> String:
 
 # ---------- Menü-Navigation ----------
 ## nav(pid=-1) -> Vector2i: Richtung für Menüs, nur im Frame des Drückens bzw. als Wiederholung
-## beim Halten (0,35 s, dann alle 0,11 s). Quellen: beide Sticks (0,5), D-Pad, Pfeile, WASD.
-## pid -1 = jedes Gerät, sonst nur das Gerät dieses Spielers (Solo: alle).
+## beim Halten (0,35 s, dann alle 0,11 s, nach 1,2 s alle 0,06 s). Quellen: beide Sticks
+## (drift-korrigiert, Hysterese an 0,5 / aus 0,3), D-Pad, Pfeile, WASD.
+## Achsenwechsel am Stick erst bei klarer Dominanz (x1,4) -> kein Flackern auf der Diagonale.
+## pid -1 = jedes Gerät, sonst nur das Gerät dieses Spielers (Solo: alle). menu_nav(): Menü-Besitzer bzw. alle.
 const NAV_DELAY := 0.35
 const NAV_REPEAT := 0.11
+const NAV_REPEAT_FAST := 0.06
+const NAV_FAST_AFTER := 1.2
+const NAV_ON := 0.5
+const NAV_OFF := 0.3
+const NAV_AXIS_BIAS := 1.4
+var _nav_hold := {}  # dev -> Haltezeit
 var _nav_dir := {}   # dev -> Vector2i gehalten
 var _nav_t := {}     # dev -> Restzeit bis Wiederholung
 var _nav_out := {}   # dev -> Vector2i dieses Frames
@@ -2155,18 +2177,32 @@ func _nav_raw(dev: int) -> Vector2i:
 		v.x = float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
 		v.y = float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 	else:
+		var was: Vector2i = _nav_dir.get(dev, Vector2i.ZERO)
+		var thr := NAV_OFF if was != Vector2i.ZERO else NAV_ON
 		for st in [[JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y], [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]]:
-			var s2 := Vector2(Input.get_joy_axis(dev, st[0]), Input.get_joy_axis(dev, st[1]))
-			if s2.length() > 0.5 and s2.length() > v.length():
+			var s2 := Vector2(_raw_axis(dev, st[0]), _raw_axis(dev, st[1]))
+			if s2.length() > thr and s2.length() > v.length():
 				v = s2
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT): v.x = 1
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT): v.x = -1
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN): v.y = 1
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP): v.y = -1
+		if v != Vector2.ZERO and was != Vector2i.ZERO:
+			# gehaltene Achse behalten, solange die andere nicht klar dominiert
+			if was.x != 0 and absf(v.y) < absf(v.x) * NAV_AXIS_BIAS and absf(v.x) > NAV_OFF * 0.5:
+				return Vector2i(int(signf(v.x)), 0)
+			if was.y != 0 and absf(v.x) < absf(v.y) * NAV_AXIS_BIAS and absf(v.y) > NAV_OFF * 0.5:
+				return Vector2i(0, int(signf(v.y)))
+		var dp := Vector2(
+			float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)),
+			float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)))
+		if dp != Vector2.ZERO:
+			v = dp
 	if v == Vector2.ZERO:
 		return Vector2i.ZERO
 	# dominante Achse, keine Diagonalen
 	return Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y)))
+
+## Stick-Achse drift-korrigiert, ohne swap_sticks/invert (Menüs).
+func _raw_axis(dev: int, ax: int) -> float:
+	var r: float = _rest.get("%d:%d" % [dev, ax], 0.0)
+	return clampf(Input.get_joy_axis(dev, ax) - r, -1.0, 1.0)
 
 func _nav_tick(d: float) -> void:
 	_nav_out.clear()
@@ -2175,15 +2211,18 @@ func _nav_tick(d: float) -> void:
 		var was: Vector2i = _nav_dir.get(dev, Vector2i.ZERO)
 		if r == Vector2i.ZERO:
 			_nav_dir.erase(dev)
+			_nav_hold.erase(dev)
 			continue
 		if r != was:
 			_nav_dir[dev] = r
 			_nav_t[dev] = NAV_DELAY
+			_nav_hold[dev] = 0.0
 			_nav_out[dev] = r
 		else:
+			_nav_hold[dev] = float(_nav_hold.get(dev, 0.0)) + d
 			_nav_t[dev] = float(_nav_t.get(dev, NAV_DELAY)) - d
 			if _nav_t[dev] <= 0.0:
-				_nav_t[dev] = NAV_REPEAT
+				_nav_t[dev] = NAV_REPEAT_FAST if _nav_hold[dev] >= NAV_FAST_AFTER else NAV_REPEAT
 				_nav_out[dev] = r
 
 func nav(pid: int = -1) -> Vector2i:
