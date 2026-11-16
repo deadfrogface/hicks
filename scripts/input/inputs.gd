@@ -559,6 +559,7 @@ func _join(dev: int) -> int:
 		if slots[pid] != null and not connected[pid] and dev != KEYBOARD:
 			slots[pid] = dev
 			connected[pid] = true
+			calibrate(dev)
 			_consume(dev, "confirm")
 			device_returned.emit(pid)
 			_light(pid)
@@ -645,8 +646,13 @@ func join(dev: int) -> int:
 
 func leave(pid: int) -> void:
 	if pid >= 0 and pid < MAX_PLAYERS and slots[pid] != null:
+		if not _capture.is_empty() and int(_capture.get("pid", -9)) == pid:
+			cancel_capture()   # Spieler weg -> Belegen abbrechen
+		var was_lost: bool = not connected[pid]
 		slots[pid] = null
+		connected[pid] = true
 		player_left.emit(pid)
+		if was_lost: _update_lost_pause()
 
 ## Verlassen: Share (bzw. Rücktaste) 1,5 s halten. Signal leaving(pid, 0..1) für eine HUD-Anzeige.
 signal leaving(pid: int, progress: float)
@@ -740,8 +746,12 @@ func _on_joy_changed(dev: int, is_conn: bool) -> void:
 		return
 	connected[pid] = is_conn
 	if is_conn:
+		calibrate.call_deferred(dev)   # neues Gerät/Drift neu messen
+		_light.call_deferred(pid)
 		device_returned.emit(pid)
 	else:
+		Input.stop_joy_vibration(dev)
+		_r_active_until[pid] = 0
 		device_lost.emit(pid)
 		if not _capture.is_empty() and _capture.dev == dev:
 			cancel_capture()
