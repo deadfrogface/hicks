@@ -533,7 +533,7 @@ func _pads_tick() -> void:
 		var r: float = pad.get_meta("radius", JUMP_PAD_RADIUS)
 		for p in players.values():
 			if not is_instance_valid(p) or not p.alive or p.global_position.y > pad.global_position.y + 0.25: continue
-			if p.velocity.y > 0.5 or dist_xz(p.global_position, pad.global_position) > r: continue
+			if not p.is_on_floor() or dist_xz(p.global_position, pad.global_position) > r: continue   # erst landen (Stampfer), dann Abschuss
 			if p.has_method("launch") and p.launch(float(pad.get_meta("power", 14.7))):
 				jump_pad_used.emit(pad, p)
 				fx("burst", [pad.global_position + Vector3.UP * 0.3, Color("ffe14a"), 10])

@@ -23,6 +23,17 @@ const HOP_VEL := 5.0
 ## Kurz tippen = niedriger (held-Check), Fallen mit FALL_MUL schneller. Nicht im Griff. Dash bleibt horizontal.
 signal jumped(player: Node)
 signal landed(player: Node, fall_speed: float)
+## Stampfer: Landung nach >= STOMP_MIN_H m Fallhoehe (Gipfel - Landepunkt, Polster zaehlen mit) -> AoE auf Gegner.
+## Sfx haengt sich selbst an stomped (kein direkter Sfx.stomp-Aufruf, sonst doppelt).
+signal stomped(player: Node, fall_speed: float)
+const STOMP_MIN_H := 1.2
+const STOMP_R := 1.6
+const STOMP_DY := 1.2
+const STOMP_DMG := 8.0
+const STOMP_DMG_M := 4.0
+const STOMP_KNOCK := 6.0
+var _peak_y := 0.0
+var last_fall_h := 0.0
 const JUMP_VEL := 11.0
 const FALL_MUL := 1.35
 const JUMP_CUT := 2.2      # extra Gravitation wenn jump losgelassen und noch steigend
@@ -634,6 +645,7 @@ var _launch_cd := 0.0
 func launch(vy: float) -> bool:
 	if not alive or is_grabbed() or _launch_cd > 0.0: return false
 	_launch_cd = 0.4
+	_peak_y = global_position.y
 	velocity.y = vy
 	_jump_buf = 0.0
 	_coyote = 0.0
@@ -647,14 +659,38 @@ func _air_tick(dt: float, vy: float) -> void:
 	if _launch_cd > 0.0: _launch_cd -= dt
 	if is_on_floor():
 		if _air_t > 0.2:
+			last_fall_h = _peak_y - global_position.y
 			landed.emit(self, -vy)
 			squash = clampf(-vy / 14.0, 0.3, 1.0)
 			_rum("land")
+			if last_fall_h >= STOMP_MIN_H: _stomp(last_fall_h, -vy)
 		_air_t = 0.0
 		jumping = false
+		_peak_y = global_position.y
 	else:
 		_air_t += dt
+		_peak_y = maxf(_peak_y, global_position.y)
 	if global_position.y < FALL_RESPAWN_Y: _fall_respawn()
+
+func _stomp(h: float, fall_speed: float) -> void:
+	stomped.emit(self, fall_speed)
+	var dmg := (STOMP_DMG + STOMP_DMG_M * h) * dmg_mul
+	var at := global_position
+	var hit := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e is Node3D) or not is_instance_valid(e): continue
+		var er = e.get("radius")
+		if G.dist_xz(e.global_position, at) > STOMP_R + (float(er) if er != null else 0.6) * 0.5: continue
+		if absf(e.global_position.y - at.y) > STOMP_DY: continue
+		var out: Vector3 = (e.global_position - at) * Vector3(1, 0, 1)
+		deal(e, dmg)
+		hit += 1
+		if is_instance_valid(e) and e.get("knockback") is Vector3:
+			var km = e.get("knock_mult")
+			e.knockback += (out.normalized() if out.length() > 0.05 else aim) * STOMP_KNOCK * (float(km) if km != null else 1.0)
+	G.fx("ring", [at + Vector3.UP * 0.05, Color(1.0, 0.9, 0.6, 0.9), STOMP_R])
+	G.fx("shake", [3.0 + h])
+	if hit > 0 and is_instance_valid(_game_ref) and _game_ref.has_method("hitstop"): _game_ref.hitstop(0.04, 0.1)
 
 ## Aus der Arena gefallen (Bug/Physik-Tunnel): zurueck auf die Oberflaeche, kein Schaden.
 func _fall_respawn() -> void:
@@ -667,6 +703,7 @@ func _fall_respawn() -> void:
 	velocity = Vector3.ZERO
 	vel = Vector3.ZERO
 	_air_t = 0.0
+	_peak_y = global_position.y
 
 ## Downed: nur fallen (z. B. auf Plattform-Kante umgekippt), keine Steuerung.
 func _fall_only(dt: float) -> void:
