@@ -41,7 +41,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"zapfenmoewe_spawn", "zapfenmoewe_tell", "zapfenmoewe_hit", "zapfenmoewe_die", "eiszapfen_tell", "eiszapfen_impact",
 	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
-	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "boss_spiess", "boss_spiess_hit", "jump", "land", "chili_pickup", "water_pickup", "stomp", "fall_respawn", "plat_step",
+	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "boss_spiess", "boss_spiess_hit", "jump", "land", "chili_pickup", "water_pickup", "stomp", "fall_respawn", "plat_step", "kn_crouch", "kn_jump", "kn_land",
 	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die",
 	"gr_break", "wave_zombies", "wave_geister"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
@@ -88,7 +88,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
 	"gr_crack": 2, "wave_zombies": 1, "wave_geister": 1,
-	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 3, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
+	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 3, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
 	"versus_round_win": 4,     # v = winner pid (voice colour)
@@ -165,7 +165,7 @@ const CATEGORY := {
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"gr_break": "impact", "wave_zombies": "jingle", "wave_geister": "jingle",
 	"gr_spawn": "voice", "gr_dig": "impact", "gr_crack": "ambient", "gr_burst": "impact", "gr_grab": "voice", "gr_release": "voice", "gr_die": "impact",
-	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact", "boss_spiess": "impact", "boss_spiess_hit": "impact", "jump": "ui", "land": "impact", "chili_pickup": "ui", "water_pickup": "ui", "stomp": "impact", "fall_respawn": "ui", "plat_step": "ui",
+	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact", "boss_spiess": "impact", "boss_spiess_hit": "impact", "jump": "ui", "land": "impact", "chili_pickup": "ui", "water_pickup": "ui", "stomp": "impact", "fall_respawn": "ui", "plat_step": "ui", "kn_crouch": "voice", "kn_jump": "voice", "kn_land": "impact",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
 	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
@@ -5288,6 +5288,62 @@ func _gen_plat_step(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 			Synth.mix_into(b, Synth.sweep(0.04, 4200.0 * j, 3900.0 * j, 0, 0.001, 0.012), 0, 0.12)
 			Synth.mix_into(b, Synth.sweep(0.05, 130.0, 100.0, 0, 0.001, 0.02), 0, 0.35)
 	return Synth.fade_tail(b, 0.02)
+
+
+## ---- Knoedel-Hopser (W3+, springt auf Ebenen) ----------------------------------------------------
+## kn_crouch (0,55 s Ansetzen = Ansage): Teig quetscht sich - matschiges Knautschen + angestrengtes,
+## steigendes "hnnnng" (Saege durch Mund-Formanten) + kleines Knarzen. Endet kurz vor dem Absprung.
+func _gen_kn_crouch(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.55)
+	var f0 := 130.0 * pow(2.0, [0, 3, -2][v % 3] / 12.0)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.22, 0.01, 0.08, 0.5, rng), 480.0, 260.0, 180.0), 0, 0.6)
+	var n := int(0.45 * R)
+	var w := PackedFloat32Array()
+	w.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / n
+		var f := f0 * pow(1.7, k) * (1.0 + 0.03 * sin(TAU * 9.0 * float(i) / R))
+		ph = fmod(ph + f / R, 1.0)
+		w[i] = (2.0 * ph - 1.0) * minf(k * 8.0, 1.0) * (0.4 + 0.6 * k) * minf((1.0 - k) * 12.0, 1.0)
+	Synth.mix_into(b, Synth.resonate(w, 600.0, 900.0, 220.0), int(0.06 * R), 0.5)
+	for k in 2:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.001, 0.01, 0.7, rng), 1100.0 + 300.0 * k, 900.0, 300.0), int((0.15 + 0.17 * k) * R), 0.25)
+	return Synth.fade_tail(b, 0.03)
+
+
+## kn_jump: Absprung - federnder Teig-"bwoing" (Sinus 150 -> 520 Hz mit Wabbeln) + Luftzug.
+func _gen_kn_jump(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.4)
+	var f0 := 150.0 * pow(2.0, [0, 2, -3][v % 3] / 12.0)
+	var n := int(0.32 * R)
+	var w := PackedFloat32Array()
+	w.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / n
+		var f := f0 * pow(3.4, sqrt(k)) * (1.0 + 0.08 * sin(TAU * 18.0 * float(i) / R) * (1.0 - k))
+		ph = fmod(ph + f / R, 1.0)
+		w[i] = sin(TAU * ph) * minf(k * 40.0, 1.0) * pow(1.0 - k, 1.5)
+	Synth.mix_into(b, w, 0, 0.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.05, 0.001, 0.015, 0.6, rng), 350.0, 300.0, 200.0), 0, 0.45)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.3, 0.04, 0.1, 0.5, rng), 800.0, 2600.0, 1200.0), int(0.02 * R), 0.3)
+	return Synth.fade_tail(b, 0.03)
+
+
+## kn_land: matschiger Aufprall - nasser Teig-Klatsch + tiefer Plumps (Bass-Budget) + Schmatz-Blubber.
+func _gen_kn_land(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.55)
+	Synth.mix_into(b, Synth.sweep(0.25, 95.0 + 8.0 * v, 45.0, 0, 0.001, 0.09), 0, 0.85)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.0008, 0.04, 0.6, rng), 320.0 + 30.0 * v, 220.0, 260.0), 0, 0.9)
+	Synth.mix_into(b, Synth.noise(0.06, 0.0005, 0.02, 0.35, rng), 0, 0.35)
+	for k in 3 + v:
+		Synth.mix_into(b, _bubble(rng, 250.0, 520.0), int((0.06 + 0.05 * k + rng.randf_range(0.0, 0.03)) * R), 0.22)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.15, 0.02, 0.05, 0.4, rng), 700.0, 400.0, 300.0), int(0.08 * R), 0.25)
+	return Synth.fade_tail(b, 0.05)
 
 
 ## ---- Grabscher (Kueche, Kriech-Zombie: buddelt sich ein, Erdriss-Ansage, packt Spieler) ----------

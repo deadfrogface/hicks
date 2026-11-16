@@ -769,4 +769,13 @@ const SFX_KEYS := [
 	"plat_step_v9",
 	"plat_step_v10",
 	"plat_step_v11",
+	"kn_crouch_v0",
+	"kn_crouch_v1",
+	"kn_crouch_v2",
+	"kn_jump_v0",
+	"kn_jump_v1",
+	"kn_jump_v2",
+	"kn_land_v0",
+	"kn_land_v1",
+	"kn_land_v2",
 ]
