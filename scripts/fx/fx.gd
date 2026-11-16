@@ -950,8 +950,8 @@ func build_ghost() -> Node3D: return _cached("ghost", &"_mk_ghost")   # Polterge
 func _mk_ghost() -> Node3D: return FxModels.spook()
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), FxModels.OL_BOSS)   # Boss: Der untote Doenermann
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
-func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.045)
-func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), FxModels.OL_PICK)
+func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), OL_DROP)
+func build_gurke() -> Node3D: return _drop_fx(FxModels.outline(FxModels.gurke(), OL_DROP_S), Color(0.45, 1.0, 0.25), 0.8)
 func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), FxModels.OL_CHAR)
 func animate_pretzel(model: Node3D, state: int = 0, rage: int = 0) -> void:
 	FxModels.animate_pretzel(model, state, rage, _time)
@@ -1296,9 +1296,9 @@ func build_sausage() -> Node3D:
 	return FxModels.outline(r, FxModels.OL_PICK)
 func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), FxModels.OL_PROP, FxModels.INK, false, true)
 func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.045, FxModels.INK, false, true)
-func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), FxModels.OL_PICK)
-func build_schild() -> Node3D: return FxModels.schild()
-func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.045)
+func build_turbo() -> Node3D: return _drop_fx(FxModels.outline(FxModels.turbo(), OL_DROP_S), Color(1.0, 0.88, 0.29), 0.8)
+func build_schild() -> Node3D: return _drop_fx(FxModels.schild(), Color(0.48, 0.94, 1.0), 0.8)
+func build_water() -> Node3D: return FxModels.outline(FxModels.water(), OL_DROP)
 func build_doener_spiess(len: float = 11.0, arms: int = 2) -> Node3D:
 	return FxModels.outline(FxModels.doener_spiess(len, arms), FxModels.OL_PROP)
 func animate_doener_spiess(m, k: float = 0.0, live: bool = false) -> void:
@@ -2112,7 +2112,7 @@ func _hook_high_picks() -> void:
 		elif h >= 0.8:
 			vis.set_meta("fx_pillar_h", 1.35)
 			vis.set_meta("fx_high_done", true)
-func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), FxModels.OL_PICK)
+func build_doener() -> Node3D: return _drop_fx(FxModels.outline(FxModels.doener(), OL_DROP_S), Color(1.0, 0.7, 0.28), 0.9)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
 	m.set_script(_bullet_mega_script)
@@ -2189,6 +2189,21 @@ func animate_diaphragm(model: Node3D, rage: float) -> void:
 		FxModels.animate_diaphragm(model, rage, _time)
 func animate_pickup(model: Node3D) -> void:
 	FxModels.animate_pickup(model, _time)
+	# Bodenring einmalig auf die echte Flaeche (Drop ueber Kante/auf Ebene)
+	if is_instance_valid(model) and model.is_inside_tree() and not model.has_meta("fx_fy"):
+		model.set_meta("fx_fy", true)
+		var g = model.get_node_or_null("Glow")
+		if is_instance_valid(g) and g is Node3D:
+			var gp: Vector3 = model.global_position
+			(g as Node3D).global_position.y = floor_y(gp + Vector3.UP * 0.3) + 0.03
+
+## Drops: kraeftige Outline; Beam + Bodenring auch fuer seltene Drop-Typen (ohne Licht -> 4P-Budget)
+const OL_DROP := 0.06
+const OL_DROP_S := 0.05
+func _drop_fx(m: Node3D, col: Color, s: float) -> Node3D:
+	if is_instance_valid(m) and m.get_node_or_null("Glow") == null:
+		FxModels._pickup_glow(m, col, s, false)
+	return m
 
 # ---- Namen, die Core nutzt (G.fx("make_*")) ----
 func make_player(pid: int) -> Node3D:

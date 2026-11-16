@@ -797,7 +797,7 @@ static func water() -> Node3D:
 	return root
 
 ## Boden-Leuchtring + Lichtsaeule + OmniLight (Chili/Wasser gut sichtbar). Unshaded -> keine Outline.
-static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0) -> void:
+static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0, light := true) -> void:
 	var glow := MeshInstance3D.new()
 	glow.name = "Glow"
 	var ring := CylinderMesh.new()
@@ -820,30 +820,8 @@ static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0) -> void:
 	glow.position.y = 0.03
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(glow)
-	var pil := MeshInstance3D.new()
-	pil.name = "Pillar"
-	var cy := CylinderMesh.new()
-	cy.top_radius = 0.1 * s
-	cy.bottom_radius = 0.26 * s
-	cy.height = 3.4
-	cy.radial_segments = 8
-	cy.rings = 1
-	if not _HL:
-		pil.mesh = cy
-	var pm := StandardMaterial3D.new()
-	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.albedo_color = Color(col.r, col.g, col.b, 0.3)
-	pm.emission_enabled = true
-	pm.emission = col
-	pm.emission_energy_multiplier = 2.4
-	pm.disable_receive_shadows = true
-	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pil.material_override = pm
-	pil.position.y = 1.7
-	pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(pil)
-	if not _HL:
+	root.add_child(pickup_beam(col, s))
+	if light and not _HL:
 		var l := OmniLight3D.new()
 		l.name = "PickLight"
 		l.light_color = col
@@ -852,6 +830,40 @@ static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0) -> void:
 		l.position.y = 1.15
 		l.shadow_enabled = false
 		root.add_child(l)
+
+## Drop-Beam: 1 Surface, Shader animiert (Streifen/Puls/Kopf-Ring), ohne Tiefentest -> ueber Ebenen sichtbar.
+## Mesh + Material pro Farbe gecacht (kein neues Material pro Drop).
+const BEAM_H := 6.0
+static var _beam_mesh: CylinderMesh = null
+static var _beam_mats := {}
+static func pickup_beam(col: Color, s: float = 1.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "Beam"
+	if _beam_mesh == null:
+		_beam_mesh = CylinderMesh.new()
+		_beam_mesh.top_radius = 0.2
+		_beam_mesh.bottom_radius = 0.4
+		_beam_mesh.height = BEAM_H
+		_beam_mesh.radial_segments = 10
+		_beam_mesh.rings = 1
+		_beam_mesh.cap_top = false
+		_beam_mesh.cap_bottom = false
+	if not _HL:
+		mi.mesh = _beam_mesh
+	var key := col.to_html()
+	if not _beam_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/pickup_beam.gdshader")
+		sm.set_shader_parameter("col", col)
+		sm.set_shader_parameter("height", BEAM_H)
+		sm.render_priority = 2
+		_beam_mats[key] = sm
+	mi.material_override = _beam_mats[key]
+	mi.scale = Vector3(s, 1.0, s)
+	mi.position.y = BEAM_H * 0.5 + 0.05
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 2.0
+	return mi
 
 static func torus(parent: Node3D, name: String, r_in: float, r_out: float, pos: Vector3, m: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -986,13 +998,6 @@ static func animate_pickup(model: Node3D, t: float) -> void:
 	var g = model.get_node_or_null("Glow")
 	if is_instance_valid(g):
 		g.scale = Vector3(pulse, 1.0, pulse)
-	var hmul := 1.0
-	if model.has_meta("fx_pillar_h"):
-		hmul = float(model.get_meta("fx_pillar_h"))
-	var pil = model.get_node_or_null("Pillar")
-	if is_instance_valid(pil):
-		pil.scale = Vector3(pulse, (1.0 + 0.08 * sin(t * 3.2)) * hmul, pulse)
-		pil.position.y = 1.7 * hmul
 	var l = model.get_node_or_null("PickLight")
 	if is_instance_valid(l):
 		l.light_energy = 1.7 + 1.0 * pulse
