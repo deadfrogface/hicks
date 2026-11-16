@@ -289,7 +289,7 @@ func take_damage(amount: float, source = null) -> void:
 	elif source is Node3D and is_instance_valid(source):
 		knockback += flat(global_position - source.global_position).normalized() * 6.0 * knock_mult
 	flash = 0.12
-	call_al("Fx", "hit_flash", [self])
+	call_al("Fx", "hit_flash", [self, source])
 	sfx("elite_hit" if has_meta("elite") else "hit")
 	if hp <= 0: die()
 	else: check_rage()
