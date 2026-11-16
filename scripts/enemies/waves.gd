@@ -341,18 +341,23 @@ func _edge_point() -> Vector3:
 	# nicht direkt neben einem Spieler spawnen
 	var best := Vector3.ZERO
 	var best_d := -1.0
-	for i in 6:
+	var g := get_tree().get_first_node_in_group("game")
+	var need := 7.0 if player_count() <= 2 else 6.0
+	for i in 16:
 		var v := _edge2()
 		var c := Vector3(v.x, 0.0, v.y)
+		if g and g.has_method("solid_at") and g.solid_at(c + Vector3.UP * 0.3): continue   # nicht in Plattformen
 		var md := INF
 		for p in get_tree().get_nodes_in_group("players"):
 			if p is Node3D and is_instance_valid(p) and p.get("alive") != false:
 				md = minf(md, Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length())
-		if md >= 7.0: return c
+		if md >= need: return c
 		if md > best_d:
 			best_d = md
 			best = c
-	return best
+	if best_d >= 0.0: return best
+	var v2 := _edge2()
+	return Vector3(v2.x, 0.0, v2.y)
 
 func _edge2() -> Vector2:
 	var side := randi() % 4

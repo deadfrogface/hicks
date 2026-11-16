@@ -70,8 +70,9 @@ func _physics_process(delta: float) -> void:
 			for p in get_tree().get_nodes_in_group("players"):
 				if p is Node3D and not p.is_in_group("downed"):
 					var d: Vector3 = p.global_position - global_position
+					var dy := absf(d.y)
 					d.y = 0
-					if d.length() < 1.2:
+					if d.length() < 1.2 and dy < 1.3:   # nur auf derselben Ebene
 						EB.hurt_player(p, damage, self)
 	elif t > 2.0:
 		tray.scale = Vector3.ONE * maxf(0.0, 1.0 - (t - 2.0) * 2.0)

@@ -170,7 +170,7 @@ func think(delta: float) -> Vector3:
 				call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "GRAAAH!", Color(0.7, 1, 0.4)])
 				sfx("explode")
 				for pl in alive_players():
-					if to_player(pl).length() < radius + 1.5:
+					if to_player(pl).length() < radius + 1.5 and absf(pl.global_position.y - global_position.y) < 1.6:
 						hurt_player(pl, (1.5) * dmg_mult, self)
 				_clear_mark()
 				_spawn_ring()
@@ -219,14 +219,16 @@ func _quake(delta: float) -> void:
 	for i in n:
 		var tr := Tray.new()
 		var c: Vector3
+		var ty := 0.0
 		if targets.size() > 0 and i < targets.size():
 			var tp: Node3D = targets[i % targets.size()]
+			ty = tp.global_position.y
 			c = tp.global_position + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
 		else:
 			c = Vector3(randf_range(arena.position.x, arena.end.x), 0, randf_range(arena.position.y, arena.end.y))
 		c.x = clampf(c.x, arena.position.x + 1, arena.end.x - 1)
 		c.z = clampf(c.z, arena.position.y + 1, arena.end.y - 1)
-		c.y = ground_at(c)
+		c.y = ground_at(Vector3(c.x, ty + 0.3, c.z), true)   # Ebene des Ziels (unter Bruecke = Boden, Etage 2 = oben)
 		tr.fall_time = randf_range(0.9, 1.4)
 		tr.damage *= dmg_mult
 		get_parent().add_child(tr)
