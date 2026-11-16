@@ -1074,9 +1074,8 @@ func _ice_trail(pos: Vector3, d: Vector3) -> void:
 		mi = v
 	var m := mi.material_override as StandardMaterial3D
 	m.albedo_color = Color(1, 1, 1, 0.85)
-	mi.global_position = Vector3(pos.x, floor_y(pos) + 0.02, pos.z)
-	mi.rotation = Vector3(0, atan2(d.x, d.z), 0)
 	mi.scale = Vector3(0.9, 1, d.length() + 0.15)
+	lay_on_surface(mi, pos, 0.02, atan2(d.x, d.z))
 	mi.visible = true
 	var tw := mi.create_tween()
 	tw.tween_property(m, "albedo_color", Color(0.92, 0.98, 1.0, 0.7), 0.25)
@@ -1455,6 +1454,51 @@ static func floor_y(pos: Vector3) -> float:
 		return float(gm.surface_below(pos, 0.35))
 	return height_at(Vector2(pos.x, pos.z))
 
+## Flaeche unter pos: Vector4(nx, ny, nz, h). Rampen/Treppen (game.platforms ramp+run) -> geneigte Normale. Nur lesend.
+static func surface_at(pos: Vector3) -> Vector4:
+	var h := floor_y(pos)
+	var nrm := Vector3.UP
+	var gm = _gm_cache
+	if h > 0.02 and is_instance_valid(gm) and "platforms" in gm:
+		var p := Vector2(pos.x, pos.z)
+		var arr = gm.get("platforms")
+		if arr is Array:
+			for pl in arr:
+				if not (pl is Dictionary):
+					continue
+				var nd = pl.get("node")
+				if nd != null and not is_instance_valid(nd):
+					continue
+				var rr: Rect2 = pl.get("ramp", Rect2())
+				var run := float(pl.get("run", 0.0))
+				if not rr.has_area() or run <= 0.0 or not rr.has_point(p):
+					continue
+				var ax: Vector2 = pl.get("axis", Vector2.ZERO)
+				var ed: Vector2 = pl.get("edge", Vector2.ZERO)
+				var top := float(pl.get("top", 0.0))
+				var sh := top * clampf(1.0 - absf((p - ed).dot(ax)) / run, 0.0, 1.0)
+				if absf(sh - h) < 0.05:
+					var gr := top / run
+					nrm = Vector3(ax.x * gr, 1.0, ax.y * gr).normalized()
+					break
+	return Vector4(nrm.x, nrm.y, nrm.z, h)
+
+## Flaches Decal/Schatten auf die Flaeche unter pos legen (Hoehe + Neigung), yaw um die Flaechennormale.
+## Skalierung bleibt. Aufrufer: _fx_parent-Kinder (Eltern-Transform = Identitaet) oder top_level.
+static func lay_on_surface(n: Node3D, pos: Vector3, lift: float, yaw: float = 0.0) -> void:
+	var sf := surface_at(pos)
+	var nrm := Vector3(sf.x, sf.y, sf.z)
+	var tilt := nrm.y < 0.999
+	var q := Quaternion(Vector3.UP, yaw)
+	if tilt:
+		q = Quaternion(Vector3.UP, nrm) * q
+	var sc := n.scale
+	var gpos := Vector3(pos.x, sf.w + lift + (0.05 if tilt else 0.0), pos.z)
+	if n.is_inside_tree():
+		n.global_transform = Transform3D(Basis(q) * Basis.from_scale(sc), gpos)
+	else:
+		n.transform = Transform3D(Basis(q) * Basis.from_scale(sc), gpos)
+
 ## Gruppen-Abfrage ueber Inputs._group (pro Frame gecacht), sonst direkt. Ergebnis nicht veraendern.
 var _inputs_node: Node = null
 func grp(g: String) -> Array:
@@ -1524,27 +1568,12 @@ func blob_shadow(parent: Node3D) -> Node3D:
 	var old = parent.get_node_or_null("FxBlob")
 	if is_instance_valid(old) and old is Node3D:
 		return old
-	var sh := MeshInstance3D.new()
-	sh.name = "FxBlob"
+	# Kontaktschatten (geteiltes Quad + Material), Neigung auf Rampen/Treppen, Groesse/Alpha nach Lufthoehe
+	var sh := FxModels.contact_quad("FxBlob", 0.62, Color(1, 1, 1, 0), 0.9, 0.55)
 	sh.top_level = true
-	var q := CylinderMesh.new()
-	q.top_radius = 0.55
-	q.bottom_radius = 0.55
-	q.height = 0.03
-	q.radial_segments = 14
-	q.rings = 1
-	if not FxModels._HL:
-		sh.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0, 0, 0, 0.4)
-	m.disable_receive_shadows = true
-	sh.material_override = m
-	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sh.position = parent.global_position + Vector3(0, 0.03, 0)
 	parent.add_child(sh)
-	_blobs.append([parent, sh])
+	lay_on_surface(sh, parent.global_position, 0.035)
+	_blobs.append([parent, sh, parent.global_position])
 	return sh
 
 func _blob_tick() -> void:
@@ -1559,14 +1588,12 @@ func _blob_tick() -> void:
 			_blobs.remove_at(i)
 			continue
 		var gp: Vector3 = p.global_position
-		var gh := floor_y(gp)
-		sh.global_position = Vector3(gp.x, gh + 0.035, gp.z)
-		var air := maxf(0.0, gp.y - gh)
-		var sc := 1.0 + air * 0.35
-		sh.scale = Vector3(sc, 1.0, sc)
-		var mat = sh.material_override
-		if mat:
-			mat.albedo_color.a = clampf(0.52 - air * 0.08, 0.14, 0.52)
+		var lp: Vector3 = pair[2]
+		if lp.distance_squared_to(gp) > 0.0001:
+			pair[2] = gp
+			var sh3 := sh as Node3D
+			lay_on_surface(sh3, gp, 0.035)
+			FxModels.contact_air(sh3, maxf(0.0, gp.y - (sh3.global_position.y - 0.035)))
 		i += 1
 
 func _on_player_jumped(p) -> void:
@@ -2218,13 +2245,19 @@ func animate_diaphragm(model: Node3D, rage: float) -> void:
 		FxModels.animate_diaphragm(model, rage, _time)
 func animate_pickup(model: Node3D) -> void:
 	FxModels.animate_pickup(model, _time)
-	# Bodenring einmalig auf die echte Flaeche (Drop ueber Kante/auf Ebene)
-	if is_instance_valid(model) and model.is_inside_tree() and not model.has_meta("fx_fy"):
-		model.set_meta("fx_fy", true)
-		var g = model.get_node_or_null("Glow")
-		if is_instance_valid(g) and g is Node3D:
-			var gp: Vector3 = model.global_position
-			(g as Node3D).global_position.y = floor_y(gp + Vector3.UP * 0.3) + 0.03
+	# Ring + Kontaktschatten auf die echte Flaeche (Deck/Tier-2/Rampe geneigt); neu nur bei Versatz > 0,1 m
+	if is_instance_valid(model) and model.is_inside_tree():
+		var gp: Vector3 = model.global_position
+		var at = model.get_meta("fx_fp") if model.has_meta("fx_fp") else null
+		if at == null or (at as Vector3).distance_squared_to(gp) > 0.01:
+			model.set_meta("fx_fp", gp)
+			var g = model.get_node_or_null("Glow")
+			if is_instance_valid(g) and g is Node3D:
+				var g3 := g as Node3D
+				var sc := g3.scale
+				g3.top_level = true
+				lay_on_surface(g3, gp + Vector3.UP * 0.3, 0.03)
+				g3.scale = sc
 
 ## Drops: kraeftige Outline; Beam + Bodenring auch fuer seltene Drop-Typen (ohne Licht -> 4P-Budget)
 const OL_DROP := 0.06
@@ -2325,7 +2358,7 @@ func grab_crack(pos: Vector3, r: float = 1.5) -> void:
 	var root := Node3D.new()
 	root.name = "GrabCrack"
 	_fx_parent().add_child(root)
-	root.global_position = Vector3(pos.x, floor_y(pos) + 0.035, pos.z)
+	lay_on_surface(root, pos, 0.035)
 	var cm := StandardMaterial3D.new()
 	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -3636,8 +3669,8 @@ func prop_puddle(pos: Vector3, col: Color) -> void:
 	m.metallic_specular = 0.9
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(pos.x, floor_y(pos) + 0.025, pos.z)
 	mi.scale = Vector3(0.2, 1, 0.2)
+	lay_on_surface(mi, pos, 0.025)
 	_fx_parent().add_child(mi)
 	var tw := mi.create_tween()
 	tw.tween_property(mi, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -3651,8 +3684,7 @@ var _crater_mat: StandardMaterial3D
 func mole_crater(pos: Vector3, big: bool = false) -> void:
 	var par := _fx_parent()
 	var root := Node3D.new()
-	root.position = Vector3(pos.x, floor_y(pos) + 0.03, pos.z)
-	root.rotation.y = randf() * TAU
+	lay_on_surface(root, pos, 0.03, randf() * TAU)
 	par.add_child(root)
 	var mt := StandardMaterial3D.new()
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -3796,6 +3828,13 @@ func set_spit_puddle_fade(node: Node3D, f: float) -> void:
 	var mi := node.get_node_or_null("Slime") as MeshInstance3D if node else null
 	if mi and mi.material_override is ShaderMaterial:
 		(mi.material_override as ShaderMaterial).set_shader_parameter("fade", clampf(f, 0.0, 1.0))
+	# einmalig (bzw. nach Versatz > 0,1 m) auf Flaeche legen: Deck/Tier-2 Hoehe, Rampe geneigt
+	if mi and node.is_inside_tree():
+		var gp := node.global_position
+		if not mi.has_meta("fx_fp") or (mi.get_meta("fx_fp") as Vector3).distance_squared_to(gp) > 0.01:
+			mi.set_meta("fx_fp", gp)
+			mi.top_level = true
+			lay_on_surface(mi, gp + Vector3.UP * 0.3, 0.035)
 
 ## Platsch beim Aufschlag: Tropfen-Fontaene, Ring, Wort
 func spit_splash(pos: Vector3) -> void:
@@ -4648,6 +4687,14 @@ func _elite_tick() -> void:
 			continue
 		var cr := mr[0] as Node3D
 		cr.rotation.y = _time * 1.6
+		# Bodenring auf Flaeche (Deck/Rampe geneigt), nur bei Versatz > 0,1 m
+		if is_instance_valid(mr[1]):
+			var rg := mr[1] as Node3D
+			var hp: Vector3 = (mr[2] as Node3D).global_position
+			if not rg.has_meta("fx_fp") or (rg.get_meta("fx_fp") as Vector3).distance_squared_to(hp) > 0.01:
+				rg.set_meta("fx_fp", hp)
+				rg.top_level = true
+				lay_on_surface(rg, hp + Vector3.UP * 0.3, 0.05)
 		var hv = (mr[2] as Node).get("dead")
 		if hv == true and is_instance_valid(mr[1]):
 			(mr[1] as Node3D).visible = false

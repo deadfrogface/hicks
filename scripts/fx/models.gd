@@ -283,29 +283,49 @@ static func _eyes(parent: Node3D, y: float, z: float, spread: float, r: float) -
 		sphere(e, "Pupil", r * 0.5, Vector3(0, 0, -r * 0.7), black)
 
 static func _shadow(parent: Node3D, r: float) -> void:
-	var mi := MeshInstance3D.new()
-	mi.name = "Shadow"
-	var q := QuadMesh.new()
-	q.size = Vector2(r * 2.2, r * 2.2)
-	q.orientation = PlaneMesh.FACE_Y
-	if not _HL:
-		mi.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var g := GradientTexture2D.new()
-	g.fill = GradientTexture2D.FILL_RADIAL
-	g.fill_from = Vector2(0.5, 0.5)
-	g.fill_to = Vector2(1.0, 0.5)
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0, 0, 0, 0.55))
-	grad.set_color(1, Color(0, 0, 0, 0))
-	g.gradient = grad
-	m.albedo_texture = g
-	mi.material_override = m
+	var mi := contact_quad("Shadow", r * 1.1)
 	mi.position.y = 0.02
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+
+## ---- Kontaktschatten: 1 Quad-Mesh + 1 Material geteilt (shaders/contact_shadow.gdshader) ----
+## Pickups: Material pro Ringfarbe gecacht (Schatten + Bodenring in einem Quad). Hoehe -> contact_air().
+static var _cs_mesh: QuadMesh = null
+static var _cs_shader: Shader = null
+static var _cs_mats := {}
+static func _cs_mat(ring: Color, core: float, shade: float) -> ShaderMaterial:
+	var key := "%s|%.2f|%.2f" % [ring.to_html(), core, shade]
+	if _cs_mats.has(key):
+		return _cs_mats[key]
+	if _cs_shader == null:
+		_cs_shader = load("res://shaders/contact_shadow.gdshader") as Shader
+	var sm := ShaderMaterial.new()
+	sm.shader = _cs_shader
+	sm.set_shader_parameter("ring_col", ring)
+	sm.set_shader_parameter("core", core)
+	sm.set_shader_parameter("shade", shade)
+	sm.render_priority = 1   # ueber Rampen-Pfeilen, unter Beam/Warnmarken
+	_cs_mats[key] = sm
+	return sm
+
+static func contact_quad(nm: String, r: float, ring := Color(1, 1, 1, 0), core := 0.9, shade := 0.5) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	if _cs_mesh == null:
+		_cs_mesh = QuadMesh.new()
+		_cs_mesh.size = Vector2(2.0, 2.0)
+		_cs_mesh.orientation = PlaneMesh.FACE_Y
+	if not _HL:
+		mi.mesh = _cs_mesh
+	mi.material_override = _cs_mat(ring, core, shade)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("cs_r", r)
+	mi.scale = Vector3(r, r, r)
+	return mi
+
+## Radius r, Hoehe ueber Flaeche air (m) -> nur Skalierung (Rotation/Neigung bleibt).
+static func contact_air(mi: Node3D, air: float) -> void:
+	var r := float(mi.get_meta("cs_r")) if mi.has_meta("cs_r") else 1.0
+	mi.scale = Vector3(r, r * (1.0 + clampf(air, 0.0, 3.0)), r)
 
 ## Spieler: runder Kerl mit Knarre. Kinder: Body (squash), Gun
 static func player(color: Color) -> Node3D:
@@ -798,27 +818,13 @@ static func water() -> Node3D:
 
 ## Boden-Leuchtring + Lichtsaeule + OmniLight (Chili/Wasser gut sichtbar). Unshaded -> keine Outline.
 static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0, light := true) -> void:
-	var glow := MeshInstance3D.new()
-	glow.name = "Glow"
-	var ring := CylinderMesh.new()
-	ring.top_radius = 0.85 * s
-	ring.bottom_radius = 0.85 * s
-	ring.height = 0.045
-	ring.radial_segments = 20
-	ring.rings = 1
-	if not _HL:
-		glow.mesh = ring
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(col.r, col.g, col.b, 0.58)
-	gm.emission_enabled = true
-	gm.emission = col
-	gm.emission_energy_multiplier = 3.2
-	gm.disable_receive_shadows = true
-	glow.material_override = gm
+	# Bodenring + Kontaktschatten in einem Quad (ersetzt Ring-Zylinder + separaten Shadow -> 1 Draw weniger)
+	var old = root.get_node_or_null("Shadow")
+	if is_instance_valid(old):
+		root.remove_child(old)
+		(old as Node).free()
+	var glow := contact_quad("Glow", 1.0 * s, Color(col.r, col.g, col.b, 0.8), 0.5, 0.55)
 	glow.position.y = 0.03
-	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(glow)
 	root.add_child(pickup_beam(col, s))
 	if light and not _HL:
@@ -996,8 +1002,9 @@ static func animate_pickup(model: Node3D, t: float) -> void:
 		return
 	var pulse := 0.82 + 0.18 * sin(t * 5.2)
 	var g = model.get_node_or_null("Glow")
-	if is_instance_valid(g):
-		g.scale = Vector3(pulse, 1.0, pulse)
+	if is_instance_valid(g) and is_instance_valid(s) and g is Node3D:
+		# Ring-Puls im Shader; hier nur Bob-Abstand -> Schattengroesse/-alpha
+		contact_air(g as Node3D, maxf((s as Node3D).position.y - 0.55, 0.0))
 	var l = model.get_node_or_null("PickLight")
 	if is_instance_valid(l):
 		l.light_energy = 1.7 + 1.0 * pulse
