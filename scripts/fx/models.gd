@@ -3924,6 +3924,12 @@ static func jump_pad(radius: float, theme: String = "kueche") -> Node3D:
 	var r := maxf(radius, 0.35)
 	var base := cyl(root, "Base", r * 1.05, r * 1.12, 0.1, Vector3(0, 0.05, 0), toon((col["body"] as Color).darkened(0.1)))
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Ink-Kante in Outline-Konstanten: von oben lesbar (Hull allein ist von der Kamera duenn).
+	var ol: Material = toon(INK)
+	var rim := cyl(root, "OlRim", r * 1.16, r * 1.2, 0.14, Vector3(0, 0.07, 0), ol)
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ol_top := torus(root, "OlTop", r * 0.98, r * 1.18, Vector3(0, 0.12, 0), ol)
+	ol_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var top := cyl(root, "Top", r * 0.92, r * 0.96, 0.05, Vector3(0, 0.11, 0), mat(edge, 0.25, 2.2))
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var glow := MeshInstance3D.new()
@@ -3973,8 +3979,97 @@ static func jump_pad(radius: float, theme: String = "kueche") -> Node3D:
 		l.position.y = 0.45
 		l.shadow_enabled = false
 		root.add_child(l)
-	outline(root, OL_PROP)
+	_jump_pad_idle_fx(root, r, edge)
+	# force: Merge ueberspringen, damit Ring/Glow/Arrow/Partikel ihre Namen behalten
+	outline(root, OL_PROP, INK, true)
 	return root
+
+static var _pad_spark_mesh: SphereMesh
+static var _pad_draft_mesh: CylinderMesh
+static var _pad_part_mat: StandardMaterial3D
+
+static func _jump_pad_idle_fx(root: Node3D, r: float, edge: Color) -> void:
+	if _pad_part_mat == null:
+		_pad_part_mat = StandardMaterial3D.new()
+		_pad_part_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_pad_part_mat.vertex_color_use_as_albedo = true
+		_pad_part_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_pad_part_mat.disable_receive_shadows = true
+	if _pad_spark_mesh == null:
+		_pad_spark_mesh = SphereMesh.new()
+		_pad_spark_mesh.radius = 0.045
+		_pad_spark_mesh.height = 0.09
+		_pad_spark_mesh.radial_segments = 6
+		_pad_spark_mesh.rings = 3
+		_pad_spark_mesh.material = _pad_part_mat
+	if _pad_draft_mesh == null:
+		_pad_draft_mesh = CylinderMesh.new()
+		_pad_draft_mesh.top_radius = 0.02
+		_pad_draft_mesh.bottom_radius = 0.045
+		_pad_draft_mesh.height = 0.28
+		_pad_draft_mesh.radial_segments = 6
+		_pad_draft_mesh.rings = 1
+		_pad_draft_mesh.material = _pad_part_mat
+	var spark := CPUParticles3D.new()
+	spark.name = "Sparkle"
+	spark.amount = 14
+	spark.lifetime = 0.75
+	spark.preprocess = 0.6
+	spark.emitting = true
+	spark.explosiveness = 0.05
+	spark.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	spark.emission_ring_radius = r * 0.72
+	spark.emission_ring_inner_radius = r * 0.18
+	spark.emission_ring_height = 0.06
+	spark.emission_ring_axis = Vector3.UP
+	spark.direction = Vector3.UP
+	spark.spread = 22.0
+	spark.gravity = Vector3(0, 1.2, 0)
+	spark.initial_velocity_min = 0.35
+	spark.initial_velocity_max = 1.35
+	spark.angular_velocity_min = -40.0
+	spark.angular_velocity_max = 40.0
+	if not _HL:
+		spark.mesh = _pad_spark_mesh
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.95, 0.65, 0.95).lerp(Color(edge.r, edge.g, edge.b, 0.95), 0.35))
+	g.set_color(g.get_point_count() - 1, Color(edge.r, edge.g, edge.b, 0.0))
+	spark.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.35))
+	cv.add_point(Vector2(0.35, 1.0))
+	cv.add_point(Vector2(1, 0.0))
+	spark.scale_amount_curve = cv
+	spark.position.y = 0.16
+	spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(spark)
+	var draft := CPUParticles3D.new()
+	draft.name = "Updraft"
+	draft.amount = 10
+	draft.lifetime = 1.15
+	draft.preprocess = 0.8
+	draft.emitting = true
+	draft.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	draft.emission_sphere_radius = r * 0.32
+	draft.direction = Vector3.UP
+	draft.spread = 8.0
+	draft.gravity = Vector3(0, 0.55, 0)
+	draft.initial_velocity_min = 1.1
+	draft.initial_velocity_max = 2.3
+	draft.particle_flag_align_y = true
+	if not _HL:
+		draft.mesh = _pad_draft_mesh
+	var g2 := Gradient.new()
+	g2.set_color(0, Color(edge.r, edge.g, edge.b, 0.55))
+	g2.set_color(g2.get_point_count() - 1, Color(1.0, 0.95, 0.7, 0.0))
+	draft.color_ramp = g2
+	var cv2 := Curve.new()
+	cv2.add_point(Vector2(0, 0.7))
+	cv2.add_point(Vector2(1, 0.15))
+	draft.scale_amount_curve = cv2
+	draft.position.y = 0.2
+	draft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(draft)
 
 static func animate_jump_pad(model: Node3D, t: float) -> void:
 	if not is_instance_valid(model):
@@ -3997,6 +4092,9 @@ static func animate_jump_pad(model: Node3D, t: float) -> void:
 	var l = model.get_node_or_null("PadLight")
 	if is_instance_valid(l) and l is OmniLight3D:
 		(l as OmniLight3D).light_energy = 1.4 + 1.1 * pulse
+	var ol_top = model.get_node_or_null("OlTop")
+	if is_instance_valid(ol_top) and ol_top is Node3D:
+		(ol_top as Node3D).scale = Vector3(1.0 + 0.04 * pulse, 1.0, 1.0 + 0.04 * pulse)
 
 ## Landezonen-Telegraph (Knoedel u. a.). Unshaded Decal, Origin = Boden, Radius r.
 static func boss_target(r: float) -> Node3D:

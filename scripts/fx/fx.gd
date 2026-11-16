@@ -925,11 +925,15 @@ func build_jump_pad(radius: float, theme: String = "kueche") -> Node3D:
 	return FxModels.jump_pad(radius, theme)
 func jump_pad_boost(pos: Vector3) -> void:
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.3, 0.95), 2.2, 0.35))
-	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.4, Color(1.0, 0.7, 0.2, 0.8), 1.4, 0.28))
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(1.0, 0.85, 0.35), 16, 1.1, false))
+	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.3, 0.95), 2.6, 0.38))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.35, Color(1.0, 0.7, 0.2, 0.85), 1.7, 0.3))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.85, Color(1.0, 0.92, 0.55, 0.7), 1.15, 0.28))
+	_outlined_ring(pos + Vector3.UP * 0.05, Color(1.0, 0.82, 0.28), 2.2, 0.36)
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(1.0, 0.85, 0.35), 22, 1.25, false))
 	if not FxModels._HL:
-		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.8, 0.3), 5.0))
+		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.8, 0.3), 6.0))
+		_pad_boost_streaks(pos)
+		_pad_boost_updraft(pos)
 	# Short rising pillar
 	var holder := Node3D.new()
 	holder.name = "PadBoost"
@@ -949,7 +953,70 @@ func jump_pad_boost(pos: Vector3) -> void:
 	tw.tween_property(pillar, "scale", Vector3(0.15, 1.3, 0.15), 0.4).from(Vector3(1.1, 0.25, 1.1)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(pm, "albedo_color:a", 0.0, 0.4).from(0.7)
 	tw.chain().tween_callback(holder.queue_free)
-	shake(0.18)
+	shake(0.22)
+
+func _pad_boost_streaks(pos: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.name = "PadStreaks"
+	holder.position = pos
+	_fx_parent().add_child(holder)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.9, 0.4, 0.95)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.8, 0.25)
+	mat.emission_energy_multiplier = 3.2
+	mat.disable_receive_shadows = true
+	var n := 10
+	for i in n:
+		var ang := float(i) * TAU / float(n) + 0.1
+		var rad := 0.18 + 0.12 * float(i % 3)
+		var st := FxModels.box(holder, "S%d" % i, Vector3(0.06, 0.9, 0.06), Vector3(sin(ang) * rad, 0.45, cos(ang) * rad), mat)
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "position:y", pos.y + 3.6, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(holder, "scale", Vector3(0.35, 1.45, 0.35), 0.42)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.42)
+	tw.chain().tween_callback(holder.queue_free)
+
+func _pad_boost_updraft(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "PadUp"
+	p.position = pos + Vector3(0, 0.15, 0)
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 18
+	p.lifetime = 0.55
+	p.direction = Vector3.UP
+	p.spread = 12.0
+	p.gravity = Vector3(0, 6.0, 0)
+	p.initial_velocity_min = 7.0
+	p.initial_velocity_max = 13.0
+	p.particle_flag_align_y = true
+	var m := BoxMesh.new()
+	m.size = Vector3(0.05, 0.45, 0.05)
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	if not FxModels._HL:
+		p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.95, 0.55, 1.0))
+	g.set_color(g.get_point_count() - 1, Color(1.0, 0.6, 0.15, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 1.0))
+	cv.add_point(Vector2(1, 0.15))
+	p.scale_amount_curve = cv
+	p.emitting = true
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_parent().add_child(p)
+	var tw := p.create_tween()
+	tw.tween_interval(0.9)
+	tw.tween_callback(p.queue_free)
 func build_boss_target(r: float = 1.8) -> Node3D:
 	return FxModels.boss_target(r)
 func animate_boss_target(m, k: float = 0.0) -> void:
@@ -1093,17 +1160,126 @@ func _on_player_stomped(p, fall_speed = 0.0) -> void:
 		pos.y = height_at(Vector2(pos.x, pos.z))
 		stomp(pos, float(fall_speed))
 
-## Stampfer: Schockring r~1.6, Staub, Riss-Decal, Shake nach Fallgeschwindigkeit.
+## Stampfer: umrandeter Schockring, Staubwolke, Splitter, Riss, Shake nach Fallgeschwindigkeit.
 func stomp(pos: Vector3, fall_speed: float = 12.0) -> void:
 	var s := clampf(absf(fall_speed) / 14.0, 0.6, 1.8)
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.45, 0.95), 1.6 * s, 0.32))
-	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1.0, 0.72, 0.28, 0.7), 1.15 * s, 0.22))
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.72, 0.58, 0.4), int(18.0 * s), 0.9 + 0.5 * s, true))
+	_outlined_ring(pos, Color(1.0, 0.85, 0.45), 1.75 * s, 0.36)
+	_outlined_ring(pos + Vector3.UP * 0.08, Color(1.0, 0.7, 0.25), 1.2 * s, 0.24)
+	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.45, 0.9), 1.7 * s, 0.32))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.62, 0.5, 0.36, 0.9), int(22.0 * s), 1.05 + 0.55 * s, true))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.16, Color(0.78, 0.66, 0.48, 0.85), int(16.0 * s), 0.85 + 0.4 * s, true))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(0.7, 0.55, 0.38), int(10.0 * s), 0.7 + 0.35 * s, false))
+	_stomp_dust_sheet(pos, 1.5 * s)
+	_stomp_debris(pos, 1.2 * s)
 	_stomp_crack(pos, 1.55 * (0.75 + 0.25 * s))
 	shake(0.14 * s)
 	if not FxModels._HL:
 		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.85, 0.4), 3.4 + s))
+
+func _outlined_ring(pos: Vector3, color: Color, radius: float, life: float) -> void:
+	var holder := Node3D.new()
+	holder.name = "OlWave"
+	holder.position = pos + Vector3(0, 0.1, 0)
+	holder.scale = Vector3(0.12, 1.0, 0.12)
+	_fx_parent().add_child(holder)
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(color.r, color.g, color.b, 0.95)
+	fm.emission_enabled = true
+	fm.emission = color
+	fm.emission_energy_multiplier = 2.2
+	fm.disable_receive_shadows = true
+	var wave := FxModels.torus(holder, "Wave", 0.84, 1.0, Vector3.ZERO, fm)
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var om := StandardMaterial3D.new()
+	om.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	om.albedo_color = Color(FxModels.INK.r, FxModels.INK.g, FxModels.INK.b, 0.95)
+	om.disable_receive_shadows = true
+	var ink := FxModels.torus(holder, "Ink", 0.78, 1.12, Vector3.ZERO, om)
+	ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ink.position.y = -0.01
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "scale", Vector3(radius, 1.0, radius), life).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fm, "albedo_color:a", 0.0, life)
+	tw.tween_property(om, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(holder.queue_free)
+
+func _stomp_dust_sheet(pos: Vector3, radius: float) -> void:
+	var holder := Node3D.new()
+	holder.name = "DustSheet"
+	holder.position = pos + Vector3(0, 0.08, 0)
+	_fx_parent().add_child(holder)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.62, 0.52, 0.38, 0.45)
+	mat.disable_receive_shadows = true
+	var puff := FxModels.cyl(holder, "Puff", 0.4, 0.55, 0.18, Vector3.ZERO, mat)
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "scale", Vector3(radius, 1.15, radius), 0.4).from(Vector3(0.25, 0.7, 0.25)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45).from(0.45)
+	tw.chain().tween_callback(holder.queue_free)
+
+# [node, vel, t, life, mat] — untyped, nodes can vanish
+var _chunks: Array = []
+
+func _stomp_debris(pos: Vector3, power: float) -> void:
+	var cols: Array = [
+		Color(0.42, 0.32, 0.22),
+		Color(0.55, 0.42, 0.28),
+		Color(0.32, 0.24, 0.18),
+		Color(0.62, 0.5, 0.35),
+	]
+	var n := 8
+	for i in n:
+		var holder := Node3D.new()
+		holder.name = "Debris%d" % i
+		holder.position = pos + Vector3(0, 0.12, 0)
+		_fx_parent().add_child(holder)
+		var sz := Vector3(0.08 + 0.07 * float(i % 3), 0.06 + 0.05 * float((i + 1) % 3), 0.07 + 0.06 * float((i + 2) % 3))
+		var col: Color = cols[i % cols.size()]
+		var mat := FxModels.toon(col)
+		var ch := FxModels.box(holder, "C", sz, Vector3.ZERO, mat)
+		ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		FxModels.outline(holder, FxModels.OL_PICK, FxModels.INK, true)
+		var ang := float(i) * TAU / float(n) + 0.21
+		var spd := (3.4 + 1.8 * power) * (0.75 + 0.25 * float(i % 2))
+		var vel := Vector3(sin(ang) * spd, 4.2 + 1.6 * power, cos(ang) * spd)
+		var life := 0.55 + 0.12 * float(i % 3)
+		_chunks.append([holder, vel, 0.0, life, mat])
+
+func _chunk_tick(delta: float) -> void:
+	var i := 0
+	while i < _chunks.size():
+		var row = _chunks[i]
+		var n = row[0]
+		if not is_instance_valid(n) or not (n is Node3D):
+			_chunks.remove_at(i)
+			continue
+		row[2] = float(row[2]) + delta
+		var t := float(row[2])
+		var life := float(row[3])
+		var vel: Vector3 = row[1]
+		vel.y -= 22.0 * delta
+		row[1] = vel
+		(n as Node3D).position += vel * delta
+		(n as Node3D).rotate_x(vel.z * 0.15 * delta)
+		(n as Node3D).rotate_z(-vel.x * 0.15 * delta)
+		var mat = row[4]
+		if t > life * 0.55 and is_instance_valid(mat) and mat is BaseMaterial3D:
+			var u := clampf((t - life * 0.55) / maxf(life * 0.45, 0.01), 0.0, 1.0)
+			var bm := mat as BaseMaterial3D
+			bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.albedo_color.a = 1.0 - u
+		if t >= life:
+			(n as Node3D).queue_free()
+			_chunks.remove_at(i)
+			continue
+		i += 1
 
 func _stomp_crack(pos: Vector3, radius: float) -> void:
 	var holder := Node3D.new()
@@ -1691,6 +1867,7 @@ var _hicks_count := {}
 func _physics_process(delta: float) -> void:
 	_boss_arena(delta)
 	_blob_tick()
+	_chunk_tick(delta)
 	_burp_watch()
 	_frost_tick(delta)
 	_sprint_tick()
