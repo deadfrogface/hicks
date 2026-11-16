@@ -142,15 +142,16 @@ func _process(delta: float) -> void:
 var _strag_t := 0.0
 func _straggler(delta: float) -> void:
 	var es := get_tree().get_nodes_in_group("enemies")
-	if es.size() == 0 or es.size() > 2 or pending > 0 or wave % 5 == 0:
+	var lim := 2 if wave <= 10 else 4   # W11+: Rest-Trupp frueher heranziehen (Ziel <=2,5 min/Welle)
+	if es.size() == 0 or es.size() > lim or pending > 0 or wave % 5 == 0:
 		_strag_t = 0.0
 		return
 	_strag_t += delta
-	if _strag_t < 20.0: return
+	if _strag_t < (20.0 if wave <= 10 else 12.0): return
 	for e in es:
 		if not is_instance_valid(e) or e.get("dead") == true: continue
 		if not e.has_meta("straggler"): e.set_meta("straggler", true)
-		if _strag_t >= 35.0 and e.has_method("take_damage") and e.get("max_hp") != null:
+		if _strag_t >= (35.0 if wave <= 10 else 25.0) and e.has_method("take_damage") and e.get("max_hp") != null:
 			e.hp -= float(e.max_hp) * 0.04 * delta
 			if e.hp <= 0.0 and e.has_method("die"): e.die()
 
@@ -253,7 +254,7 @@ func _begin_wave(n: int) -> void:
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
 		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.7 + 0.08 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
-		if n > 10: count = int(round(count * 0.75))   # W11+: weniger, dafuer haertere Gegner (QA: W11 >4 min Zaeh-Stillstand)
+		if n > 10: count = int(round(count * 0.55))   # W11+: weniger, dafuer zaeher/schneller (Ziel <=2,5 min/Welle)
 		wave_theme = _theme_for(n)
 		if wave_theme == "geister": count = int(round(count * 0.9))
 		for i in count:
@@ -487,7 +488,10 @@ func _spawn(kind: String, at = null) -> Node:
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		var dw := mini(wave, 20) + int(maxi(0, wave - 20) * 0.3)   # Endlos: Schaden waechst ab W20 langsamer
 		e.contact_damage *= (1.0 + maxi(0, dw - 3) * 0.1 + maxi(0, dw - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
-		if wave > 10: e.contact_damage *= 1.0 + mini(wave - 10, 5) * 0.06   # W11-15: Druck ueber Schaden statt HP
+		if wave > 10:   # W11+: Druck ueber Schaden/Tempo, je Gegner etwas zaeher
+			e.contact_damage *= 1.0 + mini(wave - 10, 5) * 0.06
+			e.max_hp *= 1.1
+			e.speed *= 1.12
 		if kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"]: e.max_hp *= 0.6 if is_solo() else 1.0
 		# Elite ab Welle 6: groesser, zaeher, haerter
 		if not kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
