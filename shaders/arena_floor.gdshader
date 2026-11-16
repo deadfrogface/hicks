@@ -19,11 +19,21 @@ void vertex() {
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
+// Kantengeglaettetes Schachbrett (box-gefiltert ueber die Pixelgroesse): MSAA glaettet nur Geometrie-Kanten,
+// nicht die im Shader berechneten Kachelkanten -> ohne Filter flimmert/treppt der Boden in der Ferne.
+float checker_aa(vec2 g) {
+	vec2 w = max(fwidth(g), vec2(0.0001));
+	vec2 i = 2.0 * (abs(fract((g - 0.5 * w) * 0.5) - 0.5) - abs(fract((g + 0.5 * w) * 0.5) - 0.5)) / w;
+	return 0.5 - 0.5 * i.x * i.y;
+}
+
 void fragment() {
 	vec2 g = UV * tiles;
 	vec2 cell = floor(g);
-	float chk = mod(cell.x + cell.y, 2.0);
+	float chk = 1.0 - checker_aa(g);
 	vec3 c = mix(col_a, col_b, chk);
+	// leichte Farbvariation pro Fliese (lebendiger, weniger "flach")
+	c *= 0.96 + 0.08 * hash(cell * 1.37 + 3.1);
 	vec2 f = fract(g * 3.0);
 	float h = hash(floor(g * 3.0));
 	float spot = step(0.93, h) * (1.0 - smoothstep(0.1, 0.25, length(f - 0.5)));
@@ -34,7 +44,14 @@ void fragment() {
 	float ao = 0.88 + 0.12 * hash(cell * 0.41);
 	vec2 gf = fract(g);
 	float grout = min(min(gf.x, 1.0 - gf.x), min(gf.y, 1.0 - gf.y));
-	ao *= 0.82 + 0.18 * smoothstep(0.0, 0.06, grout);
+	float gw = max(fwidth(g.x), fwidth(g.y));
+	ao *= 0.82 + 0.18 * smoothstep(0.0, 0.06 + gw, grout);
+	// Fliesen-Fase: Kante oben links hell, unten rechts dunkel (wirkt wie leicht gewoelbte Kacheln)
+	float bev = 0.09 + gw;
+	float hi = (1.0 - smoothstep(0.0, bev, gf.x)) + (1.0 - smoothstep(0.0, bev, gf.y));
+	float lo = (1.0 - smoothstep(0.0, bev, 1.0 - gf.x)) + (1.0 - smoothstep(0.0, bev, 1.0 - gf.y));
+	float fade = 1.0 - smoothstep(0.15, 0.45, gw);   // in der Ferne ausblenden (sonst Moire)
+	c *= 1.0 + (0.07 * min(hi, 1.0) - 0.08 * min(lo, 1.0)) * fade;
 	c *= ao;
 	if (boss > 0.001) {
 		vec2 d = wpos - boss_pos;
