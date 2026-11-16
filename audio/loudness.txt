@@ -651,10 +651,10 @@ music/fight_lead            -19.4    -20.8    -24.7
 music/fight_extra           -16.9    -25.4    -27.5
 music/fight_gag             -18.3    -23.6    -35.7
 music/fight_heat             -8.1    -17.4    -25.4
-music/boss_p1                -2.4    -10.6    -17.0
-music/boss_p2                -2.6    -12.2    -17.0
-music/boss_p3                -3.4    -12.7    -17.0
-music/boss_p4                -2.6    -11.7    -16.0
+music/boss_p1                -1.4     -9.7    -17.0
+music/boss_p2                -1.9    -10.5    -17.0
+music/boss_p3                -2.5    -11.2    -17.0
+music/boss_p4                -1.8    -10.2    -16.0
 music/ambient               -13.1    -21.6    -28.0
 music/steam                  -9.9    -18.4    -21.0
 music/kettle                 -9.4    -13.7    -20.0

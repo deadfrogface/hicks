@@ -3020,7 +3020,8 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 				Synth.mix_wrap(out, Synth.sweep(0.18, Synth.midi_hz(r - 5), Synth.midi_hz(r - 17), 3, 0.005, 0.08), bar_off + 10 * STEP, 0.25)
 
 
-## Boss: menacing E-phrygian; same notes per phase, only tempo/density rise.
+## Boss (Dönermann / Diaphragm): menacing E-phrygian; same notes per phase, only tempo/density rise.
+## Identity layer: saz + darbuka (_doener_layer), escalating per phase.
 func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, phase: int) -> void:
 	# E-phrygian riff; phase 3 is +1 semitone (F), phase 4 +2 (F#) – see BOSS_TRANSPOSE.
 	#   P1 reduced: triangle 8th bass, kick on 1+3, sparse lead, no hats
@@ -3084,6 +3085,7 @@ func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, 
 			_hic_gag(out, bar_off + 14 * STEP, 0.22)
 		if phase >= 4 and bar % 2 == 0:
 			_hic_gag(out, bar_off + 6 * STEP, 0.15)
+	_doener_layer(out, STEP, rng, phase, roots, tr)
 	# phase 4 siren: slow up/down square sweep, 2 cycles per loop (seamless)
 	if phase >= 4:
 		var n := out.size()
@@ -3187,6 +3189,91 @@ func _song_whale(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator,
 			var f := Synth.midi_hz(57 + tr) * (1.0 + 0.33 * (0.5 - 0.5 * cos(TAU * 4.0 * k)))
 			wph = fmod(wph + f / R, 1.0)
 			out[i] += sin(TAU * wph) * 0.05 * (0.5 + 0.5 * sin(TAU * 2.0 * k))
+
+
+## Dönermann identity on top of the boss riff: saz (plucked lute) in E Hijaz (E F G# A B C D – the
+## phrygian riff plus the major third) and darbuka in maqsum (D T . T D . T .). Bars on F/G/F# roots get
+## a root/fifth saz drone instead, so nothing clashes. Escalation per phase:
+##   P1 saz call on bars 0+4 only, soft doums     P2 call+answer (bars 0,1,4,5), full maqsum
+##   P3 every E bar, tremolo on long notes, tek fills   P4 + 16th tremolo everywhere, double-time fills
+func _doener_layer(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, phase: int, roots: Array, tr: int) -> void:
+	var call := [64, 65, 68, 65, 64, 0, 71, 69]
+	var answer := [68, 69, 71, 72, 71, 69, 68, 65]
+	var g_saz: float = [0.0, 0.22, 0.24, 0.26, 0.26][phase]
+	for bar in 8:
+		var bar_off: int = bar * 16 * STEP
+		var root: int = roots[bar]
+		var e_bar: bool = root == 40
+		var play := false
+		if phase == 1:
+			play = bar == 0 or bar == 4
+		elif phase == 2:
+			play = bar in [0, 1, 4, 5]
+		else:
+			play = e_bar
+		if play and e_bar:
+			var mel: Array = call if bar % 2 == 0 else answer
+			for e in 8:
+				var nt: int = mel[e]
+				if nt == 0:
+					continue
+				var hz := Synth.midi_hz(nt + tr)
+				var trem: bool = phase >= 4 or (phase >= 3 and (e == 7 or mel[mini(e + 1, 7)] == 0))
+				if trem:
+					for k in 2:
+						Synth.mix_wrap(out, _saz(hz, STEP + 400, rng), bar_off + (e * 2 + k) * STEP, g_saz * (1.0 if k == 0 else 0.7))
+				else:
+					Synth.mix_wrap(out, _saz(hz, STEP * 2 + 600, rng), bar_off + e * 2 * STEP, g_saz)
+		elif phase >= 2 and not e_bar:
+			# drone: root + fifth on the "and"s, keeps the colour without fighting the riff
+			for e in [1, 3, 5, 7]:
+				var dn: int = root + 24 + (7 if e == 3 or e == 7 else 0) + tr
+				Synth.mix_wrap(out, _saz(Synth.midi_hz(dn), STEP * 2, rng), bar_off + e * 2 * STEP, g_saz * 0.6)
+		# darbuka maqsum on the 16th grid: D=0, T=2, T=6, D=8, T=12 (+ fills)
+		for s in 16:
+			var at: int = bar_off + s * STEP
+			if s == 0 or s == 8:
+				Synth.mix_wrap(out, _darbuka(rng, true), at, 0.3 if phase == 1 else 0.4)
+			elif phase >= 2 and (s == 2 or s == 6 or s == 12):
+				Synth.mix_wrap(out, _darbuka(rng, false), at, 0.22)
+			elif phase >= 3 and bar % 2 == 1 and s >= 13:
+				Synth.mix_wrap(out, _darbuka(rng, false), at, 0.15)
+			elif phase >= 4 and s % 2 == 1:
+				Synth.mix_wrap(out, _darbuka(rng, false), at, 0.08)
+
+
+## Saz: Karplus-Strong pluck with a bright metallic attack and a little string buzz.
+func _saz(freq: float, samples: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var period: int = maxi(2, int(round(Synth.RATE / freq)))
+	var ring := PackedFloat32Array()
+	ring.resize(period)
+	for i in period:
+		ring[i] = rng.randf_range(-1.0, 1.0) * (0.6 + 0.4 * sin(PI * float(i) / period))
+	var idx := 0
+	var prev := 0.0
+	for i in samples:
+		var x: float = ring[idx]
+		var nxt: float = ring[(idx + 1) % period]
+		ring[idx] = (x * 0.62 + nxt * 0.38) * 0.9965
+		idx = (idx + 1) % period
+		var y := x - 0.55 * prev   # pre-emphasis: brighter, plectrum-like
+		prev = x
+		y = y + 0.18 * absf(y) * y   # mild buzz (asymmetric)
+		b[i] = y * 0.5 * clampf(float(samples - i) / 300.0, 0.0, 1.0)
+	return b
+
+
+## Darbuka: doum = deep pitched centre hit, tek = bright rim click.
+func _darbuka(rng: RandomNumberGenerator, doum: bool) -> PackedFloat32Array:
+	if doum:
+		var b := Synth.sweep(0.22, 150.0, 85.0, 0, 0.001, 0.09)
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.015, 0.6, rng), 900.0, 700.0, 400.0), 0, 0.25)
+		return b
+	var t := Synth.resonate(Synth.noise(0.05, 0.0003, 0.018, 1.0, rng), 3200.0, 2800.0, 900.0)
+	Synth.mix_into(t, Synth.sweep(0.03, 620.0, 540.0, 0, 0.0005, 0.01), 0, 0.3)
+	return t
 
 
 ## Taiko: pitched membrane thump + skin noise; `hi` > 1 = smaller drum.
