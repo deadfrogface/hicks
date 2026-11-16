@@ -87,6 +87,7 @@ const MUSIC_LOOP_END := {
 	"ice_s5": 216704,
 	"ice_s6": 210176,
 	"ambient_ice": 268800,
+	"ambient_wind": 268800,
 	"ice_slide_loop": 76800,
 	"scoop_roll_loop": 76800,
 	"steam_hiss_loop": 76800,
@@ -778,4 +779,7 @@ const SFX_KEYS := [
 	"kn_land_v0",
 	"kn_land_v1",
 	"kn_land_v2",
+	"jump_pad_v0",
+	"jump_pad_v1",
+	"jump_pad_v2",
 ]
