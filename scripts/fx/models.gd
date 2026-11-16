@@ -3859,6 +3859,20 @@ static func _deck_col(col: Dictionary) -> Color:
 		return (col["top"] as Color).lerp(Color(0.26, 0.42, 0.62), 0.85)
 	return (col["top"] as Color).darkened(0.08)
 
+## Deck-Material mit Arena-Muster (shaders/deck.gdshader), pro Theme gecacht
+static var _deck_mats := {}
+static func deck_mat(col: Dictionary, theme: String) -> Material:
+	var style := 1 if theme == "nachtmarkt" else (2 if theme == "eisdiele" else 0)
+	var c := _deck_col(col)
+	var key := "%d|%s" % [style, c.to_html()]
+	if not _deck_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/deck.gdshader")
+		sm.set_shader_parameter("col", c)
+		sm.set_shader_parameter("style", style)
+		_deck_mats[key] = sm
+	return _deck_mats[key]
+
 static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	var root := Node3D.new()
 	root.name = "PlatformLook"
@@ -3886,7 +3900,7 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	# Deck: bottom ~h-0.05, top ~h+0.01 (flush with collision, no overlap with Body)
 	# Deck leicht abgedunkelt (Eis: ohne Emission), damit helle Figuren/Hit-FX darauf abheben
 	var deck_c: Color = _deck_col(col)
-	var top_m: Material = toon(deck_c)
+	var top_m: Material = deck_mat(col, theme) if not _HL else toon(deck_c)
 	box(root, "Top", Vector3(size.x + 0.12, 0.06, size.z + 0.12), Vector3(0, h - 0.02, 0), top_m)
 	# Innen-AO-Band entlang der Deckkante: Kante liest sich als Stufe (Fake-Occlusion, merged)
 	var ao_m: Material = toon(deck_c.darkened(0.3))
@@ -3929,7 +3943,7 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	var ang := -atan2(h, run)
 	var nrm := Vector3(h, run, 0).normalized()
 	# Walk surface slightly above the wedge so the path reads and does not z-fight
-	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, toon(_deck_col(col)))
+	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, deck_mat(col, theme) if not _HL else toon(_deck_col(col)))
 	walk.rotation.z = ang
 	var tm := toon((col["band"] as Color).lightened(0.08))
 	var steps := maxi(3, int(round(hyp / 0.55)))
