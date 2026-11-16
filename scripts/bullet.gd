@@ -45,6 +45,7 @@ func _enter_tree() -> void:
 		_game = get_tree().get_first_node_in_group("game")
 
 func _physics_process(dt: float) -> void:
+	var _t0 := Time.get_ticks_usec() if G._PERF else 0
 	if not _aligned and vel.length_squared() > 0.0001:
 		_aligned = true
 		look_at(global_position + vel, Vector3.UP)
@@ -52,17 +53,20 @@ func _physics_process(dt: float) -> void:
 	life -= dt
 	var game := _game if is_instance_valid(_game) else null
 	if life <= 0.0 or (game and not game.play_rect.has_point(Vector2(position.x, position.z))):
+		if G._PERF: G.pf("bullet._physics", Time.get_ticks_usec() - _t0)
 		queue_free()
 		return
 	# Ebenen: Boden schluckt den Schuss. Plattformen sind KEINE Deckung (Bot-Sim 4P: Schrot an Kanten -> W3/W4 Game Over).
 	if position.y < 0.02:
 		G.fx("burst", [global_position, color, 3])
+		if G._PERF: G.pf("bullet._physics", Time.get_ticks_usec() - _t0)
 		queue_free()
 		return
 	var py := global_position.y
 	if game and game.versus:
 		if game.cover_hit(position):
 			G.fx("burst", [global_position, color, 3])
+			if G._PERF: G.pf("bullet._physics", Time.get_ticks_usec() - _t0)
 			queue_free()
 			return
 		for q in Inputs._group("players"):   # VERSUS: hit other players
@@ -70,12 +74,13 @@ func _physics_process(dt: float) -> void:
 			if G.dist_xz(q.global_position, global_position) < float(q.get("radius")) + radius and absf(py - q.global_position.y - 0.9) < 1.1 + radius:
 				q.take_damage(game.VS_HIT_DMG * (2.0 if mega else 1.0), shooter if is_instance_valid(shooter) else global_position - vel.normalized())
 				G.fx("burst", [global_position, color, 6])
+				if G._PERF: G.pf("bullet._physics", Time.get_ticks_usec() - _t0)
 				queue_free()
 				return
 	var px := global_position.x
 	var pz := global_position.z
 	for e in Inputs._group("enemies"):
-		if not is_instance_valid(e) or not (e is Node3D) or e == ignore or _hit.has(e): continue
+		if not is_instance_valid(e) or not (e is Node3D) or e == ignore or e.get("dead") == true or _hit.has(e): continue
 		var er = e.get("radius")
 		var rr: float = (float(er) if er != null else 0.6) + radius
 		var ep: Vector3 = e.global_position
@@ -96,5 +101,7 @@ func _physics_process(dt: float) -> void:
 				pierce -= 1
 				_hit.append(e)
 				continue
+			if G._PERF: G.pf("bullet._physics", Time.get_ticks_usec() - _t0)
 			queue_free()
 			return
+	if G._PERF: G.pf("bullet._physics", Time.get_ticks_usec() - _t0)
