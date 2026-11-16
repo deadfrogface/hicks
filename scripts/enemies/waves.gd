@@ -397,7 +397,7 @@ func _spawn(kind: String, at = null) -> Node:
 			var lv := int(wave / 5)
 			e = (WHALE if lv >= 3 and lv % 2 == 1 else BOSS).instantiate()
 			e.level = int(wave / 5)
-			e.dmg_mult = (0.7 if wave < 10 else 0.9) if is_solo() else 1.0
+			e.dmg_mult = (0.7 if wave < 10 else 0.9) if is_solo() else (0.85 if wave < 10 and player_count() >= 3 else 1.0)
 			e.player_scale = 0.7 if is_solo() else 1.0 + 0.2 * (player_count() - 1)
 			e.spawner = self
 			var c := arena.get_center()

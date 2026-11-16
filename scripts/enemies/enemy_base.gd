@@ -42,6 +42,7 @@ func _ready() -> void:
 	visual.name = "Visual"
 	add_child(visual)
 	build_visual()
+	_ignore_bridges.call_deferred()
 
 ## Art-Modell holen (Fx.build_<name>), sonst null -> eigene Primitive bauen.
 func use_model(builder: String, args := []) -> bool:
@@ -196,12 +197,36 @@ func _set_tgt(p: Node3D) -> void:
 
 ## --- Ebenen: Hoehe der Oberflaeche unter pos (Core: game.ground_height), 0 ohne Plattformen.
 static var _game_ref: Node = null
-func ground_at(pos) -> float:
+## below=true: nur Flaechen unter pos.y+0.6 (unter Bruecke/2. Etage -> darunter liegender Boden)
+func ground_at(pos, below := false) -> float:
 	if not is_instance_valid(_game_ref):
 		_game_ref = get_tree().get_first_node_in_group("game")
 		if _game_ref == null: return 0.0
+	if below and pos is Vector3 and _game_ref.has_method("surface_below"): return _game_ref.surface_below(pos, 0.6)
 	if not _game_ref.has_method("ground_height"): return 0.0
 	return _game_ref.ground_height(pos)
+
+## Grosse Gegner (Hoehe > Brueckenunterkante 1.4) kollidieren nicht mit Bruecken (sonst Klemmer)
+func _ignore_bridges() -> void:
+	if not is_instance_valid(_game_ref): _game_ref = get_tree().get_first_node_in_group("game")
+	if radius * 2.0 < 1.35 or not is_instance_valid(_game_ref) or not ("platforms" in _game_ref): return
+	for pl in _game_ref.platforms:
+		if pl.get("bridge", false) and is_instance_valid(pl.node): add_collision_exception_with(pl.node)
+
+## Bodengegner meiden Sprungpolster (Core: Gruppe "jump_pads", meta radius)
+func _avoid_pads(v: Vector3) -> Vector3:
+	if not is_instance_valid(_game_ref) or not ("jump_pads" in _game_ref) or _game_ref.jump_pads.is_empty(): return v
+	for pad in _game_ref.jump_pads:
+		if not is_instance_valid(pad): continue
+		var d := flat(global_position - pad.global_position)
+		var r := float(pad.get_meta("radius", 1.2)) + radius + 0.4
+		if d.length() < r and d.length() > 0.01:
+			var out := d.normalized()
+			if flat(v).dot(out) < 0.0:
+				var tang := Vector3(-out.z, 0, out.x)
+				if tang.dot(v) < 0.0: tang = -tang
+				v = (tang * flat(v).length() + out * speed * 0.6)
+	return v
 
 ## Bodengegner: steht der Zielspieler oben auf einer Plattform, erst zum Rampenfuss, dann hoch.
 ## Greift nur, wenn think() grob auf den Spieler zulaeuft (Flucht/Sonderzuege bleiben unberuehrt).
@@ -217,6 +242,7 @@ func _route_platform(v: Vector3) -> Vector3:
 	var pp := Vector2(p.global_position.x, p.global_position.z)
 	var me := Vector2(global_position.x, global_position.z)
 	for pl in _game_ref.platforms:
+		if not pl.ramp.has_area(): continue   # 2. Etage/Bruecke: keine Rampe -> Eltern-Plattform greift
 		if not pl.rect.grow(0.6).has_point(pp): continue
 		if pl.rect.has_point(me): return v
 		var goal: Vector2
@@ -350,7 +376,7 @@ func _physics_process(delta: float) -> void:
 		if sp:
 			var tp := flat(to_player(sp))
 			if tp.length() > 2.5: v = v.lerp(tp.normalized() * maxf(speed, 2.5), 0.7)
-	if hover <= 0.0: v = _route_platform(v)
+	if hover <= 0.0: v = _avoid_pads(_route_platform(v))
 	var vy := velocity.y
 	velocity = Vector3(v.x, 0, v.z) + knockback
 	if hover > 0.0:

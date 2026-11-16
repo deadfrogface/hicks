@@ -297,8 +297,8 @@ func _tell(ph: int) -> void:
 func _lock_slam_target() -> void:
 	slam_from = global_position
 	var tp := nearest_player()
-	slam_to = Vector3(tp.global_position.x, 0, tp.global_position.z) if tp else global_position
-	slam_to.y = ground_at(slam_to)
+	slam_to = tp.global_position + Vector3.UP * 0.3 if tp else global_position
+	slam_to.y = ground_at(slam_to, true)
 	var a := arena.grow(-radius)
 	slam_to.x = clampf(slam_to.x, a.position.x, a.end.x)
 	slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)

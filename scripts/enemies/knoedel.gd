@@ -84,7 +84,9 @@ func _crouch(p: Node3D) -> void:
 	var a := arena.grow(-radius)
 	hop_to.x = clampf(hop_to.x, a.position.x, a.end.x)
 	hop_to.z = clampf(hop_to.z, a.position.y, a.end.y)
-	hop_to.y = ground_at(hop_to)
+	hop_to.y = ground_at(Vector3(hop_to.x, p.global_position.y + 0.3, hop_to.z), true)
+	if hop_to.y - global_position.y > JUMP_V * JUMP_V / (2.0 * gravity) - 0.3:   # zu hoch (2. Etage vom Boden): unten landen
+		hop_to.y = ground_at(Vector3(hop_to.x, global_position.y + 0.3, hop_to.z), true)
 	sfx("kn_crouch")
 	_make_mark()
 
