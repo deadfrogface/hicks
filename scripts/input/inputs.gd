@@ -1961,6 +1961,8 @@ func _bot_think(pid: int) -> void:
 		var c: Vector3 = dz[0]
 		if dz.size() > 2:   # Linie (z.B. Brezel-Dash): nächster Punkt auf der Strecke
 			c = Geometry3D.get_closest_point_to_segment(Vector3(pos.x, 0, pos.z), Vector3(c.x, 0, c.z), Vector3(dz[2].x, 0, dz[2].z))
+		if c.y > pos.y + DANGER_DY or (pos.y > c.y + DANGER_DY and n is CharacterBody3D and n.is_on_floor()):
+			continue   # andere Ebene (Brücke/Etage): Slam/Tablett treffen nur dieselbe Ebene
 		var away := Vector2(pos.x - c.x, pos.z - c.z)
 		var dd := away.length()
 		var r: float = dz[1] + ice_m + (1.0 if dm == "glaskanone" else 0.0)
@@ -2037,6 +2039,7 @@ func bot_level_name(l := -1) -> String:
 var _dz_frame := -1
 var _dz_cache: Array = []
 ## [[Vector3 pos, float radius], ...], einmal pro Frame gesammelt. Duck-typed, damit fremde Skripte unberührt bleiben.
+const DANGER_DY := 1.7   # Höhenunterschied, ab dem eine Gefahr auf anderer Ebene liegt
 func _dangers() -> Array:
 	var f := Engine.get_process_frames()
 	if f == _dz_frame:
@@ -2058,8 +2061,10 @@ func _dangers() -> Array:
 		if ph == 1:   # SPASM: Ring um den Boss
 			_dz_cache.append([b.global_position, r + 2.0])
 		var tl = b.get("tell_label")
-		if (ph == 5 or (ph == 6 and tl and tl.visible and tl.text == "HICKS!?")) and b.get("slam_to") is Vector3:
-			_dz_cache.append([b.slam_to, r + 2.0])
+		var mk = b.get("_mark")   # Slam-Zielmarke (+ Lichtsäule bei anderer Ebene) steht bis zum Einschlag
+		var slam_tell: bool = (ph == 5 or (ph == 6 and ((tl and tl.visible and tl.text == "HICKS!?") or b.get("tell_next") == 5)))
+		if (slam_tell or (is_instance_valid(mk) and mk is Node3D)) and b.get("slam_to") is Vector3:
+			_dz_cache.append([b.slam_to, r + 2.5])
 	for e in _group("enemies"):
 		var br = e.get("blast_r")
 		if br != null and e.get("state") == 1:   # Maulwurf WARN
@@ -2086,6 +2091,7 @@ func _dangers() -> Array:
 			_dz_cache.append([m.global_position, 4.0])
 	for h in _group("hazards"):
 		if h.is_in_group("ice_hazards"): continue   # Eisflächen schaden nicht, nur glatt
+		if h.get("landed") == true: continue   # Tablett liegt schon: Schaden nur beim Aufprall
 		var hp = h.get("to")
 		_dz_cache.append([hp if hp is Vector3 else h.global_position, float(h.get_meta("hazard_r", 1.5))])
 	return _dz_cache
