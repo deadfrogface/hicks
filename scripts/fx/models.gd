@@ -763,11 +763,11 @@ static func animate_ghost(model: Node3D, charge: float, dashing: bool, t: float)
 	var nose := body.get_node_or_null("Nose") as Node3D
 	if nose:
 		nose.scale = Vector3.ONE * (1.0 + charge * 1.5)
-	var blink := charge > 0.3 and sin(t * (8.0 + charge * 30.0)) > 0.3
+	# Ansage vor dem Rammstoss: Augen kneifen sich gleichmaessig zusammen (frueher Blinzeln bis ~6 Hz)
 	for n in ["Eye-1", "Eye1"]:
 		var e := body.get_node_or_null(n) as Node3D
 		if e:
-			e.scale.y = 0.15 if (blink or charge > 0.95) else 1.0
+			e.scale.y = lerpf(1.0, 0.25, smoothstep(0.3, 0.95, charge))
 
 ## Boss "Das Zwerchfell": Fleischkuppel mit Auge. Kinder: Dome, Eye
 static func diaphragm(radius := 3.0) -> Node3D:
@@ -2452,7 +2452,7 @@ static func animate_eiskoenig(model: Node3D, state: int, rage: float, t: float) 
 	if al: al.rotation.x = lerpf(al.rotation.x, tl, 0.25)
 	var glob := b.get_node_or_null("ArmR/Glob") as MeshInstance3D
 	if glob and glob.material_override is StandardMaterial3D:
-		(glob.material_override as StandardMaterial3D).emission_energy_multiplier = 0.9 + (3.0 + sin(t * 30.0) if state == 1 else 0.0)
+		(glob.material_override as StandardMaterial3D).emission_energy_multiplier = 0.9 + (3.0 + sin(t * 5.0) * 0.6 if state == 1 else 0.0)
 	var cr := b.get_node_or_null("Head/Crown") as Node3D
 	if cr: cr.rotation.y += 0.02 + (0.2 if state == 1 else 0.0)
 
@@ -2573,7 +2573,7 @@ static func animate_suppenkasper(model: Node3D, state: int, rage: float, t: floa
 			var sm := sp.material_override as StandardMaterial3D
 			sm.albedo_color = Color(1.0, 0.55, 0.15).lerp(Color(1.0, 0.2, 0.1), clampf(rage, 0, 1))
 			sm.emission = sm.albedo_color
-			sm.emission_energy_multiplier = 0.6 + (1.5 + sin(t * 25.0) * 0.5 if state == 2 else 0.0)
+			sm.emission_energy_multiplier = 0.6 + (1.5 + sin(t * 5.0) * 0.3 if state == 2 else 0.0)
 
 ## Suppen-Klecks (Projektil)
 static func soup_blob() -> Node3D:
@@ -2732,7 +2732,7 @@ static func animate_laternen_geist(model: Node3D, state: int, glow: float, t: fl
 	var g := b.get_node_or_null("Glow") as MeshInstance3D
 	if g and g.material_override is StandardMaterial3D:
 		var gm := g.material_override as StandardMaterial3D
-		var fl := 0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3)
+		var fl := 0.92 + 0.08 * sin(t * 4.0)   # ruhiges Gluehen (frueher zitterndes Flackern)
 		gm.emission_energy_multiplier = (2.0 + glow * 6.0 + (3.0 if state == 1 else 0.0)) * fl
 	var l := b.get_node_or_null("Lamp") as MeshInstance3D
 	if l and l.material_override is StandardMaterial3D:
@@ -3753,7 +3753,7 @@ static func animate_doener_boss(model: Node3D, rage: float, t: float) -> void:
 			al.rotation.x = 1.4 + sin(t * 2.0) * 0.15
 	var l := model.get_node_or_null("RageLight") as OmniLight3D
 	if l:
-		l.light_energy = rage * (1.5 + sin(t * 12.0) * 0.5)
+		l.light_energy = rage * (1.5 + sin(t * 3.0) * 0.25)   # langsamer Puls statt ~2 Hz Lichtflackern
 		l.light_color = Color(1.0, 0.85, 0.3).lerp(Color(1, 0.15, 0.05), rage)
 
 ## Scharf-Doener (Pickup, heilt): Fladenbrot-Tasche mit Fleisch, Salat, Zwiebeln, Chili-Sosse.

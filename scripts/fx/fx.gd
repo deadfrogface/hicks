@@ -3238,9 +3238,16 @@ func _splat(pos: Vector3, col: Color, r: float) -> void:
 const ARENA_COL := {"kueche": Color(1, 0.85, 0.5), "nachtmarkt": Color(1, 0.6, 0.2), "eisdiele": Color(0.55, 0.88, 1)}
 
 ## Vollbild-Blitz (CanvasLayer + ColorRect), selbst freigebend
+## Fotosensitivitaet: hoechstens 1 Vollbild-Blitz pro 0.6 s, max. 45 % Deckkraft (kein Aufschaukeln zu Flackern)
+var _sflash_ms := -10000
 func screen_flash(col: Color, dur := 0.5, a := 0.7) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	var now := Time.get_ticks_msec()
+	if now - _sflash_ms < 600:
+		return
+	_sflash_ms = now
+	a = minf(a, 0.45)
 	var layer := CanvasLayer.new()
 	layer.layer = 80
 	var cr := ColorRect.new()
@@ -4134,7 +4141,7 @@ func _stop_emit(p) -> void:
 		(p as CPUParticles3D).emitting = false
 
 ## --- Themen-Wellen (waves.gd ruft Fx.theme_wave(theme) bei Wellenstart; Signal theme_wave wird NICHT zusaetzlich verbunden) ---
-## "zombies": gruener Bodennebel-Overlay + Nebel-Partikel + gruenes Puls-Licht; "geister": kaltes Dimmen + Irrlichter + flackernde Arena-Lampen.
+## "zombies": gruener Bodennebel-Overlay + Nebel-Partikel + gruenes Puls-Licht; "geister": kaltes Dimmen + Irrlichter + ruhig gedimmte Arena-Lampen.
 ## Endet, sobald waves.wave_theme wechselt (naechste normale Welle) oder die Wellen-Node verschwindet.
 var _theme := ""
 var _theme_layer: CanvasLayer
@@ -4240,11 +4247,10 @@ func _theme_tick(delta: float) -> void:
 	if is_instance_valid(_theme_pulse_l):
 		(_theme_pulse_l as OmniLight3D).light_energy = _theme_k * (0.25 + 0.45 * pulse) * (1.0 if _theme == "zombies" else 0.5)
 	if _theme == "geister":
-		var fl := 1.0
-		var ph := fmod(_time * 7.3, 6.0)
-		if ph < 0.18 or (ph > 2.6 and ph < 2.72) or (ph > 4.1 and ph < 4.16):
-			fl = 0.25
-		var dimf := lerpf(1.0, 0.7 * fl, _theme_k)
+		# Ruhiges Abdunkeln statt Lampen-Flackern: frueher fielen ALLE Arena-Lichter (inkl. Sonne) ~3-4x pro
+		# Sekunde auf 25 % -> Vollbild-Flackern im fuer Fotosensitivitaet kritischen Bereich (3-30 Hz).
+		# Jetzt nur ein sehr langsames, sanftes "Atmen" (+-4 %, ~0.1 Hz).
+		var dimf := lerpf(1.0, 0.72 + 0.04 * sin(_time * 0.6), _theme_k)
 		for it: Array in _theme_lights:
 			if is_instance_valid(it[0]): (it[0] as Light3D).light_energy = float(it[1]) * dimf
 
