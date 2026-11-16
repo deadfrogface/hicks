@@ -427,6 +427,14 @@ const BRIDGE_LAYOUTS := {
 	"nachtmarkt": [[-13.0, 10.25, -3.5, 10.25, 2.0, 2.0]],
 	"eisdiele": [[-12.0, -11.25, -3.0, -11.25, 2.0, 2.0]],
 }
+## +1 Vertikalelement pro Welt: Turm ueber den 2 m-Inseln (3.6 m Deck, Rampe vom Boden).
+## [x, z, breite, tiefe, hoehe, rampen-richtung] — erreichbar zu Fuss, Sprung von 2 m (~2.5 m Apex) oder Polster (4.5 m).
+const TOWER_LAYOUTS := {
+	"kueche": [12.0, 0.0, 4.0, 4.0, 3.6, "+x"],       # Mid-Ost, Rampe nach +X (weg von Mitte/Polster)
+	"nachtmarkt": [-12.0, 0.0, 4.0, 4.0, 3.6, "-x"],  # Mid-West, Rampe nach -X
+	"eisdiele": [0.0, 8.0, 4.0, 4.0, 3.6, "+x"],      # Nord-Mitte, Rampe nach +X (nicht ueber Ursprung)
+}
+
 ## Sprungpolster am Boden: [x, z]. Spieler drauf -> Abschuss auf ~JUMP_PAD_HEIGHT m. Gegner nicht.
 const PAD_LAYOUTS := {
 	"kueche": [[-10.0, 5.0], [10.0, -5.0]],
@@ -462,8 +470,20 @@ func build_levels(arena: String) -> void:
 		_add_platform(spec, arena)
 		if spec.size() > 6: _add_tier2(platforms[platforms.size() - 1], spec[6], arena)
 	for b in BRIDGE_LAYOUTS.get(arena, []): _add_bridge(b, arena)
+	var tw = TOWER_LAYOUTS.get(arena)
+	if tw: _add_tower(tw, arena)
 	for pd in PAD_LAYOUTS.get(arena, []): _add_jump_pad(Vector2(pd[0], pd[1]), arena)
 	_lift_bodies()
+
+## Turm: gleiche Geometrie wie eine Insel (Block + Rampe vom Boden), als "Tower" markiert.
+func _add_tower(spec: Array, theme: String) -> void:
+	_add_platform(spec, theme)
+	var pl: Dictionary = platforms[platforms.size() - 1]
+	pl["tower"] = true
+	var n = pl.get("node")
+	if n != null and is_instance_valid(n):
+		n.name = "Tower"
+		n.set_meta("tower", true)
 
 ## Obere Ebene auf einer Insel: Block von Insel-Top bis top, keine Rampe. edge/axis/run = "Absprungkante"
 ## zur Rampenseite (fuer Bot-Routing: Rampe hoch, an die Kante, springen).
