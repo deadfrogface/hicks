@@ -78,6 +78,11 @@ func steer(v: Vector3, delta: float) -> Vector3:
 			if cd <= 0.0 and _try_start(): return Vector3.ZERO
 			return v
 		1:
+			if _marks_gone():   # z. B. boss_phase() raeumt "hazards" -> Ansage abbrechen, Cooldown neu
+				_clear()
+				state = 0
+				cd = randf_range(5.0, 8.0)
+				return v
 			st -= delta
 			_pulse()
 			if fmod(st, 0.12) < delta: host.set("flash", 0.06)
@@ -92,6 +97,11 @@ func steer(v: Vector3, delta: float) -> Vector3:
 				return Vector3.ZERO
 			return _dir * CHARGE_V
 	return v
+
+func _marks_gone() -> bool:
+	for mk in _marks:
+		if not is_instance_valid(mk) or mk.is_queued_for_deletion(): return true
+	return false
 
 func _players() -> Array:
 	return (host as EB).alive_players() if host is EB else EB.grp(host, "players")
