@@ -330,16 +330,28 @@ func _pad_tbl(dev: int) -> Dictionary:
 	var g := pad_guid(dev)
 	return pad_profiles[g] if g != "" and pad_profiles.has(g) else bind_pad
 
+## Belegung pro Spieler-Slot (Teamlead): Remap wirkt nur auf den eigenen Slot. Kein Slot-Eintrag -> Standard
+## (Pad: Modell-Profil/bind_pad, Tastatur: bind_key). Pad und Tastatur getrennt (Solo: beide steuern P1).
+var slot_pad: Array = [null, null, null, null]   # pid -> {action: [codes]} oder null
+var slot_key: Array = [null, null, null, null]
+func _default_tbl(dev: int) -> Dictionary:
+	return bind_key if dev == KEYBOARD else _pad_tbl(dev)
+func _tbl(dev: int) -> Dictionary:
+	var pid := pid_of(dev)
+	if pid >= 0:
+		var t = (slot_key if dev == KEYBOARD else slot_pad)[pid]
+		if t is Dictionary: return t
+	return _default_tbl(dev)
+
 func has_profile(pid: int) -> bool:
-	var dev := device_of(pid)
-	return dev >= 0 and pad_profiles.has(pad_guid(dev))
+	return pid >= 0 and pid < MAX_PLAYERS and (slot_pad[pid] != null or slot_key[pid] != null)
 
 ## Profil dieses Spielers verwerfen -> zurück auf Standard.
 func reset_profile(pid: int) -> void:
-	var dev := device_of(pid)
-	if dev < 0:
+	if pid < 0 or pid >= MAX_PLAYERS:
 		return
-	pad_profiles.erase(pad_guid(dev))
+	slot_pad[pid] = null
+	slot_key[pid] = null
 	save_bindings()
 
 func _code_on(dev: int, code: String) -> bool:
@@ -353,7 +365,7 @@ func _code_on(dev: int, code: String) -> bool:
 	return false
 
 func _raw(dev: int, a: String) -> bool:
-	var codes: Array = (bind_key if dev == KEYBOARD else _pad_tbl(dev)).get(a, [])
+	var codes: Array = _tbl(dev).get(a, [])
 	for c in codes:
 		if _code_on(dev, c):
 			return true
@@ -426,15 +438,13 @@ func _capture_input(e: InputEvent) -> void:
 	if code == "":
 		return
 	var act: String = _capture.action
-	var tbl: Dictionary = bind_key
-	if not kb:
-		var g := pad_guid(pdev)
-		if g == "":
-			tbl = bind_pad
-		else:
-			if not pad_profiles.has(g):
-				pad_profiles[g] = bind_pad.duplicate(true)
-			tbl = pad_profiles[g]
+	var tbl: Dictionary = bind_key if kb else bind_pad
+	var cpid: int = int(_capture.get("pid", -1))
+	if cpid >= 0 and cpid < MAX_PLAYERS and is_joined(cpid):
+		var sl: Array = slot_key if kb else slot_pad
+		if not sl[cpid] is Dictionary:
+			sl[cpid] = _default_tbl(KEYBOARD if kb else pdev).duplicate(true)
+		tbl = sl[cpid]
 	# Konflikt: andere Aktion mit derselben Taste bekommt die alte Belegung
 	var old: Array = tbl[act].duplicate()
 	for other in REBINDABLE:
@@ -452,6 +462,8 @@ func reset_bindings() -> void:
 	bind_pad = DEFAULT_PAD.duplicate(true)
 	bind_key = DEFAULT_KEY.duplicate(true)
 	pad_profiles.clear()
+	slot_pad = [null, null, null, null]
+	slot_key = [null, null, null, null]
 	save_bindings()
 
 func save_bindings() -> void:
@@ -475,6 +487,8 @@ func save_bindings() -> void:
 	c.set_value("opts", "bot_level", bot_level)
 	if c.has_section("pad_profiles"):
 		c.erase_section("pad_profiles")
+	for k in MAX_PLAYERS:
+		c.set_value("slot_bind", "p%d" % k, {"pad": slot_pad[k] if slot_pad[k] != null else {}, "key": slot_key[k] if slot_key[k] != null else {}})
 	var i := 0
 	for g in pad_profiles:
 		c.set_value("pad_profiles", "p%d" % i, {"guid": g, "bind": pad_profiles[g]})
@@ -509,6 +523,19 @@ func load_bindings() -> void:
 					if e.bind.get(a) is Array:
 						b[a] = e.bind[a]
 				pad_profiles[e.guid] = b
+	for k in MAX_PLAYERS:
+		var sb = c.get_value("slot_bind", "p%d" % k, null) if c.has_section("slot_bind") else null
+		slot_pad[k] = null
+		slot_key[k] = null
+		if sb is Dictionary:
+			for pair in [["pad", DEFAULT_PAD], ["key", DEFAULT_KEY]]:
+				var src = sb.get(pair[0])
+				if src is Dictionary and not src.is_empty():
+					var t: Dictionary = pair[1].duplicate(true)
+					for a in REBINDABLE:
+						if src.get(a) is Array: t[a] = src[a]
+					if pair[0] == "pad": slot_pad[k] = t
+					else: slot_key[k] = t
 	if int(c.get_value("pad", "_layout", 1)) < PAD_LAYOUT:   # alte Standardbelegung -> neue, eigene Umbelegungen bleiben
 		_migrate_pad(bind_pad)
 		for g in pad_profiles: _migrate_pad(pad_profiles[g])
@@ -611,7 +638,7 @@ func _lightbar_tick(d: float) -> void:
 
 func _light(pid: int) -> void:
 	var dev = slots[pid]
-	if dev != null and dev != KEYBOARD and pad_profiles.has(pad_guid(dev)):
+	if dev != null and dev != KEYBOARD and (slot_pad[pid] != null or pad_profiles.has(pad_guid(dev))):
 		profile_applied.emit(pid, pad_guid(dev))   # Join/Reclaim: Profil aktiv
 	if dev == null or dev == KEYBOARD or dev >= 100 or not Input.has_method("set_joy_light"):
 		return
@@ -2170,7 +2197,11 @@ func glyph_code(pid: int, action: String) -> String:
 	var fam := pad_family(pid)
 	if action == "back":
 		return "k:%d" % KEY_BACKSPACE if fam == "kb" else "b:1"
-	var tbl: Dictionary = bind_key if fam == "kb" else (_pad_tbl(slots[pid]) if pid >= 0 and is_joined(pid) and slots[pid] != KEYBOARD else bind_pad)
+	var tbl: Dictionary = bind_key if fam == "kb" else bind_pad
+	if pid >= 0 and is_joined(pid):
+		var sk = slot_key[pid] if fam == "kb" else slot_pad[pid]
+		if sk is Dictionary: tbl = sk
+		elif fam != "kb" and slots[pid] != KEYBOARD: tbl = _pad_tbl(slots[pid])
 	var codes: Array = tbl.get(action, [])
 	return codes[0] if not codes.is_empty() else ""
 func _fam_tick() -> void:
