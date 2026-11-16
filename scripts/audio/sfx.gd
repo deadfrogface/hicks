@@ -840,6 +840,7 @@ const STOMP_H := [3.5, 5.0]     # stomp = landing >= STOMP_MIN_H (2.6 m: platfor
 const STEP_STRIDE := 1.7        # m per platform step (SPEED 8 -> ~4.7 steps/s)
 const STEP_MIN_SPEED := 1.2
 const STEP_MIN_Y := 0.3         # standing higher than this on a floor = platform / ramp / bridge
+var _fell_t := {}               # pid -> last fall_respawn (s), dedup signal vs. fallback
 const RESPAWN_JUMP_Y := 3.0     # y rises this much in one frame from below -2 = _fall_respawn teleport
 var _jump_api := false          # game calls jump/land itself -> auto-detection for that kind stops
 var _land_api := false
@@ -1907,6 +1908,25 @@ func _on_landed(player = null, fall_speed = 0.0) -> void:
 	_air_play("land", player if is_instance_valid(player) else null, 0 if h < LAND_H[0] else (1 if h < LAND_H[1] else 2))
 
 
+## player.fell_out(player): emitted after _fall_respawn() moved the player onto game.safe_point(), so the
+## positional cue lands at the safe point (no separate safe_point hook needed). Dedup 0.5 s per player.
+func _on_fell_out(player = null) -> void:
+	if not is_instance_valid(player):
+		return
+	var pv = player.get("pid")
+	_fall_respawn_play(player, pv if pv is int else 0)
+
+
+func _fall_respawn_play(p, pv: int) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_fell_t.get(pv, -10.0)) < 0.5:
+		return
+	_fell_t[pv] = now
+	if _pst.has(pv) and p is Node3D:
+		_pst[pv]["y"] = (p as Node3D).global_position.y   # no fallback re-trigger on the same teleport
+	play("fall_respawn", p, pv)
+
+
 func _update_air(delta: float) -> void:
 	if not is_inside_tree():
 		return
@@ -1922,6 +1942,9 @@ func _update_air(delta: float) -> void:
 		for sn in ["stomped", "stomp"]:
 			if p.has_signal(sn) and not p.is_connected(sn, _on_stomped):
 				p.connect(sn, _on_stomped)
+		var fell_api: bool = p.has_signal("fell_out")
+		if fell_api and not p.is_connected("fell_out", _on_fell_out):
+			p.connect("fell_out", _on_fell_out)
 		var pv = p.get("pid")
 		if not pv is int or p.get("alive") == false:
 			continue
@@ -1931,9 +1954,10 @@ func _update_air(delta: float) -> void:
 		if ps.is_empty():
 			ps = {"y": y, "acc": 0.0}
 			_pst[pv] = ps
-		# fall_respawn: player.gd _fall_respawn() teleports from y < -5 back onto the surface
-		if float(ps["y"]) < -2.0 and y - float(ps["y"]) > RESPAWN_JUMP_Y:
-			play("fall_respawn", p, pv)
+		# fall_respawn: player.fell_out (core 9734285) plays it directly (_on_fell_out); the teleport detection
+		# (y < -2 jumps up onto the surface in one frame) is only the fallback for builds without the signal.
+		if not fell_api and float(ps["y"]) < -2.0 and y - float(ps["y"]) > RESPAWN_JUMP_Y:
+			_fall_respawn_play(p, pv)
 		ps["y"] = y
 		# platform steps (wood / metal / ice by arena), only while walking on something above the ground
 		var hv := Vector2(cb.velocity.x, cb.velocity.z).length()
