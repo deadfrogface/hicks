@@ -143,7 +143,7 @@ func _try_start() -> bool:
 	EB.call_al("Fx", "pop_text", [p0 + Vector3.UP * 3.0, NAME.get(kind, "!"), col()])
 	EB.call_al("Fx", "ring", [p0 + Vector3.UP * 0.08, col(), 1.6])
 	EB.call_al("Fx", "elite_" + kind + "_tell", [host, {"dir": _dir, "targets": _targets.duplicate(), "t": st}])
-	EB.call_al("Sfx", "play", ["elite_" + kind + "_tell", p0])
+	_snd("elite_" + kind + "_tell", "elite_tell", p0)
 	return true
 
 func _retry() -> bool:
@@ -152,7 +152,7 @@ func _retry() -> bool:
 
 func _act() -> void:
 	var pos := host.global_position
-	EB.call_al("Sfx", "play", ["elite_" + kind, pos])
+	_snd("elite_" + kind, "elite_stomp", pos)
 	EB.call_al("Fx", "elite_" + kind, [pos, {"dir": _dir, "targets": _targets.duplicate()}])
 	var dmg := maxf(0.4, float(host.get("contact_damage")) * 1.1) * dmg_mult
 	if _LOG: print("WORLD_ELITE act ", kind)
@@ -245,3 +245,10 @@ func _mk_stripe(from: Vector3, dir: Vector3, length: float) -> Node3D:
 	root.add_child(mi)
 	_marks.append(root)
 	return root
+
+## Eigener Sound, falls Audio ihn hat (Sfx._bank), sonst Standard-Elite-Sound (keine Warnungen).
+func _snd(key: String, fallback: String, pos: Vector3) -> void:
+	var sx := EB.al("Sfx")
+	if sx == null or not sx.has_method("play"): return
+	var b = sx.get("_bank")
+	sx.play(key if (b is Dictionary and b.has(key)) else fallback, pos)
