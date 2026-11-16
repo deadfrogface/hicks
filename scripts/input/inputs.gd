@@ -364,7 +364,7 @@ func code_label(code: String) -> String:
 	if PAD_NAMES.has(code):
 		return PAD_NAMES[code]
 	match code.substr(0, 1):
-		"k": return OS.get_keycode_string(int(code.substr(2)))
+		"k": return GlyphsLib.key_label(int(code.substr(2)))
 		"m": return ["", "Linksklick", "Rechtsklick", "Mittelklick"][clampi(int(code.substr(2)), 0, 3)]
 		"b": return "Taste %s" % code.substr(2)
 	return code

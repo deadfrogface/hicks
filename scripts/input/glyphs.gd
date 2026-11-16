@@ -38,7 +38,7 @@ static func family_of(guid: String, joy_name: String = "") -> String:
 static func label(code: String, fam: String) -> String:
 	if fam == "kb" or code.begins_with("k:") or code.begins_with("m:"):
 		match code.substr(0, 1):
-			"k": return OS.get_keycode_string(int(code.substr(2)))
+			"k": return key_label(int(code.substr(2)))
 			"m": return ["", "Linksklick", "Rechtsklick", "Mittelklick"][clampi(int(code.substr(2)), 0, 3)]
 	if not FACE.has(fam): fam = "generic"
 	if code.begins_with("b:"):
@@ -85,3 +85,9 @@ static func draw(ci: CanvasItem, pos: Vector2, code: String, fam: String, size :
 	var tc := Color(0.1, 0.1, 0.12) if sb.bg_color.v > 0.5 else Color(1, 1, 1)
 	ci.draw_string(font, Vector2(pos.x + (bw - tw) * 0.5, pos.y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 	return bw
+
+
+## Tastennamen deutsch/kurz (HUD, Tutorial, Remap). Rest: Godot-Name.
+const KEY_DE := {KEY_SPACE: "Leertaste", KEY_ESCAPE: "Esc", KEY_CTRL: "Strg", KEY_SHIFT: "Shift", KEY_BACKSPACE: "Rück", KEY_ENTER: "Enter", KEY_KP_ENTER: "Enter", KEY_TAB: "Tab", KEY_ALT: "Alt", KEY_DELETE: "Entf", KEY_INSERT: "Einfg", KEY_CAPSLOCK: "Feststell"}
+static func key_label(kc: int) -> String:
+	return KEY_DE.get(kc, OS.get_keycode_string(kc))
