@@ -215,7 +215,7 @@ func _quake(delta: float) -> void:
 	call_al("Inputs", "rumble_event_all", ["boss_stomp", 0.6])
 	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "BEBEN!", Color(1, 0.8, 0.3)])
 	var targets := alive_players()
-	var n := (1 if targets.size() <= 1 else 1) + targets.size()
+	var n := targets.size() + (1 if targets.size() <= 2 else 0)   # 3-4P: ein Tablett pro Spieler, kein Extra
 	for i in n:
 		var tr := Tray.new()
 		var c: Vector3
