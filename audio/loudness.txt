@@ -6,11 +6,21 @@
 #   SFX - Ambient (momentary, 5th pct)     >= 12 LU    (measured 16.3 / 14.3 / 17.6)
 #   Hiccup margin over ambient (hicks onset momentary vs ambient) min >= 12 LU, p5 >= 14 LU
 #                                                      (measured min 13.4 / 12.1 / 14.9, p5 18.5 / 14.6 / 18.2)
+# mix pass 2026-11-16 (4P bots, W3 kueche / W5 boss / W8 nachtmarkt, t_mix.gd: bus RMS 400 ms, cue = ST-max + volume + 3D att.):
+#   buses W8: Master med -19.3 / SFX -17.8 / Music -27.9 (p90-med 1.0 dB, no pumping) / Ambient -39.8 (wind half the time); Master peak -4.4..-5.7
+#   bed: shot med -20.9, hit -21.4 | telegraphs: kn_crouch -16.6 (was -18..-20 -> gain -6 -> -2.5, 2 voices), gr_crack -15, boss_tell -13.5
+#   jump_pad -14, stomp med -17.5 max -12, kn_land -19 (bass budget), kn_jump -21.6 (-6 -> -7), plat_step -26.8 (under the bed on purpose)
+#   ambient_wind: WIND_DB -2 -> +3 (Ambient bus -43.7 -> -39.8 with 1 player up; still ~12 dB under the music bus)
 #   Ambient short-term ~ 8..12 LU below music; night bed NIGHT_AMB_DB -1.5 dB below kitchen
 #   Ducking: music+ambience only (SFX never); stinger holds (chain -3, flambé -3, intro -6, announce -6,
 #     boss stinger -10) attack 60 ms / release 0.8 s, retrigger extends hold; density duck <= 4 dB
 #     (attack 220 ms / release 1.8 s), music = min(stinger, density) floor -8 dB; ambience + 1.5 dB sidechain.
 #     Pump check: music-gain swings >= 2 dB within 1.5 s < 2/min.
+#   W11-W15 wave accents (2026-11-16, 4P bots): mb_i1/i2/i3/wv own slot, -3 dB under zh/gs theme layers.
+#     W11 run (300 s): Master med -18.1 / SFX -16.8 / Music -25.9 (p10 -27.1, dips>3 dB 1.1 %, 0 jumps) / peak -4.4
+#     W15 whale run (100 s): Master -18.9 / SFX -17.7 / Music -27.2 (1 jump>3 dB/400 ms = boss switch) / peak -4.1
+#     tells vs shot med -20.6: zapfenmoewe -16.5, eiszapfen -17, rutschkugel -18, elite -15, boss_tell -13.9
+#     Sfx._process (main thread): med 0.21 ms, p99 1.1 ms, max 5.9 ms (one-off sync build ice_s3)
 #   Mix pass 2 (4P stress W15 dauerhicks / W23 gurkenregen / W29 glaskanone / Versus, /home/box/audiotest t_mix.gd):
 #     tiers 3 hicks+feedback+tells > 2 enemy hits > 1 details; global budget 18 voices (tier 1 dropped from 12),
 #     tier 1/2 extra duck 4/3 dB at full budget; hicks density 1.5 dB/doubling.
@@ -140,12 +150,26 @@ elite_tell_v2                -0.8    -12.0    -16.7
 elite_stomp_v0               -4.8    -12.0    -20.9
 elite_stomp_v1               -4.2    -12.0    -20.8
 elite_stomp_v2               -4.4    -12.0    -20.8
-ui_move_v0                   -4.6    -15.0    -15.0
-ui_select_v0                -13.6    -15.0    -16.8
-ui_back_v0                  -13.6    -15.0    -16.8
-ui_error_v0                  -9.3    -15.0    -17.5
+ui_move_v0                   -7.9    -15.0    -16.3
+ui_select_v0                 -6.4    -15.0    -18.3
+ui_back_v0                   -6.7    -15.0    -17.7
+ui_error_v0                  -8.5    -15.0    -18.0
 ui_pause_v0                  -8.2    -15.0    -20.8
 ui_unpause_v0                -8.1    -15.0    -20.0
+ui_move_v1                   -7.9    -15.0    -16.3
+ui_move_v2                   -8.1    -15.0    -16.3
+ui_move_v3                   -7.9    -15.0    -16.3
+ui_join_v0                   -5.9    -15.0    -19.8
+ui_join_v1                   -6.3    -15.0    -19.7
+ui_join_v2                   -5.9    -15.0    -19.6
+ui_join_v3                   -5.9    -15.0    -19.9
+ui_leave_v0                  -4.8    -15.0    -19.0
+ui_leave_v1                  -6.0    -15.0    -18.8
+ui_leave_v2                  -5.6    -15.0    -18.9
+ui_leave_v3                  -6.0    -15.0    -18.9
+title_hic_v0                 -7.8    -15.0    -19.4
+title_hic_v1                 -8.0    -15.0    -19.4
+title_hic_v2                 -7.5    -15.0    -19.4
 mega_hicks_v0                -5.1    -12.0    -20.6
 mega_hicks_v1                -5.7    -12.0    -20.8
 mega_hicks_v2                -5.8    -12.0    -21.4
@@ -474,12 +498,44 @@ jump_v3                      -6.0    -15.0    -20.6
 land_v0                      -1.5    -12.0    -20.3
 land_v1                      -2.7    -12.0    -20.9
 land_v2                      -5.0    -12.0    -21.3
-chili_pickup_v0              -3.4    -15.0    -21.3
-chili_pickup_v1              -4.2    -15.0    -21.6
-chili_pickup_v2              -1.6    -15.0    -20.9
-water_pickup_v0              -4.5    -15.0    -19.4
-water_pickup_v1              -5.7    -15.0    -19.6
-water_pickup_v2              -6.3    -15.0    -19.4
+land_v3                      -1.8    -12.0    -20.2
+land_v4                      -4.3    -12.0    -20.9
+land_v5                      -4.9    -12.0    -21.3
+elite_walze_tell_v0          -3.2    -12.0    -17.3
+elite_walze_tell_v1          -2.7    -12.0    -17.0
+elite_walze_v0               -3.0    -12.0    -19.7
+elite_walze_v1               -3.2    -12.0    -20.0
+elite_walze_v2               -2.7    -12.0    -20.1
+elite_boeller_tell_v0        -0.7    -12.0    -14.5
+elite_boeller_tell_v1        -0.7    -12.0    -14.6
+elite_boeller_v0             -3.3    -12.0    -21.9
+elite_boeller_v1             -2.7    -12.0    -21.9
+elite_boeller_v2             -3.5    -12.0    -21.9
+elite_frost_tell_v0          -2.6    -12.0    -16.4
+elite_frost_tell_v1          -2.6    -12.0    -16.4
+elite_frost_v0               -6.3    -12.0    -22.1
+elite_frost_v1               -6.1    -12.0    -22.1
+elite_frost_v2               -6.1    -12.0    -22.0
+edge_teeter_v0               -8.8    -14.0    -19.2
+edge_teeter_v1               -8.7    -14.0    -19.2
+edge_teeter_v2               -8.8    -14.0    -19.2
+fall_warn_v0                 -5.5    -14.0    -17.0
+fall_warn_v1                 -4.2    -14.0    -17.5
+heartbeat_v2                 -7.5    -14.0    -21.0
+heartbeat_v1                 -7.3    -14.0    -21.0
+heartbeat_v0                 -7.4    -14.0    -21.0
+drop_ping_v5                 -5.7    -15.0    -18.5
+drop_ping_v4                 -6.1    -15.0    -18.5
+drop_ping_v3                 -7.3    -15.0    -20.3
+drop_ping_v2                 -6.8    -15.0    -20.4
+drop_ping_v1                 -6.3    -15.0    -19.5
+drop_ping_v0                 -6.9    -15.0    -19.8
+chili_pickup_v0              -6.1    -15.0    -19.0
+chili_pickup_v1              -5.4    -15.0    -19.1
+chili_pickup_v2              -6.1    -15.0    -19.0
+water_pickup_v0              -7.1    -15.0    -20.3
+water_pickup_v1              -6.6    -15.0    -20.3
+water_pickup_v2              -6.7    -15.0    -20.3
 stomp_v0                     -5.4    -12.0    -20.5
 stomp_v1                     -4.5    -12.0    -20.2
 stomp_v2                     -5.8    -12.0    -20.2
@@ -639,18 +695,18 @@ laternengeist_die_v2         -1.5    -12.0    -16.3
 laternengeist_ember_hit_v0     -0.5    -12.2    -15.2
 laternengeist_ember_hit_v1     -0.5    -12.2    -15.2
 laternengeist_ember_hit_v2     -0.5    -12.3    -14.0
-music/title                  -1.7    -10.0    -17.0
+music/title                  -0.9     -9.5    -17.0
 music/fight                  -3.2    -12.4    -17.0
 music/fight_base             -5.0    -13.5    -18.5
 music/fight_lead            -19.4    -20.8    -24.7
 music/fight_extra           -16.9    -25.4    -27.5
 music/fight_gag             -18.3    -23.6    -35.7
 music/fight_heat             -8.1    -17.4    -25.4
-music/boss_p1                -2.4    -10.6    -17.0
-music/boss_p2                -2.6    -12.2    -17.0
-music/boss_p3                -3.4    -12.7    -17.0
-music/boss_p4                -2.6    -11.7    -16.0
-music/ambient               -13.1    -21.6    -28.0
+music/boss_p1                -1.4     -9.7    -17.0
+music/boss_p2                -1.9    -10.5    -17.0
+music/boss_p3                -2.5    -11.2    -17.0
+music/boss_p4                -1.8    -10.2    -16.0
+music/ambient               -14.8    -25.0    -28.0
 music/steam                  -9.9    -18.4    -21.0
 music/kettle                 -9.4    -13.7    -20.0
 music/mole_dazed             -9.6    -16.9    -22.0
@@ -673,7 +729,7 @@ music/whale_p3               -3.0    -10.5    -17.0
 music/whale_p4               -3.3    -10.0    -16.0
 music/whale_suck_loop        -6.1    -15.2    -20.0
 music/grill_sizzle_loop      -8.1    -21.5    -24.0
-music/ambient_night         -13.7    -22.7    -28.0
+music/ambient_night         -13.8    -22.8    -28.0
 music/night_s0               -2.8    -12.5    -17.0
 music/night_s1               -2.3    -11.6    -16.8
 music/night_s2               -2.3    -11.8    -16.5
@@ -688,7 +744,7 @@ music/ice_s3                 -2.2    -12.1    -16.3
 music/ice_s4                 -2.0    -11.8    -16.0
 music/ice_s5                 -1.3    -11.6    -15.8
 music/ice_s6                 -1.5    -11.4    -15.5
-music/ambient_ice           -11.7    -19.5    -28.0
+music/ambient_ice           -14.1    -21.9    -28.0
 music/ambient_wind           -16.2    -25.9    -29.0
 music/ice_slide_loop        -15.6    -25.5    -27.0
 music/scoop_roll_loop       -10.8    -20.2    -25.0
@@ -739,6 +795,10 @@ music/mb_gs_s3               -9.3  -16.9  -20.3
 music/mb_gs_s4               -8.6  -16.6  -20.0
 music/mb_gs_s5               -8.7  -16.4  -19.8
 music/mb_gs_s6               -8.3  -16.0  -19.5
+music/mb_i1_s2               -8.2  -17.3  -20.5
+music/mb_i2_s2               -6.4  -16.0  -20.5
+music/mb_i3_s3               -5.4  -15.1  -20.3
+music/mb_wv_s3               -5.1  -12.6  -20.3
 music/versus_s0              -0.9    -10.4    -17.0
 music/versus_s1              -0.8    -10.9    -16.5
 music/versus_s2              -0.7    -10.8    -16.0

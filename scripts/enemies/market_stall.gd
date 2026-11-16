@@ -80,7 +80,7 @@ func _fall() -> void:
 	fallen = true
 	strip.visible = false
 	remove_from_group("hazards")
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if not (p is Node3D) or p.get("dead") == true: continue
 		var l := to_local(p.global_position)
 		if absf(l.x) < WID * 0.5 + 0.3 and l.z < 0.5 and l.z > -LEN - 0.3:

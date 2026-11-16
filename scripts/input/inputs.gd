@@ -25,8 +25,10 @@ signal device_returned(pid: int)
 
 const MAX_PLAYERS := 4
 const KEYBOARD := -1
-const DEADZONE := 0.2
-const AIM_DEADZONE := 0.35
+const DEADZONE := 0.16          # Lauf-Stick (Drift wird per calibrate abgezogen)
+const AIM_DEADZONE := 0.3       # Ziel-Stick: an
+const AIM_RELEASE := 0.22       # Ziel-Stick: aus (Hysterese, kein Flackern am Rand)
+const MOVE_SNAP_DEG := 5.0      # Lauf-Stick rastet nahe der Achsen gerade ein
 const TRIGGER_ON := 0.55
 const TRIGGER_OFF := 0.35
 const AIM_ASSIST_ANGLE := 0.30   # rad, Kegel für Ziel-Hilfe (nur Pad)
@@ -328,16 +330,28 @@ func _pad_tbl(dev: int) -> Dictionary:
 	var g := pad_guid(dev)
 	return pad_profiles[g] if g != "" and pad_profiles.has(g) else bind_pad
 
+## Belegung pro Spieler-Slot (Teamlead): Remap wirkt nur auf den eigenen Slot. Kein Slot-Eintrag -> Standard
+## (Pad: Modell-Profil/bind_pad, Tastatur: bind_key). Pad und Tastatur getrennt (Solo: beide steuern P1).
+var slot_pad: Array = [null, null, null, null]   # pid -> {action: [codes]} oder null
+var slot_key: Array = [null, null, null, null]
+func _default_tbl(dev: int) -> Dictionary:
+	return bind_key if dev == KEYBOARD else _pad_tbl(dev)
+func _tbl(dev: int) -> Dictionary:
+	var pid := pid_of(dev)
+	if pid >= 0:
+		var t = (slot_key if dev == KEYBOARD else slot_pad)[pid]
+		if t is Dictionary: return t
+	return _default_tbl(dev)
+
 func has_profile(pid: int) -> bool:
-	var dev := device_of(pid)
-	return dev >= 0 and pad_profiles.has(pad_guid(dev))
+	return pid >= 0 and pid < MAX_PLAYERS and (slot_pad[pid] != null or slot_key[pid] != null)
 
 ## Profil dieses Spielers verwerfen -> zurück auf Standard.
 func reset_profile(pid: int) -> void:
-	var dev := device_of(pid)
-	if dev < 0:
+	if pid < 0 or pid >= MAX_PLAYERS:
 		return
-	pad_profiles.erase(pad_guid(dev))
+	slot_pad[pid] = null
+	slot_key[pid] = null
 	save_bindings()
 
 func _code_on(dev: int, code: String) -> bool:
@@ -351,7 +365,7 @@ func _code_on(dev: int, code: String) -> bool:
 	return false
 
 func _raw(dev: int, a: String) -> bool:
-	var codes: Array = (bind_key if dev == KEYBOARD else _pad_tbl(dev)).get(a, [])
+	var codes: Array = _tbl(dev).get(a, [])
 	for c in codes:
 		if _code_on(dev, c):
 			return true
@@ -362,7 +376,7 @@ func code_label(code: String) -> String:
 	if PAD_NAMES.has(code):
 		return PAD_NAMES[code]
 	match code.substr(0, 1):
-		"k": return OS.get_keycode_string(int(code.substr(2)))
+		"k": return GlyphsLib.key_label(int(code.substr(2)))
 		"m": return ["", "Linksklick", "Rechtsklick", "Mittelklick"][clampi(int(code.substr(2)), 0, 3)]
 		"b": return "Taste %s" % code.substr(2)
 	return code
@@ -424,15 +438,13 @@ func _capture_input(e: InputEvent) -> void:
 	if code == "":
 		return
 	var act: String = _capture.action
-	var tbl: Dictionary = bind_key
-	if not kb:
-		var g := pad_guid(pdev)
-		if g == "":
-			tbl = bind_pad
-		else:
-			if not pad_profiles.has(g):
-				pad_profiles[g] = bind_pad.duplicate(true)
-			tbl = pad_profiles[g]
+	var tbl: Dictionary = bind_key if kb else bind_pad
+	var cpid: int = int(_capture.get("pid", -1))
+	if cpid >= 0 and cpid < MAX_PLAYERS and is_joined(cpid):
+		var sl: Array = slot_key if kb else slot_pad
+		if not sl[cpid] is Dictionary:
+			sl[cpid] = _default_tbl(KEYBOARD if kb else pdev).duplicate(true)
+		tbl = sl[cpid]
 	# Konflikt: andere Aktion mit derselben Taste bekommt die alte Belegung
 	var old: Array = tbl[act].duplicate()
 	for other in REBINDABLE:
@@ -450,6 +462,8 @@ func reset_bindings() -> void:
 	bind_pad = DEFAULT_PAD.duplicate(true)
 	bind_key = DEFAULT_KEY.duplicate(true)
 	pad_profiles.clear()
+	slot_pad = [null, null, null, null]
+	slot_key = [null, null, null, null]
 	save_bindings()
 
 func save_bindings() -> void:
@@ -473,6 +487,8 @@ func save_bindings() -> void:
 	c.set_value("opts", "bot_level", bot_level)
 	if c.has_section("pad_profiles"):
 		c.erase_section("pad_profiles")
+	for k in MAX_PLAYERS:
+		c.set_value("slot_bind", "p%d" % k, {"pad": slot_pad[k] if slot_pad[k] != null else {}, "key": slot_key[k] if slot_key[k] != null else {}})
 	var i := 0
 	for g in pad_profiles:
 		c.set_value("pad_profiles", "p%d" % i, {"guid": g, "bind": pad_profiles[g]})
@@ -507,6 +523,19 @@ func load_bindings() -> void:
 					if e.bind.get(a) is Array:
 						b[a] = e.bind[a]
 				pad_profiles[e.guid] = b
+	for k in MAX_PLAYERS:
+		var sb = c.get_value("slot_bind", "p%d" % k, null) if c.has_section("slot_bind") else null
+		slot_pad[k] = null
+		slot_key[k] = null
+		if sb is Dictionary:
+			for pair in [["pad", DEFAULT_PAD], ["key", DEFAULT_KEY]]:
+				var src = sb.get(pair[0])
+				if src is Dictionary and not src.is_empty():
+					var t: Dictionary = pair[1].duplicate(true)
+					for a in REBINDABLE:
+						if src.get(a) is Array: t[a] = src[a]
+					if pair[0] == "pad": slot_pad[k] = t
+					else: slot_key[k] = t
 	if int(c.get_value("pad", "_layout", 1)) < PAD_LAYOUT:   # alte Standardbelegung -> neue, eigene Umbelegungen bleiben
 		_migrate_pad(bind_pad)
 		for g in pad_profiles: _migrate_pad(pad_profiles[g])
@@ -557,6 +586,7 @@ func _join(dev: int) -> int:
 		if slots[pid] != null and not connected[pid] and dev != KEYBOARD:
 			slots[pid] = dev
 			connected[pid] = true
+			calibrate(dev)
 			_consume(dev, "confirm")
 			device_returned.emit(pid)
 			_light(pid)
@@ -608,7 +638,7 @@ func _lightbar_tick(d: float) -> void:
 
 func _light(pid: int) -> void:
 	var dev = slots[pid]
-	if dev != null and dev != KEYBOARD and pad_profiles.has(pad_guid(dev)):
+	if dev != null and dev != KEYBOARD and (slot_pad[pid] != null or pad_profiles.has(pad_guid(dev))):
 		profile_applied.emit(pid, pad_guid(dev))   # Join/Reclaim: Profil aktiv
 	if dev == null or dev == KEYBOARD or dev >= 100 or not Input.has_method("set_joy_light"):
 		return
@@ -643,8 +673,13 @@ func join(dev: int) -> int:
 
 func leave(pid: int) -> void:
 	if pid >= 0 and pid < MAX_PLAYERS and slots[pid] != null:
+		if not _capture.is_empty() and int(_capture.get("pid", -9)) == pid:
+			cancel_capture()   # Spieler weg -> Belegen abbrechen
+		var was_lost: bool = not connected[pid]
 		slots[pid] = null
+		connected[pid] = true
 		player_left.emit(pid)
+		if was_lost: _update_lost_pause()
 
 ## Verlassen: Share (bzw. Rücktaste) 1,5 s halten. Signal leaving(pid, 0..1) für eine HUD-Anzeige.
 signal leaving(pid: int, progress: float)
@@ -738,8 +773,12 @@ func _on_joy_changed(dev: int, is_conn: bool) -> void:
 		return
 	connected[pid] = is_conn
 	if is_conn:
+		calibrate.call_deferred(dev)   # neues Gerät/Drift neu messen
+		_light.call_deferred(pid)
 		device_returned.emit(pid)
 	else:
+		Input.stop_joy_vibration(dev)
+		_r_active_until[pid] = 0
 		device_lost.emit(pid)
 		if not _capture.is_empty() and _capture.dev == dev:
 			cancel_capture()
@@ -945,6 +984,17 @@ func _stick(dev: int, ax: int, ay: int, dz: float) -> Vector2:
 		return Vector2.ZERO
 	return v / l * clampf((l - dz) / (OUTER_DZ - dz), 0.0, 1.0)   # äußere Totzone: abgenutzte Sticks erreichen 1.0
 
+var _aim_on := [false, false, false, false]
+
+## Nahe einer Achse (±MOVE_SNAP_DEG) exakt auf die Achse: gerade Läufe auf Stegen/Brücken.
+func _snap_axes(v: Vector2) -> Vector2:
+	if v == Vector2.ZERO: return v
+	var a := v.angle()
+	var q := roundf(a / (PI * 0.5)) * PI * 0.5
+	if absf(angle_difference(a, q)) < deg_to_rad(MOVE_SNAP_DEG):
+		return Vector2.from_angle(q) * v.length()
+	return v
+
 func get_move(pid: int) -> Vector2:
 	if not is_joined(pid):
 		return Vector2.ZERO
@@ -956,7 +1006,7 @@ func get_move(pid: int) -> Vector2:
 		v.x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 		v.y = float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 		return v.normalized()
-	v = _stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, DEADZONE)
+	v = _snap_axes(_stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, DEADZONE))
 	var dp := Vector2(
 		float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)),
 		float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)))
@@ -984,7 +1034,8 @@ func get_aim(pid: int) -> Vector2:
 				if a.length() < 4.0:
 					a = Vector2.ZERO
 	else:
-		a = _stick(dev, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, AIM_DEADZONE)
+		a = _stick(dev, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, AIM_RELEASE if _aim_on[pid] else AIM_DEADZONE)
+		_aim_on[pid] = a != Vector2.ZERO
 		if a == Vector2.ZERO:
 			# Kein rechter Stick: in Laufrichtung zielen
 			a = _stick(dev, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, AIM_DEADZONE)
@@ -1562,6 +1613,17 @@ func _player_sig_hook(dt: float) -> void:
 	for p in _group("players"):
 		if is_instance_valid(p) and p.has_signal("stomped") and not p.is_connected("stomped", _on_stomped):
 			p.connect("stomped", _on_stomped)
+		if is_instance_valid(p) and p.has_signal("fell_out") and not p.is_connected("fell_out", _on_fell_out):
+			p.connect("fell_out", _on_fell_out)
+
+## Aus der Arena gefallen (Core setzt per safe_point zurück): Rumble + Bot-Sprung/Kletter-Zustand leeren.
+func _on_fell_out(p = null) -> void:
+	if not (p is Node) or not is_instance_valid(p) or p.get("pid") == null: return
+	var pid := int(p.pid)
+	rumble_event(pid, "fell_out")
+	if bots.has(pid) and _bot[pid] is Dictionary:
+		for k in ["jhold", "climb_jump", "jst"]:
+			_bot[pid].erase(k)
 
 func _on_stomped(p = null, fall_speed = 0.0) -> void:
 	if not (p is Node) or not is_instance_valid(p) or p.get("pid") == null: return
@@ -1750,9 +1812,8 @@ func _nearest_rival(me: Node, from: Vector3):
 ## Bot-Sprung: Ziel höher (Plattform), Stufe vor den Füßen oder festgelaufen -> "jump" (Kante, Cooldown 0.7 s).
 ## Richtung Rampenfuß -> Rampe hoch, wenn goal auf einer Plattform deutlich höher liegt; sonst ZERO.
 ## Etage 2 (tier 2, keine Rampe): erst auf die Eltern-Plattform, dann an edge+axis*1.4 Anlauf und springen (b.climb_jump).
-## tier1_only: Rekursionsstufe "erst auf die Eltern-Plattform" – Etage 2 dort ignorieren (sonst Endlosrekursion,
-## weil die Eltern-Mitte meist unter der Etage-2-Flaeche liegt).
-func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, tier1_only := false) -> Vector2:
+## max_tier: Rekursion zur Eltern-Plattform nur mit 1 (sonst Endlosschleife, wenn Etage 2 die Eltern-Mitte überdeckt).
+func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, max_tier := 2) -> Vector2:
 	var g = _game_node()
 	var pls = g.get("platforms") if g else null
 	if not (pls is Array):
@@ -1763,16 +1824,31 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, tier1_only := f
 	for pl in pls:
 		if not (pl is Dictionary and pl.get("rect") is Rect2 and pl.get("ramp") is Rect2) or pl.get("bridge", false):
 			continue
-		if tier1_only and int(pl.get("tier", 1)) == 2:
+		if int(pl.get("tier", 1)) > max_tier:
 			continue
 		if pl.rect.has_point(gx) and float(pl.top) > pos.y + 0.8 and (best == null or float(pl.top) > float(best.top)):
 			best = pl
 	if best == null:
 		return Vector2.ZERO
+	if int(best.get("tier", 1)) < 2 and not (best.ramp as Rect2).has_area():
+		# Deck ohne eigene Rampe (z.B. Bühne mit Seitenrampen): nächste anliegende Rampe gleicher Höhe
+		var alt = null
+		for pl in pls:
+			if pl is Dictionary and pl.get("ramp") is Rect2 and (pl.ramp as Rect2).has_area() and absf(float(pl.top) - float(best.top)) < 0.3 \
+					and best.rect.grow(0.6).has_point(pl.edge) and (alt == null or p.distance_to(pl.edge) < p.distance_to(alt.edge)):
+				alt = pl
+		if alt == null:
+			return Vector2.ZERO
+		if alt.rect.has_point(p) or (pos.y > float(best.top) - 0.5):   # auf der Rampe/oben: direkt zum Ziel
+			var dv := gx - p
+			return dv.normalized() if dv.length() > 0.05 else Vector2.ZERO
+		best = alt
 	var ax: Vector2 = best.axis
 	var edge: Vector2 = best.edge
 	var tgt: Vector2
-	if int(best.get("tier", 1)) == 2:
+	if int(best.get("tier", 1)) >= 2:
+		if max_tier < 2:
+			return Vector2.ZERO
 		var par = null
 		for pl in pls:
 			if pl is Dictionary and pl.get("node") == best.get("parent"):
@@ -1780,9 +1856,7 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, tier1_only := f
 		if par == null:
 			return Vector2.ZERO
 		if not (par.rect.has_point(p) and pos.y > float(par.top) - 0.4):
-			if tier1_only:
-				return Vector2.ZERO
-			return _bot_climb(pos, Vector3(par.rect.get_center().x, float(par.top), par.rect.get_center().y), b, true)
+			return _bot_climb(pos, Vector3(par.rect.get_center().x, float(par.top), par.rect.get_center().y), b, 1)
 		var stage := edge + ax * 1.4
 		if p.distance_to(stage) > 0.7:
 			tgt = stage
@@ -1793,9 +1867,33 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, tier1_only := f
 		return Vector2.ZERO
 	else:
 		var foot: Vector2 = edge + ax * float(best.run)
-		tgt = (edge - ax * 1.0) if (best.ramp.has_point(p) or p.distance_to(foot) < 1.2) else (foot + ax * 0.8)
+		tgt = (edge - ax * 1.0) if (best.ramp.has_point(p) or p.distance_to(foot) < 1.2) else _climb_detour(p, foot + ax * 0.8, best, ax)
 	var v := tgt - p
 	return v.normalized() if v.length() > 0.05 else Vector2.ZERO
+
+## Rampenfuß hinter dem Block (z.B. Turm von der Rückseite): um die Ecke statt gegen die Wand.
+func _climb_detour(p: Vector2, tgt: Vector2, pl: Dictionary, ax: Vector2) -> Vector2:
+	var r: Rect2 = (pl.rect as Rect2).merge(pl.ramp).grow(0.5)
+	if r.has_point(p) or not _seg_hits_rect(p, tgt, r):
+		return tgt
+	var c := r.get_center()
+	var perp := ax.orthogonal()
+	var side := signf((p - c).dot(perp))
+	if side == 0.0: side = 1.0
+	var rg := r.grow(1.0)
+	var front := tgt; var back := tgt
+	for k in 4:
+		var q := Vector2(rg.position.x if k % 2 == 0 else rg.end.x, rg.position.y if k < 2 else rg.end.y)
+		if (q - c).dot(perp) * side <= 0.0: continue
+		if (q - c).dot(ax) > 0.0: front = q
+		else: back = q
+	return back if _seg_hits_rect(p, front, r) else front
+
+func _seg_hits_rect(a: Vector2, b: Vector2, r: Rect2) -> bool:
+	for i in range(1, 12):
+		if r.has_point(a.lerp(b, i / 12.0)):
+			return true
+	return false
 
 ## Boss-Ringe (10 m/s, treffen nur |dy|<1) und Dönerspieß (trifft nur y < boss+1.6): kurz vorher springen.
 func _boss_jump_dodge(pos: Vector3) -> bool:
@@ -1832,8 +1930,13 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 	var g = _game_node()
 	if b["jcd"] > 0.0:
 		return
-	var hg: bool = g != null and g.has_method("ground_height")
-	var here: float = g.ground_height(pos) if hg else 0.0
+	if n is CharacterBody3D and not n.is_on_floor():   # in der Luft (billig, kein ground_height)
+		return
+	b["jt"] = float(b.get("jt", 0.0)) - dt
+	var probe: bool = b["jt"] <= 0.0   # Boden-Abfrage nur alle ~0.1 s pro Bot (perf 4P)
+	if probe: b["jt"] = randf_range(0.08, 0.12)
+	var hg: bool = probe and g != null and g.has_method("ground_height")
+	var here: float = g.ground_height(pos) if hg else pos.y
 	if pos.y > here + 0.3:   # in der Luft
 		return
 	var want := _boss_jump_dodge(pos) or bool(b.get("climb_jump", false))
@@ -1841,13 +1944,14 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 		if tg is Node3D and is_instance_valid(tg) and tg != n:
 			var hd: float = tg.global_position.y - pos.y
 			var xz := Vector2(tg.global_position.x - pos.x, tg.global_position.z - pos.z).length()
-			if hd > 0.6 and xz < 5.0:
+			if hd > 0.6 and xz < 5.0 and not (b.get("reaching", false) and hd > 2.3):   # zu hoch: Rampe statt Hüpfen
 				want = true
-	if hg and mv.length() > 0.3:
-		var ahead: Vector3 = pos + Vector3(mv.x, 0, mv.y).normalized() * 1.2
-		var step: float = g.ground_height(ahead) - here
-		if step > 0.35 and step < 2.2:
-			want = true
+	if mv.length() > 0.3:
+		if hg:
+			var ahead: Vector3 = pos + Vector3(mv.x, 0, mv.y).normalized() * 1.2
+			var step: float = g.ground_height(ahead) - here
+			if step > 0.35 and step < 2.2:
+				want = true
 		# festgelaufen: will laufen, kommt aber kaum vom Fleck
 		var vel = n.get("velocity")
 		var hv := Vector2(vel.x, vel.z).length() if vel is Vector3 else 9.0
@@ -1859,6 +1963,158 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 		act["jump"] = true
 		b["jcd"] = 0.7
 		b["jhold"] = 0.45
+
+## Ziel auf erhöhter Ebene (Drop/Revive): Rampe, Brücke über End-Insel, oder Sprungpolster wenn deutlich kürzer.
+## In der Luft nach Polster-Abschuss: auf das Ziel lenken (b["air_goal"]).
+const BOT_PAD_REACH := 6.0   # Polster max. so weit (xz) vom Ziel
+func _bot_reach(b: Dictionary, n: Node3D, pos: Vector3, goal: Vector3) -> Vector2:
+	var p := Vector2(pos.x, pos.z)
+	var gx := Vector2(goal.x, goal.z)
+	if n is CharacterBody3D and not n.is_on_floor():
+		var ag = b.get("air_goal")
+		if ag is Vector3 and n.get("pad_lock") != null and pos.y > ag.y - 0.5:
+			var av := Vector2(ag.x, ag.z) - p
+			return av.normalized() if av.length() > 0.2 else Vector2.ZERO
+		if pos.y > goal.y - 0.4 and p.distance_to(gx) < 6.0:   # Sprung hoch genug: aufs Ziel lenken statt drüber hinaus
+			var gv := gx - p
+			return gv.normalized() if gv.length() > 0.2 else Vector2.ZERO
+		return b.get("reach_dir", Vector2.ZERO)   # Zwischensprung: Kurs halten
+	b.erase("air_goal")
+	var rd := _bot_reach_ground(b, n, pos, goal, p, gx)
+	b["reach_dir"] = rd
+	return rd
+
+func _bot_reach_ground(b: Dictionary, n: Node3D, pos: Vector3, goal: Vector3, p: Vector2, gx: Vector2) -> Vector2:
+	var g = _game_node()
+	if g == null or not g.has_method("ground_height"):
+		return Vector2.ZERO
+	if pos.y > 0.8 and absf(goal.y - pos.y) < 0.8 and p.distance_to(gx) < 12.0:   # schon auf Zielebene (Deck/Brücke): direkt hin
+		var sv := gx - p
+		return sv.normalized() if sv.length() > 0.2 else Vector2.ZERO
+	if goal.y < pos.y + 0.8:
+		return Vector2.ZERO
+	var dir := Vector2.ZERO
+	var pls = g.get("platforms")
+	var br = null
+	if pls is Array:
+		for pl in pls:
+			if pl is Dictionary and pl.get("bridge", false) and pl.get("rect") is Rect2 and pl.rect.grow(0.3).has_point(gx) and absf(float(pl.top) - goal.y) < 1.6:
+				br = pl
+	var cost := p.distance_to(gx)
+	if br != null:   # Brücke: über die nähere End-Insel
+		if pos.y > float(br.top) - 0.5:
+			var v := gx - p
+			return v.normalized() if v.length() > 0.2 else Vector2.ZERO
+		var r: Rect2 = br.rect
+		var long_x := r.size.x >= r.size.y
+		var c := r.get_center()
+		var ext := (Vector2(r.size.x * 0.5 + 1.5, 0) if long_x else Vector2(0, r.size.y * 0.5 + 1.5))
+		var e1 := c - ext; var e2 := c + ext
+		var end := e1 if p.distance_to(e1) < p.distance_to(e2) else e2
+		dir = _bot_climb(pos, Vector3(end.x, float(br.top), end.y), b)
+		cost = p.distance_to(end) + end.distance_to(gx) + 4.0
+	else:
+		dir = _bot_climb(pos, goal, b)
+		cost = p.distance_to(gx) + (6.0 if dir != Vector2.ZERO else 99.0)
+	# Polster deutlich kürzer? (Abschuss ~4.5 m hoch, Luftsteuerung aufs Ziel)
+	var jp = g.get("jump_pads")
+	if jp is Array and goal.y - pos.y < 4.2:
+		var best = null
+		var bc := cost * 0.75
+		for pd in jp:
+			if not (pd is Node3D and is_instance_valid(pd)) or n.get("pad_lock") == pd: continue
+			var pp := Vector2(pd.global_position.x, pd.global_position.z)
+			var reach := pp.distance_to(gx)
+			if reach > BOT_PAD_REACH or absf(pd.global_position.y - pos.y) > 1.2: continue
+			var c2 := p.distance_to(pp) + reach
+			if c2 < bc:
+				bc = c2; best = pd
+		if best != null:
+			b["air_goal"] = goal
+			var v: Vector2 = Vector2(best.global_position.x, best.global_position.z) - p
+			return v.normalized() if v.length() > 0.15 else Vector2.ZERO
+	return dir
+
+## Stampfer-KI: am Boden ein Polster nahe einer Gegnergruppe anlaufen (Abschuss -> Stampfer),
+## auf Plattform über Gruppe von der Kante springen, in der Luft auf die Gruppe darunter lenken.
+const BOT_PAD_RANGE := 12.0    # Polster max. so weit vom Bot
+const BOT_PAD_FOES := 2        # min. Gegner (oder Boss) nahe Polster
+const BOT_PAD_FOE_R := 11.0
+const BOT_STOMP_MIN_H := 2.6   # = player.STOMP_MIN_H
+var bot_pad_plans := 0   # Test-Zähler
+func _foes_near(c: Vector3, r: float, dy: float) -> Array:
+	var cnt := 0
+	var sum := Vector3.ZERO
+	for e in _group("enemies"):
+		if not (e is Node3D and is_instance_valid(e)): continue
+		var ep: Vector3 = e.global_position
+		if absf(ep.y - c.y) > dy or Vector2(ep.x - c.x, ep.z - c.z).length() > r: continue
+		var w := 3 if e.is_in_group("bosses") else 1
+		cnt += w
+		sum += ep * w
+	return [cnt, (sum / cnt) if cnt > 0 else c]
+
+func _bot_stomp(b: Dictionary, n: Node3D, pos: Vector3) -> Vector2:
+	if _is_versus() or not (n is CharacterBody3D):
+		b.erase("pad")
+		return Vector2.ZERO
+	var dt := get_process_delta_time()
+	var cd = n.get("_stomp_cd")
+	var ready: bool = cd == null or float(cd) <= 0.0
+	var p := Vector2(pos.x, pos.z)
+	var pad = b.get("pad")
+	if pad != null and (not is_instance_valid(pad) or float(b.get("pad_t", 0.0)) <= 0.0 or n.get("pad_lock") == pad):
+		b.erase("pad"); pad = null   # abgeschossen / Zeit um
+	if not n.is_on_floor():
+		if pad != null:   # Zwischensprung auf dem Weg: Kurs halten
+			b["pad_t"] = float(b["pad_t"]) - dt
+			var pv: Vector2 = Vector2(pad.global_position.x, pad.global_position.z) - p
+			return pv.normalized() if pv.length() > 0.15 else Vector2.ZERO
+		if not ready: return Vector2.ZERO
+		# in der Luft: auf Gruppe darunter lenken (Abschuss oder Kantensprung)
+		var lo := _foes_near(pos - Vector3.UP * 4.0, 7.0, 4.0)
+		var tg: Vector3 = lo[1]
+		if int(lo[0]) >= 1 and pos.y - tg.y > 1.0:
+			var v := Vector2(tg.x, tg.z) - p
+			return v.normalized() if v.length() > 0.4 else Vector2.ZERO
+		return Vector2.ZERO
+	if not ready:
+		b.erase("pad")
+		return Vector2.ZERO
+	var g = _game_node()
+	# Plattform: Gruppe unten nah -> Kante runter
+	if pos.y > BOT_STOMP_MIN_H + 0.3:
+		var lo := _foes_near(pos - Vector3.UP * (BOT_STOMP_MIN_H + 1.0), 6.0, 1.6)
+		var tg: Vector3 = lo[1]
+		if int(lo[0]) >= BOT_PAD_FOES and pos.y - tg.y >= BOT_STOMP_MIN_H:
+			var v := Vector2(tg.x, tg.z) - p
+			if v.length() > 0.3: return v.normalized()
+	b["spt"] = float(b.get("spt", 0.0)) - dt
+	if pad == null and b["spt"] <= 0.0 and g != null and g.get("jump_pads") is Array:
+		b["spt"] = randf_range(0.4, 0.7)
+		var best_s := 0.0
+		for pd in g.jump_pads:
+			if not (pd is Node3D and is_instance_valid(pd)): continue
+			if n.get("pad_lock") == pd: continue
+			var pp: Vector3 = pd.global_position
+			if absf(pp.y - pos.y) > 1.2: continue
+			var d := Vector2(pp.x - pos.x, pp.z - pos.z).length()
+			if d > BOT_PAD_RANGE: continue
+			var fn := _foes_near(pp, BOT_PAD_FOE_R, 1.5)
+			if int(fn[0]) < BOT_PAD_FOES: continue
+			var sc := float(fn[0]) - d * 0.15
+			if sc > best_s:
+				best_s = sc; pad = pd
+		if pad != null and randf() < 0.4 + 0.6 * BOT_SKILL:
+			b["pad"] = pad
+			b["pad_t"] = 5.0
+			bot_pad_plans += 1
+		else:
+			pad = null
+	if pad == null: return Vector2.ZERO
+	b["pad_t"] = float(b["pad_t"]) - dt
+	var v: Vector2 = Vector2(pad.global_position.x, pad.global_position.z) - p
+	return v.normalized() if v.length() > 0.15 else Vector2.ZERO
 
 func _bot_think(pid: int) -> void:
 	var b: Dictionary = _bot[pid]
@@ -1901,7 +2157,7 @@ func _bot_think(pid: int) -> void:
 			mv += dir.orthogonal() * (1.4 if pid % 2 == 0 else -1.4) + dir * 0.4
 		if d < 3.0 and randf() < 0.05:
 			act["dash"] = true
-	var pk = _nearest("pickups", pos, 20.0 if vs else 12.0)   # Versus: Turbo/Schild aktiv holen
+	var pk = _nearest("pickups", pos, 20.0 if vs else 16.0)   # Versus: Turbo/Schild aktiv holen
 	if pk:
 		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * (1.2 if vs else 0.8)
 	# Koop-Revive: umgefallenen Mitspieler (Gruppe downed) bis ~5 m anlaufen und anhicksen (zielen)
@@ -1915,10 +2171,18 @@ func _bot_think(pid: int) -> void:
 			mv = tv / td * (1.0 if td > 5.0 else 0.15) + mv * 0.2
 	# Ziel oben auf Plattform (Revive/Pickup): über die Rampe statt drunter kreisen
 	var up = dn if (dn and dn != n) else pk
+	var reaching := false
 	if up is Node3D:
-		var cl := _bot_climb(pos, up.global_position, b)
+		var cl := _bot_reach(b, n, pos, up.global_position)
 		if cl != Vector2.ZERO:
 			mv = cl + mv * 0.2
+			reaching = true
+	b["reaching"] = reaching
+	# Ebenen nutzen: Sprungpolster anlaufen / von oben auf Gegnergruppen stampfen
+	if not (dn and dn != n) and not reaching:
+		var st := _bot_stomp(b, n, pos)
+		if st != Vector2.ZERO:
+			mv = st + mv * 0.15
 	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
 	# Menschlich: Reaktionszeit + nicht jede Gefahr wird bemerkt (HICKS_BOT_SKILL 0..1, Std 0.7)
 	# Eis: früher ausweichen, Wände eher meiden, Bewegung glätten, kaum dashen (rutscht unkontrolliert)
@@ -1937,6 +2201,8 @@ func _bot_think(pid: int) -> void:
 		var c: Vector3 = dz[0]
 		if dz.size() > 2:   # Linie (z.B. Brezel-Dash): nächster Punkt auf der Strecke
 			c = Geometry3D.get_closest_point_to_segment(Vector3(pos.x, 0, pos.z), Vector3(c.x, 0, c.z), Vector3(dz[2].x, 0, dz[2].z))
+		if c.y > pos.y + DANGER_DY or (pos.y > c.y + DANGER_DY and n is CharacterBody3D and n.is_on_floor()):
+			continue   # andere Ebene (Brücke/Etage): Slam/Tablett treffen nur dieselbe Ebene
 		var away := Vector2(pos.x - c.x, pos.z - c.z)
 		var dd := away.length()
 		var r: float = dz[1] + ice_m + (1.0 if dm == "glaskanone" else 0.0)
@@ -2013,6 +2279,7 @@ func bot_level_name(l := -1) -> String:
 var _dz_frame := -1
 var _dz_cache: Array = []
 ## [[Vector3 pos, float radius], ...], einmal pro Frame gesammelt. Duck-typed, damit fremde Skripte unberührt bleiben.
+const DANGER_DY := 1.7   # Höhenunterschied, ab dem eine Gefahr auf anderer Ebene liegt
 func _dangers() -> Array:
 	var f := Engine.get_process_frames()
 	if f == _dz_frame:
@@ -2034,8 +2301,10 @@ func _dangers() -> Array:
 		if ph == 1:   # SPASM: Ring um den Boss
 			_dz_cache.append([b.global_position, r + 2.0])
 		var tl = b.get("tell_label")
-		if (ph == 5 or (ph == 6 and tl and tl.visible and tl.text == "HICKS!?")) and b.get("slam_to") is Vector3:
-			_dz_cache.append([b.slam_to, r + 2.0])
+		var mk = b.get("_mark")   # Slam-Zielmarke (+ Lichtsäule bei anderer Ebene) steht bis zum Einschlag
+		var slam_tell: bool = (ph == 5 or (ph == 6 and ((tl and tl.visible and tl.text == "HICKS!?") or b.get("tell_next") == 5)))
+		if (slam_tell or (is_instance_valid(mk) and mk is Node3D)) and b.get("slam_to") is Vector3:
+			_dz_cache.append([b.slam_to, r + 2.5])
 	for e in _group("enemies"):
 		var br = e.get("blast_r")
 		if br != null and e.get("state") == 1:   # Maulwurf WARN
@@ -2062,6 +2331,7 @@ func _dangers() -> Array:
 			_dz_cache.append([m.global_position, 4.0])
 	for h in _group("hazards"):
 		if h.is_in_group("ice_hazards"): continue   # Eisflächen schaden nicht, nur glatt
+		if h.get("landed") == true: continue   # Tablett liegt schon: Schaden nur beim Aufprall
 		var hp = h.get("to")
 		_dz_cache.append([hp if hp is Vector3 else h.global_position, float(h.get_meta("hazard_r", 1.5))])
 	return _dz_cache
@@ -2124,7 +2394,11 @@ func glyph_code(pid: int, action: String) -> String:
 	var fam := pad_family(pid)
 	if action == "back":
 		return "k:%d" % KEY_BACKSPACE if fam == "kb" else "b:1"
-	var tbl: Dictionary = bind_key if fam == "kb" else (_pad_tbl(slots[pid]) if pid >= 0 and is_joined(pid) and slots[pid] != KEYBOARD else bind_pad)
+	var tbl: Dictionary = bind_key if fam == "kb" else bind_pad
+	if pid >= 0 and is_joined(pid):
+		var sk = slot_key[pid] if fam == "kb" else slot_pad[pid]
+		if sk is Dictionary: tbl = sk
+		elif fam != "kb" and slots[pid] != KEYBOARD: tbl = _pad_tbl(slots[pid])
 	var codes: Array = tbl.get(action, [])
 	return codes[0] if not codes.is_empty() else ""
 func _fam_tick() -> void:
@@ -2147,10 +2421,18 @@ func glyph(pid: int, action: String) -> String:
 
 # ---------- Menü-Navigation ----------
 ## nav(pid=-1) -> Vector2i: Richtung für Menüs, nur im Frame des Drückens bzw. als Wiederholung
-## beim Halten (0,35 s, dann alle 0,11 s). Quellen: beide Sticks (0,5), D-Pad, Pfeile, WASD.
-## pid -1 = jedes Gerät, sonst nur das Gerät dieses Spielers (Solo: alle).
+## beim Halten (0,35 s, dann alle 0,11 s, nach 1,2 s alle 0,06 s). Quellen: beide Sticks
+## (drift-korrigiert, Hysterese an 0,5 / aus 0,3), D-Pad, Pfeile, WASD.
+## Achsenwechsel am Stick erst bei klarer Dominanz (x1,4) -> kein Flackern auf der Diagonale.
+## pid -1 = jedes Gerät, sonst nur das Gerät dieses Spielers (Solo: alle). menu_nav(): Menü-Besitzer bzw. alle.
 const NAV_DELAY := 0.35
 const NAV_REPEAT := 0.11
+const NAV_REPEAT_FAST := 0.06
+const NAV_FAST_AFTER := 1.2
+const NAV_ON := 0.5
+const NAV_OFF := 0.3
+const NAV_AXIS_BIAS := 1.4
+var _nav_hold := {}  # dev -> Haltezeit
 var _nav_dir := {}   # dev -> Vector2i gehalten
 var _nav_t := {}     # dev -> Restzeit bis Wiederholung
 var _nav_out := {}   # dev -> Vector2i dieses Frames
@@ -2161,18 +2443,32 @@ func _nav_raw(dev: int) -> Vector2i:
 		v.x = float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
 		v.y = float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 	else:
+		var was: Vector2i = _nav_dir.get(dev, Vector2i.ZERO)
+		var thr := NAV_OFF if was != Vector2i.ZERO else NAV_ON
 		for st in [[JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y], [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]]:
-			var s2 := Vector2(Input.get_joy_axis(dev, st[0]), Input.get_joy_axis(dev, st[1]))
-			if s2.length() > 0.5 and s2.length() > v.length():
+			var s2 := Vector2(_raw_axis(dev, st[0]), _raw_axis(dev, st[1]))
+			if s2.length() > thr and s2.length() > v.length():
 				v = s2
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT): v.x = 1
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT): v.x = -1
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN): v.y = 1
-		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP): v.y = -1
+		if v != Vector2.ZERO and was != Vector2i.ZERO:
+			# gehaltene Achse behalten, solange die andere nicht klar dominiert
+			if was.x != 0 and absf(v.y) < absf(v.x) * NAV_AXIS_BIAS and absf(v.x) > NAV_OFF * 0.5:
+				return Vector2i(int(signf(v.x)), 0)
+			if was.y != 0 and absf(v.x) < absf(v.y) * NAV_AXIS_BIAS and absf(v.y) > NAV_OFF * 0.5:
+				return Vector2i(0, int(signf(v.y)))
+		var dp := Vector2(
+			float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)),
+			float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)) - float(Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)))
+		if dp != Vector2.ZERO:
+			v = dp
 	if v == Vector2.ZERO:
 		return Vector2i.ZERO
 	# dominante Achse, keine Diagonalen
 	return Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y)))
+
+## Stick-Achse drift-korrigiert, ohne swap_sticks/invert (Menüs).
+func _raw_axis(dev: int, ax: int) -> float:
+	var r: float = _rest.get("%d:%d" % [dev, ax], 0.0)
+	return clampf(Input.get_joy_axis(dev, ax) - r, -1.0, 1.0)
 
 func _nav_tick(d: float) -> void:
 	_nav_out.clear()
@@ -2181,15 +2477,18 @@ func _nav_tick(d: float) -> void:
 		var was: Vector2i = _nav_dir.get(dev, Vector2i.ZERO)
 		if r == Vector2i.ZERO:
 			_nav_dir.erase(dev)
+			_nav_hold.erase(dev)
 			continue
 		if r != was:
 			_nav_dir[dev] = r
 			_nav_t[dev] = NAV_DELAY
+			_nav_hold[dev] = 0.0
 			_nav_out[dev] = r
 		else:
+			_nav_hold[dev] = float(_nav_hold.get(dev, 0.0)) + d
 			_nav_t[dev] = float(_nav_t.get(dev, NAV_DELAY)) - d
 			if _nav_t[dev] <= 0.0:
-				_nav_t[dev] = NAV_REPEAT
+				_nav_t[dev] = NAV_REPEAT_FAST if _nav_hold[dev] >= NAV_FAST_AFTER else NAV_REPEAT
 				_nav_out[dev] = r
 
 func nav(pid: int = -1) -> Vector2i:
@@ -2230,6 +2529,7 @@ const RUMBLE_PATTERNS := {
 	"revive":    [[0.2, 0.0, 0.05, 0.05], [0.4, 0.0, 0.05, 0.05], [0.6, 0.2, 0.12, 0.0]],
 	"life_lost": [[0.9, 0.9, 0.3, 0.1], [0.3, 0.6, 0.4, 0.0]],
 	"boss_stomp":[[0.2, 1.0, 0.25, 0.05], [0.0, 0.5, 0.2, 0.0]],
+	"fell_out":  [[0.6, 0.3, 0.08, 0.06], [0.0, 0.5, 0.12, 0.0]],
 	"stomp":     [[0.8, 0.7, 0.1, 0.02], [0.25, 0.15, 0.12, 0.0]],
 	"pad_launch":[[0.0, 0.6, 0.08, 0.02], [0.35, 0.3, 0.14, 0.0]],
 	"boss_die":  [[1.0, 1.0, 0.2, 0.1], [1.0, 1.0, 0.2, 0.1], [0.5, 0.8, 0.6, 0.0]],
@@ -2271,9 +2571,9 @@ var _pattern_gen := [0, 0, 0, 0]
 ## Mix gegen Dauerrumble: Priorität (niedrig wird nie über höher gespielt), Cooldown pro Ereignis,
 ## und ein Belastungs-Budget pro Spieler (viel Rumble kurz hintereinander -> leise Ereignisse fallen weg).
 const RUMBLE_PRIO := {"shot": 1, "kill": 1, "pickup": 1, "hicks": 1, "shotgun": 1, "water": 1, "chili": 1,
-	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "struggle": 2, "jump": 1, "land": 1, "stomp": 2, "pad_launch": 2, "boss_phase": 3, "theme_zombie": 3, "theme_ghost": 3, "chain_multi": 3, "revive": 2, "join": 2,
+	"hit": 2, "burp": 2, "spit_hit": 2, "overheat": 2, "frost": 2, "gurke": 2, "whale_suck": 2, "grill_burn": 2, "stall_warn": 2, "stall_crash": 3, "wurst_warn": 2, "wurst_land": 2, "flambe_tell": 2, "flambe": 3, "chain": 2, "ice_slide": 1, "softeis_tell": 2, "ek_tell": 2, "elite_tell": 2, "snack_tell": 2, "powerup": 2, "shield_break": 3, "sticky": 1, "struggle": 2, "jump": 1, "land": 1, "stomp": 2, "pad_launch": 2, "fell_out": 2, "boss_phase": 3, "theme_zombie": 3, "theme_ghost": 3, "chain_multi": 3, "revive": 2, "join": 2,
 	"explode": 3, "downed": 3, "life_lost": 3, "boss_stomp": 3, "boss_die": 3, "victory": 3, "mega_hicks": 3}
-const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "struggle": 0.06, "jump": 0.15, "land": 0.2, "stomp": 0.3, "pad_launch": 0.4, "chain_multi": 0.3}
+const RUMBLE_COOLDOWN := {"shot": 0.09, "kill": 0.12, "hicks": 0.09, "shotgun": 0.09, "pickup": 0.15, "hit": 0.3, "spit_hit": 0.3, "burp": 0.2, "explode": 0.25, "boss_stomp": 0.3, "overheat": 1.0, "frost": 0.4, "overheat_tick": 0.28, "mega_hicks": 0.5, "gurke": 0.5, "whale_suck": 0.11, "grill_burn": 0.12, "stall_warn": 0.09, "stall_crash": 0.5, "wurst_warn": 0.15, "wurst_land": 0.12, "flambe_tell": 0.6, "flambe": 0.5, "chain": 0.2, "ice_slide": 0.2, "softeis_tell": 0.8, "ek_tell": 0.8, "elite_tell": 0.8, "snack_tell": 0.7, "powerup": 0.3, "shield_break": 0.5, "sticky": 0.35, "struggle": 0.06, "jump": 0.15, "land": 0.2, "stomp": 0.3, "pad_launch": 0.4, "fell_out": 0.8, "chain_multi": 0.3}
 const RUMBLE_BUDGET := 0.55   # ab dieser Last: Prio 1 aus, Prio 2 halb
 var _r_active_prio := [0, 0, 0, 0]
 var _r_active_until := [0, 0, 0, 0]   # msec

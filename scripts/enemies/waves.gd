@@ -40,6 +40,10 @@ const ZAUSEL := preload("res://scenes/enemies/zausel.tscn")
 var _scoop_tier := 3
 const ICE := preload("res://scripts/enemies/ice_patch.gd")
 const CANNON := preload("res://scripts/enemies/softeis_cannon.gd")
+const WORLD_ELITE := preload("res://scripts/enemies/world_elite.gd")
+## Welt-Elite je Arena (ab W6): Wirt-Typen + Variante (siehe world_elite.gd)
+const WE_HOSTS := {"kueche": ["bear", "hedgehog"], "nachtmarkt": ["popcorn", "lantern", "bear", "hedgehog"], "eisdiele": ["rutsch", "bear", "frog"]}
+const WE_KIND := {"kueche": "walze", "nachtmarkt": "boeller", "eisdiele": "frost"}
 const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
@@ -142,15 +146,16 @@ func _process(delta: float) -> void:
 var _strag_t := 0.0
 func _straggler(delta: float) -> void:
 	var es := get_tree().get_nodes_in_group("enemies")
-	if es.size() == 0 or es.size() > 2 or pending > 0 or wave % 5 == 0:
+	var lim := 2 if wave <= 10 else 4   # W11+: Rest-Trupp frueher heranziehen (Ziel <=2,5 min/Welle)
+	if es.size() == 0 or es.size() > lim or pending > 0 or wave % 5 == 0:
 		_strag_t = 0.0
 		return
 	_strag_t += delta
-	if _strag_t < 20.0: return
+	if _strag_t < (20.0 if wave <= 10 else 12.0): return
 	for e in es:
 		if not is_instance_valid(e) or e.get("dead") == true: continue
 		if not e.has_meta("straggler"): e.set_meta("straggler", true)
-		if _strag_t >= 35.0 and e.has_method("take_damage") and e.get("max_hp") != null:
+		if _strag_t >= (35.0 if wave <= 10 else 25.0) and e.has_method("take_damage") and e.get("max_hp") != null:
 			e.hp -= float(e.max_hp) * 0.04 * delta
 			if e.hp <= 0.0 and e.has_method("die"): e.die()
 
@@ -241,6 +246,8 @@ func _begin_wave(n: int) -> void:
 	gap = 0.0
 	var players := maxi(1, get_tree().get_nodes_in_group("players").size())
 	to_spawn.clear()
+	# W11-14: mit 50 % darf 1 Elite dieser Welle oben auf dem Turmdeck spawnen (Test: HICKS_DECK_ELITE=1 -> immer)
+	_deck_elite = 1 if n >= 11 and n <= 15 and n % 5 != 0 and not versus_mode() and (randf() < 0.5 or OS.get_environment("HICKS_DECK_ELITE") == "1") else 0
 	if n % 5 == 0:
 		to_spawn.append("boss")
 		# Endlos ab W20: Boss bekommt Eskorte (Brezel-Trupps, ab W30 Grillmeister)
@@ -253,6 +260,7 @@ func _begin_wave(n: int) -> void:
 		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
 		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
 		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.7 + 0.08 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
+		if n > 10: count = int(round(count * 0.55))   # W11+: weniger, dafuer zaeher/schneller (Ziel <=2,5 min/Welle)
 		wave_theme = _theme_for(n)
 		if wave_theme == "geister": count = int(round(count * 0.9))
 		for i in count:
@@ -266,6 +274,9 @@ func _begin_wave(n: int) -> void:
 		# Nachtmarkt 3. Welle: Zuckerwatte-Zausel (W8, W23, ...)
 		elif (n - 1) % 5 == 2 and _arena_for(n) == "nachtmarkt":
 			to_spawn.insert(mini(3, to_spawn.size()), "zausel")
+		# Turm-Posten ab W3: genau 1 Fernkaempfer oben auf dem Turmdeck (nicht Versus/Boss, nur mit Turm)
+		if n >= 3 and not versus_mode() and not _tower().is_empty():
+			to_spawn.insert(mini(2, to_spawn.size()), "perch")
 	if n % 5 == 0: wave_theme = ""
 	spawn_timer = 0.3
 	if wave_theme != "": _announce_theme(n)
@@ -341,18 +352,23 @@ func _edge_point() -> Vector3:
 	# nicht direkt neben einem Spieler spawnen
 	var best := Vector3.ZERO
 	var best_d := -1.0
-	for i in 6:
+	var g := get_tree().get_first_node_in_group("game")
+	var need := 7.0 if player_count() <= 2 else 6.0
+	for i in 16:
 		var v := _edge2()
 		var c := Vector3(v.x, 0.0, v.y)
+		if g and g.has_method("solid_at") and g.solid_at(c + Vector3.UP * 0.3): continue   # nicht in Plattformen
 		var md := INF
 		for p in get_tree().get_nodes_in_group("players"):
 			if p is Node3D and is_instance_valid(p) and p.get("alive") != false:
 				md = minf(md, Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length())
-		if md >= 7.0: return c
+		if md >= need: return c
 		if md > best_d:
 			best_d = md
 			best = c
-	return best
+	if best_d >= 0.0: return best
+	var v2 := _edge2()
+	return Vector3(v2.x, 0.0, v2.y)
 
 func _edge2() -> Vector2:
 	var side := randi() % 4
@@ -365,6 +381,13 @@ func _edge2() -> Vector2:
 ## Bodenmarker + Puff, dann erst Gegner spawnen (faire Ansage).
 func _announce(kind: String) -> void:
 	var pos := _edge_point()
+	if kind == "perch":
+		var tw := _tower()
+		if tw.is_empty(): kind = _pick_kind(wave)   # Turm weg (Arenawechsel): normaler Spawn
+		else:
+			var r: Rect2 = tw.rect.grow(-1.0)
+			var top: float = tw.top
+			pos = Vector3(randf_range(r.position.x, r.end.x), top, randf_range(r.position.y, r.end.y))
 	if kind == "boss" or telegraph <= 0.0:
 		_spawn(kind, pos)
 		return
@@ -390,15 +413,35 @@ func _tel_spawn(kind: String, pos: Vector3, col: Color) -> void:
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("burst"): fx.burst(pos + Vector3.UP * 0.5, col, 10)
 
+## Turmdeck der aktuellen Arena (Core: game.platforms-Eintrag mit tower=true), sonst {}.
+func _tower() -> Dictionary:
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or not ("platforms" in g): return {}
+	for pl in g.platforms:
+		if pl.get("tower", false) and is_instance_valid(pl.get("node")): return pl
+	return {}
+
+## Turm-Fernkaempfer je Welt: Kueche/Eisdiele Spuck-Lama (Bogenschuss nach unten), Nachtmarkt Laternen-Geist.
+const PERCH_KIND := {"kueche": "llama", "nachtmarkt": "lantern", "eisdiele": "llama"}
+
+var _deck_elite := 0
 func _spawn(kind: String, at = null) -> Node:
+	var perch_r := Rect2()
+	var perch_t := 0.0
+	if kind == "perch":
+		var tw := _tower()
+		kind = PERCH_KIND.get(_arena(), "llama")
+		if not tw.is_empty() and at is Vector3:
+			perch_r = tw.rect
+			at = Vector3(at.x, float(tw.top) + 0.05, at.z)
 	var e: Node3D
 	match kind:
 		"boss":
 			var lv := int(wave / 5)
 			e = (WHALE if lv >= 3 and lv % 2 == 1 else BOSS).instantiate()
 			e.level = int(wave / 5)
-			e.dmg_mult = (0.7 if wave < 10 else 0.9) if is_solo() else (0.85 if wave < 10 and player_count() >= 3 else 1.0)
-			e.player_scale = 0.7 if is_solo() else 1.0 + 0.2 * (player_count() - 1) * (0.75 if wave < 10 and player_count() >= 3 else 1.0)
+			e.dmg_mult = (0.7 if wave < 10 else 0.9) if is_solo() else (0.5 if wave < 10 and player_count() >= 3 else 1.0)
+			e.player_scale = 0.7 if is_solo() else 1.0 + (0.75 if player_count() <= 2 else 1.17) * (player_count() - 1)   # QA: 4P-Bots killten W5-Boss in ~8 s, Ziel 4P >=45 s
 			e.spawner = self
 			var c := arena.get_center()
 			e.position = Vector3(c.x, 0.0, c.y - arena.size.y * 0.3)
@@ -474,16 +517,22 @@ func _spawn(kind: String, at = null) -> Node:
 	var pc := player_count()
 	var hp_scale := (1.0 + wave * 0.12 + maxi(0, wave - 3) * 0.07) * (0.8 if is_solo() else 1.0 + (pc - 1) * 0.08)
 	hp_scale *= 1.0 + (mini(wave, 20) - 10 if wave > 10 else 0) * 0.1 + maxi(0, wave - 20) * 0.05
-	if is_solo(): hp_scale *= 1.0 + maxi(0, wave - 7) * 0.2   # Solo-Ziel GO W9-11
+	if is_solo(): hp_scale *= 1.0 + clampi(wave - 7, 0, 4) * 0.2   # Solo-Ziel GO W9-11; ab W11 kein Extra-Zuwachs (sonst Zaeh-Stillstand)
 	e.arena = arena
 	if kind != "boss":
 		e.max_hp *= hp_scale
 		e.speed *= minf(1.0 + wave * 0.03, 1.5)
 		var dw := mini(wave, 20) + int(maxi(0, wave - 20) * 0.3)   # Endlos: Schaden waechst ab W20 langsamer
 		e.contact_damage *= (1.0 + maxi(0, dw - 3) * 0.1 + maxi(0, dw - 10) * 0.05) * ((0.75 if wave < 8 else 1.2) if is_solo() else 1.0)
+		if wave > 10:   # W11+: Druck ueber Schaden/Tempo, je Gegner etwas zaeher
+			e.contact_damage *= 1.0 + mini(wave - 10, 5) * 0.06
+			e.max_hp *= 1.1
+			e.speed *= 1.12
 		if kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"]: e.max_hp *= 0.6 if is_solo() else 1.0
+		var wek := _world_elite_roll(kind)
+		if wek != "": _make_world_elite(e, wek)
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if not kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
+		elif not kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
@@ -495,6 +544,21 @@ func _spawn(kind: String, at = null) -> Node:
 				e.set_meta("gold_elite", true)
 			var sx := get_node_or_null("/root/Sfx")
 			if sx: sx.play("elite_spawn", e.position)
+	if _deck_elite > 0 and not perch_r.has_area() and e.has_meta("elite") and kind != "pretzel" and wave % 5 != 0:
+		var tw := _tower()
+		if not tw.is_empty():
+			_deck_elite -= 1
+			perch_r = tw.rect
+			perch_t = 6.0
+			var r: Rect2 = tw.rect.grow(-minf(float(e.get("radius")) + 0.3, 1.6))
+			var top: float = tw.top
+			e.position = Vector3(randf_range(r.position.x, r.end.x), top + 0.05, randf_range(r.position.y, r.end.y))
+			var fx := get_node_or_null("/root/Fx")
+			if fx and fx.has_method("ring"): fx.ring(e.position + Vector3.UP * 0.05, Color(1, 0.85, 0.3), 1.4)
+	if perch_r.has_area():
+		e.set("perch", perch_r)
+		e.set("perch_t", perch_t)
+		e.set_meta("perched", true)
 	e.died.connect(_on_died)
 	_target().add_child(e)
 	if e.has_meta("elite") and e.get("visual") is Node3D:
@@ -504,12 +568,20 @@ func _spawn(kind: String, at = null) -> Node:
 	return e
 
 func spawn_minions(at: Vector3, n: int) -> void:
+	var many := player_count() >= 3
+	if many:
+		n = mini(n, maxi(0, 4 - get_tree().get_nodes_in_group("boss_adds").size()))
 	for i in n:
 		var e: Node3D = (GHOST if i % 2 == 0 else BEAR).instantiate()
 		e.arena = arena
 		e.position = Vector3(at.x, 0.0, at.z) + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / n) * 4.0
 		e.died.connect(_on_died)
 		_target().add_child(e)
+		e.add_to_group("boss_adds")
+		if many:
+			e.contact_damage *= 0.6
+			e.max_hp *= 0.75
+			e.hp = minf(e.hp, e.max_hp)
 
 ## Brezel-Bande: 2 Kumpel mit gleichen Werten neben den ersten setzen.
 func _pretzel_squad(lead: Node3D) -> void:
@@ -532,3 +604,31 @@ func _pretzel_squad(lead: Node3D) -> void:
 		_target().add_child(m)
 		if m.has_meta("elite") and m.get("visual") is Node3D:
 			m.visual.scale *= 1.35
+
+## Welt-Elite wuerfeln: ab W6, nur Wirt-Typen der aktuellen Arena, ~10 % (+0,5 %/Welle, max 14 %), solo x0.6,
+## gleichzeitig max 1 (1-2P) bzw. 2 (3-4P). Test: HICKS_WE=1 -> 60 %.
+func _world_elite_roll(kind: String) -> String:
+	if wave < 6 or versus_mode(): return ""
+	var ar := _arena()
+	if not WE_HOSTS.has(ar) or not kind in WE_HOSTS[ar]: return ""
+	if get_tree().get_nodes_in_group("world_elites").size() >= (2 if player_count() >= 3 else 1): return ""
+	var ch := minf(0.10 + (wave - 6) * 0.005, 0.14) * (0.6 if is_solo() else 1.0)
+	if OS.get_environment("HICKS_WE") == "1": ch = 0.6
+	return WE_KIND[ar] if randf() < ch else ""
+
+func _make_world_elite(e: Node3D, wek: String) -> void:
+	e.max_hp *= 1.9
+	e.score = int(e.score * 3)
+	e.set_meta("elite", true)
+	e.set_meta("world_elite", wek)
+	e.add_to_group("elites")
+	e.add_to_group("world_elites")
+	var c: Node = WORLD_ELITE.new()
+	c.kind = wek
+	c.dmg_mult = 0.7 if is_solo() else 1.0
+	c.name = "WorldElite"
+	e.add_child(c)
+	e.set("world_elite", c)
+	var sx := get_node_or_null("/root/Sfx")
+	if sx: sx.play("elite_spawn", e.position)
+	if OS.get_environment("HICKS_WE_LOG") == "1": print("WORLD_ELITE spawn ", wek, " w", wave, " ", e.name)

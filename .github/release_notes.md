@@ -1,20 +1,23 @@
-## HICKS! v1.3.0 – Endversion
+## HICKS! v1.3.1
 
 Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schuss.
 
-**Inhalt**
-- Story-Intro im Scharf-Imbiss (überspringbar mit X/Enter/Options)
-- Spielfiguren Kemal, Lena, Jay, Olli mit Doppelflinte; Schrotgarbe mit Distanz-Abfall und Rückstoß
-- Gegner: Kotz-, Spuck- und Grab-Zombies, Grabscher, Knödel-Hopser, Poltergeister; Themen-Wellen „Zombie-Horde“ und „Geisterstunde“
-- Boss „Der untote Dönermann“ mit Dönerspieß-Phase, Wasabi-Wal, Minibosse
-- Plattformen, Brücken, Sprungpolster und Etage 2 – Springen und Stampfer-Landung (Flächenschaden)
-- Scharf-Döner heilt, heizt aber ein; Chili/Wasser-Rhythmus-Layer in der Musik
-- 1–4 Spieler Splitscreen (Solo, Koop, Daily, Versus)
+**Neu**
+- Ebenen v2: 2. Etage, Brücke und Sprungpolster
+- Springen mit L1 / Leertaste
+- Stampfer: Landung mit Flächenschaden
+- Neuer Gegner: Knödel-Hopser
+- HUD- und Menü-Design-Pass, Tutorial für Stampfer und Sprungpolster
+- Pad-Glyphen mit deutschen Tastennamen
+- Rumble für Stampfer und Sprungpolster
+- Audio: Stampfer, Sprungpolster, Höhenwind
 
-**Performance & Fixes**
-- Gegner-Modelle werden vorgebaut und geklont, weniger Draw-Calls, Kantinen-Deko zusammengefasst
-- HUD ohne Ruckler (Schrift-Glyphen werden gecacht, ruhige Frames mit halber Rate)
-- Bots hängen nicht mehr in einer Endlosschleife beim Klettern auf Etage 2
-- Musik/Sounds laden auch ohne Import-Cache; keine Echtzeit-Schatten bei 3–4 Spielern
+**Fixes & Performance**
+- Boss-Fixes für 3–4 Spieler auf Welle 5; Slam-Ansage, wenn der Treffer auf einer anderen Ebene landet
+- Balance der Wellen 11–15
+- Bots klettern auf die 2. Etage
+- Bugfix: Stack-Overflow ab Welle 11 (Bot-Kletter-Rekursion)
+- Musik startet wieder nach der Rückkehr ins Titelmenü
+- HUD ohne Ruckler: Schriftgrößen werden gestuft gecacht, ruhige Frames mit halber Rate
 
 **Download:** `HICKS_windows.zip` (HICKS.exe) bzw. `HICKS_linux.zip` (HICKS.x86_64) – entpacken, starten.

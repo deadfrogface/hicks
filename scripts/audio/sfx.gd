@@ -79,7 +79,7 @@
 ##                 "boss", "igel_fart", "igel_roll", "frog_yawn", "frog_suck", "frog_snap",
 ##                 "combo", "life_lost", "boss_stinger", "game_over", "victory",
 ##                 "llama_spit", "puddle_splat", "puddle_step", "elite_spawn", "elite_hit",
-##                 "elite_die", "ui_move", "ui_select", "ui_back", "ui_error", "ui_pause",
+##                 "elite_die", "ui_move", "ui_select", "ui_back", "ui_error", "ui_pause", "ui_join", "ui_leave", "title_hic",
 ##                 "ui_unpause"  (aliases: "hick", "hiccup" + ALIASES below; unknown -> push_warning)
 ##                 ui_* sounds always play globally (pos ignored).
 ##       pos:      Vector3 or Node3D -> positional AudioStreamPlayer3D (pooled)   [default for 3D]
@@ -245,7 +245,10 @@ const GAIN_DB := {
 	"game_over": 0.0, "victory": 0.0,
 	"llama_spit": -1.0, "puddle_splat": -2.0, "puddle_step": -5.0,
 	"elite_spawn": -1.0, "elite_hit": -3.0, "elite_die": -1.0, "elite_tell": -3.0, "elite_stomp": -1.0,
+	# Welt-Elites (world_elite.gd): tells = telegraph (clear, over the carpet), attacks heavy; boeller hiss is dense -> -2
+	"elite_walze_tell": -2.0, "elite_boeller_tell": -3.5, "elite_frost_tell": -2.0, "elite_walze": -1.0, "elite_boeller": 0.0, "elite_frost": -1.5,
 	"ui_move": -6.0, "ui_select": -2.0, "ui_back": -3.0, "ui_error": -3.0,
+	"ui_join": -2.0, "ui_leave": -4.0, "title_hic": -9.0,
 	"ui_pause": -2.0, "ui_unpause": -2.0,
 	"mega_hicks": 1.0, "overheat": -4.0,
 	"barrel_hit": -3.0, "barrel_break": -1.0, "crate_hit": -4.0, "crate_break": -1.0,
@@ -268,7 +271,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"gr_break": -2.0, "wave_zombies": 0.0, "wave_geister": 0.0,
 	"gr_spawn": -6.0, "gr_dig": -4.0, "gr_crack": -1.0, "gr_burst": -2.0, "gr_grab": 0.0, "gr_release": -3.0, "gr_die": -3.0,
-	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -6.0, "kn_jump": -6.0, "kn_land": -3.0, "jump_pad": -2.0,
+	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -2.5, "kn_jump": -7.0, "kn_land": -3.0, "jump_pad": -2.0, "edge_teeter": -9.0, "fall_warn": -6.0, "drop_ping": -9.0, "heartbeat": -8.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
@@ -394,7 +397,9 @@ const ALIASES := {
 	"elite_move": "elite_stomp", "elite_shockwave": "elite_stomp",
 	"ui_click": "ui_select", "ui_confirm": "ui_select", "ui_accept": "ui_select", "menu_select": "ui_select",
 	"ui_cancel": "ui_back", "menu_back": "ui_back",
-	"ui_focus": "ui_move", "ui_tick": "ui_move", "menu_move": "ui_move",
+	"ui_focus": "ui_move", "ui_tick": "ui_move", "menu_move": "ui_move", "ui_nav": "ui_move",
+	"ui_ready": "ui_select", "player_join": "ui_join", "player_joined": "ui_join", "player_leave": "ui_leave", "player_left": "ui_leave",
+	"ui_hic": "title_hic", "logo_hic": "title_hic",
 	"ui_deny": "ui_error",
 	"hint": "tutorial_hint", "ui_hint": "tutorial_hint", "tutorial_tip": "tutorial_hint", "tip": "tutorial_hint", "hint_blip": "tutorial_hint",
 }
@@ -402,7 +407,8 @@ const ALIASES := {
 const VOICE_LIMIT := {
 	"hicks": 8, "shot": 8, "hit": 6, "explode": 4, "enemy_die": 5, "burp": 4,
 	"igel_roll": 3, "igel_fart": 3, "combo": 2, "boss_stinger": 1, "game_over": 1, "victory": 1,
-	"puddle_step": 2, "elite_spawn": 2, "elite_hit": 3, "elite_tell": 2, "elite_stomp": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2,
+	"puddle_step": 2, "elite_spawn": 2, "elite_hit": 3, "elite_tell": 2, "elite_stomp": 2,
+	"elite_walze_tell": 2, "elite_boeller_tell": 2, "elite_frost_tell": 2, "elite_walze": 2, "elite_boeller": 2, "elite_frost": 2, "ui_move": 2, "ui_select": 2, "ui_back": 2, "ui_join": 2, "ui_leave": 2, "title_hic": 1,
 	"ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
 	"mega_hicks": 4, "overheat": 2,
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 3, "mole_burp": 3,
@@ -420,7 +426,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"gr_break": 2, "wave_zombies": 1, "wave_geister": 1,
 	"gr_spawn": 2, "gr_dig": 2, "gr_crack": 3, "gr_burst": 2, "gr_grab": 2, "gr_release": 2, "gr_die": 3,
-	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 2,
+	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 2, "kn_jump": 3, "kn_land": 3, "jump_pad": 2, "edge_teeter": 2, "fall_warn": 2, "drop_ping": 3, "heartbeat": 4,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
@@ -440,10 +446,11 @@ const DENSITY_DB_PER_DOUBLING := 2.5
 ## Minimum seconds between two triggers of the same sound (extra calls are dropped).
 const MIN_INTERVAL := {
 	"puddle_step": 0.15, "puddle_splat": 0.05, "elite_spawn": 0.3, "elite_hit": 0.07, "elite_tell": 0.2, "elite_stomp": 0.12,
-	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
+	"elite_walze_tell": 0.25, "elite_boeller_tell": 0.25, "elite_frost_tell": 0.25, "elite_walze": 0.15, "elite_boeller": 0.15, "elite_frost": 0.15,
+	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.05, "ui_select": 0.04, "ui_back": 0.05, "title_hic": 0.2, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "edge_teeter": 2.0, "fall_warn": 0.3, "drop_ping": 0.12, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
@@ -456,6 +463,20 @@ const AUTO_PAUSE_FILTER := true
 const PAUSE_CUTOFF_HZ := 700.0
 const PAUSE_DB := -4.0
 const PAUSE_SWEEP := 0.5
+## Breather between waves (waves.wave_cleared -> next wave_started / music_wave): the arena music goes
+## darker and a bit quieter (Music-bus low-pass ~2 kHz, -2.5 dB), kitchen stems drop to base+lead;
+## everything opens again with the next wave (stage switch on the bar). Not during boss music.
+const BREAK_LPF_X := 0.69      # pause-sweep position -> 20 kHz * (700/20000)^0.69 ~ 2 kHz
+const BREAK_DB := -2.5
+const BREAK_IN := 0.9
+const BREAK_OUT := 0.45
+var _break_on := false
+var _break_x := 0.0
+## Danger -> intensity stem (same stem as chili heat): enemy density (alive / 12) + hurt/downed players
+## (whole team < 35 % HP + 2 enemies, or 12 enemies + half the team hurt; density alone never).
+const DANGER_SCAN := 0.5
+var _danger := 0.0
+var _danger_t := 0.0
 const EMOTE_THROTTLE := 0.35
 const SPRINT_ON_DELAY := 0.08     # sprinting must hold this long before the loop starts
 const SPRINT_OFF_DELAY := 0.25    # ... and be off this long before it stops (hysteresis)
@@ -465,6 +486,34 @@ const CHAIN_DUCK_DB := -3.0
 const INTRO_DUCK_DB := -6.0
 const EK_DIE_DUCK_DB := -10.0       # eiskoenig_die: short near-silence for the shatter
 const FLAMBE_DUCK_DB := -3.0       # grillmeister_sizzle (gm_flambe) whoosh
+## Telegraph duck: boss_tell/boss_lock/gr_crack/kn_crouch dip the music + ambience (wind) through the stinger
+## duck (_duck_for, same-depth requests only extend the hold -> no re-attack) and the carpet voices (shots,
+## hits, steps) via _tell_x at fire time. Spam guard: >= TELL_SPAM_N tells in TELL_SPAM_WIN s -> half depth,
+## the hold just keeps extending (one steady dip instead of pumping).
+const TELL_DUCK_KEYS := ["boss_tell", "boss_lock", "gr_crack", "kn_crouch", "elite_walze_tell", "elite_boeller_tell", "elite_frost_tell"]
+## Tells baked to the exact world_elite.gd TELL time -> only tiny pitch spread (duration stays within ~2 %).
+const TELL_TIGHT_PITCH := ["elite_walze_tell", "elite_boeller_tell", "elite_frost_tell"]
+const TELL_MUSIC_DB := -4.0
+const TELL_CARPET_DB := -4.0
+const TELL_HOLD := 0.35
+const TELL_ATTACK := 0.03
+const TELL_RELEASE := 0.6
+const TELL_SPAM_N := 4
+const TELL_SPAM_WIN := 4.0
+var _tell_until := 0.0
+var _tell_x := 0.0
+var _tell_times: Array = []
+## 4P chaos: SFX-bus envelope / voice count -> carpet voices up to CHAOS_CARPET_DB quieter and, above
+## CHAOS_STEAL_X, limited to half their voice limit (new ones dropped), so tells + hiccups come through.
+const CHAOS_CARPET_DB := 3.0
+const CHAOS_ENV_FROM_DB := -14.0
+const CHAOS_ENV_FULL_DB := -8.0
+const CHAOS_STEAL_X := 0.5
+var _chaos_x := 0.0
+## Small level spread for repeated sounds (carpet, tier <= 2 and VOL_RAND_EXTRA), +- dB.
+const VOL_RAND_DB := 1.0
+const VOL_RAND_EXTRA := ["land", "jump_pad", "pickup", "chili_pickup", "water_pickup", "pickle_pickup", "burp", "kn_land",
+	"gr_grab", "gr_release", "gr_break", "gr_burst", "enemy_die"]
 const DUCK_ATTACK := 0.06          # s, one-pole in dB
 const DUCK_RELEASE := 0.8
 const STINGER_DENSITY_SCALE := 0.55  # at full density duck, stinger ducks are 55 % shallower (fewer pumps)
@@ -481,7 +530,26 @@ const NIGHT_ARENAS := ["nachtmarkt", "night_market", "nightmarket", "night"]
 ## newest boss wins. Kinds by script: suppenkasper -> sk (kueche), zausel -> zw + grill_master -> gm
 ## (nachtmarkt), eiskoenig -> ek (eisdiele); a boss outside its arena gets no layer.
 const MB_KINDS := {"suppenkasper.gd": "sk", "zausel.gd": "zw", "grill_master.gd": "gm", "eiskoenig.gd": "ek"}
-const MB_SLOTS := {"kueche": ["sk", "zh", "gs"], "night": ["zw", "gm", "zh", "gs"], "ice": ["ek", "zh", "gs"]}
+const MB_SLOTS := {"kueche": ["sk", "zh", "gs"], "night": ["zw", "gm", "zh", "gs"], "ice": ["ek", "zh", "gs", "i1", "i2", "i3", "wv"]}
+## Eisdiele wave accents: own sample-locked slots next to the mb/theme slot (own gain, bar-synced), so
+## W11-W15 each sound their own on top of the stage: W11 i1 glass harmonica + sleigh bells, W12 i2 pizzicato
+## + snow crunch (under the ZOMBIE-HORDE layer), W13 i3 choir + storm + tom fills (under GEISTERSTUNDE),
+## W14 Eiskoenig (ek), after he is gone / in the break wv = whale pre-roll (drone, sonar, whale call) into the
+## W15 Wasabi-whale boss. Accents rest while a mini-boss lives and in the break (breather), except the
+## pre-roll; -3 dB while a theme layer plays. Only baked stages get a slot (mb_i1_s2 ...).
+const WAVE_ACCENT := {11: "i1", 12: "i2", 13: "i3", 14: "wv"}
+const ACCENT_KINDS := ["i1", "i2", "i3", "wv"]
+const ACC_FADE_IN := 0.5
+const ACC_FADE_OUT := 0.9
+const ACC_UNDER_THEME_DB := -3.0
+var _accent := ""                 # wanted accent (scan)
+var _acc_req := "-"               # pending bar-synced request ("-" none, "" off, kind)
+var _acc_cur := ""
+var _acc_up := false
+var _acc_g := 0.0
+var _acc_mul := 1.0
+var _acc_applied := 0.0
+var _wave_mb_gone := false        # a mini-boss left during this wave (W14: pre-roll may start)
 ## Theme waves (waves.theme_wave(n, theme) / waves.wave_theme, Gegner): the same layer slot plays mb_zh_sN
 ## (ZOMBIE-HORDE: dragging toms + groan drone + grumbling bassoon) or mb_gs_sN (GEISTERSTUNDE: theremin
 ## glides + clock ticks + airy pad) while no mini boss claims it; starts on the bar after the wave stinger,
@@ -584,10 +652,13 @@ var _ice := false
 var _amb_ice := 0.0
 var _ambient_ice_player: AudioStreamPlayer
 var _wind_player: AudioStreamPlayer
+var _title_scene_id := 0
+var _title_guard_until := -1.0
+const TITLE_GUARD_S := 3.0
 var _wind_x := 0.0
 var _wind_target := 0.0
 var _wind_scan := 0.0
-const WIND_DB := -2.0     # vs the arena ambience base (wind_loop renders at -29 dB RMS)
+const WIND_DB := 3.0      # vs the arena ambience base (wind_loop renders at -29 dB RMS)
 const WIND_MIN := 0.6     # one player up (splitscreen: the rest stay on the ground)
 const WIND_IN := 2.0
 const WIND_OUT := 2.5
@@ -641,7 +712,7 @@ const WATER_HOLD := 5.0
 const RHYTHM_LIN := [0.0, 0.42, 0.68, 0.86, 1.0]   # gain by affected-player count 0..4
 const RHYTHM_FADE := 0.45
 ## Sub-heavy sounds share one budget so booms don't stack into mud/clipping.
-const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn",
+const SUB_GROUP := ["explode", "mega_hicks", "mole_burp", "mole_emerge", "boss", "elite_die", "elite_spawn", "elite_walze", "elite_boeller", "elite_frost",
 	"barrel_break", "crate_break", "whale_crash", "whale_die", "stall_crash", "grillmeister_die", "eiskoenig_die", "eiskoenig_frost", "suppenkasper_die", "gr_burst", "boss_phase", "boss_spiess", "stomp", "kn_land"]
 const SUB_LIMIT := 4               # non-priority sub sounds are dropped beyond this
 const SUB_DB_PER_DOUBLING := 3.0
@@ -653,7 +724,7 @@ const GLOBAL_SOFT_LIMIT := 12        # tier-1 details are dropped from here on
 const TIER_DUCK_DB := {1: 4.0, 2: 3.0}   # extra duck at full budget (linear from 8 voices to the limit)
 const TIER_DUCK_FROM := 8
 const TIER_FEEDBACK := ["hicks", "mega_hicks", "burp", "life_lost", "revive", "pickup", "pickle_pickup", "chili", "water",
-	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp",
+	"overheat", "emote", "shield_break", "chain_zap", "eiszapfen_impact", "elite_stomp", "elite_walze", "elite_boeller", "elite_frost", "heartbeat",
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_die", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_die",
 	"suppenkasper_throw", "suppenkasper_steam", "suppenkasper_die", "zuckerwatte_puff", "zuckerwatte_split", "zuckerwatte_die",
 	"whale_spawn", "whale_dive", "whale_crash", "whale_spout", "whale_suck", "whale_die", "explode", "gr_crack", "gr_grab", "gr_burst", "gr_break",
@@ -823,6 +894,54 @@ const STOMP_H := [3.5, 5.0]     # stomp = landing >= STOMP_MIN_H (2.6 m: platfor
 const STEP_STRIDE := 1.7        # m per platform step (SPEED 8 -> ~4.7 steps/s)
 const STEP_MIN_SPEED := 1.2
 const STEP_MIN_Y := 0.3         # standing higher than this on a floor = platform / ramp / bridge
+var _fell_t := {}               # pid -> last fall_respawn (s), dedup signal vs. fallback
+## Hoehen-Cues: jump/land/jump_pad/stomp a bit brighter per level (tier 0 ground / 1 island / 2 upper level,
+## from the y of the sound's player node or position; game.gd island tops 1.2-2.0 m, tier 2 3.5-3.8 m).
+## Multiplies onto the usual pitch spread + pid voice; tells are not in the list.
+const HEIGHT_PITCH_KEYS := ["jump", "land", "jump_pad", "stomp"]
+const HEIGHT_TIER_Y := [0.5, 2.8]
+const HEIGHT_PITCH := [1.0, 1.03, 1.06]
+## Kanten-Warnung (_update_edge, 10 Hz): standing/creeping on a raised floor with a drop >= EDGE_DROP within
+## EDGE_PROBE m (game.ground_height probes) for EDGE_HOLD s -> soft positional "edge_teeter" at the player.
+## Re-arms only after EDGE_REARM s away from the edge, per player max one per EDGE_THROTTLE s. Running over the
+## edge / jumping down (speed >= EDGE_SLOW or airborne) stays silent - normal platform gameplay.
+## Below the arena floor (y < VOID_Y, falling): "fall_warn" whistle once, stopped on player.fell_out (the
+## fall_respawn cue takes over) or when the player is caught (y back >= 0).
+const EDGE_SCAN := 0.1
+const EDGE_PROBE := 0.45
+const EDGE_DROP := 1.0
+const EDGE_MIN_Y := 0.9
+const EDGE_SLOW := 1.5
+const EDGE_HOLD := 0.5
+const EDGE_REARM := 0.8
+const EDGE_THROTTLE := 8.0
+const VOID_Y := -0.8
+var _edge := {}                 # pid -> {"near": s near, "away": s away, "armed": bool, "t": last cue, "fall": bool, "voice": player}
+var _edge_acc := 0.0
+## Drop-Spawn-Ping: pickup.gd nodes (group "pickups", kind) entering the tree -> soft 3D "drop_ping" at the drop
+## (variant chili / water / other), pitch per level like the height cues but wider (+0/+6/+12 %).
+## No spawn signal in game.gd (spawn_pickup) -> node_added + deferred check. Drop rain: max DROP_RAIN_N per s.
+const DROP_TIER_PITCH := [1.0, 1.06, 1.12]
+const DROP_RAIN_N := 3
+const DROP_GRACE := 1.5        # no pings in the first s of a scene (initial layout)
+var _drop_type := -1
+var _drop_times: Array = []
+var _scene_t0 := 0.0
+var _scene_id := 0
+## Low-HP-Herzschlag (_update_heart, polled 10 Hz via the players group cache): alive, not downed, hp < HB_ON of
+## max_hp (off >= HB_OFF) -> lub-dub at the player (3D, so each split-screen camera hears its own player loudest),
+## interval HB_SLOW (at HB_ON) .. HB_FAST (near 0). Several hurt players: -HB_SHARE_DB per doubling. Stops at
+## heal / down / death / game over / pause / versus off; danger stem on -> HB_DANGER_DB (no stacking with it).
+const HB_ON := 0.30
+const HB_OFF := 0.36
+const HB_SLOW := 0.95
+const HB_FAST := 0.45
+const HB_SHARE_DB := 3.0
+const HB_DANGER_DB := -2.0
+const HB_FADE_BEATS := 3       # first beats softer (fade in)
+var _hb := {}                  # pid -> {"on": bool, "next": t, "n": beats}
+var _hb_acc := 0.0
+var _hb_db := 0.0
 const RESPAWN_JUMP_Y := 3.0     # y rises this much in one frame from below -2 = _fall_respawn teleport
 var _jump_api := false          # game calls jump/land itself -> auto-detection for that kind stops
 var _land_api := false
@@ -868,6 +987,14 @@ var _baked_count := 0
 var _synth_count := 0
 var _raw_count := 0           # baked WAVs read without the import cache (fallback)
 
+const UI_MOVE_REPEAT_WIN := 0.22   # ui_move within this of the previous one = held stick repeat
+const UI_MOVE_REPEAT_DB := -4.0
+const UI_MOVE_REPEAT_MIN := 0.11
+const JOIN_STAGGER := 0.16          # several joins at once (autojoin, 4 pads) -> one after the other
+var _ui_move_last := -10.0
+var _join_q: Array = []             # [key, pid]
+var _join_next := 0.0
+
 var _music_player: AudioStreamPlayer          # the active (newest) music player
 var _music_players: Array[AudioStreamPlayer] = []   # ring of 3 for crossfades
 var _jingle_player: AudioStreamPlayer
@@ -897,6 +1024,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.connect(_on_node_added)
+	_connect_ui_inputs.call_deferred()
 	_rng.randomize()
 	if AudioServer.get_bus_index(_sfx_bus) == -1:
 		_enter_tree()
@@ -954,6 +1082,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _join_q.is_empty():
+		_join_tick()
 	var prof := profile_enabled
 	if prof:
 		_prof_last = Time.get_ticks_usec()
@@ -986,6 +1116,7 @@ func _process(delta: float) -> void:
 	if prof: _pt("fades")
 	_update_ambient(delta)
 	_update_wind(delta)
+	_update_title_guard()
 	if prof: _pt("ambient")
 	_update_overheat(delta)
 	if prof: _pt("overheat")
@@ -993,6 +1124,8 @@ func _process(delta: float) -> void:
 	if prof: _pt("frost")
 	_update_sprint(delta)
 	_update_air(delta)
+	_update_edge(delta)
+	_update_heart(delta)
 	if prof: _pt("sprint")
 	_update_game_hooks(delta)
 	_update_tutorial()
@@ -1105,6 +1238,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	if mk.ends_with("_intro") or mk.ends_with("_die"):
 		_mb_kick()
 	key = ALIASES.get(key, key)
+	if key == "ui_select" and _title_logo_hic():
+		key = "title_hic"   # title.gd:55 uses ui_select for the logo hiccup -> own soft blip (confirm stays ui_select)
 	if LAND_VARIANT.has(key):
 		_land_v = int(LAND_VARIANT[key])
 		key = "land"
@@ -1146,6 +1281,8 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	var stream: AudioStream
 	var pitch := 1.0
 	var extra_db := 0.0
+	var rr_bag := ""          # no-repeat guard after the rate/interval checks (see below)
+	var rr_cands: Array = []
 	if key == "hicks" or key == "hick" or key == "hiccup":
 		key = "hicks"
 		if _hicks_bank.is_empty():
@@ -1188,24 +1325,24 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream, INTRO_DUCK_DB)
 	elif (key == "eiskoenig_intro" or key == "eiskoenig_die") and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[(1 if _wave >= 20 else 0) % arr.size()] if key == "eiskoenig_intro" else arr[_rng.randi() % arr.size()]
+		stream = arr[(1 if _wave >= 20 else 0) % arr.size()] if key == "eiskoenig_intro" else arr[_rr_next(arr.size(), key)]
 		if key == "eiskoenig_intro":
 			pos = null   # jingle: global
 		_duck(stream, INTRO_DUCK_DB if key == "eiskoenig_intro" else EK_DIE_DUCK_DB)
 	elif key == "grillmeister_intro" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pos = null   # jingle: global
 		_duck(stream, INTRO_DUCK_DB)
 	elif key == "grillmeister_sizzle" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.96, 1.04)
 		if _interval_peek(key):
 			_duck(stream, FLAMBE_DUCK_DB)
 	elif key == "revive" and _bank.has(key):
 		var arr: Array = _bank[key]   # player colour: sung a bit higher/lower per voice
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.4) if player_id >= 0 else 1.0
 		player_id = -1
 	elif key == "chain_chord" and _bank.has(key):
@@ -1246,11 +1383,11 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		return
 	elif key == "mole_warn" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = 1.0   # exact length: must end right before the burst
 	elif key == "mole_burp" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.94, 1.04)
 		if _interval_peek(key):
 			_duck(stream, MOLE_DUCK_DB)
@@ -1277,14 +1414,14 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream)
 	elif key == "perk_offer" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = pow(2.0, float(_chain_semis()) / 12.0)   # built in A minor/C -> music key
 		pos = null
 		player_id = -1
 		_duck(stream, PERK_DUCK_DB)
 	elif key == "perk_pick" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id = level 1..; _perk_pick_pid = player colour
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		var lv := clampi(player_id, 1, PERK_LEVEL_SEMIS.size()) - 1
 		pitch = pow(2.0, float(PERK_LEVEL_SEMIS[lv] + _chain_semis()) / 12.0)
 		if _perk_pick_pid >= 0:
@@ -1298,7 +1435,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		player_id = -1
 	elif key == "popcorn_pop" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.88, 1.15)   # every volley a bit different
 	elif key.begins_with("mod_") and _bank.has(key):
 		var arr: Array = _bank[key]   # built in C / A minor -> music key
@@ -1309,12 +1446,12 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream, PERK_DUCK_DB)
 	elif (key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break") and _bank.has(key):
 		var arr: Array = _bank[key]   # pid-aware: pitch toward the player's voice; turbo/schild start the active loop on the player
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = lerpf(1.0, HICKS_PITCH[player_id % HICKS_PITCH.size()], 0.3) * _rng.randf_range(0.98, 1.02) if player_id >= 0 else _rng.randf_range(0.97, 1.03)
 		_powerup_loop(key, pos)
 	elif key == "rutschkugel_bounce" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id >= 0: speed in m/s (9 = dash) -> pitch
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = clampf(0.8 + float(player_id) / 30.0, 0.8, 1.3) if player_id >= 0 else _rng.randf_range(0.95, 1.08)
 		player_id = -1
 	elif key == "laternengeist_shot" and _bank.has(key):
@@ -1328,7 +1465,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_elite_burst = _elite_burst + 1 if now - _elite_burst_t < 1.5 else 0
 		_elite_burst_t = now
 		extra_db = -3.0 * minf(float(_elite_burst), 3.0)
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.97, 1.03)
 	elif key == "versus_round_start" and _bank.has(key):
 		var arr: Array = _bank[key]   # player_id = 0..2 count, 3 (or -1) = "LOS!"
@@ -1345,7 +1482,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		if player_id < 0 and _bank.has("versus_round_draw"):
 			arr = _bank["versus_round_draw"]
 			key = "versus_round_draw"
-		stream = arr[_rng.randi() % arr.size()] if player_id < 0 else arr[player_id % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)] if player_id < 0 else arr[player_id % arr.size()]
 		pos = null
 		player_id = -1
 		_duck(stream, PERK_DUCK_DB - 2.0)
@@ -1358,7 +1495,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_stats_tick_n = player_id if player_id >= 0 else (_stats_tick_n + 1 if now - _stats_tick_t < 0.35 else 0)
 		_stats_tick_t = now
 		var n := mini(_stats_tick_n, 14)
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = pow(2.0, float(12 * (n / 5) + int(COMBO_TICK_DEGREES[n % 5])) / 12.0) * _rng.randf_range(0.995, 1.005)
 		pos = null
 		player_id = -1
@@ -1375,10 +1512,13 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		var fv := _force_v
 		_force_v = -1
 		if fv < 0:
-			fv = 1 if key == "stomp" else _step_mat() * 4 + _rng.randi() % 4
+			fv = 1 if key == "stomp" else _step_mat() * 4 + _rr_next(4, "plat_step:%d" % player_id)
 		stream = arr[clampi(fv, 0, arr.size() - 1)]
 		if key == "plat_step":
 			pitch = _rng.randf_range(0.94, 1.06)
+			var m0: int = clampi(fv, 0, arr.size() - 1) / 4 * 4
+			rr_cands = arr.slice(m0, mini(m0 + 4, arr.size()))
+			rr_bag = "plat_step:%d" % player_id
 		else:
 			var now_s := Time.get_ticks_msec() / 1000.0
 			if now_s - float(_stomp_t.get(player_id, -9.0)) < 0.2:
@@ -1387,10 +1527,22 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 			_stomp_t[player_id] = now_s
 			if _last_land_t >= 0.0 and Time.get_ticks_msec() / 1000.0 - _last_land_t < 0.2:
 				_stop_key_voices("land")   # landed() came first: the stomp replaces that thud
+	elif key == "drop_ping" and _bank.has(key):
+		var arr: Array = _bank[key]
+		var ty := clampi(_drop_type if _drop_type >= 0 else 2, 0, 2)
+		_drop_type = -1
+		stream = arr[mini(ty * 2 + _rr_next(2, "drop_ping:%d" % ty), arr.size() - 1)]
+		pitch = _rng.randf_range(0.98, 1.02) * DROP_TIER_PITCH[_height_tier(pos)]
+		player_id = -1
 	elif key == "land" and _bank.has(key):
 		var arr: Array = _bank[key]   # v0 light / v1 medium / v2 heavy: land(who, height) / land_soft / land_heavy, default medium
-		var li := clampi(_land_v if _land_v >= 0 else 1, 0, arr.size() - 1)
-		stream = arr[li]
+		var li := clampi(_land_v if _land_v >= 0 else 1, 0, 2)
+		if arr.size() >= 6:   # v0-2 light/medium/heavy, v3-5 alternates of the same heights
+			rr_cands = [arr[li], arr[li + 3]]
+			rr_bag = "land:%d" % li
+			stream = rr_cands[_rr_next(2, rr_bag)]
+		else:
+			stream = arr[mini(li, arr.size() - 1)]
 		extra_db += [-4.0, -1.5, 0.0][li]   # light drop quieter, heavy one full
 		_land_v = -1
 		pitch = _rng.randf_range(0.95, 1.05)
@@ -1409,7 +1561,7 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		_duck(stream, ARENA_STINGER_DUCK_DB)
 	elif key == "miniboss_rage" and _bank.has(key):
 		var arr: Array = _bank[key]
-		stream = arr[_rng.randi() % arr.size()]
+		stream = arr[_rr_next(arr.size(), key)]
 		pitch = _rng.randf_range(0.97, 1.03)
 		_duck(stream, CHAIN_DUCK_DB)
 		_mb_kick()
@@ -1447,12 +1599,33 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 		if lvl > arr.size():   # beyond the baked levels: keep climbing (whole tones), capped
 			pitch = pow(2.0, minf(float(lvl - arr.size()) * 2.0, 12.0) / 12.0)
 		player_id = -1
+	elif (key == "ui_join" or key == "ui_leave") and _bank.has(key):
+		var arr: Array = _bank[key]   # v = pid (player's own hiccup voice + key)
+		stream = arr[maxi(player_id, 0) % arr.size()]
+		player_id = -1
+		pos = null
+	elif key == "ui_move" and _bank.has(key):
+		var arr: Array = _bank[key]   # 4 pentatonic ticks, no-repeat; stick hold-repeat gets quieter
+		var now_m := Time.get_ticks_msec() / 1000.0
+		stream = arr[_rr_next(arr.size(), key)]
+		rr_bag = key
+		rr_cands = arr
+		pitch = _rng.randf_range(0.99, 1.01)
+		if now_m - _ui_move_last < UI_MOVE_REPEAT_WIN:
+			if now_m - _ui_move_last < UI_MOVE_REPEAT_MIN:
+				return   # accelerated stick repeat: max ~9 ticks/s
+			extra_db = UI_MOVE_REPEAT_DB
+		_ui_move_last = now_m
 	elif _bank.has(key):
 		var arr: Array = _bank[key]
 		var bag := "%s:%d" % [key, player_id] if (key == "shot" or key.ends_with("_shot")) and player_id >= 0 else key
 		stream = arr[_rr_next(arr.size(), bag)]
+		rr_bag = bag
+		rr_cands = arr
 		if key == "shot" or key.ends_with("_shot"):
 			pitch = _rng.randf_range(1.0 - SHOT_RAND, 1.0 + SHOT_RAND)
+		elif key in TELL_TIGHT_PITCH:
+			pitch = _rng.randf_range(0.98, 1.02)
 		else:
 			pitch = _rng.randf_range(0.95, 1.05)
 		if player_id >= 0 and (key == "shot" or key == "burp" or key == "powerup_turbo" or key == "powerup_schild" or key == "shield_break"):
@@ -1460,8 +1633,21 @@ func _play(sfx_name: String, pos = null, player_id: int = -1) -> void:
 	else:
 		push_warning("Sfx: unknown sound '%s'" % sfx_name)
 		return
+	if key in HEIGHT_PITCH_KEYS:
+		pitch *= HEIGHT_PITCH[_height_tier(pos)]
+	elif key == "heartbeat":
+		extra_db += _hb_db
+		player_id = -1
 	if stream == null or not _rate_ok(key) or not _interval_ok(key):
 		return
+	# a pick dropped by the rate/interval limits still advanced the bag: never play the same file twice in a row
+	if rr_bag != "" and rr_cands.size() > 1 and stream == _rr_played.get(rr_bag):
+		var ci := rr_cands.find(stream)
+		stream = rr_cands[(ci + 1 + _rng.randi() % (rr_cands.size() - 1)) % rr_cands.size()]
+	if rr_bag != "":
+		_rr_played[rr_bag] = stream
+	if VOL_RAND_DB > 0.0 and (key in VOL_RAND_EXTRA or (_tier(key) < 3 and not key.ends_with("_tell"))):
+		extra_db += _rng.randf_range(-VOL_RAND_DB, VOL_RAND_DB)
 	if (key == "hicks" or key == "shot") and (HICKS_JITTER > 0.0 or SHOT_JITTER > 0.0):
 		var jmax: float = HICKS_JITTER if key == "hicks" else SHOT_JITTER
 		if jmax > 0.0:
@@ -1505,6 +1691,15 @@ func _fire_voice(key: String, stream: AudioStream, pitch: float, extra_db: float
 		return
 	if tier < 3:
 		vol -= float(TIER_DUCK_DB[tier]) * clampf(float(gv - TIER_DUCK_FROM) / float(GLOBAL_VOICE_LIMIT - TIER_DUCK_FROM), 0.0, 1.0)
+	if _is_carpet(key):
+		if _chaos_x >= CHAOS_STEAL_X and active >= maxi(2, int(VOICE_LIMIT.get(key, VOICE_LIMIT_DEFAULT)) / 2):
+			if profile_enabled:
+				_prof["chaos_drop:" + key] = int(_prof.get("chaos_drop:" + key, 0)) + 1
+			return
+		vol += TELL_CARPET_DB * _tell_x - CHAOS_CARPET_DB * _chaos_x
+	elif key in TELL_DUCK_KEYS:
+		# elite tells: hold through the whole tell (baked to world_elite.gd TELL), action then lands on a clear bed
+		_tell_duck(clampf(stream.get_length() / maxf(pitch, 0.5), TELL_HOLD, 0.9) if key in TELL_TIGHT_PITCH else TELL_HOLD)
 	_last_stream = stream
 	var p3 = null
 	if pos is Vector3:
@@ -1536,6 +1731,53 @@ func _fire_voice(key: String, stream: AudioStream, pitch: float, extra_db: float
 		pl.play()
 		if profile_enabled:
 			_prof["p:" + key] = int(_prof.get("p:" + key, 0)) + 1
+
+
+var _rr_played := {}   # bag -> last stream actually played
+
+
+## ---- UI: join/leave from the Inputs autoload (Build has no sfx call there), logo hiccup on the title.
+func _connect_ui_inputs() -> void:
+	var inp := get_node_or_null("/root/Inputs")
+	if inp == null:
+		return
+	if inp.has_signal("player_joined") and not inp.is_connected("player_joined", _on_player_joined):
+		inp.connect("player_joined", _on_player_joined)
+	if inp.has_signal("player_left") and not inp.is_connected("player_left", _on_player_left):
+		inp.connect("player_left", _on_player_left)
+
+
+func _on_player_joined(pid: int) -> void:
+	if Time.get_ticks_msec() < 1500:
+		return   # boot autojoin (HICKS_PLAYERS / solo pad) stays silent
+	_join_q.append(["ui_join", pid])
+	_join_tick()
+
+
+func _on_player_left(pid: int) -> void:
+	_join_q.append(["ui_leave", pid])
+	_join_tick()
+
+
+func _join_tick() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _join_next or _join_q.is_empty():
+		return
+	var e: Array = _join_q.pop_front()
+	_join_next = now + JOIN_STAGGER
+	play(String(e[0]), null, int(e[1]))
+
+
+func _title_logo_hic() -> bool:
+	var cs := get_tree().current_scene
+	if cs == null or cs.get_script() == null or not String(cs.get_script().resource_path).ends_with("ui/title.gd"):
+		return false
+	var inp := get_node_or_null("/root/Inputs")
+	if inp and inp.has_method("any_pressed") and int(inp.any_pressed("confirm")) != -1:
+		return false
+	if InputMap.has_action("confirm") and Input.is_action_just_pressed("confirm"):
+		return false
+	return not Input.is_action_just_pressed("ui_accept")
 
 
 func _rr_next(n: int, bag_key: String) -> int:
@@ -1633,27 +1875,31 @@ func _update_pause(delta: float) -> void:
 	if AUTO_PAUSE_FILTER and not _pause_manual and is_inside_tree():
 		_pause_on = get_tree().paused and _music_on
 	var target := 1.0 if _pause_on else 0.0
-	if is_equal_approx(_pause_x, target):
+	var btarget := 1.0 if (_break_on and _music_on and not _is_boss_key(_cur_key)) else 0.0
+	if is_equal_approx(_pause_x, target) and is_equal_approx(_break_x, btarget):
 		return
 	_pause_x = move_toward(_pause_x, target, delta / PAUSE_SWEEP)
-	_pause_db = PAUSE_DB * _pause_x
+	_break_x = move_toward(_break_x, btarget, delta / (BREAK_IN if btarget > _break_x else BREAK_OUT))
+	_pause_db = PAUSE_DB * _pause_x + BREAK_DB * _break_x
+	var fx := maxf(_pause_x, BREAK_LPF_X * _break_x)
 	var b := AudioServer.get_bus_index(BusSetup.MUSIC_BUS)
 	if b == -1:
 		return
 	for i in AudioServer.get_bus_effect_count(b):
 		var e := AudioServer.get_bus_effect(b, i)
 		if e is AudioEffectLowPassFilter:
-			var on := _pause_x > 0.001
+			var on := fx > 0.001
 			if AudioServer.is_bus_effect_enabled(b, i) != on:
 				AudioServer.set_bus_effect_enabled(b, i, on)
 			# exponential sweep 20 kHz -> cutoff
-			(e as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(PAUSE_CUTOFF_HZ / 20000.0, _pause_x)
+			(e as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(PAUSE_CUTOFF_HZ / 20000.0, fx)
 			return
 
 
 func music(on: bool, track: String = "") -> void:
 	if not on:
 		_music_on = false
+		_break_on = false
 		_want_key = ""
 		_cur_key = ""
 		_fade_all_out()
@@ -1803,6 +2049,33 @@ func _on_jump_pad(pad = null, player = null) -> void:
 	play("jump_pad", pos, pid)
 
 
+## Back to the title (pause menu / game over / scene change): title.gd _ready asks for "title", but the old
+## game node's NOTIFICATION_PREDELETE (game.gd _notification -> Sfx.music(false)) can land AFTER that and the
+## title stayed silent. For the first seconds of a title scene, music that got switched off is restarted;
+## the arena ambience fades out on entering the title.
+func _update_title_guard() -> void:
+	var cs := get_tree().current_scene if is_inside_tree() else null
+	if cs == null:
+		return
+	var id := cs.get_instance_id()
+	if id != _title_scene_id:
+		_title_scene_id = id
+		var sc = cs.get_script()
+		_title_guard_until = Time.get_ticks_msec() / 1000.0 + TITLE_GUARD_S if (sc is Script and (sc as Script).resource_path.ends_with("ui/title.gd")) else -1.0
+		if _title_guard_until > 0.0:
+			ambient(false)   # quit via pause menu never stops the arena ambience (game over does)
+	if _title_guard_until > 0.0 and not _music_on and Time.get_ticks_msec() / 1000.0 < _title_guard_until:
+		music_track("title")
+
+
+func _on_wave_cleared(_n = 0) -> void:
+	if _versus_now() or not _music_on or _is_boss_key(_cur_key):
+		return
+	_break_on = true
+	_apply_wave(false)
+	_mb_kick()
+
+
 ## ---- Hoehenwind (tier 2) ----------------------------------------------------------------------
 ## Players standing on a tier-2 platform (game.platforms entry "tier" 2, on its top) -> wind loop on the
 ## Ambient bus: 0 up -> silent, any -> WIND_MIN, all alive -> 1. Ducked like the ambience, fades on the way down.
@@ -1813,13 +2086,13 @@ func _update_wind(delta: float) -> void:
 	if _wind_scan <= 0.0:
 		_wind_scan = 0.2
 		_wind_target = 0.0
-		var g := get_tree().get_first_node_in_group("game") if is_inside_tree() else null
+		var g = _game_node()
 		var plats = g.get("platforms") if g else null
 		if plats is Array:
 			var alive := 0
 			var up := 0
-			for p in get_tree().get_nodes_in_group("players"):
-				if not is_instance_valid(p) or not (p is Node3D) or p.get("alive") == false:
+			for p in _grp("players"):
+				if not is_instance_valid(p) or not (p is Node3D) or not p.is_in_group("players") or p.get("alive") == false:
 					continue
 				alive += 1
 				var pp := (p as Node3D).global_position
@@ -1859,21 +2132,154 @@ func _on_landed(player = null, fall_speed = 0.0) -> void:
 	_air_play("land", player if is_instance_valid(player) else null, 0 if h < LAND_H[0] else (1 if h < LAND_H[1] else 2))
 
 
+## player.fell_out(player): emitted after _fall_respawn() moved the player onto game.safe_point(), so the
+## positional cue lands at the safe point (no separate safe_point hook needed). Dedup 0.5 s per player.
+func _on_fell_out(player = null) -> void:
+	if not is_instance_valid(player):
+		return
+	var pv = player.get("pid")
+	if pv is int:
+		_fall_warn_stop(pv)
+	_fall_respawn_play(player, pv if pv is int else 0)
+
+
+func _fall_respawn_play(p, pv: int) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_fell_t.get(pv, -10.0)) < 0.5:
+		return
+	_fell_t[pv] = now
+	if _pst.has(pv) and p is Node3D:
+		_pst[pv]["y"] = (p as Node3D).global_position.y   # no fallback re-trigger on the same teleport
+	play("fall_respawn", p, pv)
+
+
+func _height_tier(pos) -> int:
+	var y := 0.0
+	if pos is Vector3:
+		y = pos.y
+	elif pos is Node3D and is_instance_valid(pos) and (pos as Node3D).is_inside_tree():
+		y = (pos as Node3D).global_position.y
+	else:
+		return 0
+	return 0 if y < HEIGHT_TIER_Y[0] else (1 if y < HEIGHT_TIER_Y[1] else 2)
+
+
+func _update_edge(delta: float) -> void:
+	_edge_acc += delta
+	if _edge_acc < EDGE_SCAN:
+		return
+	var dt := _edge_acc
+	_edge_acc = 0.0
+	var g = _game_node()
+	var gh_ok: bool = g != null and g.has_method("ground_height")
+	var now := Time.get_ticks_msec() / 1000.0
+	for p in _grp("players"):
+		if not is_instance_valid(p) or not (p is CharacterBody3D) or not p.is_in_group("players"):
+			continue
+		var pv = p.get("pid")
+		if not pv is int:
+			continue
+		var cb := p as CharacterBody3D
+		var es: Dictionary = _edge.get(pv, {})
+		if es.is_empty():
+			es = {"near": 0.0, "away": 9.0, "armed": true, "t": -99.0, "fall": false, "voice": null}
+			_edge[pv] = es
+		var pos := cb.global_position
+		# below the arena floor: falling out (fell_out comes at player.FALL_RESPAWN_Y)
+		if pos.y < VOID_Y and cb.velocity.y < -1.0 and p.get("alive") != false:
+			if not es["fall"]:
+				es["fall"] = true
+				es["voice"] = _play_tracked("fall_warn", p, pv)
+		elif es["fall"] and pos.y >= 0.0:
+			_fall_warn_stop(pv)   # caught (or respawned without fell_out)
+		if not gh_ok or p.get("alive") == false or not cb.is_on_floor() or pos.y < EDGE_MIN_Y:
+			es["near"] = 0.0
+			es["away"] = float(es["away"]) + dt
+			if float(es["away"]) >= EDGE_REARM:
+				es["armed"] = true
+			continue
+		var hv := Vector2(cb.velocity.x, cb.velocity.z)
+		var near := false
+		if hv.length() < EDGE_SLOW:
+			var dirs: Array = [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]
+			if hv.length() > 0.4:
+				dirs = [hv.normalized()]
+			for d in dirs:
+				var q := Vector3(pos.x + d.x * EDGE_PROBE, pos.y, pos.z + d.y * EDGE_PROBE)
+				if pos.y - float(g.ground_height(q)) >= EDGE_DROP:
+					near = true
+					break
+		if near:
+			es["away"] = 0.0
+			es["near"] = float(es["near"]) + dt
+			if es["armed"] and float(es["near"]) >= EDGE_HOLD and now - float(es["t"]) >= EDGE_THROTTLE:
+				es["armed"] = false
+				es["t"] = now
+				play("edge_teeter", p, pv)
+		else:
+			es["near"] = 0.0
+			es["away"] = float(es["away"]) + dt
+			if float(es["away"]) >= EDGE_REARM:
+				es["armed"] = true
+
+
+## play() and return the voice that started it (to stop it later), or null.
+func _play_tracked(key: String, at, pid: int):
+	play(key, at, pid)
+	var arr: Array = _bank.get(key, [])
+	for v in _pool3d + _pool:
+		if v.playing and v.stream in arr and v.get_playback_position() < 0.1:
+			return v
+	return null
+
+
+func _fall_warn_stop(pv: int) -> void:
+	var es: Dictionary = _edge.get(pv, {})
+	if es.is_empty():
+		return
+	es["fall"] = false
+	var v = es.get("voice")
+	es["voice"] = null
+	if v != null and is_instance_valid(v) and v.playing and v.stream in _bank.get("fall_warn", []):
+		v.stop()
+
+
+## Signal autoconnect for one player node; returns whether it has fell_out (-> no teleport fallback).
+func _air_connect(p) -> bool:
+	if _air_conn.size() > 32:
+		for id in _air_conn.keys():
+			if not is_instance_id_valid(id):
+				_air_conn.erase(id)
+	if p.has_signal("jumped") and not p.is_connected("jumped", _on_jumped):
+		p.connect("jumped", _on_jumped)
+	if p.has_signal("jumped"):
+		_jump_api = true
+	if p.has_signal("landed") and not p.is_connected("landed", _on_landed):
+		p.connect("landed", _on_landed)
+	if p.has_signal("landed"):
+		_land_api = true
+	for sn in ["stomped", "stomp"]:
+		if p.has_signal(sn) and not p.is_connected(sn, _on_stomped):
+			p.connect(sn, _on_stomped)
+	var fell: bool = p.has_signal("fell_out")
+	if fell and not p.is_connected("fell_out", _on_fell_out):
+		p.connect("fell_out", _on_fell_out)
+	return fell
+
+
+var _air_conn := {}   # player instance id -> has fell_out (signals connected)
+
+
 func _update_air(delta: float) -> void:
 	if not is_inside_tree():
 		return
-	for p in get_tree().get_nodes_in_group("players"):
-		if not is_instance_valid(p) or not (p is CharacterBody3D):
+	for p in _grp("players"):
+		if not is_instance_valid(p) or not (p is CharacterBody3D) or not p.is_in_group("players"):
 			continue
-		if p.has_signal("jumped") and not p.is_connected("jumped", _on_jumped):
-			p.connect("jumped", _on_jumped)
-			_jump_api = true
-		if p.has_signal("landed") and not p.is_connected("landed", _on_landed):
-			p.connect("landed", _on_landed)
-			_land_api = true
-		for sn in ["stomped", "stomp"]:
-			if p.has_signal(sn) and not p.is_connected(sn, _on_stomped):
-				p.connect(sn, _on_stomped)
+		var pid_i: int = p.get_instance_id()
+		if not _air_conn.has(pid_i):
+			_air_conn[pid_i] = _air_connect(p)   # once per player instance (was: has_signal/is_connected x5 per frame)
+		var fell_api: bool = _air_conn[pid_i]
 		var pv = p.get("pid")
 		if not pv is int or p.get("alive") == false:
 			continue
@@ -1883,9 +2289,10 @@ func _update_air(delta: float) -> void:
 		if ps.is_empty():
 			ps = {"y": y, "acc": 0.0}
 			_pst[pv] = ps
-		# fall_respawn: player.gd _fall_respawn() teleports from y < -5 back onto the surface
-		if float(ps["y"]) < -2.0 and y - float(ps["y"]) > RESPAWN_JUMP_Y:
-			play("fall_respawn", p, pv)
+		# fall_respawn: player.fell_out (core 9734285) plays it directly (_on_fell_out); the teleport detection
+		# (y < -2 jumps up onto the surface in one frame) is only the fallback for builds without the signal.
+		if not fell_api and float(ps["y"]) < -2.0 and y - float(ps["y"]) > RESPAWN_JUMP_Y:
+			_fall_respawn_play(p, pv)
 		ps["y"] = y
 		# platform steps (wood / metal / ice by arena), only while walking on something above the ground
 		var hv := Vector2(cb.velocity.x, cb.velocity.z).length()
@@ -1893,7 +2300,7 @@ func _update_air(delta: float) -> void:
 			ps["acc"] = float(ps["acc"]) + hv * delta
 			if float(ps["acc"]) >= STEP_STRIDE:
 				ps["acc"] = 0.0
-				_air_play("plat_step", p, _step_mat() * 4 + _rng.randi() % 4)
+				_air_play("plat_step", p, _step_mat() * 4 + _rr_next(4, "plat_step:%d" % int(pv)))
 		else:
 			ps["acc"] = minf(float(ps["acc"]), STEP_STRIDE * 0.6)   # first step comes soon after stepping up
 		if _jump_api and _land_api:
@@ -1977,6 +2384,9 @@ func music_boss_phase(phase: int, stinger: bool = true) -> void:
 
 func music_wave(wave: int) -> void:
 	_wave = maxi(wave, 1)
+	_break_on = false
+	_wave_mb_gone = false
+	_mb_kick()
 	_theme_eval()
 	var st := _endless_stage_for(_wave)
 	if st != _endless_stage:
@@ -2078,12 +2488,43 @@ func music_rhythm_level(kind: String = "chili") -> float:
 	return _rhy_water_g if kind == "water" else _rhy_chili_g
 
 
+## 0..0.9: 0.4 * enemy density (alive / 12) + 0.6 * share of players below 35 % HP or downed.
+## Crosses MHEAT_ON (0.70) only when it is crowded AND the team is hurting.
+func _danger_level(delta: float) -> float:
+	_danger_t -= delta
+	if _danger_t > 0.0:
+		return _danger
+	_danger_t = DANGER_SCAN
+	_danger = 0.0
+	if not is_inside_tree() or _game_ref == null or _game_ref.get_ref() == null or _versus_now():
+		return 0.0
+	var n := 0
+	for e in _grp("enemies"):
+		if is_instance_valid(e) and e.is_in_group("enemies"):
+			n += 1
+	var pl := []
+	for p in _grp("players"):
+		if is_instance_valid(p) and p.is_in_group("players"):
+			pl.append(p)
+	var hurt := 0
+	for p in pl:
+		if not is_instance_valid(p):
+			continue
+		var hp = p.get("hp")
+		var mh = p.get("max_hp")
+		if p.get("alive") == false or p.is_in_group("downed") or ((hp is float or hp is int) and (mh is float or mh is int) and float(mh) > 0.0 and float(hp) < 0.35 * float(mh)):
+			hurt += 1
+	_danger = clampf(0.4 * minf(n / 12.0, 1.0) + 0.6 * (float(hurt) / maxf(pl.size(), 1)), 0.0, 0.9)
+	return _danger
+
+
 func _update_music_heat(delta: float) -> void:
 	var raw := _mheat_manual
 	if raw < 0.0:
 		raw = 0.0
 		for pid in _heat:
 			raw = maxf(raw, float(_heat[pid]))
+		raw = maxf(raw, _danger_level(delta))
 	var tau := MHEAT_RISE if raw > _mheat_smooth else MHEAT_FALL
 	_mheat_smooth += (raw - _mheat_smooth) * clampf(delta / tau, 0.0, 1.0)
 	if _mheat_manual >= 0.0:
@@ -2410,6 +2851,8 @@ func get_bus_volume(bus: String) -> float:
 
 func stop_all() -> void:
 	_jitter_q.clear()
+	_hb.clear()
+	_edge.clear()
 	_water_until.clear()
 	_chili_on_pid.clear()
 	_rhy_chili_n = 0
@@ -2694,12 +3137,15 @@ func _is_boss_key(k: String) -> bool:
 	return k.begins_with("boss") or k.begins_with("whale_p")
 
 
+## Intensity stage s0..s6 by wave: kitchen W1-5 builds with its stems (_wave_layers), from W6 the
+## arena tracks climb every ~2.5 waves (W6-7 s0, W8-9 s1, W11-12 s2, W13-14 s3, W16-17 s4, W18-19 s5,
+## W21+ s6). Boss waves keep the stage; the switch happens on the next bar (_request).
 func _endless_stage_for(wave: int) -> int:
-	if wave < 11:
+	if wave < 6:
 		return 0
 	if wave % 5 == 0:
 		return _endless_stage   # boss wave: keep
-	return mini(1 + (wave - 11) / 2, SfxGen.ENDLESS_STAGES)
+	return clampi(int(0.4 * float(wave - 6) + 0.5), 0, SfxGen.ENDLESS_STAGES)
 
 
 ## Ask for a music key; starts now if nothing plays, else switches on the next bar line.
@@ -2850,6 +3296,8 @@ func _apply_wave(instant: bool) -> void:
 	if _fight_sync == null:
 		return
 	var layers := _wave_layers(_wave)
+	if _break_on:
+		layers = mini(layers, 2)   # breather: base + lead
 	for i in mini(_fight_sync.stream_count, SfxGen.FIGHT_STEMS.size()):   # heat stem: _update_music_heat
 		var target := 0.0 if i < layers else STEM_OFF_DB
 		var cur := _fight_sync.get_sync_stream_volume(i)
@@ -2882,6 +3330,33 @@ func _duck(stream: AudioStream, amount_db: float = DUCK_DB) -> void:
 	_duck_reqs.append([amount_db, until])
 
 
+## Duck request with an explicit hold (s) instead of the stream length.
+func _duck_for(amount_db: float, hold: float) -> void:
+	var until := Time.get_ticks_msec() / 1000.0 + hold
+	for r in _duck_reqs:
+		if is_equal_approx(float(r[0]), amount_db):
+			r[1] = maxf(float(r[1]), until)
+			return
+	_duck_reqs.append([amount_db, until])
+
+
+func _tell_duck(hold: float = TELL_HOLD) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	while not _tell_times.is_empty() and now - float(_tell_times[0]) > TELL_SPAM_WIN:
+		_tell_times.pop_front()
+	_tell_times.append(now)
+	var k := 0.5 if _tell_times.size() >= TELL_SPAM_N else 1.0
+	_tell_until = maxf(_tell_until, now + hold)
+	_duck_for(TELL_MUSIC_DB * k, hold)
+
+
+## Carpet = repeated background voices: shots, hits, steps (never tier-3 feedback/tells).
+func _is_carpet(key: String) -> bool:
+	if _tier(key) >= 3:
+		return false
+	return key == "shot" or key.ends_with("_shot") or key == "hit" or key.ends_with("_hit") or key.ends_with("_step") or _tier(key) == 1
+
+
 ## Stinger duck envelope (music + ambience): deepest live request, one-pole attack/release.
 func _update_duck(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
@@ -2896,6 +3371,10 @@ func _update_duck(delta: float) -> void:
 	target *= 1.0 - STINGER_DENSITY_SCALE * clampf(-_dyn_duck_db / DYN_DUCK_MAX_DB, 0.0, 1.0)
 	var tc := DUCK_ATTACK if target < _duck_db else DUCK_RELEASE
 	_duck_db += (target - _duck_db) * clampf(delta / tc, 0.0, 1.0)
+	var tt := 1.0 if now < _tell_until else 0.0
+	if _tell_times.size() >= TELL_SPAM_N:
+		tt *= 0.5
+	_tell_x += (tt - _tell_x) * clampf(delta / (TELL_ATTACK if tt > _tell_x else TELL_RELEASE), 0.0, 1.0)
 	if absf(_duck_db) < 0.01 and target == 0.0:
 		_duck_db = 0.0
 
@@ -2942,6 +3421,8 @@ func _update_music() -> void:
 
 ## ---- mini-boss music layer --------------------------------------------------------------------
 func _mb_db_for(kind: String) -> float:
+	if kind in ACCENT_KINDS:
+		return linear_to_db(_acc_g * _acc_mul) if kind == _acc_cur and _acc_g > 0.001 else STEM_OFF_DB
 	return linear_to_db(_mb_g * _mb_lift) if kind == _mb_cur and _mb_g > 0.001 else STEM_OFF_DB
 
 
@@ -2955,8 +3436,8 @@ func _mb_scan() -> void:
 	var best_t := -1.0
 	var best_rage := false
 	var live := {}
-	for e in get_tree().get_nodes_in_group("minibosses"):
-		if not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("dead") == true:
+	for e in _grp("minibosses"):
+		if not is_instance_valid(e) or not e.is_in_group("minibosses") or e.is_queued_for_deletion() or e.get("dead") == true:
 			continue
 		var id: int = e.get_instance_id()
 		if not _mb_seen.has(id):
@@ -2972,10 +3453,15 @@ func _mb_scan() -> void:
 	if best == "" and _theme_layer != "":
 		best = _theme_layer
 		best_t = _theme_t - MB_INTRO_S + THEME_LAYER_DELAY
+	var acc := _accent_kind(live.is_empty())
+	if acc != _accent:
+		_accent = acc
+		_acc_req = acc
 	_mb_rage_on = best_rage and best == _mb_cur
 	for id in _mb_seen.keys():   # forget freed/dead ones
 		if not live.has(id):
 			_mb_seen.erase(id)
+			_wave_mb_gone = true
 	var want_on := _mb_cur if _mb_up else ""
 	var pending: String = _mb_req if _mb_req != "-" else want_on
 	if best != pending:
@@ -2985,9 +3471,32 @@ func _mb_scan() -> void:
 
 ## Bar line: apply a due layer request (fade starts exactly on the downbeat).
 func _mb_on_bar() -> void:
+	_acc_apply_req()
 	if _mb_req == "-" or Time.get_ticks_msec() / 1000.0 < _mb_req_after:
 		return
 	_mb_apply_req()
+
+
+func _accent_kind(no_mb: bool) -> String:
+	if not _music_on or _versus_now() or not _is_ice_key(_cur_key) or not no_mb:
+		return ""
+	var k: String = WAVE_ACCENT.get((_wave - 1) % 15 + 1, "")
+	if k == "wv":
+		return k if (_wave_mb_gone or _break_on) else ""
+	return "" if _break_on else k
+
+
+func _acc_apply_req() -> void:
+	if _acc_req == "-":
+		return
+	if _acc_req == "":
+		_acc_up = false
+	else:
+		if _acc_req != _acc_cur:
+			_acc_g = 0.0
+		_acc_cur = _acc_req
+		_acc_up = true
+	_acc_req = "-"
 
 
 func _mb_apply_req() -> void:
@@ -3009,13 +3518,22 @@ func _update_mb(delta: float) -> void:
 		_mb_scan()
 	if _mb_req != "-" and not (_music_on and _beat_ok()) and Time.get_ticks_msec() / 1000.0 >= _mb_req_after:
 		_mb_apply_req()   # no music / no beat clock: don't wait for a bar
+	if _acc_req != "-" and not (_music_on and _beat_ok()):
+		_acc_apply_req()
+	var atgt := 1.0 if _acc_up else 0.0
+	if _acc_g != atgt:
+		_acc_g = minf(_acc_g + delta / ACC_FADE_IN, 1.0) if _acc_up else maxf(_acc_g - delta / ACC_FADE_OUT, 0.0)
+	if _acc_g <= 0.0 and not _acc_up:
+		_acc_cur = ""
+	_acc_mul = move_toward(_acc_mul, db_to_linear(ACC_UNDER_THEME_DB) if (_mb_cur != "" and _mb_g > 0.0) else 1.0, delta)
 	var tgt := 1.0 if _mb_up else 0.0
 	if _mb_g != tgt:
 		_mb_g = minf(_mb_g + delta / MB_FADE_IN, 1.0) if _mb_up else maxf(_mb_g - delta / MB_FADE_OUT, 0.0)
 	_mb_lift = move_toward(_mb_lift, db_to_linear(MB_RAGE_DB) if _mb_rage_on else 1.0, delta)
-	if is_equal_approx(_mb_g * _mb_lift, _mb_applied):
+	if is_equal_approx(_mb_g * _mb_lift, _mb_applied) and is_equal_approx(_acc_g * _acc_mul, _acc_applied):
 		return
 	_mb_applied = _mb_g * _mb_lift
+	_acc_applied = _acc_g * _acc_mul
 	var syncs: Array = _endless_syncs.values()
 	if _fight_sync:
 		syncs.append(_fight_sync)
@@ -3093,9 +3611,7 @@ func _vs_set_stage(st: int) -> void:
 
 ## Is the running game a versus match? (game ref, else first node in group "game")
 func _versus_now() -> bool:
-	var g = _game_ref.get_ref() if _game_ref else null
-	if g == null and is_inside_tree():
-		g = get_tree().get_first_node_in_group("game")
+	var g = _game_node()
 	return g != null and is_instance_valid(g) and g.get("versus") == true
 
 
@@ -3226,13 +3742,13 @@ var _boss_tell_state := {}   # instance id -> [last phase, dive locked]
 func _update_boss_tell() -> void:
 	if not is_inside_tree():
 		return
-	var bosses := get_tree().get_nodes_in_group("bosses")
+	var bosses := _grp("bosses")
 	if bosses.is_empty():
 		if not _boss_tell_state.is_empty():
 			_boss_tell_state.clear()
 		return
 	for b in bosses:
-		if not is_instance_valid(b) or not (b is Node3D) or b.is_queued_for_deletion():
+		if not is_instance_valid(b) or not (b is Node3D) or not b.is_in_group("bosses") or b.is_queued_for_deletion():
 			continue
 		var ph = b.get("phase")
 		if not ph is int:
@@ -3851,8 +4367,8 @@ func _update_sprint(delta: float) -> void:
 	_sprint_acc = 0.0
 	var now := Time.get_ticks_msec() / 1000.0
 	var seen := {}
-	for n in get_tree().get_nodes_in_group("players"):
-		if not (n is Node3D) or not ("pid" in n):
+	for n in _grp("players"):
+		if not is_instance_valid(n) or not (n is Node3D) or not n.is_in_group("players") or not ("pid" in n):
 			continue
 		var pid := _as_pid(n.get("pid"))
 		if pid < 0:
@@ -3960,9 +4476,9 @@ func _update_game_hooks(delta: float) -> void:
 	if _game_scan_t > 0.0 or not is_inside_tree():
 		return
 	_game_scan_t = 0.5
-	var g := get_tree().get_first_node_in_group("game")
+	var g = _game_node()
 	if g and (_tut_ref == null or _tut_ref.get_ref() == null):
-		var tut := g.get_node_or_null("Tutorial")
+		var tut = g.get_node_or_null("Tutorial")
 		if tut and "step" in tut:
 			_tut_ref = weakref(tut)
 			_tut_step = -1
@@ -3971,6 +4487,8 @@ func _update_game_hooks(delta: float) -> void:
 		var wv = g.get("waves")
 		if wv is Node and is_instance_valid(wv) and wv.has_signal("theme_wave") and not wv.is_connected("theme_wave", _on_theme_wave):
 			wv.connect("theme_wave", _on_theme_wave)
+		if wv is Node and is_instance_valid(wv) and wv.has_signal("wave_cleared") and not wv.is_connected("wave_cleared", _on_wave_cleared):
+			wv.connect("wave_cleared", _on_wave_cleared)
 	if g == null or (_game_ref != null and _game_ref.get_ref() == g):
 		return
 	_game_ref = weakref(g)
@@ -4215,14 +4733,154 @@ var _hint_rep := 0
 var _hint_vi := 0
 
 
+## ---- group cache (perf): per-frame scans used get_nodes_in_group every frame. Cached per group, refreshed
+## when a node of that group enters/leaves the tree (node_added immediately + deferred after _ready, which is
+## where add_to_group happens; node_removed) and at the latest every GRP_TTL_FRAMES frames (add/remove_from_group at
+## runtime, e.g. players on down/revive). Callers keep is_instance_valid + is_in_group checks while iterating.
+const GRP_TTL_FRAMES := 15   # ~0.25 s at 60 fps (frame-based: no clock read per call)
+var _grp_c := {}          # group -> Array (do not mutate)
+var _grp_dirty := {}      # group -> true
+var _grp_fr := {}         # group -> process frame of the last refresh
+var _grp_hooked := false
+
+
+func _grp(g: String) -> Array:
+	if not is_inside_tree():
+		return []
+	if not _grp_hooked:
+		_grp_hooked = true
+		if not get_tree().node_removed.is_connected(_grp_on_removed):
+			get_tree().node_removed.connect(_grp_on_removed)
+	var f := Engine.get_process_frames()
+	if not _grp_dirty.has(g) and f - int(_grp_fr.get(g, -100000)) < GRP_TTL_FRAMES:
+		return _grp_c[g]
+	_grp_c[g] = get_tree().get_nodes_in_group(g)
+	_grp_fr[g] = f
+	_grp_dirty.erase(g)
+	return _grp_c[g]
+
+
+## Live game node: weak ref first, else the cached "game" group.
+func _game_node():
+	var g = _game_ref.get_ref() if _game_ref else null
+	if g != null and is_instance_valid(g) and g.is_inside_tree():
+		return g
+	for n in _grp("game"):
+		if is_instance_valid(n) and n.is_in_group("game"):
+			return n
+	return null
+
+
+func _grp_mark(n) -> void:
+	if not is_instance_valid(n):
+		return
+	for g in _grp_c:
+		if n.is_in_group(g):
+			_grp_dirty[g] = true
+
+
+func _grp_on_removed(n) -> void:
+	_grp_mark(n)
+
+
 func _on_node_added(n) -> void:
 	if not is_instance_valid(n):
+		return
+	if not _grp_c.is_empty():
+		_grp_mark(n)
+		if n is CharacterBody3D or n.get_parent() == get_tree().root:
+			_grp_mark.call_deferred(n)
+	if n is Node3D and not (n is CollisionObject3D) and not (n is VisualInstance3D):
+		var sc = n.get_script()
+		if sc is Script and (sc as Script).resource_path.ends_with("/pickup.gd"):
+			_drop_spawned.call_deferred(n)
 		return
 	if not (n is CanvasLayer or n is Control):
 		return
 	if n.get_script() == null and not n.is_in_group("tutorial_hint") and not _hint_named(n) and not _is_hint_banner(n):
 		return
 	_hint_check.call_deferred(n)
+
+
+func _drop_spawned(n) -> void:
+	if not is_instance_valid(n) or not n.is_inside_tree() or not n.is_in_group("pickups"):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var cs := get_tree().current_scene
+	var sid := cs.get_instance_id() if cs else 0
+	if sid != _scene_id:
+		_scene_id = sid
+		_scene_t0 = now
+	if now - _scene_t0 < DROP_GRACE:
+		return
+	while not _drop_times.is_empty() and now - float(_drop_times[0]) > 1.0:
+		_drop_times.pop_front()
+	if _drop_times.size() >= DROP_RAIN_N:
+		return
+	_drop_times.append(now)
+	var k := str(n.get("kind")).to_lower()
+	_drop_type = 0 if (k == "chili" or k == "chilli") else (1 if (k == "water" or k == "wasser") else 2)
+	play("drop_ping", (n as Node3D).global_position + Vector3.UP * 0.3)
+	_drop_type = -1
+
+
+func _update_heart(delta: float) -> void:
+	_hb_acc += delta
+	var now := Time.get_ticks_msec() / 1000.0
+	var scan := _hb_acc >= 0.1
+	if scan:
+		_hb_acc = 0.0
+	if not scan and _hb.is_empty():
+		return
+	var g = _game_node()
+	var stop_all_hb: bool = g == null or g.get("over") == true or get_tree().paused
+	var hurt := 0
+	var beats := []
+	for p in _grp("players"):
+		if not is_instance_valid(p) or not (p is Node3D) or not p.is_in_group("players"):
+			continue
+		var pv = p.get("pid")
+		if not pv is int:
+			continue
+		var hp = p.get("hp")
+		var mh = p.get("max_hp")
+		var x := 1.0
+		if (hp is float or hp is int) and (mh is float or mh is int) and float(mh) > 0.0:
+			x = float(hp) / float(mh)
+		var st: Dictionary = _hb.get(pv, {})
+		var ok: bool = not stop_all_hb and p.get("alive") != false and not p.is_in_group("downed") and x > 0.0
+		var on: bool = bool(st.get("on", false))
+		if ok and (x < HB_ON or (on and x < HB_OFF)):
+			if not on:
+				st = {"on": true, "next": now + 0.15, "n": 0}
+				_hb[pv] = st
+			hurt += 1
+			if now >= float(st["next"]):
+				var k := clampf(x / HB_ON, 0.0, 1.0)
+				st["next"] = now + lerpf(HB_FAST, HB_SLOW, k)
+				st["n"] = int(st["n"]) + 1
+				beats.append([p, int(st["n"])])
+		elif on:
+			_hb.erase(pv)   # heal / down / death / game over: no more beats (the running one is 0.3 s)
+	for pv in _hb.keys():
+		if not _is_pid_present(pv):
+			_hb.erase(pv)
+	if beats.is_empty():
+		return
+	var share := -HB_SHARE_DB * log(maxf(hurt, 1)) / log(2.0)
+	var danger := HB_DANGER_DB if _mheat_on else 0.0
+	for b in beats:
+		var fade := -6.0 * (1.0 - clampf(float(b[1] - 1) / HB_FADE_BEATS, 0.0, 1.0))
+		_hb_db = share + danger + fade
+		play("heartbeat", b[0])
+	_hb_db = 0.0
+
+
+func _is_pid_present(pv) -> bool:
+	for p in _grp("players"):
+		if is_instance_valid(p) and p.get("pid") == pv:
+			return true
+	return false
 
 
 func _hint_named(n) -> bool:
@@ -4285,8 +4943,8 @@ func _update_tutorial() -> void:
 
 func _player_node(pid: int):
 	if is_inside_tree():
-		for n in get_tree().get_nodes_in_group("players"):
-			if n is Node3D and "pid" in n and _as_pid(n.get("pid")) == pid:
+		for n in _grp("players"):
+			if is_instance_valid(n) and n is Node3D and n.is_in_group("players") and "pid" in n and _as_pid(n.get("pid")) == pid:
 				return n
 	return null
 
@@ -4582,6 +5240,10 @@ func _update_dyn_duck(delta: float) -> void:
 	target = minf(target, -DYN_DUCK_MAX_DB * clampf((voices - 6) / 12.0, 0.0, 1.0))
 	var tc2 := DYN_DUCK_ATTACK if target < _dyn_duck_db else DYN_DUCK_RELEASE
 	_dyn_duck_db += (target - _dyn_duck_db) * clampf(delta / tc2, 0.0, 1.0)
+	var cx := clampf(float(voices - 10) / 8.0, 0.0, 1.0)
+	if _sfx_env > 0.0:
+		cx = maxf(cx, clampf((linear_to_db(_sfx_env) - CHAOS_ENV_FROM_DB) / (CHAOS_ENV_FULL_DB - CHAOS_ENV_FROM_DB), 0.0, 1.0))
+	_chaos_x += (cx - _chaos_x) * clampf(delta / (DYN_DUCK_ATTACK if cx > _chaos_x else DYN_DUCK_RELEASE), 0.0, 1.0)
 
 
 ## would _interval_ok pass? (no side effect)

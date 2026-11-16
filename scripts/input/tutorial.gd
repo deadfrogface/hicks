@@ -5,7 +5,7 @@ const STEPS := [
 	# [text, action die den Schritt beendet ("" = nur Zeit), min_s, max_s]
 	["{move} laufen   {aim} zielen", "", 3.0, 5.0],
 	# Hicks/Chili/Wasser erklärt Builds TutorialOverlay (scripts/ui/tutorial.gd)
-	["{dash} RÜLPS-DASH zum Ausweichen", "dash", 1.0, 5.0],
+	["{dash} PUPS-DASH zum Ausweichen", "dash", 1.0, 5.0],
 ]
 var step := 0
 var t := 0.0

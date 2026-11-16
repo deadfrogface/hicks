@@ -43,7 +43,9 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
 	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "boss_spiess", "boss_spiess_hit", "jump", "land", "chili_pickup", "water_pickup", "stomp", "fall_respawn", "plat_step", "kn_crouch", "kn_jump", "kn_land", "jump_pad",
 	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die",
-	"gr_break", "wave_zombies", "wave_geister"]
+	"gr_break", "wave_zombies", "wave_geister",
+	"elite_walze_tell", "elite_walze", "elite_boeller_tell", "elite_boeller", "elite_frost_tell", "elite_frost",
+	"edge_teeter", "fall_warn", "drop_ping", "heartbeat", "ui_join", "ui_leave", "title_hic"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
 ## rasp/nasal/sub, consonant click, double-hiccup odds). HICKS_PITCH mirrors "pitch".
 ##   P1 "hic"  mid, round      P2 "hiip" high, squeaky, fast vibrato
@@ -77,7 +79,8 @@ const PICKLE_VARIANTS := 6
 const SFX_VARIANTS := 3
 ## Sounds with a different variant count. "combo" variants are levels 1..8 (rising pitch).
 const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1, "victory": 1,
-	"ui_move": 1, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
+	"ui_move": 4, "ui_select": 1, "ui_back": 1, "ui_error": 1, "ui_pause": 1, "ui_unpause": 1,
+	"ui_join": 4, "ui_leave": 4, "title_hic": 3,   # ui_join/ui_leave v = pid
 	"mega_hicks": 8,   # player p uses variants 2p, 2p+1 (voice pitch per player)
 	"overheat": 8,     # v = 2*player + urgent (0 = >=70 % steam burst, 1 = >=90 % kettle + alarm)
 	"mole_dig": 3, "mole_emerge": 3, "mole_warn": 2, "mole_burp": 3,
@@ -88,7 +91,9 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
 	"gr_crack": 2, "wave_zombies": 1, "wave_geister": 1,
-	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 3, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
+	"elite_walze_tell": 2, "elite_boeller_tell": 2, "elite_frost_tell": 2,
+	"edge_teeter": 3, "fall_warn": 2, "drop_ping": 6, "heartbeat": 3,   # drop_ping v = 2*type + k (chili/water/other)   # Kanten-Wackeln / Absturz-Pfeifen (sfx.gd _update_edge)   # world elites (world_elite.gd): tells exact tell length
+	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 6, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
 	"versus_round_win": 4,     # v = winner pid (voice colour)
@@ -164,6 +169,8 @@ const CATEGORY := {
 	"versus_round_start": "ui", "versus_round_win": "jingle", "versus_round_draw": "jingle", "versus_match_win": "jingle",
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"gr_break": "impact", "wave_zombies": "jingle", "wave_geister": "jingle",
+	"edge_teeter": "ambient", "fall_warn": "ambient", "drop_ping": "ui", "heartbeat": "ambient",
+	"elite_walze_tell": "voice", "elite_walze": "impact", "elite_boeller_tell": "voice", "elite_boeller": "impact", "elite_frost_tell": "voice", "elite_frost": "impact",
 	"gr_spawn": "voice", "gr_dig": "impact", "gr_crack": "ambient", "gr_burst": "impact", "gr_grab": "voice", "gr_release": "voice", "gr_die": "impact",
 	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact", "boss_spiess": "impact", "boss_spiess_hit": "impact", "jump": "ui", "land": "impact", "chili_pickup": "ui", "water_pickup": "ui", "stomp": "impact", "fall_respawn": "ui", "plat_step": "ui", "kn_crouch": "voice", "kn_jump": "voice", "kn_land": "impact", "jump_pad": "impact",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
@@ -186,6 +193,7 @@ const CATEGORY := {
 	"announce_wave": "jingle", "announce_boss": "jingle", "announce_last_player": "jingle", "announce_revive": "jingle",
 	"mole_dig": "ambient", "mole_emerge": "impact", "mole_warn": "ambient", "mole_burp": "impact",
 	"ui_move": "ui", "ui_select": "ui", "ui_back": "ui", "ui_error": "ui", "ui_pause": "ui", "ui_unpause": "ui",
+	"ui_join": "ui", "ui_leave": "ui", "title_hic": "ui",
 }
 const PEAK_CEILING := 0.95
 
@@ -240,7 +248,9 @@ const MUSIC_TRACKS := {
 	"mb_ek_s0": 2000, "mb_ek_s1": 1930, "mb_ek_s2": 1864, "mb_ek_s3": 1803, "mb_ek_s4": 1746, "mb_ek_s5": 1693, "mb_ek_s6": 1642,
 	# theme-wave layers (same slot): mb_zh ZOMBIE-HORDE, mb_gs GEISTERSTUNDE
 	"mb_zh_s0": 2000, "mb_zh_s1": 1930, "mb_zh_s2": 1864, "mb_zh_s3": 1803, "mb_zh_s4": 1746, "mb_zh_s5": 1693, "mb_zh_s6": 1642,
-	"mb_gs_s0": 2000, "mb_gs_s1": 1930, "mb_gs_s2": 1864, "mb_gs_s3": 1803, "mb_gs_s4": 1746, "mb_gs_s5": 1693, "mb_gs_s6": 1642,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
+	"mb_gs_s0": 2000, "mb_gs_s1": 1930, "mb_gs_s2": 1864, "mb_gs_s3": 1803, "mb_gs_s4": 1746, "mb_gs_s5": 1693, "mb_gs_s6": 1642,
+	# eisdiele wave accents (same slot, only the stage that wave plays): W11 i1, W12 i2, W13 i3, W14 wv (whale pre-roll)
+	"mb_i1_s2": 1864, "mb_i2_s2": 1864, "mb_i3_s3": 1803, "mb_wv_s3": 1803,       # zuckerwatte sticky cloud loop (~3.5 s)     # suppenkasper steam zone loop (~3.5 s)     # scoop buddy rolling loop (~3.5 s)
 	"versus_s0": 1879, "versus_s1": 1879, "versus_s2": 1879,   # versus duel music: 16th @ 176 BPM, s0 neutral / s1 lead / s2 match point
 	"versus_chili": 1879, "versus_water": 1879,
 	"stats_loop": 5600,   # game-over stats screen: STEP = one 8th @ ~118 BPM, 16 bars (~32.5 s), calm
@@ -1049,6 +1059,138 @@ func _gen_elite_stomp(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	return Synth.fade_tail(b, 0.04)
 
 
+## ---- Welt-Elites (world_elite.gd, ab W6): tells end right at the action (TELL walze 0.8 / boeller 0.85 / frost 0.7 s).
+## NUDELHOLZ-ELITE tell (0.78 s): wooden roll-pin wind-up – low rumble rising, wood clacks accelerating, whistle up at the end.
+func _gen_elite_walze_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.8)
+	var k: float = [1.0, 1.06][v % 2]
+	var rum := Synth.sweep(0.78, 55.0 * k, 150.0 * k, 3, 0.25, 0.4)
+	Synth.mix_into(b, Synth.resonate(rum, 300.0, 700.0, 250.0), 0, 0.55)
+	Synth.mix_into(b, Synth.sweep(0.78, 50.0 * k, 90.0 * k, 0, 0.3, 0.3), 0, 0.35)
+	var t := 0.0
+	var gap := 0.16
+	while t < 0.62:
+		var wb := _woodblock(gap < 0.08)
+		Synth.mix_into(b, wb, int(t * R), 0.35 + 0.25 * t)
+		t += gap
+		gap = maxf(0.045, gap * 0.78)
+	Synth.mix_into(b, Synth.sweep(0.22, 900.0 * k, 2200.0 * k, 0, 0.05, 0.12), int(0.55 * R), 0.22)
+	return Synth.fade_tail(b, 0.02)
+
+
+## NUDELHOLZ-ELITE charge (0.45 s sprint + hit): rolling wooden grind (18 Hz roll), rumble, crash at the end.
+func _gen_elite_walze(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var gr := Synth.resonate(Synth.noise(0.47, 0.01, 0.35, 0.7, rng), 450.0 + 60.0 * v, 900.0, 500.0)
+	for q in gr.size():
+		gr[q] *= 0.55 + 0.45 * sin(TAU * (16.0 + 4.0 * float(q) / gr.size() + v) * float(q) / R)
+	Synth.mix_into(b, gr, 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.47, 70.0 + 6.0 * v, 95.0, 3, 0.02, 0.4), 0, 0.25)
+	var hit := int(0.44 * R)
+	Synth.mix_into(b, Synth.sweep(0.32, 120.0 - 10.0 * v, 38.0, 0, 0.001, 0.12), hit, 0.95)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.0005, 0.04, 1.0, rng), 1400.0, 700.0, 900.0), hit, 0.55)
+	Synth.mix_into(b, _woodblock(true), hit, 0.4)
+	return Synth.fade_tail(b, 0.05)
+
+
+## BOELLER-ELITE tell (0.83 s): fuse hiss with sparks, brighter + denser towards the bang.
+func _gen_elite_boeller_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.85)
+	var hs := Synth.noise(0.83, 0.03, 0.83, 1.0, rng)
+	var n := hs.size()
+	for q in n:
+		var k := float(q) / n
+		hs[q] *= (0.35 + 0.65 * k) * (0.8 + 0.2 * sin(TAU * 31.0 * float(q) / R))
+	Synth.mix_into(b, Synth.resonate(hs, 3500.0 + 300.0 * v, 6500.0, 2500.0), 0, 0.55)
+	for i in 34:
+		var tk := pow(rng.randf(), 0.6) * 0.8   # sparks: more towards the end
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.008, 0.0003, 0.003, 1.0, rng), rng.randf_range(4000.0, 8000.0), 5000.0, 1500.0), int(tk * R), rng.randf_range(0.25, 0.55))
+	Synth.mix_into(b, Synth.sweep(0.83, 1200.0 + 80.0 * v, 2600.0, 0, 0.4, 0.1), 0, 0.06)   # faint rising whistle
+	return Synth.fade_tail(b, 0.01)
+
+
+## BOELLER-ELITE bang: hard crack + chest boom (bass budget) + firecracker pops + smoke hiss tail.
+func _gen_elite_boeller(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.0)
+	Synth.mix_into(b, Synth.noise(0.06, 0.0002, 0.018, 1.0, rng), 0, 1.0)
+	Synth.mix_into(b, Synth.sweep(0.45, 130.0 + 12.0 * v, 32.0, 0, 0.001, 0.16), 0, 1.1)
+	Synth.mix_into(b, Synth.noise(0.7, 0.002, 0.22, 0.12, rng), 0, 0.6)
+	for i in 5 + v:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.0003, 0.007, 1.0, rng), rng.randf_range(1800.0, 3500.0), 1500.0, 1200.0), int(rng.randf_range(0.12, 0.6) * R), rng.randf_range(0.25, 0.5))
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.05, 0.3, 0.8, rng), 2500.0, 1200.0, 2000.0), int(0.15 * R), 0.12)
+	return Synth.fade_tail(b, 0.05)
+
+
+## FROST-ELITE tell (0.68 s): ice crystals growing – ascending glass chimes accelerating + creaking ice.
+func _gen_elite_frost_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.7)
+	var notes := [76, 79, 83, 86, 88, 91, 95, 98]
+	var t := 0.0
+	var gap := 0.11
+	var i := 0
+	while t < 0.6 and i < notes.size():
+		Synth.mix_into(b, _bell(Synth.midi_hz(notes[i] + (1 if v == 1 else 0)), 0.25, 0.08), int(t * R), 0.16 + 0.03 * i)
+		t += gap
+		gap = maxf(0.05, gap * 0.85)
+		i += 1
+	var cr := Synth.resonate(Synth.noise(0.68, 0.2, 0.3, 1.0, rng), 1800.0, 5200.0, 600.0)
+	for q in cr.size():
+		cr[q] *= 0.5 + 0.5 * sin(TAU * 23.0 * float(q) / R)
+	Synth.mix_into(b, cr, 0, 0.3)
+	Synth.mix_into(b, Synth.sweep(0.68, 2000.0 + 100.0 * v, 4200.0, 0, 0.5, 0.05), 0, 0.05)
+	return Synth.fade_tail(b, 0.01)
+
+
+## FROST-ELITE nova: whoosh outwards, shattering ice, low thump, glassy ring-out.
+func _gen_elite_frost(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(1.1)
+	Synth.mix_into(b, Synth.sweep(0.35, 105.0 + 8.0 * v, 40.0, 0, 0.001, 0.13), 0, 0.85)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.005, 0.25, 1.0, rng), 4000.0, 900.0, 1500.0), 0, 0.6)
+	for i in 14:
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.015, 0.0002, 0.006, 1.0, rng), rng.randf_range(3000.0, 9000.0), 4000.0, 1200.0), int(rng.randf_range(0.0, 0.35) * R), rng.randf_range(0.2, 0.5))
+	Synth.mix_into(b, _bell(Synth.midi_hz(95 + [0, 2, -2][v % 3]), 0.8, 0.35), int(0.03 * R), 0.12)
+	Synth.mix_into(b, _bell(Synth.midi_hz(88 + [0, 2, -2][v % 3]), 0.8, 0.4), int(0.06 * R), 0.1)
+	return Synth.fade_tail(b, 0.05)
+
+
+## Kante: kurzes Wackeln - wobbling whistle (8-10 Hz vibrato) + tiny wood/boot creak, soft and short.
+func _gen_edge_teeter(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.5)
+	var f0: float = [1250.0, 1400.0, 1120.0][v % 3]
+	var vib: float = [8.0, 9.5, 7.0][v % 3]
+	var ph := 0.0
+	var n := int(0.46 * R)
+	for i in n:
+		var t := float(i) / R
+		var f := f0 * (1.0 + 0.07 * sin(TAU * vib * t)) * (1.0 - 0.12 * t)
+		ph = fmod(ph + f / R, 1.0)
+		var env := minf(t / 0.04, 1.0) * exp(-t / 0.22)
+		b[i] += (sin(TAU * ph) + 0.15 * sin(TAU * 2.0 * ph)) * env * 0.5
+	var cr := Synth.resonate(Synth.noise(0.12, 0.005, 0.06, 1.0, rng), 600.0 + 80.0 * v, 900.0, 300.0)
+	for i in cr.size():
+		cr[i] *= 0.6 + 0.4 * sin(TAU * 38.0 * float(i) / R)
+	Synth.mix_into(b, cr, 0, 0.35)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Absturz: falling wind whistle - resonant noise sweeping down + descending whistle, fades in.
+func _gen_fall_warn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.9)
+	var hs := Synth.resonate(Synth.noise(0.88, 0.25, 0.6, 1.0, rng), 2600.0 + 200.0 * v, 800.0, 500.0)
+	Synth.mix_into(b, hs, 0, 0.6)
+	var wh := Synth.sweep(0.86, 1900.0 + 150.0 * v, 650.0, 0, 0.3, 0.5)
+	Synth.mix_into(b, wh, 0, 0.18)
+	return Synth.fade_tail(b, 0.06)
+
+
 ## Elite death: explosion + descending metallic ring + low comic "wah".
 func _gen_elite_die(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
@@ -1064,39 +1206,87 @@ func _gen_elite_die(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	return b
 
 
-## UI: tiny focus tick.
-func _gen_ui_move(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
-	var b := Synth.sweep(0.035, 1900.0, 1700.0, 1, 0.0008, 0.008, 0.25)
-	Synth.mix_into(b, Synth.sweep(0.035, 3800.0, 3400.0, 0, 0.0005, 0.004), 0, 0.3)
-	return b
-
-
-## UI: confirm – quick rising two-note blip.
-func _gen_ui_select(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+## ---- UI (Build design pass a7319bd/ce97a89/de90848: warm chili/orange/gold pills, pop-in cards, bubbles).
+## Sound family: round wooden marimba "pops" in C-major pentatonic + bubble blips, nothing harsh/chippy-thin.
+## ui_move (= ui_nav): tiny soft marimba tick, 4 pentatonic pitches (no-repeat bag in Sfx), very short.
+func _gen_ui_move(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(0.16)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(88), int(0.05 * R), 1, 0.25, false), 0, 0.8)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(93), int(0.09 * R), 1, 0.25, false), int(0.05 * R), 0.8)
-	return b
+	var f := Synth.midi_hz([84, 86, 88, 91][v % 4])
+	var b := Synth.buf(0.07)
+	Synth.mix_into(b, _marimba(f, int(0.06 * R)), 0, 0.7)
+	Synth.mix_into(b, Synth.sweep(0.012, f * 2.0, f * 2.4, 0, 0.0005, 0.004), 0, 0.15)   # tiny tap
+	return Synth.fade_tail(b, 0.02)
 
 
-## UI: back – falling two-note blip.
-func _gen_ui_back(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+## UI confirm (ui_select / ui_confirm): bubble "pop" + marimba up a major third + fifth sparkle (card pop-in).
+func _gen_ui_select(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(0.16)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(88), int(0.05 * R), 1, 0.5, false), 0, 0.8)
-	Synth.mix_into(b, _chip_note(Synth.midi_hz(81), int(0.09 * R), 1, 0.5, false), int(0.05 * R), 0.8)
-	return b
+	var b := Synth.buf(0.26)
+	Synth.mix_into(b, Synth.sweep(0.04, 380.0, 900.0, 0, 0.001, 0.015), 0, 0.5)   # pop
+	Synth.mix_into(b, _marimba(Synth.midi_hz(79), int(0.12 * R)), int(0.015 * R), 0.6)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(84), int(0.18 * R)), int(0.07 * R), 0.65)
+	Synth.mix_into(b, _bell(Synth.midi_hz(103), 0.14, 0.04), int(0.07 * R), 0.12)
+	return Synth.fade_tail(b, 0.03)
 
 
-## UI: error – low double buzz.
+## UI back: soft muffled two-note marimba fall + little "pff" (card slides away).
+func _gen_ui_back(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.24)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(81), int(0.1 * R)), 0, 0.6)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(74), int(0.16 * R)), int(0.06 * R), 0.55)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.06, 0.005, 0.03, 0.6, rng), 1200.0, 600.0, 600.0), int(0.04 * R), 0.12)
+	return Synth.fade_tail(b, 0.03)
+
+
+## UI error: rounded low "nuh-uh" (two short dull marimba thuds, second lower) + a tiny hiccup at the end.
 func _gen_ui_error(_rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(0.22)
-	for k in 2:
-		Synth.mix_into(b, _chip_note(Synth.midi_hz(46), int(0.07 * R), 1, 0.5, false), int(k * 0.1 * R), 0.7)
-		Synth.mix_into(b, _chip_note(Synth.midi_hz(47), int(0.07 * R), 3, 0.5, false), int(k * 0.1 * R), 0.4)
-	return b
+	var b := Synth.buf(0.3)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(55), int(0.09 * R)), 0, 0.8)
+	Synth.mix_into(b, _marimba(Synth.midi_hz(54), int(0.12 * R)), int(0.11 * R), 0.8)
+	Synth.mix_into(b, Synth.sweep(0.04, 500.0, 1100.0, 1, 0.001, 0.015, 0.3), int(0.24 * R), 0.12)
+	return Synth.fade_tail(b, 0.03)
+
+
+## Spieler tritt bei (Inputs.player_joined): his own hiccup (player voice/pitch) + rising arpeggio in his key.
+## v = pid.
+func _gen_ui_join(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var p := v % PLAYER_VOICES.size()
+	var mul: float = HICKS_PITCH[p]
+	var b := Synth.buf(0.55)
+	Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul, p, 0.11), 0.55), 0)
+	var root: int = 72 + [0, 4, -5, 2][p]
+	var notes := [0, 4, 7, 12]
+	for i in notes.size():
+		Synth.mix_into(b, _marimba(Synth.midi_hz(root + notes[i]), int(0.16 * R)), int((0.13 + 0.05 * i) * R), 0.4 + 0.05 * i)
+	Synth.mix_into(b, _bell(Synth.midi_hz(root + 24), 0.2, 0.06), int(0.3 * R), 0.12)
+	return Synth.fade_tail(b, 0.04)
+
+
+## Spieler geht (Inputs.player_left): falling arpeggio in his key + small sad hiccup. v = pid.
+func _gen_ui_leave(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var p := v % PLAYER_VOICES.size()
+	var mul: float = HICKS_PITCH[p]
+	var b := Synth.buf(0.5)
+	var root: int = 72 + [0, 4, -5, 2][p]
+	var notes := [12, 7, 4, 0]
+	for i in notes.size():
+		Synth.mix_into(b, _marimba(Synth.midi_hz(root + notes[i] - 5), int(0.14 * R)), int((0.05 * i) * R), 0.45)
+	Synth.mix_into(b, Synth.normalize(_hicks_once(rng, mul * 0.85, p, 0.09), 0.35), int(0.24 * R))
+	return Synth.fade_tail(b, 0.04)
+
+
+## Titel-Logo huepft (title.gd hic): tiny "hic!" blip, a different one each time (3 v), soft.
+func _gen_title_hic(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.14)
+	var f: float = [520.0, 600.0, 460.0][v % 3]
+	Synth.mix_into(b, Synth.sweep(0.07, f, f * 2.3, 1, 0.002, 0.028, 0.3), 0, 0.5)
+	Synth.mix_into(b, Synth.resonate(Synth.sweep(0.07, f, f * 2.3, 2, 0.002, 0.03), 1400.0, 2200.0, 500.0), 0, 0.4)
+	return Synth.fade_tail(b, 0.02)
 
 
 ## UI: pause – falling "bloop" ending in a tiny hiccup.
@@ -1631,6 +1821,21 @@ func _ice_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	for k in 2:   # freezer lid thunk, far away
 		var th := Synth.sweep(0.12, 160.0, 90.0, 0, 0.002, 0.05)
 		Synth.mix_wrap(out, th, int(rng.randf_range(0.0, loop_s) * R), 0.12)
+	# light wind through the open parlour (breathing lowpassed noise, whole-loop LFOs)
+	var wl := 0.0
+	var wl2 := 0.0
+	var wl3 := 0.0
+	for i in n:
+		var ph := float(i) / n
+		var c := 0.05 + 0.05 * (0.5 + 0.5 * sin(TAU * 2.0 * ph + 0.3)) + 0.025 * (0.5 + 0.5 * sin(TAU * 5.0 * ph + 1.9))
+		wl += (rng.randf_range(-1.0, 1.0) - wl) * c
+		wl2 += (wl - wl2) * c
+		wl3 += (wl2 - wl3) * 0.035   # highpass ~120 Hz (wind = air, not rumble)
+		out[i] += (wl2 - wl3) * 0.55 * (0.6 + 0.4 * sin(TAU * 3.0 * ph + 0.9))
+	for k in 3:   # glasses clinking ("prost"): two tinks a few ms apart
+		var at := int(rng.randf_range(0.0, loop_s) * R)
+		Synth.mix_wrap(out, _tink(rng, true), at, 0.05)
+		Synth.mix_wrap(out, _tink(rng, true), at + int(rng.randf_range(0.008, 0.02) * R), 0.04)
 
 
 ## Ice slide loop: smooth high hiss with icy scrape grains (seamless).
@@ -1825,6 +2030,7 @@ func _night_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 		Synth.mix_wrap(out, _bell(Synth.midi_hz([84, 86, 88, 91, 93][k]), 0.8, 0.3), at, 0.05)
 	for k in 3:
 		Synth.mix_wrap(out, _wok(rng), int(rng.randf_range(0.0, loop_s) * R), 0.06)
+	_fire_far(out, rng, 0.22)   # ferne Grillfeuer
 
 
 func _gen_grill_burn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
@@ -2797,8 +3003,10 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_fight(out, STEP, rng, "all", ist, ist, false, true)
 	elif track == "ambient_ice":
 		_ice_bed(out, rng)
+		_seam_fix(out)
 	elif track == "ambient_wind":
 		_wind_bed(out, rng)
+		_seam_fix(out)
 	elif track == "ice_slide_loop":
 		_slide_bed(out, rng)
 	elif track == "scoop_roll_loop":
@@ -2825,10 +3033,12 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_sizzle_bed(out, rng)
 	elif track == "ambient_night":
 		_night_bed(out, rng)
+		_seam_fix(out)
 	elif track.begins_with("sprint_p"):
 		_sprint_bed(out, rng, track.substr(8).to_int())
 	elif track == "ambient":
 		_ambient_bed(out, rng)
+		_seam_fix(out)
 	elif track == "steam":
 		_steam_bed(out, rng)
 	elif track == "kettle":
@@ -2914,6 +3124,36 @@ func _song_title(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator)
 		if bar == 15:   # snare fill back into the hook
 			for k in 4:
 				Synth.mix_wrap(out, _snare(rng), bar_off + 6 * STEP + k * STEP / 2, 0.15 + 0.04 * k)
+		# ---- design pass (Build a7319bd: warm chili/orange/gold palette, bubbles, pop-in cards, "Doener-Schluckauf")
+		# warm pad: soft detuned saw triad under the oom-pah (body instead of only thin square "pah")
+		for iv in [12, 12 + third, 19]:
+			var fp := Synth.midi_hz(r + iv)
+			var pad := Synth.sweep(float(8 * STEP) / Synth.RATE, fp, fp, 3, 0.12, 2.0)
+			var pad2 := Synth.sweep(float(8 * STEP) / Synth.RATE, fp * 1.006, fp * 1.006, 3, 0.12, 2.0)
+			for q in pad.size():
+				pad[q] = (pad[q] + pad2[q]) * 0.5
+			Synth.mix_wrap(out, Synth.resonate(pad, 900.0, 700.0, 500.0), bar_off, 0.035)
+		# B part (bars 9-12): darbuka doum/tek groove -> Doener flavour, contrast to the A part
+		if bar >= 8 and bar < 12:
+			for e in 8:
+				if e == 0 or e == 5:
+					Synth.mix_wrap(out, _darbuka(rng, true), bar_off + e * STEP, 0.3)
+				elif e == 2 or e == 3 or e == 6:
+					Synth.mix_wrap(out, _darbuka(rng, false), bar_off + e * STEP, 0.13 if e != 3 else 0.08)
+		# A'' (bars 13-16): marimba offbeat arpeggio lifts the last round
+		if bar >= 12:
+			for e in [1, 3, 5, 7]:
+				var iv2: int = [12, 12 + third, 19, 24][(e / 2) % 4]
+				Synth.mix_wrap(out, _marimba(Synth.midi_hz(r + iv2 + 12), STEP - 200), bar_off + e * STEP, 0.09)
+		# bubbles (the title's floating bubbles): two tiny pops per bar on off-16ths
+		for k in 2:
+			var bb := _bubble(rng, 700.0, 1400.0)
+			Synth.mix_wrap(out, bb, bar_off + (rng.randi_range(0, 7) * 2 + 1) * STEP / 2, 0.06)
+		# bar 12 (triple hic gag): the four players' own hiccups answer in turn (Hickser-Motiv)
+		if bar == 11:
+			for k in 4:
+				var hv := Synth.normalize(_hicks_once(rng, HICKS_PITCH[k], k, 0.09), 0.5)
+				Synth.mix_wrap(out, hv, bar_off + (k * 2 + 1) * STEP, 0.16)
 
 
 ## Fight: driving A-minor arpeggios, four-on-the-floor, ~165 BPM.
@@ -3020,7 +3260,8 @@ func _song_fight(out: PackedFloat32Array, STEP: int, _rng: RandomNumberGenerator
 				Synth.mix_wrap(out, Synth.sweep(0.18, Synth.midi_hz(r - 5), Synth.midi_hz(r - 17), 3, 0.005, 0.08), bar_off + 10 * STEP, 0.25)
 
 
-## Boss: menacing E-phrygian; same notes per phase, only tempo/density rise.
+## Boss (Dönermann / Diaphragm): menacing E-phrygian; same notes per phase, only tempo/density rise.
+## Identity layer: saz + darbuka (_doener_layer), escalating per phase.
 func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, phase: int) -> void:
 	# E-phrygian riff; phase 3 is +1 semitone (F), phase 4 +2 (F#) – see BOSS_TRANSPOSE.
 	#   P1 reduced: triangle 8th bass, kick on 1+3, sparse lead, no hats
@@ -3084,6 +3325,7 @@ func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, 
 			_hic_gag(out, bar_off + 14 * STEP, 0.22)
 		if phase >= 4 and bar % 2 == 0:
 			_hic_gag(out, bar_off + 6 * STEP, 0.15)
+	_doener_layer(out, STEP, rng, phase, roots, tr)
 	# phase 4 siren: slow up/down square sweep, 2 cycles per loop (seamless)
 	if phase >= 4:
 		var n := out.size()
@@ -3189,6 +3431,91 @@ func _song_whale(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator,
 			out[i] += sin(TAU * wph) * 0.05 * (0.5 + 0.5 * sin(TAU * 2.0 * k))
 
 
+## Dönermann identity on top of the boss riff: saz (plucked lute) in E Hijaz (E F G# A B C D – the
+## phrygian riff plus the major third) and darbuka in maqsum (D T . T D . T .). Bars on F/G/F# roots get
+## a root/fifth saz drone instead, so nothing clashes. Escalation per phase:
+##   P1 saz call on bars 0+4 only, soft doums     P2 call+answer (bars 0,1,4,5), full maqsum
+##   P3 every E bar, tremolo on long notes, tek fills   P4 + 16th tremolo everywhere, double-time fills
+func _doener_layer(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, phase: int, roots: Array, tr: int) -> void:
+	var call := [64, 65, 68, 65, 64, 0, 71, 69]
+	var answer := [68, 69, 71, 72, 71, 69, 68, 65]
+	var g_saz: float = [0.0, 0.22, 0.24, 0.26, 0.26][phase]
+	for bar in 8:
+		var bar_off: int = bar * 16 * STEP
+		var root: int = roots[bar]
+		var e_bar: bool = root == 40
+		var play := false
+		if phase == 1:
+			play = bar == 0 or bar == 4
+		elif phase == 2:
+			play = bar in [0, 1, 4, 5]
+		else:
+			play = e_bar
+		if play and e_bar:
+			var mel: Array = call if bar % 2 == 0 else answer
+			for e in 8:
+				var nt: int = mel[e]
+				if nt == 0:
+					continue
+				var hz := Synth.midi_hz(nt + tr)
+				var trem: bool = phase >= 4 or (phase >= 3 and (e == 7 or mel[mini(e + 1, 7)] == 0))
+				if trem:
+					for k in 2:
+						Synth.mix_wrap(out, _saz(hz, STEP + 400, rng), bar_off + (e * 2 + k) * STEP, g_saz * (1.0 if k == 0 else 0.7))
+				else:
+					Synth.mix_wrap(out, _saz(hz, STEP * 2 + 600, rng), bar_off + e * 2 * STEP, g_saz)
+		elif phase >= 2 and not e_bar:
+			# drone: root + fifth on the "and"s, keeps the colour without fighting the riff
+			for e in [1, 3, 5, 7]:
+				var dn: int = root + 24 + (7 if e == 3 or e == 7 else 0) + tr
+				Synth.mix_wrap(out, _saz(Synth.midi_hz(dn), STEP * 2, rng), bar_off + e * 2 * STEP, g_saz * 0.6)
+		# darbuka maqsum on the 16th grid: D=0, T=2, T=6, D=8, T=12 (+ fills)
+		for s in 16:
+			var at: int = bar_off + s * STEP
+			if s == 0 or s == 8:
+				Synth.mix_wrap(out, _darbuka(rng, true), at, 0.3 if phase == 1 else 0.4)
+			elif phase >= 2 and (s == 2 or s == 6 or s == 12):
+				Synth.mix_wrap(out, _darbuka(rng, false), at, 0.22)
+			elif phase >= 3 and bar % 2 == 1 and s >= 13:
+				Synth.mix_wrap(out, _darbuka(rng, false), at, 0.15)
+			elif phase >= 4 and s % 2 == 1:
+				Synth.mix_wrap(out, _darbuka(rng, false), at, 0.08)
+
+
+## Saz: Karplus-Strong pluck with a bright metallic attack and a little string buzz.
+func _saz(freq: float, samples: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	b.resize(samples)
+	var period: int = maxi(2, int(round(Synth.RATE / freq)))
+	var ring := PackedFloat32Array()
+	ring.resize(period)
+	for i in period:
+		ring[i] = rng.randf_range(-1.0, 1.0) * (0.6 + 0.4 * sin(PI * float(i) / period))
+	var idx := 0
+	var prev := 0.0
+	for i in samples:
+		var x: float = ring[idx]
+		var nxt: float = ring[(idx + 1) % period]
+		ring[idx] = (x * 0.62 + nxt * 0.38) * 0.9965
+		idx = (idx + 1) % period
+		var y := x - 0.55 * prev   # pre-emphasis: brighter, plectrum-like
+		prev = x
+		y = y + 0.18 * absf(y) * y   # mild buzz (asymmetric)
+		b[i] = y * 0.5 * clampf(float(samples - i) / 300.0, 0.0, 1.0)
+	return b
+
+
+## Darbuka: doum = deep pitched centre hit, tek = bright rim click.
+func _darbuka(rng: RandomNumberGenerator, doum: bool) -> PackedFloat32Array:
+	if doum:
+		var b := Synth.sweep(0.22, 150.0, 85.0, 0, 0.001, 0.09)
+		Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.015, 0.6, rng), 900.0, 700.0, 400.0), 0, 0.25)
+		return b
+	var t := Synth.resonate(Synth.noise(0.05, 0.0003, 0.018, 1.0, rng), 3200.0, 2800.0, 900.0)
+	Synth.mix_into(t, Synth.sweep(0.03, 620.0, 540.0, 0, 0.0005, 0.01), 0, 0.3)
+	return t
+
+
 ## Taiko: pitched membrane thump + skin noise; `hi` > 1 = smaller drum.
 func _taiko(rng: RandomNumberGenerator, hi: float) -> PackedFloat32Array:
 	var b := Synth.sweep(0.45 / hi, 120.0 * hi, 52.0 * hi, 0, 0.001, 0.16 / hi)
@@ -3279,43 +3606,117 @@ func _suck_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 ## Arena ambience: breathing wind, a slowly beating cafeteria-fridge hum, distant echoed
 ## hiccups and bubbles. Everything wraps around, so the loop is seamless.
 func _ambient_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	## Kueche: Dunstabzug (fan rush + blade hum), Brutzeln aus Pfannen (swelling sizzle + crackle), Geschirr
+	## (plate clinks, cutlery rattles, one stack clatter), plus the distant hiccups + bubbles of the old bed.
+	## All LFOs whole cycles per loop, one-shots mix_wrap -> seamless (loop_mode 2).
 	var R := Synth.RATE
 	var n := out.size()
 	var loop_s := float(n) / R
-	# wind: noise through a one-pole lowpass whose cutoff breathes with whole-loop LFOs
+	# Dunstabzug: steady low rush (two one-pole lowpasses) + blade-pass hum 96/192 Hz + faint motor whine
 	var lp := 0.0
 	var lp2 := 0.0
-	for i in n:
-		var ph := float(i) / n
-		var c := 0.02 + 0.03 * (0.5 + 0.5 * sin(TAU * 2.0 * ph)) + 0.015 * (0.5 + 0.5 * sin(TAU * 5.0 * ph + 1.3))
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * c
-		lp2 += (lp - lp2) * c
-		out[i] += lp2 * 2.2 * (0.6 + 0.4 * sin(TAU * 3.0 * ph + 0.7))
-	# hum: 55 Hz + harmonics, slow beating (integer cycles per loop -> seamless)
-	var cycles := roundf(55.0 * loop_s)
-	var f := cycles / loop_s
+	var lp3 := 0.0
+	var fb := roundf(96.0 * loop_s) / loop_s
+	var fwh := roundf(1180.0 * loop_s) / loop_s
 	for i in n:
 		var ph := float(i) / n
 		var t := float(i) / R
-		var beat := 0.75 + 0.25 * sin(TAU * 4.0 * ph)
-		out[i] += (sin(TAU * f * t) * 0.5 + sin(TAU * 2.0 * f * t) * 0.25 + sin(TAU * 3.0 * f * t + 0.5) * 0.08) * 0.05 * beat
-	# distant hiccups: muffled, with two quiet echoes
-	for k in 5:
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.07
+		lp2 += (lp - lp2) * 0.12
+		lp3 += (lp2 - lp3) * 0.02   # ~70 Hz highpass: no sub rumble in the bed
+		var sw := 0.9 + 0.1 * sin(TAU * 3.0 * ph + 0.4)
+		out[i] += (lp2 - lp3) * 1.8 * sw
+		out[i] += (sin(TAU * fb * t) * 0.022 + sin(TAU * 2.0 * fb * t) * 0.014 + sin(TAU * fwh * t) * 0.0025) * sw
+	# Brutzeln: highpassed hiss swelling twice per loop (pans being stirred) + crackle grains + fat spits
+	var prev := 0.0
+	var hl := 0.0
+	for i in n:
+		var ph := float(i) / n
+		var w := rng.randf_range(-1.0, 1.0)
+		var hp := w - prev
+		prev = w
+		hl += (hp - hl) * 0.45
+		out[i] += hl * 0.07 * (0.55 + 0.45 * pow(0.5 + 0.5 * sin(TAU * 2.0 * ph + 1.1), 2.0))
+	for c in 180:
+		var ph := rng.randf()
+		var g := 0.5 + 0.5 * pow(0.5 + 0.5 * sin(TAU * 2.0 * ph + 1.1), 2.0)
+		Synth.mix_wrap(out, Synth.noise(0.005, 0.0002, 0.0012, 1.0, rng), int(ph * n), rng.randf_range(0.05, 0.16) * g)
+	for sp in 8:
+		Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.04, 0.001, 0.012, 1.0, rng), 2800.0, 1700.0, 1500.0), rng.randi_range(0, n - 1), 0.12)
+	# Geschirr: ceramic clinks (inharmonic pair), cutlery rattles, one stack clatter - all a bit away (soft)
+	for k in 6:
+		Synth.mix_wrap(out, _plate_clink(rng), int(rng.randf_range(0.0, loop_s) * R), rng.randf_range(0.05, 0.09))
+	for k in 3:
+		var at := int(rng.randf_range(0.0, loop_s) * R)
+		for q in rng.randi_range(3, 5):
+			Synth.mix_wrap(out, _tink(rng, q % 2 == 0), at + int(q * rng.randf_range(0.03, 0.07) * R), 0.03)
+	var st_at := int(rng.randf_range(0.0, loop_s) * R)
+	for q in 8:
+		Synth.mix_wrap(out, _plate_clink(rng), st_at + int(q * rng.randf_range(0.025, 0.05) * R), 0.07 * (1.0 - q / 10.0))
+	# distant hiccups: muffled, with two quiet echoes (the game's signature, kept from the old bed)
+	for k in 4:
 		var at := int(rng.randf_range(0.0, loop_s) * R)
 		var fh := rng.randf_range(350.0, 650.0)
 		var hic := Synth.sweep(0.09, fh, fh * rng.randf_range(1.8, 2.6), 1, 0.003, 0.035, 0.3)
 		hic = Synth.resonate(hic, 900.0, 900.0, 600.0)
 		Synth.normalize(hic, 1.0)
-		var g := rng.randf_range(0.12, 0.2)
+		var g := rng.randf_range(0.1, 0.16)
 		Synth.mix_wrap(out, hic, at, g)
 		Synth.mix_wrap(out, hic, at + int(0.23 * R), g * 0.35)
 		Synth.mix_wrap(out, hic, at + int(0.47 * R), g * 0.12)
-	# bubbles (blubb)
-	for k in 7:
+	# bubbles (blubb) from the stock pots
+	for k in 5:
 		var at := int(rng.randf_range(0.0, loop_s) * R)
 		for q in rng.randi_range(2, 4):
-			var fb := rng.randf_range(250.0, 500.0)
-			Synth.mix_wrap(out, Synth.sweep(0.06, fb, fb * 2.2, 0, 0.003, 0.02), at + int(q * rng.randf_range(0.05, 0.1) * R), 0.12)
+			var fbb := rng.randf_range(250.0, 500.0)
+			Synth.mix_wrap(out, Synth.sweep(0.06, fbb, fbb * 2.2, 0, 0.003, 0.02), at + int(q * rng.randf_range(0.05, 0.1) * R), 0.1)
+
+
+## Loop seam: filtered-noise state does not wrap -> a small step at the loop point (click). Spread the
+## mismatch (predicted next sample vs. the loop start) as a 30 ms ramp over the loop's tail.
+func _seam_fix(out: PackedFloat32Array) -> void:
+	var n := out.size()
+	var k := mini(int(0.03 * Synth.RATE), n / 4)
+	if n < 4 or k < 2:
+		return
+	var want_last := out[0] - (out[1] - out[0])
+	var d := want_last - out[n - 1]
+	for j in k:
+		var x := float(j + 1) / k
+		out[n - k + j] += d * x * x * (3.0 - 2.0 * x)
+
+
+## Ceramic plate clink: two inharmonic partials, short, slightly dull (distance).
+func _plate_clink(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.18)
+	var f := rng.randf_range(2100.0, 3300.0)
+	var r2 := rng.randf_range(1.38, 1.62)
+	for i in b.size():
+		var t := float(i) / R
+		b[i] = (sin(TAU * f * t) + 0.5 * sin(TAU * f * r2 * t) + 0.25 * sin(TAU * f * 2.71 * t)) * exp(-t / 0.035) * minf(t / 0.0004, 1.0)
+	Synth.mix_into(b, Synth.noise(0.01, 0.0002, 0.003, 1.0, rng), 0, 0.3)
+	return b
+
+
+## Distant charcoal grill fire: low breathing roar + sparse lowpassed pops/crackles (night market).
+func _fire_far(out: PackedFloat32Array, rng: RandomNumberGenerator, gain: float) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var lp := 0.0
+	var lp2 := 0.0
+	var lp3 := 0.0
+	for i in n:
+		var ph := float(i) / n
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.025
+		lp2 += (lp - lp2) * 0.05
+		lp3 += (lp2 - lp3) * 0.008
+		out[i] += (lp2 - lp3) * 3.5 * gain * (0.7 + 0.3 * sin(TAU * 3.0 * ph + 2.0)) * (0.85 + 0.15 * sin(TAU * 7.0 * ph))
+	for c in 140:
+		var pop := Synth.resonate(Synth.noise(0.012, 0.0003, 0.004, 1.0, rng), rng.randf_range(700.0, 1600.0), 900.0, 700.0)
+		Synth.mix_wrap(out, pop, rng.randi_range(0, n - 1), rng.randf_range(0.15, 0.5) * gain)
+	for c in 5:   # bigger log snaps
+		Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.05, 0.0005, 0.02, 1.0, rng), 1100.0, 600.0, 900.0), rng.randi_range(0, n - 1), 0.6 * gain)
 
 
 ## Overheat steam loop: hissing (high-passed noise) with puffs pulsing ~4 Hz.
@@ -4214,6 +4615,36 @@ func _song_mb(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, ki
 				Synth.mix_wrap(out, Synth.resonate(Synth.noise(float(STEP * 16) / Synth.RATE, 0.3, 0.5, 1.0, rng), 2200.0, 4200.0, 1500.0), bar_off, 0.05)
 				if bar % 4 == 0:
 					Synth.mix_wrap(out, _bell(Synth.midi_hz(r + 12), 1.2, 0.6), bar_off, 0.1)
+			"i1":   # W11 GLITZERFROST: glass-harmonica chord swells + sleigh-bell 8ths (offbeats)
+				if bar % 2 == 0:
+					for nt in [r + 24, r + 24 + third, r + 31]:
+						Synth.mix_wrap(out, _glass(Synth.midi_hz(nt), Synth.midi_hz(nt), float(STEP * 32) / Synth.RATE, 0.6, 1.0), bar_off, 0.07)
+				for s in [2, 6, 10, 14]:
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.09, 0.002, 0.05, 1.0, rng), 7200.0, 6400.0, 1800.0), bar_off + s * STEP, 0.12 if s == 6 or s == 14 else 0.08)
+				Synth.mix_wrap(out, _celesta(Synth.midi_hz(r + 43), 0.6), bar_off + 12 * STEP, 0.06)
+			"i2":   # W12 EISKRISTALL: 16th pizzicato ostinato (triangle plucks) + snow crunch on 2 and 4
+				var piz := [0, 7, 12, 7, third + 12, 7, 12, 19, 0, 7, 12, 7, third + 12, 12, 19, 24]
+				for s in 16:
+					Synth.mix_wrap(out, _chip_note(Synth.midi_hz(r + 12 + piz[s]), STEP - 250, 2, 0.5, false), bar_off + s * STEP, 0.14 if s % 4 == 0 else 0.09)
+				for s in [4, 12]:
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.07, 0.001, 0.04, 1.0, rng), 1600.0, 1100.0, 900.0), bar_off + s * STEP, 0.16)
+			"i3":   # W13 SCHNEESTURM: "aah" choir pad, wind swell every 2 bars, low tom fill into bars 4 + 8
+				Synth.mix_wrap(out, _choir([r + 12, r + 12 + third, r + 19], STEP * 16 + STEP), bar_off, 0.5)
+				if bar % 2 == 0:
+					Synth.mix_wrap(out, Synth.resonate(Synth.noise(float(STEP * 32) / Synth.RATE, 0.9, 0.4, 1.0, rng), 500.0, 2400.0, 700.0), bar_off, 0.3)
+				if bar == 3 or bar == 7:
+					for k in 6:
+						Synth.mix_wrap(out, Synth.sweep(0.22, 140.0 - 8.0 * k, 70.0, 0, 0.002, 0.08), bar_off + (10 + k) * STEP, 0.08 + 0.012 * k)
+			"wv":   # W14 -> W15 WAL-VORLAUF: deep water drone, whale call glide, sonar pings, slow heartbeat
+				Synth.mix_wrap(out, _soft_pad([float(r - 12), float(r - 5)], STEP * 16 + STEP, 0.9, 0.9), bar_off, 0.16)
+				Synth.mix_wrap(out, Synth.sweep(0.12, 1250.0, 1180.0, 0, 0.002, 0.08), bar_off, 0.08)
+				Synth.mix_wrap(out, Synth.sweep(0.12, 1250.0, 1180.0, 0, 0.002, 0.08), bar_off + 3 * STEP, 0.03)   # echo
+				Synth.mix_wrap(out, Synth.sweep(0.3, 70.0, 48.0, 0, 0.004, 0.12), bar_off, 0.12)
+				Synth.mix_wrap(out, Synth.sweep(0.25, 64.0, 46.0, 0, 0.004, 0.1), bar_off + 3 * STEP, 0.08)
+				if bar % 4 == 1:
+					Synth.mix_wrap(out, _glass(Synth.midi_hz(r + 7), Synth.midi_hz(r + 15), float(STEP * 12) / Synth.RATE, 0.5, 0.6), bar_off + 4 * STEP, 0.09)
+				elif bar % 4 == 3:
+					Synth.mix_wrap(out, _glass(Synth.midi_hz(r + 15), Synth.midi_hz(r + 3), float(STEP * 12) / Synth.RATE, 0.4, 0.8), bar_off + 4 * STEP, 0.08)
 			"ek":
 				var tones := [r + 36, r + 36 + third, r + 43, r + 48]
 				var arp := [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 2]
@@ -4224,6 +4655,29 @@ func _song_mb(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, ki
 					var at: int = bar_off + int(h[0]) * STEP
 					Synth.mix_wrap(out, Synth.sweep(0.3, 105.0, 52.0, 0, 0.006, 0.11), at, float(h[1]))
 					Synth.mix_wrap(out, Synth.resonate(Synth.noise(0.08, 0.001, 0.025, 0.8, rng), 300.0, 180.0, 250.0), at, float(h[1]) * 0.6)
+
+
+## "aah" choir pad: detuned saws through two vowel formants (~700 / 1150 Hz), slow attack/release.
+func _choir(notes: Array, samples: int) -> PackedFloat32Array:
+	var raw := PackedFloat32Array()
+	raw.resize(samples)
+	for nt in notes:
+		for dt in [-0.08, 0.0, 0.09]:
+			var f := Synth.midi_hz(float(nt) + dt)
+			var ph := float(nt % 7) / 7.0
+			for i in samples:
+				ph = fmod(ph + f / Synth.RATE, 1.0)
+				raw[i] += (2.0 * ph - 1.0) * 0.1
+	var a := Synth.resonate(raw, 700.0, 700.0, 220.0)
+	var b2 := Synth.resonate(raw, 1150.0, 1150.0, 260.0)
+	var out := PackedFloat32Array()
+	out.resize(samples)
+	var att := 0.25 * samples
+	var rel := 0.3 * samples
+	for i in samples:
+		var e := minf(float(i) / att, 1.0) * minf(float(samples - i) / rel, 1.0)
+		out[i] = (a[i] + 0.6 * b2[i]) * e
+	return out
 
 
 ## ---- game-over / stats screen loop ---------------------------------------------------------------
@@ -5189,12 +5643,16 @@ func _gen_jump(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 
 
 ## land: v0 leicht (Tapp + Staub), v1 mittel (Plumps + Knie-Federn), v2 schwer (dumpfer Wumms + Staubwolke + Klapper).
-func _gen_land(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+## v0-2 light/medium/heavy, v3-5 alternates (other body pitch + scuff colour) so repeated landings rotate.
+func _gen_land(rng: RandomNumberGenerator, v_in: int) -> PackedFloat32Array:
 	var R := Synth.RATE
+	var v: int = v_in % 3
+	var alt: int = v_in / 3
 	var b := Synth.buf(0.35 + 0.15 * v)
-	var low: float = [150.0, 110.0, 75.0][v]
+	var low: float = [150.0, 110.0, 75.0][v] * (0.88 if alt == 1 else 1.0)
 	Synth.mix_into(b, Synth.sweep(0.08 + 0.05 * v, low * 1.6, low, 0, 0.001, 0.035 + 0.03 * v), 0, 0.5 + 0.2 * v)
-	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.012, 0.8, rng), 900.0, 600.0, 700.0), 0, 0.55)
+	var sc: float = 1150.0 if alt == 1 else 900.0
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.0005, 0.012, 0.8, rng), sc, sc * 2.0 / 3.0, 700.0), 0, 0.55)
 	Synth.mix_into(b, Synth.noise(0.2 + 0.12 * v, 0.01, 0.06 + 0.04 * v, 0.25, rng), int(0.01 * R), 0.25 + 0.1 * v)
 	if v >= 1:
 		Synth.mix_into(b, Synth.sweep(0.1, 300.0, 520.0, 2, 0.005, 0.04), int(0.07 * R), 0.12)   # knee spring
@@ -5204,32 +5662,73 @@ func _gen_land(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	return Synth.fade_tail(b, 0.05)
 
 
-## chili_pickup (aufheben, nicht essen): Knusper-Knack + Flammen-Fwump + feurige Dur-Pluck-Kaskade hoch (warm, Saege).
+## chili_pickup (aufheben, nicht essen): WARM + AUFSTEIGEND + DUR. Kleiner Knack, warmer Koerperton (Grundton
+## eine Oktave tiefer, Dreieck), Dur-Arpeggio 1-3-5-8 hoch aus gefilterten Saege-Plucks (mittig, keine Glasspitzen).
+## Kontrast zu water_pickup: tiefer Schwerpunkt (~1 kHz), Kontur hoch, Rhythmus 4 gleichmaessige 16tel.
 func _gen_chili_pickup(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
 	var b := Synth.buf(0.45)
-	var root: int = 72 + [0, 2, -1][v % 3]
-	Synth.mix_into(b, Synth.resonate(Synth.noise(0.03, 0.0005, 0.01, 1.0, rng), 3000.0, 2200.0, 1500.0), 0, 0.5)
-	Synth.mix_into(b, Synth.resonate(Synth.noise(0.25, 0.01, 0.08, 0.6, rng), 500.0, 2400.0, 1200.0), int(0.01 * R), 0.45)
+	var root: int = 62 + [0, 2, -2][v % 3]
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.025, 0.0005, 0.008, 0.7, rng), 1800.0, 1400.0, 900.0), 0, 0.15)   # knack
+	var body := Synth.sweep(0.2, Synth.midi_hz(root - 12), Synth.midi_hz(root - 12) * 1.03, 2, 0.01, 0.07)
+	Synth.mix_into(b, body, int(0.01 * R), 0.16)
 	var notes := [0, 4, 7, 12]
 	for i in notes.size():
 		var f := Synth.midi_hz(root + notes[i])
-		Synth.mix_into(b, Synth.sweep(0.14, f, f, 3, 0.002, 0.05), int((0.02 + 0.045 * i) * R), 0.22)
-		Synth.mix_into(b, Synth.sweep(0.14, f * 2.0, f * 2.0, 0, 0.002, 0.04), int((0.02 + 0.045 * i) * R), 0.12)
+		var at := int((0.02 + 0.055 * i) * R)
+		Synth.mix_into(b, Synth.sweep(0.16, f, f, 2, 0.003, 0.07), at, 0.4 + 0.05 * i)   # warm triangle pluck
+		Synth.mix_into(b, Synth.sweep(0.12, f * 2.0, f * 2.0, 0, 0.003, 0.04), at, 0.1)
 	return Synth.fade_tail(b, 0.04)
 
 
-## water_pickup: Flaschen-Schwapp + zwei Glas-Bloops (aufwaerts) + Tropfen-Plink oben – kuehl, sinusig.
+## water_pickup: KUEHL + GLASIG + ABSTEIGENDER TROPFEN. Hoher Glas-Ping, zwei fallende Sinus-Tropfen (Quarte
+## abwaerts, keine Terz -> neutral/kuehl), am Ende ein tiefer Blubb. Schwerpunkt hoch (~2-3 kHz), Kontur runter,
+## Rhythmus: Ping - Tropf - Tropf (lang-kurz-kurz).
 func _gen_water_pickup(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 	var R := Synth.RATE
-	var b := Synth.buf(0.45)
-	var f0: float = 520.0 * pow(2.0, [0, 2, -2][v % 3] / 12.0)
-	Synth.mix_into(b, Synth.resonate(Synth.noise(0.12, 0.01, 0.04, 0.4, rng), 700.0, 1100.0, 400.0), 0, 0.35)
-	Synth.mix_into(b, Synth.sweep(0.07, f0, f0 * 2.0, 0, 0.002, 0.03), int(0.02 * R), 0.5)
-	Synth.mix_into(b, Synth.sweep(0.08, f0 * 1.5, f0 * 3.0, 0, 0.002, 0.035), int(0.1 * R), 0.45)
-	Synth.mix_into(b, _bell(f0 * 4.0, 0.25, 0.08), int(0.17 * R), 0.25)
-	for k in 3:
-		Synth.mix_into(b, _bubble(rng, 900.0, 1600.0), int((0.05 + 0.06 * k) * R), 0.12)
+	var b := Synth.buf(0.48)
+	var f0: float = 2093.0 * pow(2.0, [0, 2, -2][v % 3] / 12.0)
+	Synth.mix_into(b, _bell(f0, 0.3, 0.09), 0, 0.4)
+	Synth.mix_into(b, _bell(f0 * 1.5, 0.2, 0.05), 0, 0.12)
+	Synth.mix_into(b, Synth.sweep(0.09, f0 * 0.84, f0 * 0.5, 0, 0.002, 0.035), int(0.13 * R), 0.45)
+	Synth.mix_into(b, Synth.sweep(0.09, f0 * 0.63, f0 * 0.38, 0, 0.002, 0.035), int(0.22 * R), 0.4)
+	Synth.mix_into(b, Synth.sweep(0.1, 520.0, 240.0, 0, 0.003, 0.04), int(0.31 * R), 0.14)   # blubb
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.04, 0.001, 0.012, 1.0, rng), 5200.0, 4000.0, 1500.0), int(0.13 * R), 0.08)   # spritz
+	return Synth.fade_tail(b, 0.04)
+
+
+## drop_ping (Drop erscheint, 3D): v0/1 Chili (warmes Dur-Quint-Blip hoch), v2/3 Wasser (Glas-Tropfen runter),
+## v4/5 sonst (Gurke/Doener/Powerups: weiches Doppel-Glockerl). Kurz + leise, Sfx hebt die Tonhoehe je Ebene.
+func _gen_drop_ping(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.3)
+	var k := v % 2
+	match v / 2:
+		0:
+			var f := Synth.midi_hz(67 + 2 * k)
+			Synth.mix_into(b, Synth.resonate(Synth.sweep(0.1, f, f, 2, 0.003, 0.04), f * 2.5, f * 1.5, f * 1.5), 0, 0.5)
+			Synth.mix_into(b, Synth.sweep(0.14, f * 1.5, f * 1.5, 3, 0.003, 0.06), int(0.06 * R), 0.45)
+		1:
+			var f := 1760.0 * pow(2.0, (2 * k) / 12.0)
+			Synth.mix_into(b, _bell(f, 0.2, 0.06), 0, 0.5)
+			Synth.mix_into(b, Synth.sweep(0.08, f * 0.6, f * 0.32, 0, 0.002, 0.03), int(0.07 * R), 0.4)
+		_:
+			var f := Synth.midi_hz(79 + 2 * k)
+			Synth.mix_into(b, _bell(f, 0.2, 0.07), 0, 0.35)
+			Synth.mix_into(b, _bell(f * 1.335, 0.2, 0.07), int(0.07 * R), 0.3)
+	return Synth.fade_tail(b, 0.03)
+
+
+## heartbeat (Low-HP, pro Spieler): lub-dub. Body 70-110 Hz (ueber dem Sub der Musik/Gefahr-Stem) + kurzer
+## gedaempfter Haut-Klick fuer kleine Lautsprecher. v = leicht andere Koerper (no-repeat).
+func _gen_heartbeat(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.4)
+	var f: float = [95.0, 102.0, 90.0][v % 3]
+	Synth.mix_into(b, Synth.sweep(0.12, f * 1.2, f * 0.8, 0, 0.004, 0.045), 0, 0.9)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.001, 0.006, 0.5, rng), 700.0, 500.0, 400.0), 0, 0.25)
+	Synth.mix_into(b, Synth.sweep(0.12, f * 1.35, f * 0.95, 0, 0.004, 0.04), int(0.16 * R), 0.6)
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.02, 0.001, 0.006, 0.5, rng), 800.0, 600.0, 400.0), int(0.16 * R), 0.15)
 	return Synth.fade_tail(b, 0.04)
 
 

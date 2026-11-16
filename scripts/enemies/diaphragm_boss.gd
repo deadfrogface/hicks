@@ -169,9 +169,12 @@ func think(delta: float) -> Vector3:
 				call_al("Inputs", "rumble_event_all", ["boss_stomp"])
 				call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "GRAAAH!", Color(0.7, 1, 0.4)])
 				sfx("explode")
+				var slam_hit: Array = []
 				for pl in alive_players():
-					if to_player(pl).length() < radius + 1.5:
+					if to_player(pl).length() < radius + 1.5 and absf(pl.global_position.y - global_position.y) < 1.6:
 						hurt_player(pl, (1.5) * dmg_mult, self)
+						slam_hit.append(pl)
+				if level >= 2: _deck_stoss(slam_hit)
 				_clear_mark()
 				_spawn_ring()
 				if boss_phase >= 3: _spawn_ring_delayed(0.25)
@@ -215,18 +218,20 @@ func _quake(delta: float) -> void:
 	call_al("Inputs", "rumble_event_all", ["boss_stomp", 0.6])
 	call_al("Fx", "pop_text", [global_position + Vector3.UP * 7.0, "BEBEN!", Color(1, 0.8, 0.3)])
 	var targets := alive_players()
-	var n := (1 if targets.size() <= 1 else 1) + targets.size()
+	var n := targets.size() + (1 if targets.size() <= 2 else 0)   # 3-4P: ein Tablett pro Spieler, kein Extra
 	for i in n:
 		var tr := Tray.new()
 		var c: Vector3
+		var ty := 0.0
 		if targets.size() > 0 and i < targets.size():
 			var tp: Node3D = targets[i % targets.size()]
+			ty = tp.global_position.y
 			c = tp.global_position + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
 		else:
 			c = Vector3(randf_range(arena.position.x, arena.end.x), 0, randf_range(arena.position.y, arena.end.y))
 		c.x = clampf(c.x, arena.position.x + 1, arena.end.x - 1)
 		c.z = clampf(c.z, arena.position.y + 1, arena.end.y - 1)
-		c.y = ground_at(c)
+		c.y = ground_at(Vector3(c.x, ty + 0.3, c.z), true)   # Ebene des Ziels (unter Bruecke = Boden, Etage 2 = oben)
 		tr.fall_time = randf_range(0.9, 1.4)
 		tr.damage *= dmg_mult
 		get_parent().add_child(tr)
@@ -304,6 +309,11 @@ func _lock_slam_target() -> void:
 	slam_to.z = clampf(slam_to.z, a.position.y, a.end.y)
 	call_al("Fx", "ring", [slam_to + Vector3.UP * 0.1, Color(1, 0.2, 0.3), radius + 1.5])
 	_make_mark()
+	# Ziel auf anderer Ebene (Etage/Bruecke): Lichtsaeule + "!!" ueber dem Ziel, 0,25 s laengere Ansage
+	if absf(slam_to.y - global_position.y) > 1.0:
+		_add_beam()
+		call_al("Fx", "pop_text", [slam_to + Vector3.UP * 3.0, "!! HICKS !!", Color(1, 0.3, 0.3)])
+		ptimer += 0.25
 
 ## Slam-Telegraph: rote Scheibe am Zielpunkt, fuellt sich bis zur Landung, blinkt schneller.
 ## Hook (optional): Fx.build_boss_target(r) -> Node3D, Fx.animate_boss_target(m, k 0..1)
@@ -329,6 +339,31 @@ func _make_mark() -> void:
 	add_child(_mark)
 	_mark.global_position = Vector3(slam_to.x, slam_to.y + 0.04, slam_to.z)
 
+## Rote Lichtsaeule am Slam-Ziel (Kind der Marke, verschwindet mit ihr). Hook optional: Fx.build_boss_beam(h) -> Node3D
+func _add_beam() -> void:
+	if _mark == null or not is_instance_valid(_mark): return
+	var h := 7.0
+	var f := al("Fx")
+	if f and f.has_method("build_boss_beam"):
+		var v = f.build_boss_beam(h)
+		if v is Node3D:
+			v.name = "Beam"
+			_mark.add_child(v)
+			return
+	var mi := MeshInstance3D.new()
+	mi.name = "Beam"
+	var cm := CylinderMesh.new(); cm.top_radius = 0.05; cm.bottom_radius = 0.45; cm.height = h; cm.radial_segments = 12
+	if not FxModels._HL: mi.mesh = cm
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(1, 0.25, 0.3, 0.35)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position.y = h * 0.5
+	_mark.add_child(mi)
+
 func _update_mark() -> void:
 	if _mark == null or not is_instance_valid(_mark): return
 	var k := 0.0
@@ -339,6 +374,8 @@ func _update_mark() -> void:
 		return
 	var sc := 0.25 + 0.75 * k
 	_mark.scale = Vector3(sc, 1.0, sc)
+	var beam := _mark.get_node_or_null("Beam")
+	if beam: beam.scale = Vector3(1.0 / sc, 1.0, 1.0 / sc) * (1.0 + 0.25 * sin(t * 14.0))
 	if _mark_mat: _mark_mat.albedo_color.a = 0.2 + 0.4 * absf(sin(t * (6.0 + 18.0 * k)))
 	fx_anim_on(_mark, k)
 
@@ -371,6 +408,46 @@ func _start_phase(ph: int) -> void:
 			if spawner and spawner.has_method("spawn_minions"):
 				spawner.spawn_minions(global_position, 2 + level)
 
+## Deck-Stoss (Boss-Wellen ab W10): jeder Slam erschuettert die Tuerme. Spieler oben auf einem Turmdeck
+## (Core: game.platforms tower=true) bekommen 0,6 s Vorwarnung (Fx.ring auf Deckhoehe), wer dann noch
+## oben steht, kriegt Schaden wie ein Ring-Treffer. Turm-Camping ist nicht sicher.
+const DECK_WARN := 0.6
+func _deck_stoss(skip: Array) -> void:
+	var g := get_tree().get_first_node_in_group("game")
+	if g == null or not ("platforms" in g): return
+	for pl in g.platforms:
+		if not pl.get("tower", false) or not is_instance_valid(pl.get("node")): continue
+		var rect: Rect2 = pl.rect
+		var top: float = pl.top
+		var any := false
+		for p in alive_players():
+			if p in skip: continue
+			if _on_deck(p, rect, top): any = true
+		if not any: continue
+		var c := rect.get_center()
+		var at := Vector3(c.x, top + 0.08, c.y)
+		var rr := rect.size.length() * 0.5
+		call_al("Fx", "ring", [at, Color(1, 0.25, 0.3), rr])
+		call_al("Fx", "pop_text", [at + Vector3.UP * 2.5, "BEBEN!", Color(1, 0.4, 0.3)])
+		get_tree().create_timer(DECK_WARN * 0.5).timeout.connect(_deck_ring.bind(at, rr))
+		get_tree().create_timer(DECK_WARN).timeout.connect(_deck_hit.bind(rect, top, skip.map(func(s): return s.get_instance_id())))
+
+static func _on_deck(p: Node3D, rect: Rect2, top: float) -> bool:
+	return rect.grow(0.3).has_point(Vector2(p.global_position.x, p.global_position.z)) and absf(p.global_position.y - top) < 1.0
+
+func _deck_ring(at: Vector3, rr: float) -> void:
+	if not dead: call_al("Fx", "ring", [at, Color(1, 0.25, 0.3), rr])
+
+func _deck_hit(rect: Rect2, top: float, skip_ids: Array) -> void:
+	if dead or not is_inside_tree(): return
+	var c := rect.get_center()
+	call_al("Fx", "burst", [Vector3(c.x, top + 0.3, c.y), Color(1, 0.5, 0.6), 16])
+	fx_shake(4.0)
+	for p in alive_players():
+		var id: int = p.get_instance_id()
+		if id in skip_ids or not _on_deck(p, rect, top): continue
+		hurt_player(p, (0.7) * dmg_mult, self)
+
 func _spawn_ring() -> void:
 	pulse = 1.0
 	sfx("hicks")
@@ -392,6 +469,7 @@ func _spawn_ring() -> void:
 	rings.append([radius, {}, mi])
 
 func _update_rings(delta: float) -> void:
+	rings = rings.filter(func(r): return is_instance_valid(r[2]))
 	for r in rings:
 		r[0] += 10.0 * delta
 		var mi: MeshInstance3D = r[2]

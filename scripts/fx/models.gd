@@ -11,6 +11,7 @@ const OL_CHAR := 0.035    # Spieler, Gegner, Minibosse
 const OL_PICK := 0.03     # Pickups, Geschosse, Kleinkram
 const OL_PROP := 0.035    # Arena-Props, Deckung, Buden
 const OL_BOSS := 0.055    # Bosse (Mesh-Skalierung > 2)
+const TIER2 := Color(0.32, 0.92, 1.0)  # Ebene-2-Marker, themenunabhaengig lesbar
 
 static func mat(c: Color, rough := 0.6, emit := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -66,7 +67,7 @@ static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
 		_collect_static(ch, Transform3D.IDENTITY, skip, items)
 	for it: Array in items:
 		var mi: MeshInstance3D = it[0]
-		# Outline (next_pass) bleibt erhalten -> auch schon umrandete Deko laesst sich mergen
+		# Outline (next_pass) bleibt erhalten -> auch schon umrandete Deko laesst sich mergen (aus v1.3.0-perf-Branch)
 		var np: Material = (mi.material_override as BaseMaterial3D).next_pass
 		var k := _mat_key(mi.material_override) + "|np%d" % (np.get_instance_id() if np else 0)
 		if not groups.has(k):
@@ -162,7 +163,42 @@ static func merge_tree(root: Node3D) -> Node3D:
 
 ## Toon-Outline (Inverted Hull) fuer alle opaken Meshes eines Modells
 static var _outline_mats := {}
-static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := false) -> Node3D:
+## 4P-Perf: Scenery-Outlines (Props, Plattformen, Rampen, Treppen, Bruecken, Arena-Deko, Marker) ab 3 Views aus.
+## Registry: [WeakRef(Basis-Material), Outline-Material]; Fx._perf_tick schaltet per set_scenery_outlines.
+static var _scen: Array = []
+static var _scen_lite := false
+
+static func set_scenery_outlines(lite: bool) -> void:
+	if lite == _scen_lite:
+		return
+	_scen_lite = lite
+	var keep: Array = []
+	for row in _scen:
+		var m = (row[0] as WeakRef).get_ref()
+		if m == null or not (m is Material):
+			continue
+		(m as Material).next_pass = null if lite else (row[1] as Material)
+		keep.append(row)
+	_scen = keep
+
+## Restart-Leak: tote Registry-Zeilen (Material mit alter Szene freigegeben) entfernen
+static func prune_scenery() -> void:
+	var keep: Array = []
+	for row in _scen:
+		var m = (row[0] as WeakRef).get_ref()
+		if m != null and m is Material:
+			keep.append(row)
+	_scen = keep
+
+static func _ol_set(m: Material, om: Material, scen: bool) -> void:
+	if scen:
+		_scen.append([weakref(m), om])
+		m.next_pass = null if _scen_lite else om
+	else:
+		m.next_pass = om
+
+## scen = Scenery (ab 3 Views ohne Outline), Figuren/Gegner/Pickups/Boss immer mit
+static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := false, scen := false) -> Node3D:
 	var key := "%.3f%s" % [w, c.to_html()]
 	if not _outline_mats.has(key):
 		var o := StandardMaterial3D.new()
@@ -183,13 +219,13 @@ static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := f
 			for si in mi.mesh.get_surface_count():
 				var sm := mi.mesh.surface_get_material(si) as BaseMaterial3D
 				if sm and not sm.has_meta("no_ol") and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and sm.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (sm.next_pass == null or force):
-					sm.next_pass = om
+					_ol_set(sm, om, scen)
 			continue
 		var m := mi.material_override as BaseMaterial3D
 		if m == null or m.has_meta("no_ol") or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			continue
 		if m.next_pass == null or force:
-			m.next_pass = om
+			_ol_set(m, om, scen)
 	return root
 
 static var _HL := DisplayServer.get_name() == "headless"
@@ -247,29 +283,75 @@ static func _eyes(parent: Node3D, y: float, z: float, spread: float, r: float) -
 		sphere(e, "Pupil", r * 0.5, Vector3(0, 0, -r * 0.7), black)
 
 static func _shadow(parent: Node3D, r: float) -> void:
-	var mi := MeshInstance3D.new()
-	mi.name = "Shadow"
-	var q := QuadMesh.new()
-	q.size = Vector2(r * 2.2, r * 2.2)
-	q.orientation = PlaneMesh.FACE_Y
-	if not _HL:
-		mi.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var g := GradientTexture2D.new()
-	g.fill = GradientTexture2D.FILL_RADIAL
-	g.fill_from = Vector2(0.5, 0.5)
-	g.fill_to = Vector2(1.0, 0.5)
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0, 0, 0, 0.45))
-	grad.set_color(1, Color(0, 0, 0, 0))
-	g.gradient = grad
-	m.albedo_texture = g
-	mi.material_override = m
+	var mi := contact_quad("Shadow", r * 1.1)
 	mi.position.y = 0.02
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+
+## ---- X-Ray-Silhouette (Spieler hinter Turm/Deck/Tier-2): 1 Billboard-Quad pro Spieler, Mesh geteilt,
+## Material pro Spielerfarbe gecacht. Sichtbar nur, wo Szenen-Tiefe deutlich vor dem Spieler liegt (Shader).
+static var _xr_mesh: QuadMesh = null
+static var _xr_mats := {}
+static func xray_silhouette(col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "FxXray"
+	if _xr_mesh == null:
+		_xr_mesh = QuadMesh.new()
+		_xr_mesh.size = Vector2(1.1, 2.0)
+	if not _HL:
+		mi.mesh = _xr_mesh
+	var key := col.to_html()
+	if not _xr_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/xray_silhouette.gdshader")
+		sm.set_shader_parameter("col", col)
+		sm.set_shader_parameter("half_size", Vector2(0.55, 1.0))
+		sm.render_priority = 6
+		_xr_mats[key] = sm
+	mi.material_override = _xr_mats[key]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 1.0
+	mi.position.y = 0.95
+	return mi
+
+## ---- Kontaktschatten: 1 Quad-Mesh + 1 Material geteilt (shaders/contact_shadow.gdshader) ----
+## Pickups: Material pro Ringfarbe gecacht (Schatten + Bodenring in einem Quad). Hoehe -> contact_air().
+static var _cs_mesh: QuadMesh = null
+static var _cs_shader: Shader = null
+static var _cs_mats := {}
+static func _cs_mat(ring: Color, core: float, shade: float) -> ShaderMaterial:
+	var key := "%s|%.2f|%.2f" % [ring.to_html(), core, shade]
+	if _cs_mats.has(key):
+		return _cs_mats[key]
+	if _cs_shader == null:
+		_cs_shader = load("res://shaders/contact_shadow.gdshader") as Shader
+	var sm := ShaderMaterial.new()
+	sm.shader = _cs_shader
+	sm.set_shader_parameter("ring_col", ring)
+	sm.set_shader_parameter("core", core)
+	sm.set_shader_parameter("shade", shade)
+	sm.render_priority = 1   # ueber Rampen-Pfeilen, unter Beam/Warnmarken
+	_cs_mats[key] = sm
+	return sm
+
+static func contact_quad(nm: String, r: float, ring := Color(1, 1, 1, 0), core := 0.9, shade := 0.5) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	if _cs_mesh == null:
+		_cs_mesh = QuadMesh.new()
+		_cs_mesh.size = Vector2(2.0, 2.0)
+		_cs_mesh.orientation = PlaneMesh.FACE_Y
+	if not _HL:
+		mi.mesh = _cs_mesh
+	mi.material_override = _cs_mat(ring, core, shade)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("cs_r", r)
+	mi.scale = Vector3(r, r, r)
+	return mi
+
+## Radius r, Hoehe ueber Flaeche air (m) -> nur Skalierung (Rotation/Neigung bleibt).
+static func contact_air(mi: Node3D, air: float) -> void:
+	var r := float(mi.get_meta("cs_r")) if mi.has_meta("cs_r") else 1.0
+	mi.scale = Vector3(r, r * (1.0 + clampf(air, 0.0, 3.0)), r)
 
 ## Spieler: runder Kerl mit Knarre. Kinder: Body (squash), Gun
 static func player(color: Color) -> Node3D:
@@ -761,53 +843,17 @@ static func water() -> Node3D:
 	return root
 
 ## Boden-Leuchtring + Lichtsaeule + OmniLight (Chili/Wasser gut sichtbar). Unshaded -> keine Outline.
-static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0) -> void:
-	var glow := MeshInstance3D.new()
-	glow.name = "Glow"
-	var ring := CylinderMesh.new()
-	ring.top_radius = 0.85 * s
-	ring.bottom_radius = 0.85 * s
-	ring.height = 0.045
-	ring.radial_segments = 20
-	ring.rings = 1
-	if not _HL:
-		glow.mesh = ring
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(col.r, col.g, col.b, 0.58)
-	gm.emission_enabled = true
-	gm.emission = col
-	gm.emission_energy_multiplier = 3.2
-	gm.disable_receive_shadows = true
-	glow.material_override = gm
+static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0, light := true) -> void:
+	# Bodenring + Kontaktschatten in einem Quad (ersetzt Ring-Zylinder + separaten Shadow -> 1 Draw weniger)
+	var old = root.get_node_or_null("Shadow")
+	if is_instance_valid(old):
+		root.remove_child(old)
+		(old as Node).free()
+	var glow := contact_quad("Glow", 1.0 * s, Color(col.r, col.g, col.b, 0.8), 0.5, 0.55)
 	glow.position.y = 0.03
-	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(glow)
-	var pil := MeshInstance3D.new()
-	pil.name = "Pillar"
-	var cy := CylinderMesh.new()
-	cy.top_radius = 0.1 * s
-	cy.bottom_radius = 0.26 * s
-	cy.height = 3.4
-	cy.radial_segments = 8
-	cy.rings = 1
-	if not _HL:
-		pil.mesh = cy
-	var pm := StandardMaterial3D.new()
-	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.albedo_color = Color(col.r, col.g, col.b, 0.3)
-	pm.emission_enabled = true
-	pm.emission = col
-	pm.emission_energy_multiplier = 2.4
-	pm.disable_receive_shadows = true
-	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pil.material_override = pm
-	pil.position.y = 1.7
-	pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(pil)
-	if not _HL:
+	root.add_child(pickup_beam(col, s))
+	if light and not _HL:
 		var l := OmniLight3D.new()
 		l.name = "PickLight"
 		l.light_color = col
@@ -816,6 +862,40 @@ static func _pickup_glow(root: Node3D, col: Color, s: float = 1.0) -> void:
 		l.position.y = 1.15
 		l.shadow_enabled = false
 		root.add_child(l)
+
+## Drop-Beam: 1 Surface, Shader animiert (Streifen/Puls/Kopf-Ring), ohne Tiefentest -> ueber Ebenen sichtbar.
+## Mesh + Material pro Farbe gecacht (kein neues Material pro Drop).
+const BEAM_H := 6.0
+static var _beam_mesh: CylinderMesh = null
+static var _beam_mats := {}
+static func pickup_beam(col: Color, s: float = 1.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "Beam"
+	if _beam_mesh == null:
+		_beam_mesh = CylinderMesh.new()
+		_beam_mesh.top_radius = 0.2
+		_beam_mesh.bottom_radius = 0.4
+		_beam_mesh.height = BEAM_H
+		_beam_mesh.radial_segments = 10
+		_beam_mesh.rings = 1
+		_beam_mesh.cap_top = false
+		_beam_mesh.cap_bottom = false
+	if not _HL:
+		mi.mesh = _beam_mesh
+	var key := col.to_html()
+	if not _beam_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/pickup_beam.gdshader")
+		sm.set_shader_parameter("col", col)
+		sm.set_shader_parameter("height", BEAM_H)
+		sm.render_priority = 2
+		_beam_mats[key] = sm
+	mi.material_override = _beam_mats[key]
+	mi.scale = Vector3(s, 1.0, s)
+	mi.position.y = BEAM_H * 0.5 + 0.05
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 2.0
+	return mi
 
 static func torus(parent: Node3D, name: String, r_in: float, r_out: float, pos: Vector3, m: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -948,15 +1028,9 @@ static func animate_pickup(model: Node3D, t: float) -> void:
 		return
 	var pulse := 0.82 + 0.18 * sin(t * 5.2)
 	var g = model.get_node_or_null("Glow")
-	if is_instance_valid(g):
-		g.scale = Vector3(pulse, 1.0, pulse)
-	var hmul := 1.0
-	if model.has_meta("fx_pillar_h"):
-		hmul = float(model.get_meta("fx_pillar_h"))
-	var pil = model.get_node_or_null("Pillar")
-	if is_instance_valid(pil):
-		pil.scale = Vector3(pulse, (1.0 + 0.08 * sin(t * 3.2)) * hmul, pulse)
-		pil.position.y = 1.7 * hmul
+	if is_instance_valid(g) and is_instance_valid(s) and g is Node3D:
+		# Ring-Puls im Shader; hier nur Bob-Abstand -> Schattengroesse/-alpha
+		contact_air(g as Node3D, maxf((s as Node3D).position.y - 0.55, 0.0))
 	var l = model.get_node_or_null("PickLight")
 	if is_instance_valid(l):
 		l.light_energy = 1.7 + 1.0 * pulse
@@ -1122,6 +1196,7 @@ static func eisdiele(rect: Rect2) -> Node3D:
 	# Kuehle Lichter
 	for i in 4:
 		var l := OmniLight3D.new()
+		l.name = "Glow%d" % i  # Fx-Licht-Budget (4P)
 		l.light_color = [Color(0.6, 0.85, 1.0), Color(1, 0.7, 0.85)][i % 2]
 		l.light_energy = 1.4
 		l.omni_range = 12.0
@@ -1160,7 +1235,7 @@ static func eisdiele(rect: Rect2) -> Node3D:
 		qm.material = smat
 		if not _HL: snow.mesh = qm
 		root.add_child(snow)
-	outline(root, OL_PROP)   # merged + Outline wie alle Props
+	outline(root, OL_PROP, INK, false, true)   # merged + Outline wie alle Props
 	return root
 
 ## Kugel-Kumpel (Gegner): rollende Eiskugel mit Gesicht, flavor 0..5, teilt sich (r = Radius)
@@ -1344,7 +1419,7 @@ static func nachtmarkt(rect: Rect2) -> Node3D:
 	var grill: Node3D = root.get_node("Stall6")
 	root.add_child(_steam(grill.position + Vector3(0, 1.4, 0)))
 	_nm_props(root, rect)
-	outline(root, OL_PROP)   # merged + Outline wie alle Props
+	outline(root, OL_PROP, INK, false, true)   # merged + Outline wie alle Props
 	return root
 
 ## Nachtmarkt-Prop-Set (nur ausserhalb des Felds, gemeinsame Materialien, je Prop 1 Node -> merge_tree):
@@ -1624,12 +1699,13 @@ static func cantine(rect: Rect2) -> Node3D:
 		sphere(root, "Bulb%d" % i, 0.2, lp + Vector3(0, -0.3, 0), mat(Color(1, 0.95, 0.7), 0.2, 3.0))
 	_decor(root, rect, steel)
 	_props(root, rect)
-	merge_scenery(root)
+	merge_scenery(root, ["Floor", "OuterFloor", "Wall0", "Wall1", "Wall2", "Wall3"])
 	return root
 
-## Perf: statische Arena-Deko zusammenfassen (Kantine hatte ~250 Einzel-Meshes -> pro Splitscreen-View je 1 Draw).
-## Knoten mit Skript (zerstoerbare Props, Animationen) und deren Teilbaum bleiben unangetastet.
-static func merge_scenery(root: Node3D) -> void:
+## Perf (4P-Splitscreen): statische Arena-Deko verschmelzen (Kantine ~250 Einzel-Meshes -> wenige Draws pro View).
+## Knoten mit Skript (zerstoerbare Props) samt Teilbaum bleiben unangetastet; keep = Top-Level-Meshes, die
+## arena_theme einzeln braucht (Floor-Shader, Wall0-3 umfaerben, OuterFloor bleibt in allen Themes sichtbar).
+static func merge_scenery(root: Node3D, keep: Array = []) -> void:
 	if _HL:
 		return
 	var nodes: Array[Node] = [root]
@@ -1640,10 +1716,11 @@ static func merge_scenery(root: Node3D) -> void:
 		for c in n.get_children():
 			if c is Node3D and c.get_script() == null and not (c is CPUParticles3D) and not (c is MeshInstance3D and c.get_child_count() == 0):
 				nodes.append(c)
-	# Oberste Ebene bleibt einzeln: arena_theme blendet Kinder per Name aus und faerbt Wall0-3 um
 	for n in nodes:
-		if is_instance_valid(n) and n != root:
+		if is_instance_valid(n) and n != root and not (n is MeshInstance3D):
 			merge_static(n as Node3D)
+	if not keep.is_empty():
+		merge_static(root, keep)
 
 ## Zerstoerbare Props im Feld: 2 Chili-Kisten, 1 Wasserfass (Logik in prop.gd)
 static func _props(root: Node3D, rect: Rect2) -> void:
@@ -1658,7 +1735,7 @@ static func _props(root: Node3D, rect: Rect2) -> void:
 		holder.position = Vector3(c.x + v.x * rect.size.x, 0, c.y + v.y * rect.size.y)
 		holder.rotation.y = randf() * TAU
 		var m := chili_crate() if kind == "crate" else water_barrel()
-		holder.add_child(outline(m, OL_PROP))
+		holder.add_child(outline(m, OL_PROP, INK, false, true))
 		holder.set_script(ps)
 		holder.set("kind", kind)
 		root.add_child(holder)
@@ -2586,7 +2663,7 @@ static func laternen_geist() -> Node3D:
 	root.name = "LaternenGeist"
 	var body := Node3D.new(); body.name = "Body"; body.position.y = 0.6; root.add_child(body)
 	var paper := mat(Color(0.95, 0.3, 0.18), 0.7, 0.6)
-	paper.name = "Paper"
+	paper.resource_name = "Paper"
 	var lamp := sphere(body, "Lamp", 0.5, Vector3.ZERO, paper, Vector3(1, 1.15, 1))
 	lamp.name = "Lamp"
 	var rib := toon(Color(0.35, 0.08, 0.06))
@@ -2597,7 +2674,7 @@ static func laternen_geist() -> Node3D:
 	cyl(body, "CapB", 0.28, 0.22, 0.1, Vector3(0, -0.6, 0), capm)
 	cyl(body, "Hook", 0.03, 0.03, 0.2, Vector3(0, 0.75, 0), capm)
 	var glow := mat(Color(1, 0.85, 0.4), 0.2, 3.0)
-	glow.name = "Glow"
+	glow.resource_name = "Glow"
 	sphere(body, "Glow", 0.2, Vector3(0, 0, 0.12), glow)
 	var face := Node3D.new(); face.name = "Head"; face.position = Vector3(0, 0.05, -0.5); body.add_child(face)
 	var dark := toon(Color(0.12, 0.03, 0.05))
@@ -3744,6 +3821,12 @@ static func _plat_cols(theme: String) -> Dictionary:
 		return {"body": Color(0.68, 0.82, 0.9), "top": Color(0.86, 0.93, 0.98), "edge": Color(0.95, 0.55, 0.72), "band": Color(0.5, 0.7, 0.82), "ice": 1.0}
 	return {"body": Color(0.52, 0.4, 0.3), "top": Color(0.66, 0.6, 0.5), "edge": Color(0.95, 0.55, 0.3), "band": Color(0.32, 0.22, 0.16), "ice": 0.0}
 
+## Lauf-/Deckfarbe aller Ebenen: leicht abgedunkelt; Eis kraeftig blau (helles Deck verschwand im Frost-Boden)
+static func _deck_col(col: Dictionary) -> Color:
+	if float(col["ice"]) > 0.5:
+		return (col["top"] as Color).lerp(Color(0.26, 0.42, 0.62), 0.85)
+	return (col["top"] as Color).darkened(0.08)
+
 static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	var root := Node3D.new()
 	root.name = "PlatformLook"
@@ -3759,16 +3842,28 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	var bh := maxf(h - 0.07, 0.08)
 	box(root, "Body", Vector3(size.x, bh, size.z), Vector3(0, 0.02 + bh * 0.5, 0), body_m)
 	# Darker sides: height reads from the high camera
-	var side_m: Material = toon(body_c.darkened(0.42))
+	var side_m: Material = toon(body_c.darkened(0.42 if float(col["ice"]) < 0.5 else 0.6))
 	var st := 0.06
 	var sh := maxf(bh - 0.04, 0.06)
 	box(root, "SideN", Vector3(size.x + 0.02, sh, st), Vector3(0, 0.02 + sh * 0.5, size.z * 0.5 + st * 0.4), side_m)
 	box(root, "SideS", Vector3(size.x + 0.02, sh, st), Vector3(0, 0.02 + sh * 0.5, -size.z * 0.5 - st * 0.4), side_m)
 	box(root, "SideE", Vector3(st, sh, size.z + 0.02), Vector3(size.x * 0.5 + st * 0.4, 0.02 + sh * 0.5, 0), side_m)
 	box(root, "SideW", Vector3(st, sh, size.z + 0.02), Vector3(-size.x * 0.5 - st * 0.4, 0.02 + sh * 0.5, 0), side_m)
+	# Ebenen-Lesbarkeit: dunkler AO-Fuss an der Bodenkante (gleiche Toon-Klasse -> verschmilzt, 0 Draw-Calls)
+	box(root, "AoFoot", Vector3(size.x + 0.14, 0.16, size.z + 0.14), Vector3(0, 0.08, 0), toon(body_c.darkened(0.62)))
 	# Deck: bottom ~h-0.05, top ~h+0.01 (flush with collision, no overlap with Body)
-	var top_m: Material = toon(col["top"]) if float(col["ice"]) < 0.5 else mat(col["top"], 0.2, 0.25)
+	# Deck leicht abgedunkelt (Eis: ohne Emission), damit helle Figuren/Hit-FX darauf abheben
+	var deck_c: Color = _deck_col(col)
+	var top_m: Material = toon(deck_c)
 	box(root, "Top", Vector3(size.x + 0.12, 0.06, size.z + 0.12), Vector3(0, h - 0.02, 0), top_m)
+	# Innen-AO-Band entlang der Deckkante: Kante liest sich als Stufe (Fake-Occlusion, merged)
+	var ao_m: Material = toon(deck_c.darkened(0.3))
+	var ab := 0.26
+	var ay := h + 0.016
+	box(root, "AoN", Vector3(size.x - 0.04, 0.012, ab), Vector3(0, ay, size.z * 0.5 - 0.03 - ab * 0.5), ao_m)
+	box(root, "AoS", Vector3(size.x - 0.04, 0.012, ab), Vector3(0, ay, -size.z * 0.5 + 0.03 + ab * 0.5), ao_m)
+	box(root, "AoE", Vector3(ab, 0.012, size.z - 0.04 - ab * 2.0), Vector3(size.x * 0.5 - 0.03 - ab * 0.5, ay, 0), ao_m)
+	box(root, "AoW", Vector3(ab, 0.012, size.z - 0.04 - ab * 2.0), Vector3(-size.x * 0.5 + 0.03 + ab * 0.5, ay, 0), ao_m)
 	box(root, "Lip", Vector3(size.x + 0.08, 0.04, size.z + 0.08), Vector3(0, h - 0.07, 0), toon(col["band"]))
 	var em := mat(col["edge"], 0.3, 1.35)
 	var ew := 0.12
@@ -3781,8 +3876,8 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			box(root, "Foot", Vector3(0.28, 0.14, 0.28), Vector3(sx * (size.x * 0.5 - 0.18), 0.07, sz * (size.z * 0.5 - 0.18)), bm)
-	_drop_shadow(root, Vector2(size.x + 1.6, size.z + 1.6), Vector3(0, 0.02, 0), 0.38)
-	outline(root, OL_PROP)
+	_drop_shadow(root, Vector2(size.x + 1.6, size.z + 1.6), Vector3(0, 0.02, 0), 0.5)
+	outline(root, OL_PROP, INK, false, true)
 	return root
 
 static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
@@ -3802,7 +3897,7 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	var ang := -atan2(h, run)
 	var nrm := Vector3(h, run, 0).normalized()
 	# Walk surface slightly above the wedge so the path reads and does not z-fight
-	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, toon(col["top"]))
+	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, toon(_deck_col(col)))
 	walk.rotation.z = ang
 	var tm := toon((col["band"] as Color).lightened(0.08))
 	var steps := maxi(3, int(round(hyp / 0.55)))
@@ -3826,8 +3921,13 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	var strip2 := box(root, "Rail2", Vector3(hyp, 0.06, 0.08), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.04 + Vector3(0, 0, -w * 0.5 - 0.02), em)
 	strip2.rotation.z = ang
 	_drop_shadow(root, Vector2(run + 0.8, w + 1.0), Vector3(run * 0.5, 0.02, 0), 0.32)
-	outline(root, OL_PROP)
+	outline(root, OL_PROP, INK, false, true)
 	return root
+
+## Zusatz-Deko nur 1-2P: Fx._perf_tick blendet Gruppe "fx_lite_off" ab 3 Views aus (Draw-Call-Budget 4P).
+static func _lite_off(n) -> void:
+	if n is Node:
+		(n as Node).add_to_group("fx_lite_off")
 
 static func _drop_shadow(parent: Node3D, size: Vector2, pos: Vector3, a: float) -> void:
 	var shad := MeshInstance3D.new()
@@ -3905,7 +4005,7 @@ static func stairs_look(run: float, h: float, width: float, theme: String = "kue
 	var steps := maxi(2, int(ceil(h / 0.22)))
 	var rise := h / float(steps)
 	var step_run := run / float(steps)
-	var tm := toon(col["top"])
+	var tm := toon(_deck_col(col))
 	var bm := toon(col["body"])
 	var em := mat(col["edge"], 0.35, 0.5)
 	for i in steps:
@@ -3914,7 +4014,9 @@ static func stairs_look(run: float, h: float, width: float, theme: String = "kue
 		box(root, "Step%d" % i, Vector3(step_run, y, width), Vector3(x, y * 0.5, 0), bm)
 		box(root, "Tread%d" % i, Vector3(step_run + 0.02, 0.05, width + 0.04), Vector3(x, y + 0.02, 0), tm)
 		box(root, "Nose%d" % i, Vector3(0.05, 0.05, width + 0.06), Vector3(x + step_run * 0.5, y + 0.04, 0), em)
-	outline(root, OL_PROP)
+	_drop_shadow(root, Vector2(run + 0.9, width + 1.0), Vector3(run * 0.5, 0.02, 0), 0.34)
+	_lite_off(root.get_node("DropShadow"))
+	outline(root, OL_PROP, INK, false, true)
 	return root
 
 static func bridge_look(length: float, h: float, width: float, thick: float, theme: String = "kueche") -> Node3D:
@@ -3922,7 +4024,7 @@ static func bridge_look(length: float, h: float, width: float, thick: float, the
 	root.name = "BridgeLook"
 	var col: Dictionary = _plat_cols(theme)
 	# origin: Bodenmitte, Span in +X, Oberkante bei y=h
-	box(root, "Deck", Vector3(length, thick, width), Vector3(0, h - thick * 0.5, 0), toon(col["top"]))
+	box(root, "Deck", Vector3(length, thick, width), Vector3(0, h - thick * 0.5, 0), toon(_deck_col(col)))
 	var em := mat(col["edge"], 0.35, 0.55)
 	box(root, "RailL", Vector3(length + 0.05, 0.12, 0.08), Vector3(0, h + 0.22, width * 0.5 - 0.04), em)
 	box(root, "RailR", Vector3(length + 0.05, 0.12, 0.08), Vector3(0, h + 0.22, -width * 0.5 + 0.04), em)
@@ -3930,7 +4032,11 @@ static func bridge_look(length: float, h: float, width: float, thick: float, the
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			box(root, "Post", Vector3(0.16, h, 0.16), Vector3(sx * (length * 0.5 - 0.15), h * 0.5, sz * (width * 0.5 - 0.1)), post)
-	outline(root, OL_PROP)
+	# Unterseite dunkler (Steg liest sich als schwebende Ebene) + Bodenschatten darunter
+	box(root, "DeckUnder", Vector3(length - 0.04, 0.05, width - 0.04), Vector3(0, h - thick - 0.02, 0), toon((col["band"] as Color).darkened(0.35)))
+	_drop_shadow(root, Vector2(length + 0.6, width + 1.2), Vector3(0, 0.02, 0), 0.4)
+	_lite_off(root.get_node("DropShadow"))
+	outline(root, OL_PROP, INK, false, true)
 	return root
 
 
@@ -3945,6 +4051,12 @@ static func jump_pad(radius: float, theme: String = "kueche") -> Node3D:
 	var r := maxf(radius, 0.35)
 	var base := cyl(root, "Base", r * 1.05, r * 1.12, 0.1, Vector3(0, 0.05, 0), toon((col["body"] as Color).darkened(0.1)))
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Ink-Kante in Outline-Konstanten: von oben lesbar (Hull allein ist von der Kamera duenn).
+	var ol: Material = toon(INK)
+	var rim := cyl(root, "OlRim", r * 1.16, r * 1.2, 0.14, Vector3(0, 0.07, 0), ol)
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ol_top := torus(root, "OlTop", r * 0.98, r * 1.18, Vector3(0, 0.12, 0), ol)
+	ol_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var top := cyl(root, "Top", r * 0.92, r * 0.96, 0.05, Vector3(0, 0.11, 0), mat(edge, 0.25, 2.2))
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var glow := MeshInstance3D.new()
@@ -3994,8 +4106,97 @@ static func jump_pad(radius: float, theme: String = "kueche") -> Node3D:
 		l.position.y = 0.45
 		l.shadow_enabled = false
 		root.add_child(l)
-	outline(root, OL_PROP)
+	_jump_pad_idle_fx(root, r, edge)
+	# force: Merge ueberspringen, damit Ring/Glow/Arrow/Partikel ihre Namen behalten
+	outline(root, OL_PROP, INK, true, true)
 	return root
+
+static var _pad_spark_mesh: SphereMesh
+static var _pad_draft_mesh: CylinderMesh
+static var _pad_part_mat: StandardMaterial3D
+
+static func _jump_pad_idle_fx(root: Node3D, r: float, edge: Color) -> void:
+	if _pad_part_mat == null:
+		_pad_part_mat = StandardMaterial3D.new()
+		_pad_part_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_pad_part_mat.vertex_color_use_as_albedo = true
+		_pad_part_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_pad_part_mat.disable_receive_shadows = true
+	if _pad_spark_mesh == null:
+		_pad_spark_mesh = SphereMesh.new()
+		_pad_spark_mesh.radius = 0.045
+		_pad_spark_mesh.height = 0.09
+		_pad_spark_mesh.radial_segments = 6
+		_pad_spark_mesh.rings = 3
+		_pad_spark_mesh.material = _pad_part_mat
+	if _pad_draft_mesh == null:
+		_pad_draft_mesh = CylinderMesh.new()
+		_pad_draft_mesh.top_radius = 0.02
+		_pad_draft_mesh.bottom_radius = 0.045
+		_pad_draft_mesh.height = 0.28
+		_pad_draft_mesh.radial_segments = 6
+		_pad_draft_mesh.rings = 1
+		_pad_draft_mesh.material = _pad_part_mat
+	var spark := CPUParticles3D.new()
+	spark.name = "Sparkle"
+	spark.amount = 14
+	spark.lifetime = 0.75
+	spark.preprocess = 0.6
+	spark.emitting = true
+	spark.explosiveness = 0.05
+	spark.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	spark.emission_ring_radius = r * 0.72
+	spark.emission_ring_inner_radius = r * 0.18
+	spark.emission_ring_height = 0.06
+	spark.emission_ring_axis = Vector3.UP
+	spark.direction = Vector3.UP
+	spark.spread = 22.0
+	spark.gravity = Vector3(0, 1.2, 0)
+	spark.initial_velocity_min = 0.35
+	spark.initial_velocity_max = 1.35
+	spark.angular_velocity_min = -40.0
+	spark.angular_velocity_max = 40.0
+	if not _HL:
+		spark.mesh = _pad_spark_mesh
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.95, 0.65, 0.95).lerp(Color(edge.r, edge.g, edge.b, 0.95), 0.35))
+	g.set_color(g.get_point_count() - 1, Color(edge.r, edge.g, edge.b, 0.0))
+	spark.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.35))
+	cv.add_point(Vector2(0.35, 1.0))
+	cv.add_point(Vector2(1, 0.0))
+	spark.scale_amount_curve = cv
+	spark.position.y = 0.16
+	spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(spark)
+	var draft := CPUParticles3D.new()
+	draft.name = "Updraft"
+	draft.amount = 10
+	draft.lifetime = 1.15
+	draft.preprocess = 0.8
+	draft.emitting = true
+	draft.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	draft.emission_sphere_radius = r * 0.32
+	draft.direction = Vector3.UP
+	draft.spread = 8.0
+	draft.gravity = Vector3(0, 0.55, 0)
+	draft.initial_velocity_min = 1.1
+	draft.initial_velocity_max = 2.3
+	draft.particle_flag_align_y = true
+	if not _HL:
+		draft.mesh = _pad_draft_mesh
+	var g2 := Gradient.new()
+	g2.set_color(0, Color(edge.r, edge.g, edge.b, 0.55))
+	g2.set_color(g2.get_point_count() - 1, Color(1.0, 0.95, 0.7, 0.0))
+	draft.color_ramp = g2
+	var cv2 := Curve.new()
+	cv2.add_point(Vector2(0, 0.7))
+	cv2.add_point(Vector2(1, 0.15))
+	draft.scale_amount_curve = cv2
+	draft.position.y = 0.2
+	draft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(draft)
 
 static func animate_jump_pad(model: Node3D, t: float) -> void:
 	if not is_instance_valid(model):
@@ -4018,105 +4219,161 @@ static func animate_jump_pad(model: Node3D, t: float) -> void:
 	var l = model.get_node_or_null("PadLight")
 	if is_instance_valid(l) and l is OmniLight3D:
 		(l as OmniLight3D).light_energy = 1.4 + 1.1 * pulse
+	var ol_top = model.get_node_or_null("OlTop")
+	if is_instance_valid(ol_top) and ol_top is Node3D:
+		(ol_top as Node3D).scale = Vector3(1.0 + 0.04 * pulse, 1.0, 1.0 + 0.04 * pulse)
 
-## Landezonen-Telegraph (Knoedel u. a.). Unshaded Decal, Origin = Boden, Radius r.
+## Landezonen-Telegraph (Boss-Slam, Knoedel u. a.). Shader-Marke (1 Quad pro Flaeche), Origin = Boden, Radius r.
+## Ebenen-treu: beim ersten animate (Position bekannt) per hazard_split auf Boden/Deck/Rampe verteilt.
 static func boss_target(r: float) -> Node3D:
+	return hazard_marker(r, Color(1.0, 0.2, 0.28), 0.0, 1.6)
+
+static func animate_boss_target(model: Node3D, k: float, _t: float) -> void:
+	hazard_k(model, k)
+
+## ---- Ebenen-treue Warnmarke (shaders/hazard_marker.gdshader) ----
+## band_dy: Hoehenunterschied, in dem der Treffer noch zaehlt (Boss-Slam 1.6) -> nur diese Flaechen bekommen ein Stueck.
+static var _hz_shader: Shader
+static var _hz_gm = null   # untyped: may be freed
+const HZ_MAX := 6
+
+static func hazard_marker(r: float, col: Color, style: float = 0.0, band_dy: float = 1.6) -> Node3D:
 	var root := Node3D.new()
-	root.name = "BossTarget"
+	root.name = "HazardMark"
 	var rad := maxf(r, 0.4)
-	var fill := MeshInstance3D.new()
-	fill.name = "Fill"
-	var cm := CylinderMesh.new()
-	cm.top_radius = rad
-	cm.bottom_radius = rad
-	cm.height = 0.025
-	cm.radial_segments = 28
-	cm.rings = 1
-	if not _HL:
-		fill.mesh = cm
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fm.albedo_color = Color(1.0, 0.35, 0.08, 0.32)
-	fm.disable_receive_shadows = true
-	fill.material_override = fm
-	fill.position.y = 0.03
-	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(fill)
-	var rim := MeshInstance3D.new()
-	rim.name = "Rim"
-	var tm := TorusMesh.new()
-	tm.inner_radius = rad * 0.86
-	tm.outer_radius = rad * 1.02
-	tm.rings = 24
-	tm.ring_segments = 8
-	if not _HL:
-		rim.mesh = tm
-	var rm := StandardMaterial3D.new()
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rm.albedo_color = Color(1.0, 0.55, 0.12, 0.85)
-	rm.emission_enabled = true
-	rm.emission = Color(1.0, 0.4, 0.05)
-	rm.emission_energy_multiplier = 2.4
-	rm.disable_receive_shadows = true
-	rim.material_override = rm
-	rim.position.y = 0.04
-	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(rim)
-	var inner := MeshInstance3D.new()
-	inner.name = "Inner"
-	var tm2 := TorusMesh.new()
-	tm2.inner_radius = rad * 0.28
-	tm2.outer_radius = rad * 0.42
-	tm2.rings = 16
-	tm2.ring_segments = 6
-	if not _HL:
-		inner.mesh = tm2
-	var im := StandardMaterial3D.new()
-	im.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	im.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	im.albedo_color = Color(1.0, 0.85, 0.3, 0.7)
-	im.disable_receive_shadows = true
-	inner.material_override = im
-	inner.position.y = 0.045
-	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(inner)
-	# Crosshair ticks (no outline: unshaded)
-	var tick_m := StandardMaterial3D.new()
-	tick_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tick_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tick_m.albedo_color = Color(1.0, 0.9, 0.4, 0.8)
-	tick_m.set_meta("no_ol", true)
-	for i in 4:
-		var ang := float(i) * PI * 0.5
-		var tick := box(root, "Tick%d" % i, Vector3(0.08, 0.03, rad * 0.22), Vector3(sin(ang) * rad * 0.58, 0.05, cos(ang) * rad * 0.58), tick_m)
-		tick.rotation.y = ang
-		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.set_meta("hz_r", rad)
+	root.set_meta("hz_col", col)
+	root.set_meta("hz_style", style)
+	root.set_meta("hz_band", band_dy)
+	_hz_piece(root, 0)
 	return root
 
-static func animate_boss_target(model: Node3D, k: float, t: float) -> void:
-	if not is_instance_valid(model):
+static func _hz_piece(root: Node3D, i: int) -> MeshInstance3D:
+	var rad := float(root.get_meta("hz_r")) if root.has_meta("hz_r") else 1.0
+	var mi := MeshInstance3D.new()
+	mi.name = "Hz%d" % i
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(rad * 2.16, rad * 2.16)
+	if not _HL:
+		mi.mesh = pm
+	if _hz_shader == null:
+		_hz_shader = load("res://shaders/hazard_marker.gdshader") as Shader
+	var sm := ShaderMaterial.new()
+	sm.shader = _hz_shader
+	sm.render_priority = 4   # ueber Rampen-Pfeilen / Deck-Toenung (transparent sortiert)
+	if root.has_meta("hz_col"):
+		var c: Color = root.get_meta("hz_col")
+		sm.set_shader_parameter("col", c)
+		sm.set_shader_parameter("hi", c.lerp(Color(1.0, 0.95, 0.7), 0.7))
+	if root.has_meta("hz_style"):
+		sm.set_shader_parameter("style", float(root.get_meta("hz_style")))
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-rad * 1.1, -8.0, -rad * 1.1), Vector3(rad * 2.2, 16.0, rad * 2.2))
+	mi.position.y = 0.03
+	root.add_child(mi)
+	return mi
+
+## Ladung k 0..1 an alle Stuecke; teilt beim ersten Aufruf (bzw. nach >0.4 m Versatz) auf die Flaechen auf.
+static func hazard_k(model, k: float) -> void:
+	if not is_instance_valid(model) or not (model is Node3D):
 		return
-	var kk := clampf(k, 0.0, 1.0)
-	var blink := 0.55 + 0.45 * absf(sin(t * (6.0 + 14.0 * kk)))
-	var fill = model.get_node_or_null("Fill")
-	if is_instance_valid(fill) and fill is MeshInstance3D:
-		var mat0 = (fill as MeshInstance3D).material_override
-		if mat0:
-			mat0.albedo_color.a = 0.16 + 0.28 * blink * kk
-	var rim = model.get_node_or_null("Rim")
-	if is_instance_valid(rim) and rim is MeshInstance3D:
-		var mat1 = (rim as MeshInstance3D).material_override
-		if mat1:
-			mat1.albedo_color.a = 0.4 + 0.5 * blink
-			if "emission_energy_multiplier" in mat1:
-				mat1.emission_energy_multiplier = 1.4 + 2.0 * blink
-		(rim as Node3D).rotation.y = t * (1.2 + 2.0 * kk)
-	var inner = model.get_node_or_null("Inner")
-	if is_instance_valid(inner) and inner is Node3D:
-		(inner as Node3D).rotation.y = -t * 2.5
-		(inner as Node3D).scale = Vector3.ONE * (0.85 + 0.25 * blink)
+	var m := model as Node3D
+	if not m.is_inside_tree():
+		return
+	var gp := m.global_position
+	var need := not m.has_meta("hz_at")
+	if not need:
+		var at: Vector3 = m.get_meta("hz_at")
+		need = Vector2(at.x - gp.x, at.z - gp.z).length() > 0.4 or absf(at.y - gp.y) > 0.3
+	if need:
+		hazard_split(m)
+	for c in m.get_children():
+		if c is MeshInstance3D and String(c.name).begins_with("Hz"):
+			var sm = (c as MeshInstance3D).material_override
+			if sm is ShaderMaterial:
+				(sm as ShaderMaterial).set_shader_parameter("k", k)
+
+## Flaechen unter dem Kreis (game.platforms: Deck/Tier-2/Turm flach, Rampen/Treppen schraeg) im Gefahrenband.
+static func hazard_split(m: Node3D) -> void:
+	var gp := m.global_position
+	m.set_meta("hz_at", gp)
+	var rad := float(m.get_meta("hz_r")) if m.has_meta("hz_r") else 1.0
+	var band := float(m.get_meta("hz_band")) if m.has_meta("hz_band") else 1.6
+	var sc := maxf(absf(m.global_transform.basis.x.length()), 0.01)
+	var rw := rad * maxf(sc, 1.0)   # Welt-Radius (Marke waechst bis 1.0)
+	var loop = Engine.get_main_loop()
+	var gm = null
+	if loop is SceneTree:
+		if not is_instance_valid(_hz_gm) or not (_hz_gm as Node).is_inside_tree():
+			_hz_gm = (loop as SceneTree).get_first_node_in_group("game")
+		gm = _hz_gm
+	var c2 := Vector2(gp.x, gp.z)
+	var lvl := gp.y - 0.04
+	if is_instance_valid(gm) and gm.has_method("surface_below"):
+		lvl = float(gm.surface_below(gp + Vector3.UP * 0.3, 0.35))
+	var box := Rect2(c2 - Vector2(rw, rw), Vector2(rw, rw) * 2.0)
+	var pieces: Array = []   # [surf, h, clip Rect2 | null, ramp Dictionary]
+	if absf(lvl) < band:
+		pieces.append([1, 0.0, null, {}])
+	if is_instance_valid(gm) and "platforms" in gm:
+		var arr = gm.get("platforms")
+		if arr is Array:
+			for pl in arr:
+				if pieces.size() >= HZ_MAX:
+					break
+				if not (pl is Dictionary):
+					continue
+				var nd = pl.get("node")
+				if nd != null and (not is_instance_valid(nd) or (nd as Node).is_queued_for_deletion()):
+					continue
+				var top := float(pl.get("top", 0.0))
+				var rect: Rect2 = pl.get("rect", Rect2())
+				var rr: Rect2 = pl.get("ramp", Rect2())
+				var run := float(pl.get("run", 0.0))
+				var is_ramp := rr.has_area() and run > 0.0
+				if is_ramp and rr.intersects(box) and lvl - band < top and lvl + band > 0.0:
+					var ax: Vector2 = pl.get("axis", Vector2.RIGHT)
+					var ed: Vector2 = pl.get("edge", rr.get_center())
+					pieces.append([2, top, rr, {"edge": ed, "axis": ax, "run": run}])
+				if rect.has_area() and not (is_ramp and rect == rr) and rect.intersects(box) and absf(top - lvl) < band and top > 0.05:
+					pieces.append([1, top, rect, {}])
+	if pieces.is_empty():
+		pieces.append([1, lvl, null, {}])
+	var have: Array = []
+	for c in m.get_children():
+		if c is MeshInstance3D and String(c.name).begins_with("Hz"):
+			have.append(c)
+	while have.size() < pieces.size():
+		have.append(_hz_piece(m, have.size()))
+	for i in have.size():
+		var mi := have[i] as MeshInstance3D
+		if i >= pieces.size():
+			mi.visible = false
+			continue
+		mi.visible = true
+		var pc: Array = pieces[i]
+		var sm := mi.material_override as ShaderMaterial
+		if sm == null:
+			continue
+		var mode: int = pc[0]
+		sm.set_shader_parameter("surf", mode)
+		sm.set_shader_parameter("surf_h", float(pc[1]))
+		sm.set_shader_parameter("lift", 0.06 if float(pc[1]) > 0.05 else 0.045)
+		sm.set_shader_parameter("band", Vector2(lvl - band, lvl + band))
+		var cr = pc[2]
+		if cr is Rect2:
+			var r2 := cr as Rect2
+			sm.set_shader_parameter("use_clip", 1)
+			sm.set_shader_parameter("clip", Vector4(r2.position.x, r2.position.y, r2.end.x, r2.end.y))
+		else:
+			sm.set_shader_parameter("use_clip", 0)
+		if mode == 2:
+			var rd: Dictionary = pc[3]
+			sm.set_shader_parameter("r_edge", rd["edge"])
+			sm.set_shader_parameter("r_axis", rd["axis"])
+			sm.set_shader_parameter("r_run", float(rd["run"]))
+			sm.set_shader_parameter("r_top", float(pc[1]))
 
 ## Knoedel-Hopser: Semmelknoedel mit Gesicht. Outline 0.035, Gesicht ohne Outline (detail/toon_detail).
 static func knoedel() -> Node3D:
@@ -4212,3 +4469,415 @@ static func animate_knoedel(model: Node3D, st: int, k: float, t: float) -> void:
 			if is_instance_valid(eye) and eye is Node3D:
 				var squint := 0.55 if st == 1 else (1.15 if st == 2 else 1.0)
 				(eye as Node3D).scale.y = squint
+
+## Hoehen-Marker fuer Ebene 2: Eckpfosten, leuchtende Kante, Boden-Schatten/Falllinien,
+## Absprung-Markierung auf Ebene 1. Origin = Plattform-Node (y = parent.top / base).
+## Turm (Core _add_tower, meta tower): Welt-Dressing aussen am 4x4-Block + Tier-3-Deck-Toenung + Rampen-Pfeile.
+## Nur duenn aussen (<= 0.12 m vor der Seitenflaeche), nichts ueber Deckhoehe ausser Kanten-Lippe (<= 0.1 m)
+## und Eckkappen ausserhalb der Grundflaeche. Origin = Bodenmitte des Turm-Bodys. ramp = meta "ramp" (dir/run/width/height).
+const TIER3 := Color(1.0, 0.78, 0.3)
+static func tower_dress(size: Vector3, theme: String, ramp: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "TowerDress"
+	var pal: Dictionary = _plat_cols(theme)
+	var h := size.y
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var dir := str(ramp.get("dir", "+x"))
+	var rax := (Vector2(1, 0) if dir.ends_with("x") else Vector2(0, 1)) * (1.0 if dir.begins_with("+") else -1.0)
+	# Tier-3: warm-gold getoentes Deck (AO-Ring bleibt frei) + goldene Kanten-Lippe
+	var t3: Color = _deck_col(pal).lerp(TIER3.darkened(0.25), 0.3)
+	box(root, "T3Deck", Vector3(maxf(size.x - 0.62, 0.3), 0.012, maxf(size.z - 0.62, 0.3)), Vector3(0, h + 0.022, 0), toon(t3))
+	var gold := mat(TIER3, 0.3, 1.6)
+	box(root, "T3EdgeN", Vector3(size.x + 0.2, 0.03, 0.08), Vector3(0, h + 0.085, hz + 0.05), gold)
+	box(root, "T3EdgeS", Vector3(size.x + 0.2, 0.03, 0.08), Vector3(0, h + 0.085, -hz - 0.05), gold)
+	box(root, "T3EdgeE", Vector3(0.08, 0.03, size.z + 0.2), Vector3(hx + 0.05, h + 0.085, 0), gold)
+	box(root, "T3EdgeW", Vector3(0.08, 0.03, size.z + 0.2), Vector3(-hx - 0.05, h + 0.085, 0), gold)
+	# Seiten ohne Rampenseite: [normal, tangent, halbe Laenge, Abstand Mitte]
+	var faces: Array = []
+	for n: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		if n.dot(rax) > 0.5:
+			continue
+		var along_x := absf(n.y) > 0.5
+		faces.append([n, Vector2(1, 0) if along_x else Vector2(0, 1), hx if along_x else hz, hz if along_x else hx])
+	var y0 := 0.22
+	var y1 := h - 0.16
+	if theme == "nachtmarkt":
+		_tower_nachtmarkt(root, faces, size, y0, y1)
+	elif theme == "eisdiele":
+		_tower_eisdiele(root, faces, size, y0, y1)
+	else:
+		_tower_kueche(root, faces, size, y0, y1)
+	# Rampe: Chevron-Decal bergauf (Shader), liegt knapp ueber der Lauf-Flaeche
+	var run := float(ramp.get("run", h * 2.2))
+	var w := float(ramp.get("width", 3.0))
+	var yaw := 0.0
+	match dir:
+		"-x": yaw = PI
+		"+z": yaw = -PI / 2
+		"-z": yaw = PI / 2
+	var half_ext := hx if absf(rax.x) > 0.5 else hz
+	var holder := Node3D.new()
+	holder.name = "RampDeco"
+	holder.position = Vector3(rax.x * half_ext, 0, rax.y * half_ext)
+	holder.rotation.y = yaw
+	root.add_child(holder)
+	var hyp := sqrt(run * run + h * h)
+	var nrm := Vector3(h, run, 0).normalized()
+	var dec := MeshInstance3D.new()
+	dec.name = "Arrows"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(hyp * 0.86, w * 0.62)
+	if not _HL:
+		dec.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/ramp_arrows.gdshader")
+	sm.set_shader_parameter("col", TIER3.lerp(pal["edge"] as Color, 0.3))
+	sm.set_shader_parameter("count", maxf(3.0, round(hyp / 1.4)))
+	dec.material_override = sm
+	dec.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dec.position = Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.085
+	dec.rotation.z = -atan2(h, run)
+	holder.add_child(dec)
+	outline(root, OL_PROP, INK, false, true)
+	return root
+
+static func _face_pos(f: Array, out: float, u: float, y: float) -> Vector3:
+	var n: Vector2 = f[0]
+	var t: Vector2 = f[1]
+	var d: float = f[3]
+	return Vector3(n.x * (d + out) + t.x * u, y, n.y * (d + out) + t.y * u)
+
+static func _face_box(root: Node3D, nm: String, f: Array, out: float, u: float, y: float, w: float, hh: float, th: float, m: Material) -> MeshInstance3D:
+	var t: Vector2 = f[1]
+	var sz := Vector3(w if absf(t.x) > 0.5 else th, hh, th if absf(t.x) > 0.5 else w)
+	return box(root, nm, sz, _face_pos(f, out, u, y), m)
+
+## Kueche: Kachel-Verkleidung (creme/tuerkis) + Edelstahl-Dunstabzug-Band oben + Gewuerzregal mit Glaesern
+static func _tower_kueche(root: Node3D, faces: Array, _size: Vector3, y0: float, y1: float) -> void:
+	var ta := toon(Color(0.93, 0.91, 0.85))
+	var tb := toon(Color(0.32, 0.64, 0.62))
+	var grout := toon(Color(0.42, 0.4, 0.38))
+	var steel := mat(Color(0.72, 0.74, 0.78), 0.3)
+	steel.metallic = 0.6
+	var wood := toon(Color(0.5, 0.3, 0.16))
+	var jar_cols := [Color(0.85, 0.2, 0.1), Color(0.95, 0.75, 0.15), Color(0.35, 0.65, 0.2), Color(0.55, 0.32, 0.15), Color(0.95, 0.5, 0.15)]
+	var ts := 0.5
+	for fi in faces.size():
+		var f: Array = faces[fi]
+		var hl: float = f[2]
+		var cols := int(floor(hl * 2.0 / ts))
+		var rows := int(floor((y1 - y0 - 0.5) / ts))
+		_face_box(root, "Grout%d" % fi, f, 0.075, 0.0, y0 + rows * ts * 0.5, hl * 2.0 - 0.1, rows * ts, 0.02, grout)
+		for r in rows:
+			for c in cols:
+				var u := -hl + ts * 0.5 + c * ts + (hl * 2.0 - cols * ts) * 0.5
+				_face_box(root, "Tile", f, 0.09, u, y0 + ts * 0.5 + r * ts, ts - 0.05, ts - 0.05, 0.03, ta if (r + c) % 2 == 0 else tb)
+		# Dunstabzug-Band (Edelstahl) unter der Deckkante
+		_face_box(root, "Hood%d" % fi, f, 0.1, 0.0, y1 - 0.18, hl * 2.0 + 0.1, 0.3, 0.05, steel)
+		_face_box(root, "HoodLip%d" % fi, f, 0.12, 0.0, y1 - 0.34, hl * 2.0 + 0.12, 0.05, 0.06, toon(Color(0.4, 0.42, 0.46)))
+		# Gewuerzregal: Brett + Glaeser
+		var sy := y0 + 0.62
+		_face_box(root, "Shelf%d" % fi, f, 0.2, 0.0, sy, hl * 2.0 - 0.4, 0.06, 0.2, wood)
+		var nj := int(floor((hl * 2.0 - 0.6) / 0.42))
+		for j in nj:
+			var u2 := -hl + 0.5 + j * 0.42
+			var jp := _face_pos(f, 0.2, u2, sy + 0.15)
+			cyl(root, "Jar", 0.075, 0.075, 0.22, jp, toon(jar_cols[(j + fi) % jar_cols.size()]))
+			cyl(root, "JarLid", 0.08, 0.08, 0.05, jp + Vector3(0, 0.13, 0), steel)
+
+## Nachtmarkt: dunkle Holzplanken, Bambus-Eckpfosten, Stoffbahnen, leuchtende Papierlaternen (Emission, kein Licht)
+static func _tower_nachtmarkt(root: Node3D, faces: Array, size: Vector3, y0: float, y1: float) -> void:
+	var plank_a := toon(Color(0.32, 0.18, 0.1))
+	var plank_b := toon(Color(0.26, 0.14, 0.08))
+	var bamboo := toon(Color(0.72, 0.62, 0.3))
+	var joint := toon(Color(0.5, 0.42, 0.18))
+	var cloth := [toon(Color(0.78, 0.12, 0.12)), toon(Color(0.95, 0.68, 0.18))]
+	var lantern := mat(Color(1.0, 0.45, 0.15), 0.5, 2.2)
+	var cap := toon(Color(0.15, 0.08, 0.06))
+	var h := size.y
+	for fi in faces.size():
+		var f: Array = faces[fi]
+		var hl: float = f[2]
+		var np := int(floor(hl * 2.0 / 0.26))
+		for k in np:
+			var u := -hl + 0.13 + k * 0.26 + (hl * 2.0 - np * 0.26) * 0.5
+			_face_box(root, "Plank", f, 0.08, u, (y0 + y1) * 0.5, 0.22, y1 - y0, 0.03, plank_a if k % 2 == 0 else plank_b)
+		# zwei Stoffbahnen haengen vom oberen Band
+		for sgn: float in [-1.0, 1.0]:
+			var u3 := sgn * hl * 0.45
+			_face_box(root, "Cloth", f, 0.11, u3, y1 - 0.85, 0.62, 1.5, 0.02, cloth[int(sgn > 0.0)])
+			_face_box(root, "ClothHem", f, 0.12, u3, y1 - 1.62, 0.66, 0.06, 0.03, cloth[int(sgn < 0.0)])
+		_face_box(root, "Rail%d" % fi, f, 0.11, 0.0, y1 - 0.06, hl * 2.0 + 0.08, 0.1, 0.06, cap)
+		# Laternen an der Wand (unter Deckhoehe)
+		for sgn2: float in [-1.0, 0.0, 1.0]:
+			var lp := _face_pos(f, 0.24, sgn2 * hl * 0.72, y1 - 0.45 - absf(sgn2) * 0.12)
+			sphere(root, "Lantern", 0.15, lp, lantern, Vector3(1, 1.25, 1))
+			cyl(root, "LanCap", 0.07, 0.09, 0.06, lp + Vector3(0, 0.2, 0), cap)
+	# Bambus-Eckpfosten ausserhalb der Grundflaeche, Kappe knapp ueber Deck (Sicht frei)
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var cp := Vector3(sx * (hx + 0.13), 0, sz * (hz + 0.13))
+			cyl(root, "Bamboo", 0.08, 0.09, h + 0.12, cp + Vector3(0, (h + 0.12) * 0.5, 0), bamboo)
+			var j := 0.55
+			while j < h:
+				cyl(root, "Joint", 0.1, 0.1, 0.05, cp + Vector3(0, j, 0), joint)
+				j += 0.6
+
+## Eisdiele: Waffel-Verkleidung (Rauten), Glasur-Kante mit Tropfen + Streusel
+static func _tower_eisdiele(root: Node3D, faces: Array, size: Vector3, y0: float, y1: float) -> void:
+	var waffle := toon(Color(0.82, 0.58, 0.3))
+	var waffle_d := toon(Color(0.62, 0.4, 0.18))
+	var glaze_c := Color(0.98, 0.55, 0.72)
+	var glaze := toon(glaze_c)
+	var spr := [toon(Color(1, 1, 1)), toon(Color(0.4, 0.8, 1.0)), toon(Color(1.0, 0.9, 0.3)), toon(Color(0.5, 0.9, 0.4))]
+	var h := size.y
+	for fi in faces.size():
+		var f: Array = faces[fi]
+		var hl: float = f[2]
+		_face_box(root, "Waffle%d" % fi, f, 0.07, 0.0, (y0 + y1) * 0.5 - 0.15, hl * 2.0, y1 - y0 - 0.3, 0.03, waffle)
+		# Rauten-Raster: diagonale Rippen (kurze gedrehte Leisten, innerhalb der Flaeche)
+		var step := 0.42
+		var nu := int(floor(hl * 2.0 / step))
+		var nv := int(floor((y1 - y0 - 0.5) / step))
+		for a in nu:
+			for b in nv:
+				var u := -hl + step * 0.5 + a * step + (hl * 2.0 - nu * step) * 0.5
+				var y := y0 + step * 0.5 + b * step
+				var rib := _face_box(root, "Rib", f, 0.09, u, y, 0.3, 0.05, 0.03, waffle_d)
+				var nn: Vector2 = f[0]
+				rib.rotate(Vector3(nn.x, 0, nn.y), 0.785 if (a + b) % 2 == 0 else -0.785)
+		# Glasur-Band oben + Tropfen
+		_face_box(root, "Glaze%d" % fi, f, 0.11, 0.0, h - 0.2, hl * 2.0 + 0.14, 0.32, 0.05, glaze)
+		var nd := int(floor(hl * 2.0 / 0.45))
+		for k in nd:
+			var u2 := -hl + 0.25 + k * 0.45
+			var dl := 0.16 + 0.14 * float((k * 7 + fi * 3) % 4) / 3.0
+			sphere(root, "Drip", 0.09, _face_pos(f, 0.12, u2, h - 0.38 - dl * 0.5), glaze, Vector3(1.0, 1.0 + dl * 4.0, 0.6))
+			box(root, "Sprinkle", Vector3(0.1, 0.03, 0.03), _face_pos(f, 0.14, u2 + 0.12, h - 0.14 - 0.08 * float(k % 2)), spr[(k + fi) % spr.size()])
+
+static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String = "kueche") -> Node3D:
+	var root := Node3D.new()
+	root.name = "Tier2Mark"
+	var pal: Dictionary = _plat_cols(theme)
+	var col: Color = TIER2.lerp(pal["edge"] as Color, 0.16)
+	var glow: Material = mat(col, 0.25, 2.6)
+	var ink: Material = toon(INK)
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var deck := size.y
+	var ew := 0.1
+	# Hoehen-Farbabstufung: Ebene 2 mit leicht kuehl getoentem Deck (toon -> verschmilzt mit Pfosten, 0 Draw-Calls)
+	var t2deck: Color = (pal["top"] as Color).darkened(0.12).lerp(TIER2.darkened(0.4), 0.35)
+	box(root, "T2Deck", Vector3(maxf(size.x - 0.62, 0.3), 0.012, maxf(size.z - 0.62, 0.3)), Vector3(0, deck + 0.022, 0), toon(t2deck))   # AO-Ring der Plattform bleibt sichtbar
+	box(root, "T2EdgeN", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, hz + 0.04), glow)
+	box(root, "T2EdgeS", Vector3(size.x + 0.22, 0.07, ew), Vector3(0, deck + 0.06, -hz - 0.04), glow)
+	box(root, "T2EdgeE", Vector3(ew, 0.07, size.z + 0.22), Vector3(hx + 0.04, deck + 0.06, 0), glow)
+	box(root, "T2EdgeW", Vector3(ew, 0.07, size.z + 0.22), Vector3(-hx - 0.04, deck + 0.06, 0), glow)
+	var i := 0
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			i += 1
+			var cx := sx * (hx - 0.08)
+			var cz := sz * (hz - 0.08)
+			# Perf: Pfosten-Teile direkt an root -> werden unten mit verschmolzen
+			var pp := Vector3(cx, deck, cz)
+			box(root, "Pole%d" % i, Vector3(0.09, 0.85, 0.09), pp + Vector3(0, 0.42, 0), ink)
+			var strip := box(root, "Strip%d" % i, Vector3(0.05, 0.78, 0.05), pp + Vector3(sx * 0.05, 0.44, sz * 0.05), glow)
+			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var cap := cyl(root, "Cap%d" % i, 0.07, 0.07, 0.08, pp + Vector3(0, 0.88, 0), glow)
+			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var side_h := maxf(deck - 0.1, 0.2)
+			var side := box(root, "Down%d" % i, Vector3(0.05, side_h, 0.05), Vector3(sx * (hx + 0.02), deck - side_h * 0.5, sz * (hz + 0.02)), glow)
+			side.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var floor_y := 0.03 - base
+			var line_h := maxf(base + deck - 0.05, 0.25)
+			var lm := mat(Color(col.r, col.g, col.b, 0.42), 0.5, 1.4)
+			var line := cyl(root, "Drop%d" % i, 0.025, 0.025, line_h, Vector3(sx * hx, floor_y + line_h * 0.5, sz * hz), lm)
+			line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shad_y := 0.025 - base
+	_drop_shadow(root, Vector2(size.x + 0.9, size.z + 0.9), Vector3(0, shad_y, 0), 0.34)
+	var foot := MeshInstance3D.new()
+	foot.name = "FloorPrint"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size.x + 0.18, size.z + 0.18)
+	qm.orientation = PlaneMesh.FACE_Y
+	if not _HL:
+		foot.mesh = qm
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(col.r, col.g, col.b, 0.22)
+	fm.disable_receive_shadows = true
+	foot.material_override = fm
+	foot.position = Vector3(0, shad_y + 0.012, 0)
+	foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(foot)
+	var ax := axis
+	if ax.length() < 0.1:
+		ax = Vector2(0, 1)
+	ax = ax.normalized()
+	var sign := Node3D.new()
+	sign.name = "Sign"
+	sign.position = Vector3(ax.x * (hx + 0.2), deck - 0.18, ax.y * (hz + 0.2))
+	sign.rotation.y = atan2(ax.x, ax.y)
+	root.add_child(sign)
+	box(sign, "Board", Vector3(0.72, 0.56, 0.06), Vector3.ZERO, toon(Color(0.12, 0.16, 0.2)))
+	box(sign, "Hang", Vector3(0.05, 0.22, 0.05), Vector3(0, 0.36, 0), ink)
+	box(sign, "Bar", Vector3(0.55, 0.05, 0.05), Vector3(0, 0.46, 0), ink)
+	var c1 := box(sign, "ChevL", Vector3(0.28, 0.07, 0.07), Vector3(-0.08, 0.1, 0.045), glow)
+	c1.rotation.z = 0.7
+	var c2 := box(sign, "ChevR", Vector3(0.28, 0.07, 0.07), Vector3(0.08, 0.1, 0.045), glow)
+	c2.rotation.z = -0.7
+	var lab := Label3D.new()
+	lab.name = "Num"
+	lab.text = "2"
+	lab.font_size = 64
+	lab.outline_size = 16
+	lab.outline_modulate = INK
+	lab.modulate = col
+	lab.pixel_size = 0.006
+	lab.position = Vector3(0, -0.14, 0.04)
+	sign.add_child(lab)
+	var mark := Node3D.new()
+	mark.name = "JumpFrom"
+	mark.position = Vector3(ax.x * (hx + 0.58), 0.04, ax.y * (hz + 0.58))
+	# local +Z = +axis, Pfeil entlang -Z zeigt auf die Plattform
+	mark.rotation.y = atan2(-ax.x, ax.y)
+	root.add_child(mark)
+	var disc := cyl(mark, "Disc", 0.44, 0.44, 0.04, Vector3(0, 0.02, 0), mat(col, 0.3, 2.0))
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shaft := box(mark, "Shaft", Vector3(0.14, 0.05, 0.45), Vector3(0, 0.05, -0.12), glow)
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hl := box(mark, "HeadL", Vector3(0.12, 0.05, 0.32), Vector3(-0.12, 0.05, -0.4), glow)
+	hl.rotation.y = 0.55
+	hl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hr := box(mark, "HeadR", Vector3(0.12, 0.05, 0.32), Vector3(0.12, 0.05, -0.4), glow)
+	hr.rotation.y = -0.55
+	hr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _HL:
+		var lamp := OmniLight3D.new()
+		lamp.name = "T2Light"
+		lamp.light_color = col
+		lamp.light_energy = 1.35
+		lamp.omni_range = 6.0
+		lamp.position = Vector3(0, deck + 0.7, 0)
+		lamp.shadow_enabled = false
+		root.add_child(lamp)
+	# Perf: statische Teile verschmelzen (Sign/JumpFrom bleiben als animierte Pivots, FloorPrint/T2Light einzeln)
+	merge_static(root, ["FloorPrint"])
+	merge_static(sign)
+	merge_static(mark)
+	for n in [sign, mark]:
+		(n as Node3D).add_to_group("fx_lod")
+	# force: Namen fuer Animation behalten
+	outline(root, OL_PROP, INK, true, true)
+	return root
+
+static func animate_tier2_mark(model: Node3D, t: float) -> void:
+	if not is_instance_valid(model):
+		return
+	var pulse := 0.5 + 0.5 * sin(t * 3.2)
+	var sign = model.get_node_or_null("Sign")
+	if is_instance_valid(sign) and sign is Node3D:
+		if not sign.has_meta("fx_base_y"):
+			sign.set_meta("fx_base_y", (sign as Node3D).position.y)
+		if sign.has_meta("fx_base_y"):
+			(sign as Node3D).position.y = float(sign.get_meta("fx_base_y")) + 0.04 * pulse
+		(sign as Node3D).rotation.z = 0.06 * sin(t * 1.6)
+	var jf = model.get_node_or_null("JumpFrom")
+	if is_instance_valid(jf) and jf is Node3D:
+		(jf as Node3D).scale = Vector3.ONE * (1.0 + 0.08 * pulse)
+	var fp = model.get_node_or_null("FloorPrint")
+	if is_instance_valid(fp) and fp is MeshInstance3D:
+		var m = (fp as MeshInstance3D).material_override
+		if m:
+			m.albedo_color.a = 0.14 + 0.12 * pulse
+	var lamp = model.get_node_or_null("T2Light")
+	if is_instance_valid(lamp) and lamp is OmniLight3D:
+		(lamp as OmniLight3D).light_energy = 1.0 + 0.55 * pulse
+
+## Boss-Slam auf andere Ebene: rote Lichtsaeule (Ursprung = Boden, waechst nach +Y). Additiv + unshaded, billig;
+## OmniLight nur ohne Splitscreen-Lite (1-2 Views). Flackern per Tween auf den Materialien (Root-Scale gehoert dem Aufrufer).
+static func boss_beam(h: float, lite: bool = false) -> Node3D:
+	var root := Node3D.new()
+	root.name = "BossBeam"
+	var mats: Array = []
+	var specs := [
+		[0.12, 0.32, Color(1.0, 0.85, 0.6, 0.9)],   # heisser Kern
+		[0.35, 0.75, Color(1.0, 0.22, 0.12, 0.45)], # roter Mantel
+	]
+	for i in specs.size():
+		var sp: Array = specs[i]
+		var mi := MeshInstance3D.new()
+		mi.name = "BeamCyl%d" % i
+		var cm := CylinderMesh.new()
+		cm.top_radius = float(sp[0])
+		cm.bottom_radius = float(sp[1])
+		cm.height = h
+		cm.radial_segments = 10 if lite else 14
+		cm.rings = 1
+		cm.cap_top = false
+		cm.cap_bottom = false
+		if not _HL:
+			mi.mesh = cm
+		var m := _beam_mat(sp[2] as Color)
+		mi.material_override = m
+		mi.position.y = h * 0.5
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mats.append(m)
+	var ring := MeshInstance3D.new()
+	ring.name = "BeamRing"
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.75
+	tm.outer_radius = 1.0
+	tm.rings = 20 if lite else 28
+	tm.ring_segments = 4
+	if not _HL:
+		ring.mesh = tm
+	var rm := _beam_mat(Color(1.0, 0.35, 0.15, 0.8))
+	ring.material_override = rm
+	ring.scale = Vector3(1.1, 0.12, 1.1)
+	ring.position.y = 0.04
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	mats.append(rm)
+	if not lite and not _HL:
+		var l := OmniLight3D.new()
+		l.name = "BeamLight"
+		l.light_color = Color(1.0, 0.3, 0.15)
+		l.light_energy = 1.6
+		l.omni_range = 4.5
+		l.shadow_enabled = false
+		l.position.y = 1.2
+		root.add_child(l)
+	root.ready.connect(FxModels._beam_go.bind(root, mats, ring))
+	return root
+
+static func _beam_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	m.disable_receive_shadows = true
+	m.albedo_color = c
+	m.set_meta("no_ol", true)
+	return m
+
+static func _beam_go(root: Node3D, mats: Array, ring: Node3D) -> void:
+	if not is_instance_valid(root):
+		return
+	for i in mats.size():
+		var m := mats[i] as StandardMaterial3D
+		var a := m.albedo_color.a
+		var tw := root.create_tween().set_loops()
+		tw.tween_property(m, "albedo_color:a", a * 0.45, 0.06 + 0.02 * i)
+		tw.tween_property(m, "albedo_color:a", a, 0.05 + 0.03 * i)
+	if is_instance_valid(ring):
+		var tr := root.create_tween().set_loops()
+		tr.tween_property(ring, "scale", Vector3(1.35, 0.12, 1.35), 0.22).from(Vector3(0.8, 0.12, 0.8))

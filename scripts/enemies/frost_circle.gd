@@ -43,7 +43,7 @@ func _physics_process(delta: float) -> void:
 	_mat.albedo_color.a = 0.25 + 0.35 * absf(sin(t * (8.0 + 10.0 * k)))
 	if _model: EB.call_al("Fx", "animate_freeze_circle", [_model, k, false])
 	if k < 1.0: return
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if p is Node3D and is_instance_valid(p) and p.get("dead") != true and not p.is_in_group("downed"):
 			if EB.flat(p.global_position - global_position).length() < r + 0.3:
 				EB.hurt_player(p, damage, self)

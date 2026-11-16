@@ -42,13 +42,13 @@ func _exit_tree() -> void:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	if glow: glow.emission_energy_multiplier = 1.2 + sin(_t * 3.0) * 0.4
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if not (p is Node3D) or p.get("dead") == true: continue
 		var l := to_local(p.global_position)
 		if absf(l.x) < size.x * 0.5 + 0.2 and absf(l.z) < size.y * 0.5 + 0.2:
 			if p.get("heat") != null:
 				p.heat = minf(100.0, p.heat + heat_rate * delta)
-			var k := p.get_instance_id()
+			var k: int = p.get_instance_id()
 			if _t - float(_pop.get(k, -9.0)) > 1.2:
 				_pop[k] = _t
 				EB.call_al("Fx", "pop_text", [p.global_position + Vector3.UP * 2.0, "HEISS!", Color(1, 0.4, 0.1)])

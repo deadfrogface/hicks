@@ -26,6 +26,8 @@ func _ready() -> void:
 	shadow.position.y = 0.03
 	add_child(shadow)
 	var f := EB.al("Fx")
+	if f and f.has_method("lay_on_surface"):
+		f.lay_on_surface(shadow, global_position, 0.03)   # Landeschatten auf Rampe geneigt
 	if f and f.has_method("build_tray"):
 		tray = f.build_tray()
 	else:
@@ -67,11 +69,12 @@ func _physics_process(delta: float) -> void:
 			shadow.visible = false
 			EB.call_al("Fx", "burst", [global_position + Vector3.UP * 0.3, Color(0.9, 0.85, 0.7), 10])
 			EB.call_al("Sfx", "play", ["hit", global_position])
-			for p in get_tree().get_nodes_in_group("players"):
+			for p in EB.grp(self, "players"):
 				if p is Node3D and not p.is_in_group("downed"):
 					var d: Vector3 = p.global_position - global_position
+					var dy := absf(d.y)
 					d.y = 0
-					if d.length() < 1.2:
+					if d.length() < 1.2 and dy < 1.3:   # nur auf derselben Ebene
 						EB.hurt_player(p, damage, self)
 	elif t > 2.0:
 		tray.scale = Vector3.ONE * maxf(0.0, 1.0 - (t - 2.0) * 2.0)

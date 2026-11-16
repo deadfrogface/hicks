@@ -48,11 +48,11 @@ func _physics_process(delta: float) -> void:
 		scale = scale.move_toward(Vector3.ONE * 0.05, delta * 2.0)
 		if scale.x <= 0.06: queue_free()
 		return
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if not (p is Node3D) or not is_instance_valid(p) or p.get("dead") == true: continue
 		if not on(p): continue
 		if p.has_method("slip"): p.slip(0.3, grip)
-		var k := p.get_instance_id()
+		var k: int = p.get_instance_id()
 		if t - float(_pop.get(k, -9.0)) > 2.0 and p.get("velocity") is Vector3 and EB.flat(p.velocity).length() > 2.0:
 			_pop[k] = t
 			EB.call_al("Sfx", "play", ["ice_slip", p.global_position])

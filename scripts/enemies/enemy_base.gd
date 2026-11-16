@@ -26,6 +26,11 @@ var _contact_cd := 0.0
 var _mats: Array[StandardMaterial3D] = []
 var _flash_on := false
 var model: Node3D = null   # Art-Modell aus Fx.build_* (schaut nach -Z)
+var world_elite: Node = null   # Welt-Elite-Komponente (world_elite.gd), setzt waves.gd
+## Turm-Posten (setzt waves.gd ab W3): Bewegung bleibt im XZ-Rechteck des Turmdecks, kein Rampen-Routing.
+## Wird er Nachzuegler (meta "straggler"), gibt er den Posten auf und kommt runter.
+var perch := Rect2()
+var perch_t := 0.0   # >0: Posten nur so lange (Deck-Elite W11-14), danach frei
 
 func _ready() -> void:
 	hp = max_hp
@@ -143,7 +148,7 @@ func alive_players() -> Array:
 		if ok: return _ap
 	_ap_frame = f
 	_ap = []
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in grp(self, "players"):
 		if not (p is Node3D) or not is_instance_valid(p): continue
 		if p.get("dead") == true or p.is_in_group("downed"): continue
 		if p.get("hp") != null and p.hp <= 0: continue
@@ -198,6 +203,15 @@ func _set_tgt(p: Node3D) -> void:
 ## --- Ebenen: Hoehe der Oberflaeche unter pos (Core: game.ground_height), 0 ohne Plattformen.
 static var _game_ref: Node = null
 ## below=true: nur Flaechen unter pos.y+0.6 (unter Bruecke/2. Etage -> darunter liegender Boden)
+## Gruppen-Lookup ueber Inputs._group (pro Frame gecacht); Ergebnis nicht veraendern.
+var _hover_base := 0.0
+var _hb_t := 0.0
+
+static func grp(n: Node, g: String) -> Array:
+	var i := n.get_node_or_null("/root/Inputs")
+	if i and i.has_method("_group"): return i._group(g)
+	return n.get_tree().get_nodes_in_group(g)
+
 func ground_at(pos, below := false) -> float:
 	if not is_instance_valid(_game_ref):
 		_game_ref = get_tree().get_first_node_in_group("game")
@@ -279,7 +293,7 @@ func take_damage(amount: float, source = null) -> void:
 	elif source is Node3D and is_instance_valid(source):
 		knockback += flat(global_position - source.global_position).normalized() * 6.0 * knock_mult
 	flash = 0.12
-	call_al("Fx", "hit_flash", [self])
+	call_al("Fx", "hit_flash", [self, source])
 	sfx("elite_hit" if has_meta("elite") else "hit")
 	if hp <= 0: die()
 	else: check_rage()
@@ -362,7 +376,19 @@ func _drop_loot() -> void:
 		g.spawn_pickup.call_deferred("water", pos + Vector3(-1.5, 0, 0))
 		return
 	var ch := 0.4 if (has_meta("elite") or has_meta("gold_elite")) else 0.05
-	if randf() < ch: g.spawn_pickup.call_deferred("chili" if randf() < 0.5 else "water", pos)
+	if randf() < ch: g.spawn_pickup.call_deferred("chili" if randf() < 0.5 else "water", _tower_drop(g, pos))
+
+## Turm-Drops: 25 % der normalen Kill-Drops landen oben auf dem Turmdeck (lockt hoch). spawn_pickup legt
+## pos.y > 0 per surface_below auf die Deckflaeche.
+const TOWER_DROP := 0.25
+static func _tower_drop(g: Node, pos: Vector3) -> Vector3:
+	if randf() >= TOWER_DROP or not ("platforms" in g): return pos
+	for pl in g.platforms:
+		if not pl.get("tower", false) or not is_instance_valid(pl.get("node")): continue
+		var r: Rect2 = pl.rect.grow(-0.7)
+		var top: float = pl.top
+		return Vector3(randf_range(r.position.x, r.end.x), top, randf_range(r.position.y, r.end.y))
+	return pos
 
 func _physics_process(delta: float) -> void:
 	if dead: return
@@ -371,17 +397,26 @@ func _physics_process(delta: float) -> void:
 	_contact_cd = maxf(_contact_cd - delta, 0.0)
 	var v := think(delta)
 	if has_meta("gold_elite") and _elite_tick(delta): v = Vector3.ZERO
+	if world_elite != null: v = world_elite.steer(v, delta)
 	if has_meta("straggler") and hover <= 0.0:
 		var sp := nearest_player()
 		if sp:
 			var tp := flat(to_player(sp))
 			if tp.length() > 2.5: v = v.lerp(tp.normalized() * maxf(speed, 2.5), 0.7)
-	if hover <= 0.0: v = _avoid_pads(_route_platform(v))
+	if perch.has_area() and has_meta("straggler"): perch = Rect2()
+	if perch_t > 0.0:
+		perch_t -= delta
+		if perch_t <= 0.0: perch = Rect2()
+	if hover <= 0.0 and not perch.has_area(): v = _avoid_pads(_route_platform(v))
 	var vy := velocity.y
 	velocity = Vector3(v.x, 0, v.z) + knockback
 	if hover > 0.0:
 		# Flieger halten Abstand zur Oberflaeche (inkl. Vorausblick), schweben ueber Plattformen
-		var base := maxf(ground_at(global_position), ground_at(global_position + flat(v) * 0.6))
+		_hb_t -= delta
+		if _hb_t <= 0.0:   # Perf: Hoehe nur ~15x/s abfragen
+			_hb_t = 0.066
+			_hover_base = maxf(ground_at(global_position), ground_at(global_position + flat(v) * 0.6))
+		var base := _hover_base
 		velocity.y = (base + hover + sin(t * 3.0) * 0.15 - global_position.y) * 6.0
 	else:
 		velocity.y = 0.0 if is_on_floor() and vy <= 0.0 else vy - gravity * delta
@@ -393,6 +428,10 @@ func _physics_process(delta: float) -> void:
 	var a := arena.grow(-radius)
 	global_position.x = clampf(global_position.x, a.position.x, a.end.x)
 	global_position.z = clampf(global_position.z, a.position.y, a.end.y)
+	if perch.has_area():
+		var pr := perch.grow(-minf(radius + 0.15, perch.size.x * 0.45))
+		global_position.x = clampf(global_position.x, pr.position.x, pr.end.x)
+		global_position.z = clampf(global_position.z, pr.position.y, pr.end.y)
 	if hover <= 0.0 and global_position.y < 0.0: global_position.y = 0.0
 	var f := flat(v)
 	if f.length() > 0.1 and visual:

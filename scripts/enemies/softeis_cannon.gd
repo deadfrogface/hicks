@@ -55,7 +55,7 @@ func _fallback() -> void:
 
 func _alive() -> Array:
 	var out := []
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if p is Node3D and is_instance_valid(p) and p.get("dead") != true and not p.is_in_group("downed"): out.append(p)
 	return out
 

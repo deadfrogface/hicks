@@ -26,11 +26,19 @@ signal landed(player: Node, fall_speed: float)
 ## Stampfer: Landung nach >= STOMP_MIN_H m Fallhoehe (Gipfel - Landepunkt, Polster zaehlen mit) -> AoE auf Gegner.
 ## Sfx haengt sich selbst an stomped (kein direkter Sfx.stomp-Aufruf, sonst doppelt).
 signal stomped(player: Node, fall_speed: float)
+## Aus der Arena gefallen (y < FALL_RESPAWN_Y) -> zurueckgesetzt. Audio/Art koennen sich anhaengen.
+signal fell_out(player: Node)
 const STOMP_MIN_H := 2.6   # nur von Plattform/Pad, nicht flacher Sprung (2.43)
 const STOMP_R := 1.6
 const STOMP_DY := 1.2
-const STOMP_DMG := 8.0
-const STOMP_DMG_M := 4.0
+## Balance (Gegner-HP 3-7 x Wellen-Skala ~1.1-4): 6+3/m -> 2.6 m 13.8, Ebene 2 (3.8 m) 17.4, Polster (4.5 m) 19.5
+## = ca. 1.5-2 volle Schrotsalven (7x1.35). Boss: x0.6, max 4 % max_hp pro Stampfer. CD 1.5 s pro Spieler.
+const STOMP_DMG := 6.0
+const STOMP_DMG_M := 3.0
+const STOMP_CD := 1.5
+const STOMP_BOSS_MUL := 0.6
+const STOMP_BOSS_CAP := 0.04
+var _stomp_cd := 0.0
 const STOMP_KNOCK := 6.0
 var _peak_y := 0.0
 var last_fall_h := 0.0
@@ -159,6 +167,8 @@ func _ready() -> void:
 	add_child(visual)
 	_next_hiccup()
 	invuln = 1.0
+	if is_inside_tree():
+		_game_ref = get_tree().get_first_node_in_group("game")
 	var acts = Inputs.get("ACTIONS")
 	_has_jump = acts is Array and acts.has("jump")
 
@@ -238,19 +248,22 @@ func _update_traction() -> void:
 	traction = k
 
 func _physics_process(dt: float) -> void:
+	var _t0 := Time.get_ticks_usec() if G._PERF else 0
 	if slip_t > 0.0: slip_t -= dt
 	_update_traction()
 	Sfx.set_heat(pid, heat / max_heat if alive else 0.0)
 	if not alive:
 		_fall_only(dt)
 		_downed(dt)
+		if G._PERF: G.pf("player._physics", Time.get_ticks_usec() - _t0)
 		return
 	if has_meta("grabbed_by") and not is_instance_valid(get_meta("grabbed_by")): clear_grab()
 	var grabbed := is_grabbed()
 	if _was_grabbed and not grabbed:
 		invuln = maxf(invuln, GRAB_IFRAMES)   # i-frames nach Losreissen/Loslassen
 	_was_grabbed = grabbed
-	var game := get_tree().get_first_node_in_group("game")
+	var game := _game_ref if is_instance_valid(_game_ref) else get_tree().get_first_node_in_group("game")
+	if game and not is_instance_valid(_game_ref): _game_ref = game
 	var mv: Vector3 = Inputs.get_move3(pid)
 	var a3: Vector3 = Inputs.get_aim3(pid)
 	a3.y = 0.0
@@ -303,6 +316,7 @@ func _physics_process(dt: float) -> void:
 	heat += dt * maxf(0.0, tempo - 1.0) * 4.0 * heat_mul
 	if heat >= 100.0:
 		explode()
+		if G._PERF: G.pf("player._physics", Time.get_ticks_usec() - _t0)
 		return
 	_now += dt
 	if turbo_t > 0.0:
@@ -325,6 +339,7 @@ func _physics_process(dt: float) -> void:
 	if _streak_t <= 0.0: _streak = 0
 	squash = move_toward(squash, 0.0, dt * 4.0)
 	_update_visual()
+	if G._PERF: G.pf("player._physics", Time.get_ticks_usec() - _t0)
 
 func _update_visual() -> void:
 	if not visual: return
@@ -474,7 +489,7 @@ func take_damage(dmg: float, source = null) -> void:
 	vel += push.limit_length(KNOCK * 1.5)
 	if is_on_floor() and push != Vector3.ZERO:
 		velocity.y = HOP_VEL * 0.6
-	G.fx("hit_flash", [visual])
+	G.fx("hit_flash", [visual, source])
 	G.fx("shake", [5.0])
 	Sfx.play("hit", self, pid)
 	_rum("hit")
@@ -567,8 +582,8 @@ func _downed(dt: float) -> void:
 	var helper := false
 	var ranged := false
 	var rate := 1.0
-	var game := get_tree().get_first_node_in_group("game")
-	for q in get_tree().get_nodes_in_group("players"):
+	var game := _game_ref if is_instance_valid(_game_ref) else get_tree().get_first_node_in_group("game")
+	for q in Inputs._group("players"):
 		if G.dist_xz(q.global_position, global_position) < REVIVE_RANGE:
 			helper = true
 			_reviver = q
@@ -642,9 +657,12 @@ func _do_jump() -> void:
 
 ## Sprungpolster (game._pads_tick): vertikaler Abschuss, kein Jump-Cut, nicht im Griff. true = abgeschossen.
 var _launch_cd := 0.0
+const LAUNCH_CD := 1.0
+## Polster-Sperre: nach Abschuss erst wieder, wenn der Spieler das Polster verlassen hat (kein Dauer-Trampolin).
+var pad_lock: Node = null
 func launch(vy: float) -> bool:
 	if not alive or is_grabbed() or _launch_cd > 0.0: return false
-	_launch_cd = 0.4
+	_launch_cd = LAUNCH_CD
 	_peak_y = global_position.y
 	velocity.y = vy
 	_jump_buf = 0.0
@@ -657,13 +675,14 @@ func launch(vy: float) -> bool:
 
 func _air_tick(dt: float, vy: float) -> void:
 	if _launch_cd > 0.0: _launch_cd -= dt
+	if _stomp_cd > 0.0: _stomp_cd -= dt
 	if is_on_floor():
 		if _air_t > 0.2:
 			last_fall_h = _peak_y - global_position.y
 			landed.emit(self, -vy)
 			squash = clampf(-vy / 14.0, 0.3, 1.0)
 			_rum("land")
-			if last_fall_h >= STOMP_MIN_H: _stomp(last_fall_h, -vy)
+			if last_fall_h >= STOMP_MIN_H and _stomp_cd <= 0.0: _stomp(last_fall_h, -vy)
 		_air_t = 0.0
 		jumping = false
 		_peak_y = global_position.y
@@ -673,6 +692,8 @@ func _air_tick(dt: float, vy: float) -> void:
 	if global_position.y < FALL_RESPAWN_Y: _fall_respawn()
 
 func _stomp(h: float, fall_speed: float) -> void:
+	var _t0 := Time.get_ticks_usec() if G._PERF else 0
+	_stomp_cd = STOMP_CD
 	stomped.emit(self, fall_speed)
 	var dmg := (STOMP_DMG + STOMP_DMG_M * h) * dmg_mul
 	var at := global_position
@@ -680,10 +701,14 @@ func _stomp(h: float, fall_speed: float) -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not (e is Node3D) or not is_instance_valid(e): continue
 		var er = e.get("radius")
-		if G.dist_xz(e.global_position, at) > STOMP_R + (float(er) if er != null else 0.6) * 0.5: continue
+		if G.dist_xz(e.global_position, at) > STOMP_R + (float(er) if er != null else 0.6): continue   # Rand-Abstand (Bosse r 3)
 		if absf(e.global_position.y - at.y) > STOMP_DY: continue
 		var out: Vector3 = (e.global_position - at) * Vector3(1, 0, 1)
-		deal(e, dmg)
+		var d := dmg
+		if G.is_boss(e):
+			var mh = e.get("max_hp")
+			d = minf(dmg * STOMP_BOSS_MUL, (float(mh) if mh != null else 200.0) * STOMP_BOSS_CAP)
+		deal(e, d)
 		hit += 1
 		if is_instance_valid(e) and e.get("knockback") is Vector3:
 			var km = e.get("knock_mult")
@@ -691,19 +716,29 @@ func _stomp(h: float, fall_speed: float) -> void:
 	G.fx("ring", [at + Vector3.UP * 0.05, Color(1.0, 0.9, 0.6, 0.9), STOMP_R])
 	G.fx("shake", [3.0 + h])
 	if hit > 0 and is_instance_valid(_game_ref) and _game_ref.has_method("hitstop"): _game_ref.hitstop(0.04, 0.1)
+	if G._PERF: G.pf("stomp", Time.get_ticks_usec() - _t0)
 
-## Aus der Arena gefallen (Bug/Physik-Tunnel): zurueck auf die Oberflaeche, kein Schaden.
+## Aus der Arena gefallen (Bug/Physik-Tunnel): zurueck auf einen sicheren Punkt (game.safe_point), kein Schaden.
+## Griff/Dash/Polster-Flug enden, kurze i-frames, Kamera springt mit. Downed bleibt downed.
 func _fall_respawn() -> void:
+	clear_grab()
 	var p := global_position
-	if is_instance_valid(_game_ref) and _game_ref.has_method("clamp_to_arena"): p = _game_ref.clamp_to_arena(p, radius)
-	p.y = 0.0
-	global_position = p
-	p.y = ground_height() + 0.1
+	if is_instance_valid(_game_ref) and _game_ref.has_method("safe_point"): p = _game_ref.safe_point(p, radius)
+	else:
+		if is_instance_valid(_game_ref) and _game_ref.has_method("clamp_to_arena"): p = _game_ref.clamp_to_arena(p, radius)
+		p.y = 0.05
 	global_position = p
 	velocity = Vector3.ZERO
 	vel = Vector3.ZERO
+	dash_t = 0.0
+	jumping = false
+	_jump_buf = 0.0
+	_coyote = 0.0
 	_air_t = 0.0
 	_peak_y = global_position.y
+	if alive: invuln = maxf(invuln, 1.0)
+	fell_out.emit(self)
+	if is_instance_valid(_game_ref) and _game_ref.has_method("recenter_cam"): _game_ref.recenter_cam(pid)
 
 ## Downed: nur fallen (z. B. auf Plattform-Kante umgekippt), keine Steuerung.
 func _fall_only(dt: float) -> void:

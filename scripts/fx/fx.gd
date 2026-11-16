@@ -26,6 +26,143 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
+	if not FxModels._HL:
+		get_tree().node_added.connect(_on_node_added)
+
+# ---------------- Perf-Governor (4P-Splitscreen) ----------------
+## Ab 3 Views (FxBurst3D.lite): One-Shot-Partikel ~60 %, max LITE_OMNI_MAX Deko-Omnis (naechste zu Spielern),
+## LOD-Sichtweite fuer Gruppe "fx_lod". 1-2 Spieler: unveraendert.
+const LITE_OMNI_MAX := 4
+const LITE_PART_SCALE := 0.6
+const LOD_RANGE := 24.0
+const LOD_MARGIN := 3.0
+const BUDGET_LIGHTS := ["PickLight", "PadLight", "T2Light", "RageLight", "SizzleLight", "FxLamp", "ThemePulse", "Glow", "BeamLight"]
+var _lite := false
+var _lod_n := -1
+var _blights: Array = []  # untyped: may hold freed lights
+
+func _on_node_added(n: Node) -> void:
+	if n is OmniLight3D:
+		var nm := String(n.name).rstrip("0123456789")
+		if BUDGET_LIGHTS.has(nm):
+			_blights.append(n)
+		return
+	if not _lite or not (n is CPUParticles3D):
+		return
+	var p := n as CPUParticles3D
+	if p.one_shot and p.amount >= 6 and not p.has_meta("fx_budgeted"):
+		p.set_meta("fx_budgeted", true)
+		p.amount = maxi(3, int(float(p.amount) * LITE_PART_SCALE))
+
+func _perf_tick() -> void:
+	var n := 0
+	for pl in _players:
+		if is_instance_valid(pl) and pl is Node3D:
+			n += 1
+	FxBurst3D.views = maxi(1, n)
+	var lite := FxBurst3D.lite() and not FxModels._HL
+	var lods := get_tree().get_nodes_in_group("fx_lod")
+	FxModels.set_scenery_outlines(lite)
+	var offs := get_tree().get_nodes_in_group("fx_lite_off")
+	if lite != _lite or offs.size() != _off_n:
+		_off_n = offs.size()
+		for o in offs:
+			if is_instance_valid(o) and o is Node3D:
+				(o as Node3D).visible = not lite
+	if lite != _lite or lods.size() != _lod_n:
+		_lite = lite
+		_lod_n = lods.size()
+		for l in lods:
+			_apply_lod(l)
+	_light_budget()
+
+var _off_n := -1
+func _apply_lod(n) -> void:
+	if not is_instance_valid(n) or not (n is Node):
+		return
+	var gis: Array = (n as Node).find_children("*", "GeometryInstance3D", true, false)
+	if n is GeometryInstance3D:
+		gis.append(n)
+	for g in gis:
+		var gi := g as GeometryInstance3D
+		gi.visibility_range_end = LOD_RANGE if _lite else 0.0
+		gi.visibility_range_end_margin = LOD_MARGIN if _lite else 0.0
+
+func _cmp_first(a: Array, b: Array) -> bool:
+	return float(a[0]) < float(b[0])
+
+func _light_budget() -> void:
+	var live: Array = []
+	for l in _blights:
+		if is_instance_valid(l) and l is OmniLight3D:
+			live.append(l)
+	_blights = live
+	if not _lite:
+		for l in _blights:
+			if (l as Node).has_meta("fx_boff"):
+				(l as Node).remove_meta("fx_boff")
+				(l as OmniLight3D).visible = true
+		return
+	var rows: Array = []
+	for l in _blights:
+		var li := l as OmniLight3D
+		if not li.is_inside_tree() or not (li.visible or li.has_meta("fx_boff")):
+			continue
+		var best := 1e9
+		for pl in _players:
+			if is_instance_valid(pl) and pl is Node3D:
+				best = minf(best, li.global_position.distance_squared_to((pl as Node3D).global_position))
+		rows.append([best, li])
+	rows.sort_custom(_cmp_first)
+	for i in rows.size():
+		var li2 := rows[i][1] as OmniLight3D
+		if i < LITE_OMNI_MAX:
+			if li2.has_meta("fx_boff"):
+				li2.remove_meta("fx_boff")
+				li2.visible = true
+		elif li2.visible:
+			li2.visible = false
+			li2.set_meta("fx_boff", true)
+
+# ---------------- Staub-Pool (Jump/Land, feste Node-Anzahl) ----------------
+const DUST_POOL := 8
+var _dustp: Array = []  # untyped: may hold freed objects
+var _dustp_i := 0
+
+## true = Pool hat uebernommen; false = Aufrufer baut selbst (headless)
+func _pooled_dust(pos: Vector3, color: Color, n: int, power: float) -> bool:
+	if FxModels._HL:
+		return false
+	_dustp = _alive(_dustp)
+	if _dustp.size() < DUST_POOL:
+		var np := FxBurst3D.make(Vector3.ZERO, color, 12, 0.8, true)
+		if not (np is CPUParticles3D):
+			np.free()  # Dummy (Budget voll), nie im Baum
+			return false
+		var cp := np as CPUParticles3D
+		# Pool-Node zaehlt nicht gegen das Burst-Budget
+		if cp.tree_exited.is_connected(FxBurst3D._dec):
+			cp.tree_exited.disconnect(FxBurst3D._dec)
+		FxBurst3D._dec()
+		for c in cp.get_children():
+			if c is Timer:
+				cp.remove_child(c)
+				c.queue_free()
+		cp.name = "FxDust"
+		cp.emitting = false
+		_fx_parent().add_child(cp)
+		_dustp.append(cp)
+	var e := _dustp[_dustp_i % _dustp.size()] as CPUParticles3D
+	_dustp_i += 1
+	var amt := maxi(3, int(float(n) * (LITE_PART_SCALE if _lite else 1.0)))
+	if e.amount != amt:
+		e.amount = amt
+	e.initial_velocity_min = 2.0 * power * 0.4
+	e.initial_velocity_max = 8.0 * power * 0.4
+	e.color_ramp = FxBurst3D._grad(color)
+	e.global_position = pos + Vector3(0, 0.5, 0)
+	e.restart()
+	return true
 
 # ---------------- Boss-Arena-Look ----------------
 var _boss_amt := 0.0
@@ -36,7 +173,7 @@ var _menu_text := ""
 
 func _boss_arena(dt: float) -> void:
 	var boss: Node3D = null
-	for b in get_tree().get_nodes_in_group("bosses"):
+	for b in grp("bosses"):
 		if b is Node3D and is_instance_valid(b) and b.is_inside_tree():
 			boss = b
 			break
@@ -69,7 +206,7 @@ const SPARK_POOL := 10
 var _sparks: Array = []  # untyped: may hold freed objects
 var _spark_i := 0
 
-func _hit_sparks(pos: Vector3) -> void:
+func _hit_sparks(pos: Vector3, pid: int = -1) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_sparks = _alive(_sparks)
@@ -101,6 +238,7 @@ func _hit_sparks(pos: Vector3) -> void:
 		g.add_point(0.4, Color(1, 0.75, 0.25))
 		g.set_color(g.get_point_count() - 1, Color(0.9, 0.3, 0.1))
 		p.color_ramp = g
+		_spark_default = g
 		var cv := Curve.new()
 		cv.add_point(Vector2(0, 1.0))
 		cv.add_point(Vector2(1, 0.0))
@@ -109,8 +247,228 @@ func _hit_sparks(pos: Vector3) -> void:
 		_sparks.append(p)
 	var e := _sparks[_spark_i % _sparks.size()] as CPUParticles3D
 	_spark_i += 1
+	if pid >= 0:
+		e.color_ramp = _spark_grad(pid)
+	elif _spark_default != null:
+		e.color_ramp = _spark_default
 	e.global_position = pos
 	e.restart()
+
+# ---------------- Hit-FX pro Spielerfarbe (4P-Lesbarkeit) ----------------
+## Gegner-Treffer: Funken weiss -> Spielerfarbe + kurzer heller Kern + Ring in Spielerfarbe (feste Pool-Groesse).
+## Schuetze: source (falls Gegner ihn durchreicht) > naechstes Projektil (bullet.pid) > naechster Spieler.
+const HITMARK_POOL := 10
+var _spark_default: Gradient = null
+var _spark_grads := {}
+var _hitmarks: Array = []  # untyped: may hold freed objects
+var _hm_i := 0
+var _hm_torus: TorusMesh = null
+var _hm_core: SphereMesh = null
+
+func _spark_grad(pid: int) -> Gradient:
+	if not _spark_grads.has(pid):
+		var c := player_color(pid)
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 0.95))
+		g.add_point(0.3, c.lightened(0.3))
+		g.set_color(g.get_point_count() - 1, Color(c.darkened(0.15), 0.0))
+		_spark_grads[pid] = g
+	return _spark_grads[pid]
+
+func _hit_pid(enemy: Node3D, source) -> int:
+	if source is Node and is_instance_valid(source):
+		var s := source as Node
+		var sh = s.get("shooter")
+		if sh is Node and is_instance_valid(sh) and sh.get("pid") != null:
+			return int(sh.get("pid"))
+		if s.get("pid") != null:
+			return int(s.get("pid"))
+	var ep := enemy.global_position
+	var er := 0.6
+	var rr = enemy.get("radius")
+	if rr is float or rr is int:
+		er = float(rr)
+	var best := (er + 1.6) * (er + 1.6)
+	var pid := -1
+	for b in grp("bullets"):
+		if not is_instance_valid(b) or not (b is Node3D) or b.get("pid") == null:
+			continue
+		var bp := (b as Node3D).global_position
+		var d := Vector2(bp.x - ep.x, bp.z - ep.z).length_squared()
+		if d < best:
+			best = d
+			pid = int(b.get("pid"))
+	if pid >= 0:
+		return pid
+	var bd := 1e9
+	for p in grp("players"):
+		if not is_instance_valid(p) or not (p is Node3D) or p.get("pid") == null:
+			continue
+		var pp := (p as Node3D).global_position
+		var d2 := Vector2(pp.x - ep.x, pp.z - ep.z).length_squared()
+		if d2 < bd:
+			bd = d2
+			pid = int(p.get("pid"))
+	return pid
+
+func _hit_mark(enemy: Node3D, pid: int) -> void:
+	if FxModels._HL or not is_instance_valid(enemy):
+		return
+	# max. 1 Ring pro Gegner alle 0.07 s (Schrot = viele Treffer pro Frame)
+	if enemy.has_meta("fx_hm_t") and _time - float(enemy.get_meta("fx_hm_t")) < 0.07:
+		return
+	enemy.set_meta("fx_hm_t", _time)
+	_hitmarks = _alive(_hitmarks)
+	if _hitmarks.size() < HITMARK_POOL:
+		_hitmarks.append(_mk_hitmark())
+	var h := _hitmarks[_hm_i % _hitmarks.size()] as Node3D
+	_hm_i += 1
+	if h.has_meta("fx_tw"):
+		var old = h.get_meta("fx_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var c := player_color(pid)
+	var er := 0.6
+	var rr = enemy.get("radius")
+	if rr is float or rr is int:
+		er = clampf(float(rr), 0.4, 2.5)
+	h.global_position = enemy.global_position + Vector3.UP * 0.9
+	h.visible = true
+	var ring := h.get_child(0) as MeshInstance3D
+	var core := h.get_child(1) as MeshInstance3D
+	var rm := ring.material_override as StandardMaterial3D
+	var cm := core.material_override as StandardMaterial3D
+	rm.albedo_color = Color(c, 0.95)
+	cm.albedo_color = Color(1, 1, 0.95, 1.0)
+	var r0 := er * 0.55
+	var tw := h.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(er + 0.45, 1.0, er + 0.45), 0.2).from(Vector3(r0, 1.0, r0)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(rm, "albedo_color:a", 0.0, 0.2).set_delay(0.05)
+	tw.tween_property(core, "scale", Vector3.ONE * 0.2, 0.09).from(Vector3.ONE * 1.0)
+	tw.tween_property(cm, "albedo_color:a", 0.0, 0.09)
+	tw.chain().tween_callback(_hitmark_off.bind(h))
+	h.set_meta("fx_tw", tw)
+
+func _hitmark_off(h) -> void:
+	if is_instance_valid(h) and h is Node3D:
+		(h as Node3D).visible = false
+
+func _mk_hitmark() -> Node3D:
+	if _hm_torus == null:
+		_hm_torus = TorusMesh.new()
+		_hm_torus.inner_radius = 0.82
+		_hm_torus.outer_radius = 1.0
+		_hm_torus.rings = 20
+		_hm_torus.ring_segments = 4
+		_hm_core = SphereMesh.new()
+		_hm_core.radius = 0.22
+		_hm_core.height = 0.44
+		_hm_core.radial_segments = 8
+		_hm_core.rings = 4
+	var h := Node3D.new()
+	h.name = "FxHitMark"
+	h.visible = false
+	for i in 2:
+		var mi := MeshInstance3D.new()
+		if not FxModels._HL: mi.mesh = _hm_torus if i == 0 else _hm_core
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if i == 1 else BaseMaterial3D.BLEND_MODE_MIX
+		m.no_depth_test = i == 0
+		m.render_priority = 2
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		h.add_child(mi)
+	_fx_parent().add_child(h)
+	return h
+
+## Spieler-Visual -> Spieler-Node (oder null)
+func _hurt_player_of(n: Node) -> Node:
+	var q: Node = n
+	for i in 4:
+		if q == null:
+			return null
+		if q.is_in_group("players"):
+			return q
+		q = q.get_parent()
+	return null
+
+var _hurt_mat: StandardMaterial3D = null
+var _vign := {}  # pid -> [CanvasLayer, ColorRect, ShaderMaterial]
+
+func _player_hurt(p: Node3D, visual: Node3D) -> void:
+	var pid := int(p.get("pid")) if p.get("pid") != null else 0
+	var c := player_color(pid)
+	if _hurt_mat == null:
+		_hurt_mat = StandardMaterial3D.new()
+		_hurt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hurt_mat.albedo_color = Color(1.0, 0.35, 0.3, 0.8)
+		_hurt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_flash3d(visual)
+	get_tree().create_timer(0.09, true, false, true).timeout.connect(_flash3d_red.bind(visual))
+	if FxModels._HL:
+		return
+	var gp := p.global_position
+	gp.y = floor_y(gp)
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(gp + Vector3.UP * 0.06, Color(c, 0.95), 1.7, 0.32))
+	par.add_child(FxBurst3D.ring(gp + Vector3.UP * 0.1, Color(1.0, 0.22, 0.15, 0.85), 1.05, 0.22))
+	_hurt_vignette(pid, c)
+
+func _flash3d_red(v) -> void:
+	if is_instance_valid(v) and v is Node3D:
+		_flash3d(v, _hurt_mat, 0.12)
+
+func _hurt_vignette(pid: int, c: Color) -> void:
+	var host: Node = self
+	var gm := get_tree().get_first_node_in_group("game")
+	if is_instance_valid(gm):
+		var sp = gm.get("split")
+		if sp is Node and is_instance_valid(sp):
+			var views = sp.get("views")
+			if views is Dictionary and (views as Dictionary).has(pid) and views[pid] is Dictionary:
+				var vp = (views[pid] as Dictionary).get("viewport")
+				if vp is SubViewport and is_instance_valid(vp):
+					host = vp
+	var row = _vign.get(pid)
+	if not (row is Array) or not is_instance_valid(row[0]) or (row[0] as Node).get_parent() != host:
+		if row is Array and is_instance_valid(row[0]):
+			(row[0] as Node).queue_free()
+		var cl := CanvasLayer.new()
+		cl.name = "FxHurtVignette%d" % pid
+		cl.layer = 4
+		var rect := ColorRect.new()
+		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/hurt_vignette.gdshader")
+		rect.material = sm
+		rect.visible = false
+		cl.add_child(rect)
+		host.add_child(cl)
+		row = [cl, rect, sm]
+		_vign[pid] = row
+	var rc := row[1] as ColorRect
+	var mat := row[2] as ShaderMaterial
+	mat.set_shader_parameter("rim", c)
+	mat.set_shader_parameter("amount", 0.55 if FxBurst3D.lite() else 0.42)
+	rc.visible = true
+	if rc.has_meta("fx_tw"):
+		var old = rc.get_meta("fx_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var tw := rc.create_tween()
+	tw.tween_method(_vign_set.bind(mat), 1.0, 0.0, 0.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(_hitmark_off_ci.bind(rc))
+	rc.set_meta("fx_tw", tw)
+
+func _vign_set(v: float, mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("strength", v)
+
+func _hitmark_off_ci(rc) -> void:
+	if is_instance_valid(rc) and rc is CanvasItem:
+		(rc as CanvasItem).visible = false
 
 func player_color(pid: int) -> Color:
 	return PLAYER_COLORS[posmod(pid, PLAYER_COLORS.size())]
@@ -147,7 +505,7 @@ var _cam3d_off := {}
 
 func _apply_shake(off: Vector2) -> void:
 	# 3D / Split-Screen: alle Camera3D in Gruppe "cameras" (oder automatisch gefunden)
-	var cams := get_tree().get_nodes_in_group("cameras")
+	var cams := grp("cameras")
 	if cams.is_empty() and (off != Vector2.ZERO or not _cam3d_off.is_empty()):
 		cams = get_tree().root.find_children("*", "Camera3D", true, false)
 	if not cams.is_empty():
@@ -198,7 +556,9 @@ func explosion(pos, radius: float = 120.0) -> void:
 		var par := _fx_parent()
 		par.add_child(FxBurst3D.make(pos, Color(1, 0.45, 0.1), 40, rad / 1.5, false))
 		par.add_child(FxBurst3D.make(pos, Color(0.35, 0.3, 0.35, 0.8), 16, rad / 2.0, true))
-		par.add_child(FxBurst3D.ring(pos, Color(1, 0.85, 0.4), rad))
+		var fy := floor_y(pos)
+		var rp: Vector3 = Vector3(pos.x, fy + 0.05, pos.z) if pos.y - fy < 2.5 else pos
+		par.add_child(FxBurst3D.ring(rp, Color(1, 0.85, 0.4), rad))
 		par.add_child(FxBurst3D.flash_light(pos, Color(1, 0.6, 0.2), rad * 2.0))
 		shake(0.8)
 		hitstop(0.08)
@@ -234,13 +594,22 @@ func pop_text(pos, text: String, color: Color = Color.WHITE) -> void:
 	t.setup(pos, text, color)
 	_fx_parent().add_child(t)
 
-## Weisser Treffer-Blitz auf einem CanvasItem
-func hit_flash(node: Node) -> void:
+## Weisser Treffer-Blitz. source optional (Schuetze/Projektil) -> Treffer-FX in dessen Spielerfarbe.
+## Spieler-Visual -> Schadens-FX (rot-weiss, Bodenring in Spielerfarbe, Rand-Puls im eigenen View).
+func hit_flash(node: Node, source = null) -> void:
 	hit_squash(node)
 	if node is Node3D and is_instance_valid(node):
+		var hp := _hurt_player_of(node)
+		if hp != null:
+			_player_hurt(hp as Node3D, node as Node3D)
+			return
 		_flash3d(node)
 		if node.is_in_group("enemies"):
-			_hit_sparks((node as Node3D).global_position + Vector3.UP * 0.9)
+			var en := node as Node3D
+			var pid := _hit_pid(en, source)
+			_hit_sparks(en.global_position + Vector3.UP * 0.9, pid)
+			if pid >= 0:
+				_hit_mark(en, pid)
 		return
 	if not (node is CanvasItem) or not is_instance_valid(node):
 		return
@@ -252,6 +621,25 @@ func hit_flash(node: Node) -> void:
 # ---------------- Draw-Helfer ----------------
 # Alle Helfer zeichnen um (0,0) des uebergebenen CanvasItems.
 # Aufruf aus _draw(): Fx.draw_player(self, pid, aim, heat, squash)
+
+## Guard gegen "Invalid polygon data, triangulation failed": nur zeichnen, wenn >= 3 endliche Punkte
+## und Flaeche > 0.25 px^2 (Radius 0 / Alpha-Einblendung mit Groesse 0 / NaN / kollinear -> skip).
+static func _poly(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
+	if pts.size() < 3 or c.a <= 0.0:
+		return
+	var area := 0.0
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		if not (is_finite(a.x) and is_finite(a.y)):
+			return
+		var b := pts[(i + 1) % n]
+		area += a.x * b.y - b.x * a.y
+	if absf(area) < 0.5:
+		return
+	if Geometry2D.triangulate_polygon(pts).is_empty():
+		return
+	ci.draw_colored_polygon(pts, c)
 
 func _outline_circle(ci: CanvasItem, p: Vector2, r: float, c: Color) -> void:
 	ci.draw_circle(p, r + 3.0, COL_OUTLINE)
@@ -364,7 +752,7 @@ func draw_ghost(ci: CanvasItem, charge: float = 0.0, dashing: bool = false, faci
 		pts.append(Vector2(x, y))
 	var outline := pts.duplicate()
 	outline.append(pts[0])
-	ci.draw_colored_polygon(pts, c)
+	_poly(ci, pts, c)
 	ci.draw_polyline(outline, COL_OUTLINE, 3.0)
 	# Augen: blinzeln immer schneller je naeher am Niesen
 	var blink := charge > 0.3 and sin(_time * (8.0 + charge * 30.0)) > 0.3
@@ -395,7 +783,7 @@ func draw_diaphragm(ci: CanvasItem, hp: float = 1.0, rage: float = 0.0, radius: 
 	pts.append(Vector2(-radius, radius * 0.2))
 	var ol := pts.duplicate()
 	ol.append(pts[0])
-	ci.draw_colored_polygon(pts, c)
+	_poly(ci, pts, c)
 	ci.draw_polyline(ol, COL_OUTLINE, 5.0)
 	# Muskelfasern
 	for i in 9:
@@ -423,7 +811,7 @@ func draw_chili(ci: CanvasItem) -> void:
 	var pts := PackedVector2Array([Vector2(-4, -10), Vector2(6, -8), Vector2(9, 0), Vector2(4, 10), Vector2(-2, 14), Vector2(-3, 6), Vector2(-7, -2)])
 	var ol := pts.duplicate()
 	ol.append(pts[0])
-	ci.draw_colored_polygon(pts, COL_CHILI)
+	_poly(ci, pts, COL_CHILI)
 	ci.draw_polyline(ol, COL_OUTLINE, 2.5)
 	ci.draw_line(Vector2(0, -10), Vector2(3, -16), Color(0.3, 0.8, 0.2), 3.0)
 	ci.draw_circle(Vector2(-2, -4), 2.0, Color(1, 0.7, 0.6))
@@ -437,8 +825,8 @@ func draw_water(ci: CanvasItem) -> void:
 	ci.draw_set_transform(Vector2(0, bob), 0.0, Vector2.ONE)
 	var glass := PackedVector2Array([Vector2(-8, -12), Vector2(8, -12), Vector2(6, 12), Vector2(-6, 12)])
 	var water := PackedVector2Array([Vector2(-7, -3 + sin(_time * 5.0)), Vector2(7, -3 - sin(_time * 5.0)), Vector2(6, 11), Vector2(-6, 11)])
-	ci.draw_colored_polygon(glass, Color(0.8, 0.9, 1.0, 0.35))
-	ci.draw_colored_polygon(water, COL_WATER)
+	_poly(ci, glass, Color(0.8, 0.9, 1.0, 0.35))
+	_poly(ci, water, COL_WATER)
 	var ol := glass.duplicate()
 	ol.append(glass[0])
 	ci.draw_polyline(ol, COL_OUTLINE, 2.5)
@@ -476,7 +864,7 @@ func draw_arena(ci: CanvasItem, rect: Rect2, tile: float = 64.0) -> void:
 
 var _flash_mat: StandardMaterial3D
 
-func _flash3d(n) -> void:
+func _flash3d(n, mat: Material = null, dur: float = 0.08) -> void:
 	if not is_instance_valid(n) or not (n is Node3D):
 		return
 	if _flash_mat == null:
@@ -501,10 +889,11 @@ func _flash3d(n) -> void:
 		return
 	n.set_meta("fx_flashing", true)
 	var nid: int = n.get_instance_id()
+	var fm: Material = mat if mat != null else _flash_mat
 	for m in meshes:
 		if is_instance_valid(m):
-			m.material_overlay = _flash_mat
-	get_tree().create_timer(0.08, true, false, true).timeout.connect(_flash3d_end.bind(nid, meshes))
+			m.material_overlay = fm
+	get_tree().create_timer(dur, true, false, true).timeout.connect(_flash3d_end.bind(nid, meshes))
 
 func _flash3d_end(nid: int, meshes: Array) -> void:
 	var nn = instance_from_id(nid)
@@ -561,8 +950,8 @@ func build_ghost() -> Node3D: return _cached("ghost", &"_mk_ghost")   # Polterge
 func _mk_ghost() -> Node3D: return FxModels.spook()
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), FxModels.OL_BOSS)   # Boss: Der untote Doenermann
 func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
-func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), 0.045)
-func build_gurke() -> Node3D: return FxModels.outline(FxModels.gurke(), FxModels.OL_PICK)
+func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), OL_DROP)
+func build_gurke() -> Node3D: return _drop_fx(FxModels.outline(FxModels.gurke(), OL_DROP_S), Color(0.45, 1.0, 0.25), 0.8)
 func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), FxModels.OL_CHAR)
 func animate_pretzel(model: Node3D, state: int = 0, rage: int = 0) -> void:
 	FxModels.animate_pretzel(model, state, rage, _time)
@@ -685,9 +1074,8 @@ func _ice_trail(pos: Vector3, d: Vector3) -> void:
 		mi = v
 	var m := mi.material_override as StandardMaterial3D
 	m.albedo_color = Color(1, 1, 1, 0.85)
-	mi.global_position = Vector3(pos.x, 0.02, pos.z)
-	mi.rotation = Vector3(0, atan2(d.x, d.z), 0)
 	mi.scale = Vector3(0.9, 1, d.length() + 0.15)
+	lay_on_surface(mi, pos, 0.02, atan2(d.x, d.z))
 	mi.visible = true
 	var tw := mi.create_tween()
 	tw.tween_property(m, "albedo_color", Color(0.92, 0.98, 1.0, 0.7), 0.25)
@@ -731,6 +1119,8 @@ func _on_perk_chosen(pid: int, id: String, level: int) -> void:
 			return
 ## Perk-Icon (2D, fuer Build-Karten): Fx.draw_perk_icon(ci, "hicks"|"chili"|"revive", mitte, groesse px, stufe, alpha)
 func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, level: int = 0, a: float = 1.0) -> void:
+	if not (size > 1.0) or not is_finite(c.x) or not is_finite(c.y) or a <= 0.0:
+		return
 	var r := size * 0.5
 	var col: Color = PERK_COL.get(id, Color.WHITE)
 	var t := _time
@@ -764,7 +1154,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 				var u := float(i) / n
 				var p := c + Vector2(lerpf(-0.45, 0.4, u) * r, (sin(u * PI * 0.9) * 0.45 - 0.15) * r)
 				pts.append(p + Vector2(0, r * (0.26 * (1.0 - u * 0.85))))
-			ci.draw_colored_polygon(pts, Color(1, 0.2, 0.12, a))
+			_poly(ci, pts, Color(1, 0.2, 0.12, a))
 			ci.draw_polyline(pts, ol, 3.0, true)
 			ci.draw_line(c + Vector2(-r * 0.45, -r * 0.15), c + Vector2(-r * 0.62, -r * 0.42), Color(0.3, 0.75, 0.25, a), r * 0.12)
 			ci.draw_line(c + Vector2(-r * 0.2, -r * 0.3), c + Vector2(r * 0.05, -r * 0.25), Color(1, 0.7, 0.6, a * 0.8), r * 0.06)
@@ -778,7 +1168,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 			for i in 24:
 				var u := float(i) / 24.0 * TAU
 				hp.append(hc + Vector2(16.0 * pow(sin(u), 3), -(13.0 * cos(u) - 5.0 * cos(2 * u) - 2.0 * cos(3 * u) - cos(4 * u))) * s / 16.0)
-			ci.draw_colored_polygon(hp, Color(0.35, 1, 0.5, a))
+			_poly(ci, hp, Color(0.35, 1, 0.5, a))
 			hp.append(hp[0])
 			ci.draw_polyline(hp, ol, 3.0, true)
 			ci.draw_rect(Rect2(hc + Vector2(-s * 0.12, -s * 0.45), Vector2(s * 0.24, s * 0.8)), Color(1, 1, 1, a))
@@ -794,7 +1184,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 			for sd: float in [-1.0, 1.0]:
 				var tip := c + Vector2(sd * r * (0.68 + ext), 0)
 				var tri := PackedVector2Array([tip, tip + Vector2(-sd * r * 0.2, -r * 0.16), tip + Vector2(-sd * r * 0.2, r * 0.16)])
-				ci.draw_colored_polygon(tri, Color(0.72, 0.5, 1, a).lightened(0.3))
+				_poly(ci, tri, Color(0.72, 0.5, 1, a).lightened(0.3))
 				tri.append(tri[0])
 				ci.draw_polyline(tri, ol, 2.0, true)
 		"water":
@@ -805,7 +1195,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 				var rr := r * 0.36
 				var q := Vector2(sin(u) * rr * (1.0 - 0.75 * pow(max(0.0, cos(u)), 3)), -cos(u) * rr * 1.3)
 				dp.append(dc + q + Vector2(0, -r * 0.0))
-			ci.draw_colored_polygon(dp, Color(0.35, 0.72, 1, a))
+			_poly(ci, dp, Color(0.35, 0.72, 1, a))
 			dp.append(dp[0])
 			ci.draw_polyline(dp, ol, 3.0, true)
 			ci.draw_circle(dc + Vector2(-r * 0.12, r * 0.05), r * 0.08, Color(1, 1, 1, a * 0.85))
@@ -903,11 +1293,11 @@ func build_sausage() -> Node3D:
 		var g := FxModels.box(r, "Mark%d" % i, Vector3(0.3, 0.03, 0.05), Vector3(0, -0.12 + i * 0.12, -0.13), FxModels.toon(Color(0.25, 0.1, 0.05)))
 		g.rotation.z = 0.5
 	return FxModels.outline(r, FxModels.OL_PICK)
-func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), FxModels.OL_PROP)
-func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.045)
-func build_turbo() -> Node3D: return FxModels.outline(FxModels.turbo(), FxModels.OL_PICK)
-func build_schild() -> Node3D: return FxModels.schild()
-func build_water() -> Node3D: return FxModels.outline(FxModels.water(), 0.045)
+func build_vs_fence(size: Vector2 = Vector2(32, 20)) -> Node3D: return FxModels.outline(FxModels.vs_fence(size), FxModels.OL_PROP, FxModels.INK, false, true)
+func build_vs_cover(size: Vector3 = Vector3(2, 1.4, 2)) -> Node3D: return FxModels.outline(FxModels.vs_cover(size), 0.045, FxModels.INK, false, true)
+func build_turbo() -> Node3D: return _drop_fx(FxModels.outline(FxModels.turbo(), OL_DROP_S), Color(1.0, 0.88, 0.29), 0.8)
+func build_schild() -> Node3D: return _drop_fx(FxModels.schild(), Color(0.48, 0.94, 1.0), 0.8)
+func build_water() -> Node3D: return FxModels.outline(FxModels.water(), OL_DROP)
 func build_doener_spiess(len: float = 11.0, arms: int = 2) -> Node3D:
 	return FxModels.outline(FxModels.doener_spiess(len, arms), FxModels.OL_PROP)
 func animate_doener_spiess(m, k: float = 0.0, live: bool = false) -> void:
@@ -925,11 +1315,15 @@ func build_jump_pad(radius: float, theme: String = "kueche") -> Node3D:
 	return FxModels.jump_pad(radius, theme)
 func jump_pad_boost(pos: Vector3) -> void:
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.3, 0.95), 2.2, 0.35))
-	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.4, Color(1.0, 0.7, 0.2, 0.8), 1.4, 0.28))
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(1.0, 0.85, 0.35), 16, 1.1, false))
+	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.3, 0.95), 2.6, 0.38))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.35, Color(1.0, 0.7, 0.2, 0.85), 1.7, 0.3))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.85, Color(1.0, 0.92, 0.55, 0.7), 1.15, 0.28))
+	_outlined_ring(pos + Vector3.UP * 0.05, Color(1.0, 0.82, 0.28), 2.2, 0.36)
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(1.0, 0.85, 0.35), 22, 1.25, false))
 	if not FxModels._HL:
-		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.8, 0.3), 5.0))
+		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.8, 0.3), 6.0))
+		_pad_boost_streaks(pos)
+		_pad_boost_updraft(pos)
 	# Short rising pillar
 	var holder := Node3D.new()
 	holder.name = "PadBoost"
@@ -949,7 +1343,74 @@ func jump_pad_boost(pos: Vector3) -> void:
 	tw.tween_property(pillar, "scale", Vector3(0.15, 1.3, 0.15), 0.4).from(Vector3(1.1, 0.25, 1.1)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(pm, "albedo_color:a", 0.0, 0.4).from(0.7)
 	tw.chain().tween_callback(holder.queue_free)
-	shake(0.18)
+	shake(0.22)
+
+func _pad_boost_streaks(pos: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.name = "PadStreaks"
+	holder.position = pos
+	_fx_parent().add_child(holder)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.9, 0.4, 0.95)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.8, 0.25)
+	mat.emission_energy_multiplier = 3.2
+	mat.disable_receive_shadows = true
+	var n := 10
+	for i in n:
+		var ang := float(i) * TAU / float(n) + 0.1
+		var rad := 0.18 + 0.12 * float(i % 3)
+		var st := FxModels.box(holder, "S%d" % i, Vector3(0.06, 0.9, 0.06), Vector3(sin(ang) * rad, 0.45, cos(ang) * rad), mat)
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "position:y", pos.y + 3.6, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(holder, "scale", Vector3(0.35, 1.45, 0.35), 0.42)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.42)
+	tw.chain().tween_callback(holder.queue_free)
+
+func _pad_boost_updraft(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "PadUp"
+	p.position = pos + Vector3(0, 0.15, 0)
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 18
+	p.lifetime = 0.55
+	p.direction = Vector3.UP
+	p.spread = 12.0
+	p.gravity = Vector3(0, 6.0, 0)
+	p.initial_velocity_min = 7.0
+	p.initial_velocity_max = 13.0
+	p.particle_flag_align_y = true
+	var m := BoxMesh.new()
+	m.size = Vector3(0.05, 0.45, 0.05)
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	if not FxModels._HL:
+		p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.95, 0.55, 1.0))
+	g.set_color(g.get_point_count() - 1, Color(1.0, 0.6, 0.15, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 1.0))
+	cv.add_point(Vector2(1, 0.15))
+	p.scale_amount_curve = cv
+	p.emitting = true
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_parent().add_child(p)
+	var tw := p.create_tween()
+	tw.tween_interval(0.9)
+	tw.tween_callback(p.queue_free)
+## Boss-Slam auf andere Ebene: Lichtsaeule (Ursprung Boden, Hoehe h). Ab 3 Views ohne OmniLight. Genutzt von diaphragm_boss._add_beam.
+static func build_boss_beam(h: float) -> Node3D:
+	return FxModels.boss_beam(h, FxBurst3D.lite())
+
 func build_boss_target(r: float = 1.8) -> Node3D:
 	return FxModels.boss_target(r)
 func animate_boss_target(m, k: float = 0.0) -> void:
@@ -962,17 +1423,90 @@ func animate_knoedel(m, st: int = 0, k: float = 0.0) -> void:
 		FxModels.animate_knoedel(m, st, k, _time)
 
 ## Oberflaechenhoehe unter xz (Plattform/Rampe/Treppe/Bruecke), sonst 0 (Boden).
+static var _gm_cache = null  # untyped: may be freed
+
+## Hot path (Blob-Schatten pro Spieler/Frame): nur game.ground_height (enthaelt Art-Treppen/Bruecken via
+## _ensure_plat_reg). Gruppen-Loop nur als Fallback ohne game/Methode.
 static func height_at(xz: Vector2) -> float:
 	var loop = Engine.get_main_loop()
 	if not (loop is SceneTree):
 		return 0.0
 	var tree := loop as SceneTree
-	var gm = tree.get_first_node_in_group("game")
+	if not is_instance_valid(_gm_cache) or not (_gm_cache as Node).is_inside_tree():
+		_gm_cache = tree.get_first_node_in_group("game")
+	var gm = _gm_cache
 	if is_instance_valid(gm) and gm.has_method("ground_height"):
-		# Core kennt eigene Inseln; Art-Treppen/Bruecken liegen in Gruppe "platforms" + meta.
-		var h := float(gm.ground_height(xz))
-		return maxf(h, _height_from_group(tree, xz))
+		return float(gm.ground_height(xz))
 	return _height_from_group(tree, xz)
+
+## Bodenhoehe fuer Boden-FX (Ringe, Krater, Pfuetzen, Blob-Schatten): Flaeche unter pos (unter Bruecke -> Boden).
+## pos.y ~0 innerhalb eines Inselblocks (Aufrufer ohne Hoehe) -> Oberseite via ground_height. Nur lesend (Core-API).
+static func floor_y(pos: Vector3) -> float:
+	var loop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return 0.0
+	if not is_instance_valid(_gm_cache) or not (_gm_cache as Node).is_inside_tree():
+		_gm_cache = (loop as SceneTree).get_first_node_in_group("game")
+	var gm = _gm_cache
+	if is_instance_valid(gm) and gm.has_method("surface_below"):
+		if pos.y <= 0.15 and gm.has_method("solid_at") and bool(gm.solid_at(pos + Vector3.UP * 0.05)):
+			return float(gm.ground_height(pos))
+		return float(gm.surface_below(pos, 0.35))
+	return height_at(Vector2(pos.x, pos.z))
+
+## Flaeche unter pos: Vector4(nx, ny, nz, h). Rampen/Treppen (game.platforms ramp+run) -> geneigte Normale. Nur lesend.
+static func surface_at(pos: Vector3) -> Vector4:
+	var h := floor_y(pos)
+	var nrm := Vector3.UP
+	var gm = _gm_cache
+	if h > 0.02 and is_instance_valid(gm) and "platforms" in gm:
+		var p := Vector2(pos.x, pos.z)
+		var arr = gm.get("platforms")
+		if arr is Array:
+			for pl in arr:
+				if not (pl is Dictionary):
+					continue
+				var nd = pl.get("node")
+				if nd != null and not is_instance_valid(nd):
+					continue
+				var rr: Rect2 = pl.get("ramp", Rect2())
+				var run := float(pl.get("run", 0.0))
+				if not rr.has_area() or run <= 0.0 or not rr.has_point(p):
+					continue
+				var ax: Vector2 = pl.get("axis", Vector2.ZERO)
+				var ed: Vector2 = pl.get("edge", Vector2.ZERO)
+				var top := float(pl.get("top", 0.0))
+				var sh := top * clampf(1.0 - absf((p - ed).dot(ax)) / run, 0.0, 1.0)
+				if absf(sh - h) < 0.05:
+					var gr := top / run
+					nrm = Vector3(ax.x * gr, 1.0, ax.y * gr).normalized()
+					break
+	return Vector4(nrm.x, nrm.y, nrm.z, h)
+
+## Flaches Decal/Schatten auf die Flaeche unter pos legen (Hoehe + Neigung), yaw um die Flaechennormale.
+## Skalierung bleibt. Aufrufer: _fx_parent-Kinder (Eltern-Transform = Identitaet) oder top_level.
+static func lay_on_surface(n: Node3D, pos: Vector3, lift: float, yaw: float = 0.0) -> void:
+	var sf := surface_at(pos)
+	var nrm := Vector3(sf.x, sf.y, sf.z)
+	var tilt := nrm.y < 0.999
+	var q := Quaternion(Vector3.UP, yaw)
+	if tilt:
+		q = Quaternion(Vector3.UP, nrm) * q
+	var sc := n.scale
+	var gpos := Vector3(pos.x, sf.w + lift + (0.05 if tilt else 0.0), pos.z)
+	if n.is_inside_tree():
+		n.global_transform = Transform3D(Basis(q) * Basis.from_scale(sc), gpos)
+	else:
+		n.transform = Transform3D(Basis(q) * Basis.from_scale(sc), gpos)
+
+## Gruppen-Abfrage ueber Inputs._group (pro Frame gecacht), sonst direkt. Ergebnis nicht veraendern.
+var _inputs_node: Node = null
+func grp(g: String) -> Array:
+	if _inputs_node == null or not is_instance_valid(_inputs_node):
+		_inputs_node = get_node_or_null("/root/Inputs")
+	if _inputs_node != null and _inputs_node.has_method("_group"):
+		return _inputs_node.call("_group", g)
+	return get_tree().get_nodes_in_group(g)
 
 static func _height_from_group(tree: SceneTree, xz: Vector2) -> float:
 	var best := 0.0
@@ -1013,13 +1547,15 @@ static func _plat_height(n, xz: Vector2) -> float:
 
 func jump_dust(pos: Vector3) -> void:
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 10, 0.7, true))
+	if not _pooled_dust(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 10, 0.7):
+		par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 10, 0.7, true))
 	par.add_child(FxBurst3D.ring(pos, Color(0.85, 0.75, 0.55, 0.7), 1.3, 0.22))
 
 func land_dust(pos: Vector3, strength: float = 1.0) -> void:
 	var s := clampf(strength, 0.35, 2.0)
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.7, 0.58, 0.42), int(12.0 * s), 0.55 + 0.4 * s, true))
+	if not _pooled_dust(pos + Vector3.UP * 0.12, Color(0.7, 0.58, 0.42), int(12.0 * s), 0.55 + 0.4 * s):
+		par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.7, 0.58, 0.42), int(12.0 * s), 0.55 + 0.4 * s, true))
 	par.add_child(FxBurst3D.ring(pos, Color(0.8, 0.7, 0.5, 0.75), 1.1 + 1.2 * s, 0.2 + 0.1 * s))
 	if s > 1.15:
 		shake(0.12 * s)
@@ -1032,27 +1568,12 @@ func blob_shadow(parent: Node3D) -> Node3D:
 	var old = parent.get_node_or_null("FxBlob")
 	if is_instance_valid(old) and old is Node3D:
 		return old
-	var sh := MeshInstance3D.new()
-	sh.name = "FxBlob"
+	# Kontaktschatten (geteiltes Quad + Material), Neigung auf Rampen/Treppen, Groesse/Alpha nach Lufthoehe
+	var sh := FxModels.contact_quad("FxBlob", 0.62, Color(1, 1, 1, 0), 0.9, 0.55)
 	sh.top_level = true
-	var q := CylinderMesh.new()
-	q.top_radius = 0.55
-	q.bottom_radius = 0.55
-	q.height = 0.03
-	q.radial_segments = 14
-	q.rings = 1
-	if not FxModels._HL:
-		sh.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0, 0, 0, 0.4)
-	m.disable_receive_shadows = true
-	sh.material_override = m
-	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sh.position = parent.global_position + Vector3(0, 0.03, 0)
 	parent.add_child(sh)
-	_blobs.append([parent, sh])
+	lay_on_surface(sh, parent.global_position, 0.035)
+	_blobs.append([parent, sh, parent.global_position])
 	return sh
 
 func _blob_tick() -> void:
@@ -1067,14 +1588,12 @@ func _blob_tick() -> void:
 			_blobs.remove_at(i)
 			continue
 		var gp: Vector3 = p.global_position
-		var gh := height_at(Vector2(gp.x, gp.z))
-		sh.global_position = Vector3(gp.x, gh + 0.035, gp.z)
-		var air := maxf(0.0, gp.y - gh)
-		var sc := 1.0 + air * 0.35
-		sh.scale = Vector3(sc, 1.0, sc)
-		var mat = sh.material_override
-		if mat:
-			mat.albedo_color.a = clampf(0.45 - air * 0.08, 0.12, 0.45)
+		var lp: Vector3 = pair[2]
+		if lp.distance_squared_to(gp) > 0.0001:
+			pair[2] = gp
+			var sh3 := sh as Node3D
+			lay_on_surface(sh3, gp, 0.035)
+			FxModels.contact_air(sh3, maxf(0.0, gp.y - (sh3.global_position.y - 0.035)))
 		i += 1
 
 func _on_player_jumped(p) -> void:
@@ -1090,20 +1609,250 @@ func _on_player_landed(p, fall_speed = 0.0) -> void:
 func _on_player_stomped(p, fall_speed = 0.0) -> void:
 	if is_instance_valid(p) and p is Node3D:
 		var pos: Vector3 = (p as Node3D).global_position
-		pos.y = height_at(Vector2(pos.x, pos.z))
 		stomp(pos, float(fall_speed))
 
-## Stampfer: Schockring r~1.6, Staub, Riss-Decal, Shake nach Fallgeschwindigkeit.
+# [player, pos] — letzte Position vor einem fell_out-Teleport
+var _fall_last: Array = []
+
+func _fall_cache_tick() -> void:
+	var live: Array = []
+	for p in grp("players"):
+		if not is_instance_valid(p) or not (p is Node3D):
+			continue
+		live.append(p)
+		_fall_cache_write(p, (p as Node3D).global_position)
+	var i := 0
+	while i < _fall_last.size():
+		var row = _fall_last[i]
+		if not is_instance_valid(row[0]) or not live.has(row[0]):
+			_fall_last.remove_at(i)
+			continue
+		i += 1
+
+func _fall_cache_write(p, pos: Vector3) -> void:
+	for row in _fall_last:
+		if row[0] == p:
+			row[1] = pos
+			return
+	_fall_last.append([p, pos])
+
+func _fall_cache_pos(p) -> Vector3:
+	for row in _fall_last:
+		if row[0] == p:
+			return row[1]
+	return Vector3(INF, INF, INF)
+
+func _on_player_fell_out(p) -> void:
+	if not is_instance_valid(p) or not (p is Node3D):
+		return
+	var dest: Vector3 = (p as Node3D).global_position
+	dest.y = height_at(Vector2(dest.x, dest.z))
+	var fall: Vector3 = _fall_cache_pos(p)
+	if fall.x < INF and (fall.y < dest.y - 2.0 or fall.distance_to(dest) > 2.0):
+		_respawn_poof(fall)
+	_respawn_arrive(dest)
+
+func _respawn_poof(pos: Vector3) -> void:
+	var y := maxf(height_at(Vector2(pos.x, pos.z)), 0.0)
+	var at := Vector3(pos.x, y, pos.z)
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(at + Vector3.UP * 0.2, Color(0.5, 0.42, 0.62, 0.95), 20, 1.05, true))
+	par.add_child(FxBurst3D.make(at + Vector3.UP * 0.15, Color(0.85, 0.75, 1.0), 12, 0.8, false))
+	par.add_child(FxBurst3D.ring(at, Color(0.7, 0.6, 0.95, 0.85), 1.5, 0.3))
+	_outlined_ring(at, Color(0.75, 0.65, 1.0), 1.35, 0.32)
+	if not FxModels._HL:
+		par.add_child(FxBurst3D.flash_light(at, Color(0.7, 0.6, 1.0), 3.2))
+
+func _respawn_arrive(pos: Vector3) -> void:
+	var at := pos
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(at, Color(0.6, 0.92, 1.0, 0.95), 1.7, 0.32))
+	par.add_child(FxBurst3D.ring(at + Vector3.UP * 0.45, Color(0.85, 0.98, 1.0, 0.7), 1.05, 0.26))
+	par.add_child(FxBurst3D.make(at + Vector3.UP * 0.25, Color(0.75, 0.95, 1.0), 22, 1.15, false))
+	if not FxModels._HL:
+		par.add_child(FxBurst3D.flash_light(at, Color(0.7, 0.95, 1.0), 4.5))
+		_respawn_sparkle(at)
+	var holder := Node3D.new()
+	holder.name = "RespawnBeam"
+	holder.position = at
+	par.add_child(holder)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(0.7, 0.95, 1.0, 0.7)
+	pm.emission_enabled = true
+	pm.emission = Color(0.55, 0.9, 1.0)
+	pm.emission_energy_multiplier = 2.8
+	pm.disable_receive_shadows = true
+	var pillar := FxModels.cyl(holder, "Beam", 0.22, 0.38, 3.4, Vector3(0, 1.7, 0), pm)
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(pillar, "scale", Vector3(0.12, 1.25, 0.12), 0.45).from(Vector3(1.15, 0.2, 1.15)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pm, "albedo_color:a", 0.0, 0.45).from(0.7)
+	tw.chain().tween_callback(holder.queue_free)
+	shake(0.1)
+
+func _respawn_sparkle(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "RespawnSpark"
+	p.position = pos + Vector3(0, 0.2, 0)
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.amount = 16
+	p.lifetime = 0.6
+	p.direction = Vector3.UP
+	p.spread = 28.0
+	p.gravity = Vector3(0, 2.0, 0)
+	p.initial_velocity_min = 2.2
+	p.initial_velocity_max = 5.5
+	var m := SphereMesh.new()
+	m.radius = 0.05
+	m.height = 0.1
+	m.radial_segments = 6
+	m.rings = 3
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	if not FxModels._HL:
+		p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	g.set_color(g.get_point_count() - 1, Color(0.5, 0.9, 1.0, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 1.0))
+	cv.add_point(Vector2(1, 0.15))
+	p.scale_amount_curve = cv
+	p.emitting = true
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_parent().add_child(p)
+	var tw := p.create_tween()
+	tw.tween_interval(0.95)
+	tw.tween_callback(p.queue_free)
+
+## Stampfer: umrandeter Schockring, Staubwolke, Splitter, Riss, Shake nach Fallgeschwindigkeit.
 func stomp(pos: Vector3, fall_speed: float = 12.0) -> void:
+	pos.y = floor_y(pos)
 	var s := clampf(absf(fall_speed) / 14.0, 0.6, 1.8)
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.45, 0.95), 1.6 * s, 0.32))
-	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1.0, 0.72, 0.28, 0.7), 1.15 * s, 0.22))
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.72, 0.58, 0.4), int(18.0 * s), 0.9 + 0.5 * s, true))
+	_outlined_ring(pos, Color(1.0, 0.85, 0.45), 1.75 * s, 0.36)
+	_outlined_ring(pos + Vector3.UP * 0.08, Color(1.0, 0.7, 0.25), 1.2 * s, 0.24)
+	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.45, 0.9), 1.7 * s, 0.32))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.62, 0.5, 0.36, 0.9), int(22.0 * s), 1.05 + 0.55 * s, true))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.16, Color(0.78, 0.66, 0.48, 0.85), int(16.0 * s), 0.85 + 0.4 * s, true))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(0.7, 0.55, 0.38), int(10.0 * s), 0.7 + 0.35 * s, false))
+	_stomp_dust_sheet(pos, 1.5 * s)
+	_stomp_debris(pos, 1.2 * s)
 	_stomp_crack(pos, 1.55 * (0.75 + 0.25 * s))
 	shake(0.14 * s)
 	if not FxModels._HL:
 		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.85, 0.4), 3.4 + s))
+
+func _outlined_ring(pos: Vector3, color: Color, radius: float, life: float) -> void:
+	var holder := Node3D.new()
+	holder.name = "OlWave"
+	holder.position = pos + Vector3(0, 0.1, 0)
+	holder.scale = Vector3(0.12, 1.0, 0.12)
+	_fx_parent().add_child(holder)
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(color.r, color.g, color.b, 0.95)
+	fm.emission_enabled = true
+	fm.emission = color
+	fm.emission_energy_multiplier = 2.2
+	fm.disable_receive_shadows = true
+	var wave := FxModels.torus(holder, "Wave", 0.84, 1.0, Vector3.ZERO, fm)
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var om := StandardMaterial3D.new()
+	om.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	om.albedo_color = Color(FxModels.INK.r, FxModels.INK.g, FxModels.INK.b, 0.95)
+	om.disable_receive_shadows = true
+	var ink := FxModels.torus(holder, "Ink", 0.78, 1.12, Vector3.ZERO, om)
+	ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ink.position.y = -0.01
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "scale", Vector3(radius, 1.0, radius), life).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fm, "albedo_color:a", 0.0, life)
+	tw.tween_property(om, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(holder.queue_free)
+
+func _stomp_dust_sheet(pos: Vector3, radius: float) -> void:
+	var holder := Node3D.new()
+	holder.name = "DustSheet"
+	holder.position = pos + Vector3(0, 0.08, 0)
+	_fx_parent().add_child(holder)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.62, 0.52, 0.38, 0.45)
+	mat.disable_receive_shadows = true
+	var puff := FxModels.cyl(holder, "Puff", 0.4, 0.55, 0.18, Vector3.ZERO, mat)
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "scale", Vector3(radius, 1.15, radius), 0.4).from(Vector3(0.25, 0.7, 0.25)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45).from(0.45)
+	tw.chain().tween_callback(holder.queue_free)
+
+# [node, vel, t, life, mat] — untyped, nodes can vanish
+var _chunks: Array = []
+
+func _stomp_debris(pos: Vector3, power: float) -> void:
+	var cols: Array = [
+		Color(0.42, 0.32, 0.22),
+		Color(0.55, 0.42, 0.28),
+		Color(0.32, 0.24, 0.18),
+		Color(0.62, 0.5, 0.35),
+	]
+	var n := 8
+	for i in n:
+		var holder := Node3D.new()
+		holder.name = "Debris%d" % i
+		holder.position = pos + Vector3(0, 0.12, 0)
+		_fx_parent().add_child(holder)
+		var sz := Vector3(0.08 + 0.07 * float(i % 3), 0.06 + 0.05 * float((i + 1) % 3), 0.07 + 0.06 * float((i + 2) % 3))
+		var col: Color = cols[i % cols.size()]
+		var mat := FxModels.toon(col)
+		var ch := FxModels.box(holder, "C", sz, Vector3.ZERO, mat)
+		ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		FxModels.outline(holder, FxModels.OL_PICK, FxModels.INK, true)
+		var ang := float(i) * TAU / float(n) + 0.21
+		var spd := (3.4 + 1.8 * power) * (0.75 + 0.25 * float(i % 2))
+		var vel := Vector3(sin(ang) * spd, 4.2 + 1.6 * power, cos(ang) * spd)
+		var life := 0.55 + 0.12 * float(i % 3)
+		_chunks.append([holder, vel, 0.0, life, mat])
+
+func _chunk_tick(delta: float) -> void:
+	var i := 0
+	while i < _chunks.size():
+		var row = _chunks[i]
+		var n = row[0]
+		if not is_instance_valid(n) or not (n is Node3D):
+			_chunks.remove_at(i)
+			continue
+		row[2] = float(row[2]) + delta
+		var t := float(row[2])
+		var life := float(row[3])
+		var vel: Vector3 = row[1]
+		vel.y -= 22.0 * delta
+		row[1] = vel
+		(n as Node3D).position += vel * delta
+		(n as Node3D).rotate_x(vel.z * 0.15 * delta)
+		(n as Node3D).rotate_z(-vel.x * 0.15 * delta)
+		var mat = row[4]
+		if t > life * 0.55 and is_instance_valid(mat) and mat is BaseMaterial3D:
+			var u := clampf((t - life * 0.55) / maxf(life * 0.45, 0.01), 0.0, 1.0)
+			var bm := mat as BaseMaterial3D
+			bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.albedo_color.a = 1.0 - u
+		if t >= life:
+			(n as Node3D).queue_free()
+			_chunks.remove_at(i)
+			continue
+		i += 1
 
 func _stomp_crack(pos: Vector3, radius: float) -> void:
 	var holder := Node3D.new()
@@ -1308,6 +2057,96 @@ func _pad_vis_tick() -> void:
 		FxModels.animate_jump_pad(vis, _time)
 		i += 1
 
+var _tier2_vis: Array = []
+
+## Core-Turm (pl.tower / meta tower): Welt-Dressing einmalig anhaengen (Kollision bleibt Core)
+func _hook_towers() -> void:
+	var gm = get_tree().get_first_node_in_group("game")
+	if not is_instance_valid(gm) or not ("platforms" in gm):
+		return
+	var arr = gm.get("platforms")
+	if not (arr is Array):
+		return
+	for pl in arr:
+		if not (pl is Dictionary):
+			continue
+		var n = pl.get("node")
+		if not is_instance_valid(n) or not (n is Node3D):
+			continue
+		var is_tower: bool = bool(pl.get("tower", false)) or (n.has_meta("tower") and bool(n.get_meta("tower")))
+		if not is_tower or n.has_meta("fx_tower_dress"):
+			continue
+		n.set_meta("fx_tower_dress", true)
+		var size: Vector3 = Vector3(4, 3.6, 4)
+		if n.has_meta("size"):
+			size = n.get_meta("size")
+		var theme: String = "kueche"
+		if n.has_meta("theme"):
+			theme = str(n.get_meta("theme"))
+		var rp: Dictionary = {}
+		if n.has_meta("ramp") and n.get_meta("ramp") is Dictionary:
+			rp = n.get_meta("ramp")
+		(n as Node3D).add_child(FxModels.tower_dress(size, theme, rp))
+
+func _hook_tier2_markers() -> void:
+	var gm = get_tree().get_first_node_in_group("game")
+	if not is_instance_valid(gm) or not ("platforms" in gm):
+		return
+	var arr = gm.get("platforms")
+	if not (arr is Array):
+		return
+	for pl in arr:
+		_maybe_dress_tier2(pl)
+
+func _maybe_dress_tier2(pl) -> void:
+	if not (pl is Dictionary):
+		return
+	var n = pl.get("node")
+	if not is_instance_valid(n) or not (n is Node3D):
+		return
+	var tier := 0
+	if pl.has("tier"):
+		tier = int(pl["tier"])
+	elif n.has_meta("tier"):
+		tier = int(n.get_meta("tier"))
+	if tier != 2:
+		return
+	if n.has_meta("fx_tier2_mark") and bool(n.get_meta("fx_tier2_mark")):
+		return
+	var existing = n.get_node_or_null("Tier2Mark")
+	if is_instance_valid(existing) and existing is Node3D:
+		n.set_meta("fx_tier2_mark", true)
+		_tier2_vis.append(existing)
+		return
+	var size := Vector3(3.5, 1.6, 2.5)
+	if n.has_meta("size"):
+		size = n.get_meta("size")
+	var base := 0.0
+	if n.has_meta("base"):
+		base = float(n.get_meta("base"))
+	else:
+		base = (n as Node3D).global_position.y
+	var axis := Vector2(0, 1)
+	if pl.has("axis") and pl["axis"] is Vector2:
+		axis = pl["axis"]
+	var theme := "kueche"
+	if n.has_meta("theme"):
+		theme = str(n.get_meta("theme"))
+	var vis := FxModels.tier2_mark(size, base, axis, theme)
+	n.add_child(vis)
+	n.set_meta("fx_tier2_mark", true)
+	_tier2_vis.append(vis)
+
+func _tier2_vis_tick() -> void:
+	var i := 0
+	while i < _tier2_vis.size():
+		var vis = _tier2_vis[i]
+		if not is_instance_valid(vis) or not (vis is Node3D):
+			_tier2_vis.remove_at(i)
+			continue
+		FxModels.animate_tier2_mark(vis, _time)
+		i += 1
+
 func _hook_high_picks() -> void:
 	for pk in get_tree().get_nodes_in_group("pickups"):
 		if not is_instance_valid(pk) or not (pk is Node3D):
@@ -1329,7 +2168,7 @@ func _hook_high_picks() -> void:
 		elif h >= 0.8:
 			vis.set_meta("fx_pillar_h", 1.35)
 			vis.set_meta("fx_high_done", true)
-func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), FxModels.OL_PICK)
+func build_doener() -> Node3D: return _drop_fx(FxModels.outline(FxModels.doener(), OL_DROP_S), Color(1.0, 0.7, 0.28), 0.9)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
 	m.set_script(_bullet_mega_script)
@@ -1377,8 +2216,8 @@ func animate_scoop_buddy(model: Node3D, roll: float = 0.0, _tier: int = 3) -> vo
 	if not is_instance_valid(model): return
 	var face := model.get_node_or_null("Mouth") as Node3D
 	if face: face.rotation.x = roll
-func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), FxModels.OL_PROP)
-func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), FxModels.OL_PROP)
+func build_stall() -> Node3D: return FxModels.outline(FxModels.stall(randi() % 3), FxModels.OL_PROP, FxModels.INK, false, true)
+func build_grill(size: Vector2 = Vector2(2.6, 1.6)) -> Node3D: return FxModels.outline(FxModels.grill(size), FxModels.OL_PROP, FxModels.INK, false, true)
 ## Core-Hook Hicks-Kette
 func chain_bolt(pa: Vector3, pb: Vector3, col: Color = Color.WHITE) -> void:
 	chain_lightning(pa - Vector3.UP * 0.9, pb - Vector3.UP * 0.9, -1, -1, col)
@@ -1406,6 +2245,27 @@ func animate_diaphragm(model: Node3D, rage: float) -> void:
 		FxModels.animate_diaphragm(model, rage, _time)
 func animate_pickup(model: Node3D) -> void:
 	FxModels.animate_pickup(model, _time)
+	# Ring + Kontaktschatten auf die echte Flaeche (Deck/Tier-2/Rampe geneigt); neu nur bei Versatz > 0,1 m
+	if is_instance_valid(model) and model.is_inside_tree():
+		var gp: Vector3 = model.global_position
+		var at = model.get_meta("fx_fp") if model.has_meta("fx_fp") else null
+		if at == null or (at as Vector3).distance_squared_to(gp) > 0.01:
+			model.set_meta("fx_fp", gp)
+			var g = model.get_node_or_null("Glow")
+			if is_instance_valid(g) and g is Node3D:
+				var g3 := g as Node3D
+				var sc := g3.scale
+				g3.top_level = true
+				lay_on_surface(g3, gp + Vector3.UP * 0.3, 0.03)
+				g3.scale = sc
+
+## Drops: kraeftige Outline; Beam + Bodenring auch fuer seltene Drop-Typen (ohne Licht -> 4P-Budget)
+const OL_DROP := 0.06
+const OL_DROP_S := 0.05
+func _drop_fx(m: Node3D, col: Color, s: float) -> Node3D:
+	if is_instance_valid(m) and m.get_node_or_null("Glow") == null:
+		FxModels._pickup_glow(m, col, s, false)
+	return m
 
 # ---- Namen, die Core nutzt (G.fx("make_*")) ----
 func make_player(pid: int) -> Node3D:
@@ -1498,7 +2358,7 @@ func grab_crack(pos: Vector3, r: float = 1.5) -> void:
 	var root := Node3D.new()
 	root.name = "GrabCrack"
 	_fx_parent().add_child(root)
-	root.global_position = Vector3(pos.x, 0.035, pos.z)
+	lay_on_surface(root, pos, 0.035)
 	var cm := StandardMaterial3D.new()
 	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1553,6 +2413,24 @@ func build_intro_dressing() -> Node3D:
 	n.set_script(load("res://scripts/fx/intro_dressing.gd"))
 	return n
 ## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
+# ---------------- UI-Looks (opt-in fuer Build) ----------------
+const _UiFx := preload("res://scripts/fx/ui_fx.gd")
+## Farben (ink/cream/orange/chili/gold/water/herb/panel/panel_hi + Arena a/b/accent/tile_a/tile_b)
+func ui_palette(theme_name: String = "kueche") -> Dictionary: return _UiFx.palette(theme_name)
+## Gemeinsames Theme (StyleBoxFlat Panel/Button/LineEdit/ProgressBar, Label-Kontur, Fallback-Font fett)
+func ui_theme() -> Theme: return _UiFx.theme()
+func ui_font() -> Font: return _UiFx.font()
+## Shader-Hintergrund als ColorRect (full rect)
+func build_menu_bg(theme_name: String = "kueche") -> ColorRect: return _UiFx.menu_bg(theme_name)
+## Hintergrund hinter parent an/aus (idempotent, z.B. pro Frame in _draw/_process)
+func menu_bg_set(parent: Control, on: bool, theme_name: String = "kueche") -> void: _UiFx.menu_bg_set(parent, on, theme_name)
+## Ergebnis-/Pause-Grading hinter parent: mode "gameover" | "versus" (winner_pid -> Rand + Konfetti) | "pause" | "" (weg)
+func ui_overlay(parent: Control, mode: String, winner_pid: int = -1) -> Control:
+	return _UiFx.overlay(parent, mode, player_color(winner_pid) if winner_pid >= 0 else Color(0, 0, 0, 0))
+## Logo "HICKS!" (Toon-Kontur, Extrusion, Glanz) aus _draw()
+func draw_logo(ci: CanvasItem, center: Vector2, size: float = 150.0, t: float = 0.0, hic: float = 0.0, text: String = "HICKS!") -> void:
+	_UiFx.draw_logo(ci, center, size, t, hic, text)
+
 func build_title_scene() -> Node3D:
 	var n := Node3D.new()
 	n.name = "TitleScene"
@@ -1691,6 +2569,7 @@ var _hicks_count := {}
 func _physics_process(delta: float) -> void:
 	_boss_arena(delta)
 	_blob_tick()
+	_chunk_tick(delta)
 	_burp_watch()
 	_frost_tick(delta)
 	_sprint_tick()
@@ -1699,13 +2578,18 @@ func _physics_process(delta: float) -> void:
 	_theme_tick(delta)
 	_jump_juice_tick(delta)
 	_pad_vis_tick()
+	_tier2_vis_tick()
+	_elite_tick()
+	_fall_cache_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
 	_hook_t = 0.25
-	_players = get_tree().get_nodes_in_group("players")
+	_scene_check()
+	_scene_prune_tick()
+	_players = grp("players").duplicate()
 	_mints.clear()
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in grp("enemies"):
 		if e is Node3D and "AURA_R" in e:
 			_mints.append(e)
 	for p in _players:
@@ -1721,10 +2605,17 @@ func _physics_process(delta: float) -> void:
 			p.connect("landed", _on_player_landed)
 		if p is Node3D and p.has_signal("stomped") and not p.is_connected("stomped", _on_player_stomped):
 			p.connect("stomped", _on_player_stomped)
+		if p is Node3D and p.has_signal("fell_out") and not p.is_connected("fell_out", _on_player_fell_out):
+			p.connect("fell_out", _on_player_fell_out)
 		if p is Node3D and p.get_node_or_null("FxBlob") == null:
 			blob_shadow(p)
+		if p is Node3D and p.get_node_or_null("FxXray") == null and not FxModels._HL:
+			(p as Node3D).add_child(FxModels.xray_silhouette(player_color(int(p.get("pid")) if p.get("pid") != null else 0)))
 	_ensure_plat_reg()
+	_perf_tick()
 	_hook_jump_pads()
+	_hook_tier2_markers()
+	_hook_towers()
 	_hook_high_picks()
 	var gm := get_tree().get_first_node_in_group("game")
 	if gm and gm.has_signal("perk_chosen") and not gm.is_connected("perk_chosen", _on_perk_chosen):
@@ -1746,10 +2637,10 @@ func _physics_process(delta: float) -> void:
 		gm.connect("boss_phase_changed", _on_game_boss_phase)
 	if gm and gm.has_signal("jump_pad_used") and not gm.is_connected("jump_pad_used", _on_jump_pad_used):
 		gm.connect("jump_pad_used", _on_jump_pad_used)
-	for b in get_tree().get_nodes_in_group("bosses"):
+	for b in grp("bosses"):
 		if b is Node3D and b.has_signal("phase_changed") and not b.is_connected("phase_changed", _on_boss_phase):
 			b.connect("phase_changed", _on_boss_phase.bind(b))
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in grp("enemies"):
 		if e is Node3D and e.has_signal("died") and not e.is_connected("died", _on_enemy_died):
 			e.connect("died", _on_enemy_died)
 		if e is Node3D and (e.has_meta("elite") or e.is_in_group("elites")) and not e.has_meta("fx_elite"):
@@ -2661,6 +3552,35 @@ func _frost_shell(p: Node3D) -> MeshInstance3D:
 		mi.add_child(sn)
 	return mi
 
+# ---------------- Restart-Hygiene ----------------
+var _scene_id := 0
+var _scene_prune := 0
+## Fx ist Autoload: bei reload_current_scene haengen Registry/Dicts noch an der alten Szene
+func _scene_check() -> void:
+	var cs := get_tree().current_scene
+	var sid: int = cs.get_instance_id() if cs else 0
+	if sid == _scene_id:
+		return
+	_scene_id = sid
+	_scene_prune = 4   # alte Szene wird verzoegert freigegeben -> ein paar Ticks nachpruenen
+	_prune_ids(_hicks_count)
+	_prune_ids(_dash_prev)
+	_prune_ids(_cam3d_off)
+
+func _scene_prune_tick() -> void:
+	if _scene_prune <= 0:
+		return
+	_scene_prune -= 1
+	FxModels.prune_scenery()
+	_prune_ids(_hicks_count)
+	_prune_ids(_dash_prev)
+	_prune_ids(_cam3d_off)
+
+func _prune_ids(d: Dictionary) -> void:
+	for id in d.keys():
+		if not is_instance_id_valid(int(id)):
+			d.erase(id)
+
 # ---------------- Burp-Dash ----------------
 var _players: Array = []
 var _dash_prev := {}
@@ -2751,8 +3671,8 @@ func prop_puddle(pos: Vector3, col: Color) -> void:
 	m.metallic_specular = 0.9
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(pos.x, 0.025, pos.z)
 	mi.scale = Vector3(0.2, 1, 0.2)
+	lay_on_surface(mi, pos, 0.025)
 	_fx_parent().add_child(mi)
 	var tw := mi.create_tween()
 	tw.tween_property(mi, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -2765,10 +3685,8 @@ var _crater_mat: StandardMaterial3D
 ## Erdkrater + Erdbrocken-Fontaene beim Eingraben/Auftauchen. big=true beim Auftauchen.
 func mole_crater(pos: Vector3, big: bool = false) -> void:
 	var par := _fx_parent()
-	var floor_y := 0.03
 	var root := Node3D.new()
-	root.position = Vector3(pos.x, floor_y, pos.z)
-	root.rotation.y = randf() * TAU
+	lay_on_surface(root, pos, 0.03, randf() * TAU)
 	par.add_child(root)
 	var mt := StandardMaterial3D.new()
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2912,6 +3830,13 @@ func set_spit_puddle_fade(node: Node3D, f: float) -> void:
 	var mi := node.get_node_or_null("Slime") as MeshInstance3D if node else null
 	if mi and mi.material_override is ShaderMaterial:
 		(mi.material_override as ShaderMaterial).set_shader_parameter("fade", clampf(f, 0.0, 1.0))
+	# einmalig (bzw. nach Versatz > 0,1 m) auf Flaeche legen: Deck/Tier-2 Hoehe, Rampe geneigt
+	if mi and node.is_inside_tree():
+		var gp := node.global_position
+		if not mi.has_meta("fx_fp") or (mi.get_meta("fx_fp") as Vector3).distance_squared_to(gp) > 0.01:
+			mi.set_meta("fx_fp", gp)
+			mi.top_level = true
+			lay_on_surface(mi, gp + Vector3.UP * 0.3, 0.035)
 
 ## Platsch beim Aufschlag: Tropfen-Fontaene, Ring, Wort
 func spit_splash(pos: Vector3) -> void:
@@ -3540,3 +4465,394 @@ func _register_plat(rect: Rect2, top: float, ramp: Rect2, edge: Vector2, axis: V
 	var arr = gm.get("platforms")
 	if arr is Array:
 		arr.append({"rect": rect, "top": top, "ramp": ramp, "edge": edge, "axis": axis, "run": run, "node": node})
+
+# ---------------- Welt-Eliten (world_elite.gd, Gegner) ----------------
+## Hooks: world_elite_mark(host, kind, color) ersetzt deren Fallback-Krone; elite_<kind>_tell(host, d) / elite_<kind>(pos, d)
+## kommen ZUSAETZLICH zu deren Hazard-Marker + pop_text/ring/burst. d = {"dir": Vector3, "targets": Array[Vector3], "t": Ansagezeit}.
+## Eigene Visuals haengen an _fx_parent (nicht an Gegner-Markern, nicht in "hazards") und raeumen sich pro Tick selbst auf:
+## Ansage endet, sobald Wirt/Elite weg ist oder elite.state != 1 (Akt, Abbruch, Boss-Phasenwechsel).
+const ELITE_ICE := Color(0.55, 0.9, 1.0)
+var _elite_tells: Array = []   # [vis, host, elite, kind, t0, dur]
+var _elite_marks: Array = []   # [crown, ring, host]
+var _elite_mesh := {}
+
+func _elite_unshaded(c: Color, add := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if add:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = c
+	m.disable_receive_shadows = true
+	m.render_priority = 1
+	return m
+
+func _elite_mi(parent: Node3D, nm: String, key: String, m: Material) -> MeshInstance3D:
+	if not _elite_mesh.has(key):
+		var mesh: Mesh = null
+		match key:
+			"torus":
+				var t := TorusMesh.new()
+				t.inner_radius = 0.9
+				t.outer_radius = 1.0
+				t.rings = 40
+				t.ring_segments = 4
+				mesh = t
+			"torus_fat":
+				var t2 := TorusMesh.new()
+				t2.inner_radius = 0.84
+				t2.outer_radius = 1.06
+				t2.rings = 40
+				t2.ring_segments = 4
+				mesh = t2
+			"disc":
+				var c := CylinderMesh.new()
+				c.top_radius = 1.0
+				c.bottom_radius = 1.0
+				c.height = 0.02
+				c.radial_segments = 32
+				c.rings = 1
+				mesh = c
+			_:
+				var b := BoxMesh.new()
+				b.size = Vector3.ONE
+				mesh = b
+		_elite_mesh[key] = mesh
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	if not FxModels._HL:
+		mi.mesh = _elite_mesh[key]
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+func _elite_of(host) -> Node:
+	if not is_instance_valid(host) or not (host is Node):
+		return null
+	for c in (host as Node).get_children():
+		if c.has_method("steer") and c.get("state") != null and c.get("kind") != null:
+			return c
+	return null
+
+## Dauer-Kennzeichen: Krone in Weltfarbe + Emblem (Nudelholz/Boeller/Eiskristall) + Bodenreif am Wirt.
+func world_elite_mark(host, kind: String = "walze", color: Color = Color.WHITE) -> void:
+	if not is_instance_valid(host) or not (host is Node3D):
+		return
+	var h := host as Node3D
+	var vis = h.get("visual")
+	var anchor: Node3D = vis as Node3D if vis is Node3D and is_instance_valid(vis) else h
+	if anchor.get_node_or_null("FxEliteCrown") != null:
+		return
+	var r := 0.7
+	var rr = h.get("radius")
+	if rr is float or rr is int:
+		r = float(rr)
+	var crown := Node3D.new()
+	crown.name = "FxEliteCrown"
+	crown.position = Vector3(0, r * 2.0 + 0.5, 0)
+	crown.scale = Vector3.ONE * 1.3
+	var gold := FxModels.mat(color.lerp(Color(1, 0.85, 0.3), 0.35), 0.35, 1.2)
+	var band := FxModels.cyl(crown, "Band", 0.38, 0.34, 0.16, Vector3.ZERO, gold)
+	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 5:
+		var a := float(i) * TAU / 5.0
+		var sp := FxModels.cyl(crown, "Spike%d" % i, 0.0, 0.09, 0.26, Vector3(cos(a) * 0.32, 0.2, sin(a) * 0.32), gold)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var em := FxModels.mat(color, 0.3, 2.2)
+	match kind:
+		"walze":
+			var pin := FxModels.cyl(crown, "Pin", 0.08, 0.08, 0.62, Vector3(0, 0.3, 0), FxModels.mat(Color(0.85, 0.62, 0.38), 0.7))
+			pin.rotation.z = PI / 2
+			for sx: float in [-1.0, 1.0]:
+				var hd := FxModels.cyl(crown, "Grip", 0.035, 0.035, 0.16, Vector3(sx * 0.38, 0.3, 0), em)
+				hd.rotation.z = PI / 2
+		"boeller":
+			FxModels.cyl(crown, "Cracker", 0.09, 0.09, 0.3, Vector3(0, 0.34, 0), em)
+			FxModels.cyl(crown, "Fuse", 0.015, 0.015, 0.14, Vector3(0.03, 0.55, 0), FxModels.mat(Color(0.2, 0.15, 0.1)))
+			FxModels.sphere(crown, "Spark", 0.05, Vector3(0.04, 0.63, 0), FxModels.mat(Color(1, 0.9, 0.4), 0.2, 3.0))
+		_:
+			for k in 3:
+				var bar := FxModels.box(crown, "Ice%d" % k, Vector3(0.06, 0.42, 0.06), Vector3(0, 0.36, 0), em)
+				bar.rotation.z = float(k) * PI / 3.0
+	FxModels.outline(crown, FxModels.OL_CHAR, FxModels.INK, true)
+	anchor.add_child(crown)
+	var ring := Node3D.new()
+	ring.name = "FxEliteRing"
+	ring.position = Vector3(0, 0.05, 0)
+	h.add_child(ring)
+	var ink := _elite_mi(ring, "Under", "torus_fat", _elite_unshaded(Color(FxModels.INK, 0.55)))
+	ink.scale = Vector3(r + 0.35, 1.0, r + 0.35)
+	var rim := _elite_mi(ring, "Rim", "torus", _elite_unshaded(Color(color, 0.85)))
+	rim.scale = Vector3(r + 0.35, 1.0, r + 0.35)
+	_elite_marks.append([crown, ring, h])
+
+## ---- Ansagen ----
+func elite_walze_tell(host, d = {}) -> void:
+	_elite_tell(host, "walze", d)
+func elite_boeller_tell(host, d = {}) -> void:
+	_elite_tell(host, "boeller", d)
+func elite_frost_tell(host, d = {}) -> void:
+	_elite_tell(host, "frost", d)
+
+func _elite_tell(host, kind: String, d) -> void:
+	if FxModels._HL or not is_instance_valid(host) or not (host is Node3D):
+		return
+	var dd: Dictionary = d if d is Dictionary else {}
+	var h := host as Node3D
+	var dur := float(dd.get("t", 0.8))
+	var col: Color = Color(1.0, 0.25, 0.15) if kind == "walze" else (Color(1.0, 0.6, 0.1) if kind == "boeller" else ELITE_ICE)
+	var root := Node3D.new()
+	root.name = "FxEliteTell"
+	_fx_parent().add_child(root)
+	var hp := h.global_position
+	root.global_position = Vector3(hp.x, hp.y + 0.07, hp.z)
+	match kind:
+		"walze":
+			var dir: Vector3 = dd.get("dir", Vector3.FORWARD)
+			dir.y = 0.0
+			if dir.length() < 0.01:
+				dir = Vector3.FORWARD
+			var ln := 16.0 * 0.45 + 0.8
+			var lane := Node3D.new()
+			lane.name = "Lane"
+			root.add_child(lane)
+			lane.look_at(lane.global_position + dir.normalized(), Vector3.UP)
+			var und := _elite_mi(lane, "Under", "box", _elite_unshaded(Color(FxModels.INK, 0.5)))
+			und.scale = Vector3(1.6, 0.01, ln + 0.2)
+			und.position = Vector3(0, -0.01, -ln * 0.5)
+			for sx: float in [-1.0, 1.0]:
+				var rail := _elite_mi(lane, "Rail", "box", _elite_unshaded(Color(col.lightened(0.2), 0.95)))
+				rail.scale = Vector3(0.12, 0.02, ln)
+				rail.position = Vector3(sx * 0.68, 0.01, -ln * 0.5)
+			var fill := _elite_mi(lane, "Fill", "box", _elite_unshaded(Color(col, 0.6)))
+			fill.scale = Vector3(1.24, 0.015, 0.01)
+			for k in 3:
+				for sx2: float in [-1.0, 1.0]:
+					var ch := _elite_mi(lane, "Chev", "box", _elite_unshaded(Color(1, 0.95, 0.85, 0.9)))
+					ch.scale = Vector3(0.1, 0.02, 0.55)
+					ch.position = Vector3(sx2 * 0.2, 0.02, -ln * (0.3 + 0.25 * k))
+					ch.rotation.y = -sx2 * 0.7
+			root.set_meta("fx_len", ln)
+		"boeller":
+			var tg = dd.get("targets", [])
+			if tg is Array:
+				for i in (tg as Array).size():
+					var tp = tg[i]
+					if not (tp is Vector3):
+						continue
+					var mk := Node3D.new()
+					mk.name = "Bomb%d" % i
+					root.add_child(mk)
+					mk.global_position = (tp as Vector3) + Vector3.UP * 0.07
+					_elite_ring_marker(mk, 1.7, col)
+		_:
+			_elite_ring_marker(root, 3.4, col)
+	_elite_tells.append([root, h, _elite_of(h), kind, _time, maxf(dur, 0.1)])
+
+## Hoher Kontrast: dunkler Unterring + heller Rand + wachsende Fuellung (Countdown bis Ausloesung)
+func _elite_ring_marker(parent: Node3D, r: float, col: Color) -> void:
+	# Ebenen-treue Shader-Marke (Ink-Saum + heller Rand + wachsende Fuellung), 1 Quad pro Flaeche
+	var hz := FxModels.hazard_marker(r, col, 1.0, 1.4)
+	hz.name = "Hz"
+	parent.add_child(hz)
+	parent.set_meta("fx_r", r)
+	FxModels.hazard_k(hz, 0.0)
+
+func _elite_tick() -> void:
+	if _elite_tells.is_empty() and _elite_marks.is_empty():
+		return
+	var i := 0
+	while i < _elite_tells.size():
+		var row: Array = _elite_tells[i]
+		var vis = row[0]
+		var h = row[1]
+		var el = row[2]
+		var k := (_time - float(row[4])) / float(row[5])
+		var alive: bool = is_instance_valid(vis) and is_instance_valid(h) and (h as Node).is_inside_tree() and h.get("dead") != true
+		if alive and el != null:
+			alive = is_instance_valid(el) and el.get("state") == 1
+		if not alive or k > 1.15:
+			if is_instance_valid(vis):
+				(vis as Node).queue_free()
+			_elite_tells.remove_at(i)
+			continue
+		_elite_tell_upd(vis as Node3D, h as Node3D, str(row[3]), clampf(k, 0.0, 1.0))
+		i += 1
+	var j := 0
+	while j < _elite_marks.size():
+		var mr: Array = _elite_marks[j]
+		if not is_instance_valid(mr[0]) or not is_instance_valid(mr[2]):
+			if is_instance_valid(mr[1]):
+				(mr[1] as Node).queue_free()
+			_elite_marks.remove_at(j)
+			continue
+		var cr := mr[0] as Node3D
+		cr.rotation.y = _time * 1.6
+		# Bodenring auf Flaeche (Deck/Rampe geneigt), nur bei Versatz > 0,1 m
+		if is_instance_valid(mr[1]):
+			var rg := mr[1] as Node3D
+			var hp: Vector3 = (mr[2] as Node3D).global_position
+			if not rg.has_meta("fx_fp") or (rg.get_meta("fx_fp") as Vector3).distance_squared_to(hp) > 0.01:
+				rg.set_meta("fx_fp", hp)
+				rg.top_level = true
+				lay_on_surface(rg, hp + Vector3.UP * 0.3, 0.05)
+		var hv = (mr[2] as Node).get("dead")
+		if hv == true and is_instance_valid(mr[1]):
+			(mr[1] as Node3D).visible = false
+		j += 1
+
+func _elite_tell_upd(vis: Node3D, h: Node3D, kind: String, k: float) -> void:
+	var blink := 0.6 + 0.4 * absf(sin(k * (8.0 + 22.0 * k)))
+	if kind == "walze":
+		var lane := vis.get_node_or_null("Lane") as Node3D
+		if lane == null:
+			return
+		var ln := float(vis.get_meta("fx_len", 8.0))
+		var fill := lane.get_node_or_null("Fill") as MeshInstance3D
+		if fill:
+			fill.scale.z = maxf(0.01, ln * k)
+			fill.position = Vector3(0, 0.005, -ln * k * 0.5)
+		for c in lane.get_children():
+			if String(c.name).begins_with("Rail") and c is MeshInstance3D:
+				((c as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.a = blink
+		return
+	if kind == "frost":
+		var hp := h.global_position
+		vis.global_position = Vector3(hp.x, vis.global_position.y, hp.z)
+	var holders: Array = [vis] if vis.has_meta("fx_r") else vis.get_children()
+	for hd in holders:
+		var hn := hd as Node3D
+		if hn == null:
+			continue
+		var hz = hn.get_node_or_null("Hz")
+		if is_instance_valid(hz):
+			FxModels.hazard_k(hz, k)
+			continue
+		var r := float(hn.get_meta("fx_r", 1.0))
+		var f := hn.get_node_or_null("Fill") as MeshInstance3D
+		if f:
+			var s := maxf(0.05, r * k)
+			f.scale = Vector3(s, 1.0, s)
+			(f.material_override as StandardMaterial3D).albedo_color.a = 0.35 + 0.3 * k
+		var e := hn.get_node_or_null("Edge") as MeshInstance3D
+		if e:
+			(e.material_override as StandardMaterial3D).albedo_color.a = blink
+
+## ---- Aktionen ----
+func elite_walze(pos: Vector3, d = {}) -> void:
+	if FxModels._HL:
+		return
+	var dd: Dictionary = d if d is Dictionary else {}
+	var dir: Vector3 = dd.get("dir", Vector3.FORWARD)
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		dir = Vector3.FORWARD
+	dir = dir.normalized()
+	var col := Color(1.0, 0.25, 0.15)
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1, 0.85, 0.7, 0.9), 1.9, 0.25))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 12, 0.9, true))
+	# Staubschleppe entlang des Sturmlaufs (1 Emitter, folgt per Tween), Aufprall am Ende
+	var p := CPUParticles3D.new()
+	p.name = "FxWalzeTrail"
+	p.amount = 12 if FxBurst3D.lite() else 22
+	p.lifetime = 0.55
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.gravity = Vector3(0, 1.2, 0)
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 2.0
+	if not FxModels._HL: p.mesh = FxBurst3D._mesh(true, 0.7)
+	p.scale_amount_curve = FxBurst3D._curve(true)
+	p.color_ramp = FxBurst3D._grad(Color(0.78, 0.66, 0.5, 0.85))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.set_meta("fx_budgeted", true)
+	par.add_child(p)
+	p.global_position = pos + Vector3.UP * 0.3
+	var end := pos + dir * (16.0 * 0.45)
+	var tw := p.create_tween()
+	tw.tween_property(p, "global_position", end + Vector3.UP * 0.3, 0.45)
+	tw.tween_callback(_walze_impact.bind(p, end, col))
+	tw.tween_interval(0.7)
+	tw.tween_callback(p.queue_free)
+
+func _walze_impact(p, end: Vector3, col: Color) -> void:
+	if is_instance_valid(p) and p is CPUParticles3D:
+		(p as CPUParticles3D).emitting = false
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(end + Vector3.UP * 0.08, Color(col, 0.9), 2.2, 0.3))
+	par.add_child(FxBurst3D.make(end + Vector3.UP * 0.2, Color(0.8, 0.68, 0.5), 14, 1.1, true))
+	_hit_sparks(end + Vector3.UP * 0.6)
+	shake(0.15)
+
+func elite_boeller(pos: Vector3, d = {}) -> void:
+	if FxModels._HL:
+		return
+	var dd: Dictionary = d if d is Dictionary else {}
+	var tg = dd.get("targets", [])
+	if not (tg is Array):
+		return
+	var par := _fx_parent()
+	for tp in tg:
+		if not (tp is Vector3):
+			continue
+		var at := tp as Vector3
+		par.add_child(FxBurst3D.make(at + Vector3.UP * 0.4, Color(1.0, 0.55, 0.1), 24, 1.1, false))
+		par.add_child(FxBurst3D.make(at + Vector3.UP * 0.5, Color(1.0, 0.95, 0.4), 10, 1.4, false))
+		par.add_child(FxBurst3D.make(at + Vector3.UP * 0.3, Color(0.3, 0.27, 0.3, 0.8), 8, 0.8, true))
+		par.add_child(FxBurst3D.flash_light(at, Color(1.0, 0.6, 0.2), 4.5))
+		_scorch(at, 1.5)
+
+func _scorch(at: Vector3, r: float) -> void:
+	var sc := Node3D.new()
+	sc.name = "FxScorch"
+	_fx_parent().add_child(sc)
+	sc.global_position = at + Vector3.UP * 0.035
+	var m := _elite_unshaded(Color(0.08, 0.05, 0.05, 0.45))
+	var mi := _elite_mi(sc, "Disc", "disc", m)
+	mi.scale = Vector3(r, 1.0, r)
+	var tw := sc.create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, 1.4).set_delay(0.6)
+	tw.tween_callback(sc.queue_free)
+
+func elite_frost(pos: Vector3, d = {}) -> void:
+	if FxModels._HL:
+		return
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.4, Color(0.85, 0.97, 1.0), 16, 1.2, false))
+	var holder := Node3D.new()
+	holder.name = "FxFrostNova"
+	par.add_child(holder)
+	holder.global_position = pos + Vector3.UP * 0.05
+	var frost := _elite_unshaded(Color(0.8, 0.95, 1.0, 0.55))
+	var disc := _elite_mi(holder, "Frost", "disc", frost)
+	disc.scale = Vector3(0.5, 1.0, 0.5)
+	var shard_m := FxModels.mat(Color(0.75, 0.93, 1.0), 0.1, 0.9)
+	var n := 7 if FxBurst3D.lite() else 10
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(disc, "scale", Vector3(3.4, 1.0, 3.4), 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(frost, "albedo_color:a", 0.0, 0.7).set_delay(0.35)
+	for i in n:
+		var a := float(i) * TAU / float(n) + randf_range(-0.15, 0.15)
+		var sh := MeshInstance3D.new()
+		sh.name = "Shard%d" % i
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.13
+		cm.height = randf_range(0.5, 0.85)
+		cm.radial_segments = 4
+		cm.rings = 1
+		if not FxModels._HL:
+			sh.mesh = cm
+		sh.material_override = shard_m
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(sh)
+		var out := Vector3(cos(a), 0, sin(a))
+		sh.position = out * 0.4
+		sh.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)
+		sh.scale = Vector3.ONE * 0.2
+		tw.tween_property(sh, "position", out * randf_range(2.2, 3.2) + Vector3.UP * 0.2, 0.25).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sh, "scale", Vector3.ONE, 0.18)
+		tw.tween_property(sh, "scale", Vector3.ZERO, 0.3).set_delay(0.55)
+	tw.chain().tween_callback(holder.queue_free)

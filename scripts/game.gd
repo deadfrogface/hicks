@@ -74,6 +74,48 @@ var players := {}          # pid -> player node
 var waves: Node = null
 var started := false
 var over := false
+## Perf-Zaehler (HICKS_PERF=1): us + Calls, Dump ~1 s. Aus = nur ein Bool-Check.
+static var _PERF := OS.get_environment("HICKS_PERF") == "1"
+static var _PF: Dictionary = {}
+static var _PF_FRAMES := 0
+static var _PF_T0 := 0
+static func pf(name: String, us: int) -> void:
+	if not _PERF: return
+	if not _PF.has(name): _PF[name] = [0, 0]
+	_PF[name][0] += us
+	_PF[name][1] += 1
+static func pf_tick() -> void:
+	if not _PERF: return
+	_PF_FRAMES += 1
+	if _PF_T0 == 0: _PF_T0 = Time.get_ticks_msec()
+	if Time.get_ticks_msec() - _PF_T0 < 1000: return
+	var bits: PackedStringArray = []
+	var keys := _PF.keys()
+	keys.sort()
+	var f := maxi(_PF_FRAMES, 1)
+	for k in keys:
+		var us: int = _PF[k][0]
+		var n: int = _PF[k][1]
+		bits.append("%s=%.3fms/f n=%.1f" % [k, us / 1000.0 / f, float(n) / f])
+		_PF[k][0] = 0
+		_PF[k][1] = 0
+	var loop = Engine.get_main_loop()
+	var tree: SceneTree = loop if loop is SceneTree else null
+	var gm = tree.get_first_node_in_group("game") if tree else null
+	var w := 0
+	var pn := 0
+	if gm:
+		var wv = gm.get("waves")
+		w = int(wv.get("wave")) if wv else 0
+		pn = (gm.get("platforms") as Array).size() if gm.get("platforms") is Array else 0
+	var en := tree.get_nodes_in_group("enemies").size() if tree else 0
+	var bu := tree.get_nodes_in_group("bullets").size() if tree else 0
+	var tp := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var tph := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	print("PERF wave=%d frames=%d fps=%.0f proc=%.2fms phys=%.2fms en=%d bu=%d plats=%d | %s" % [w, f, Engine.get_frames_per_second(), tp, tph, en, bu, pn, ", ".join(bits)])
+	_PF_FRAMES = 0
+	_PF_T0 = Time.get_ticks_msec()
+
 var pickup_timer := 2.0
 ## Solo mode: with exactly 1 player there is no coop revive, so you get extra lives.
 const SOLO_LIVES := 2
@@ -385,6 +427,14 @@ const BRIDGE_LAYOUTS := {
 	"nachtmarkt": [[-13.0, 10.25, -3.5, 10.25, 2.0, 2.0]],
 	"eisdiele": [[-12.0, -11.25, -3.0, -11.25, 2.0, 2.0]],
 }
+## +1 Vertikalelement pro Welt: Turm ueber den 2 m-Inseln (3.6 m Deck, Rampe vom Boden).
+## [x, z, breite, tiefe, hoehe, rampen-richtung] — erreichbar zu Fuss, Sprung von 2 m (~2.5 m Apex) oder Polster (4.5 m).
+const TOWER_LAYOUTS := {
+	"kueche": [12.0, 0.0, 4.0, 4.0, 3.6, "+x"],       # Mid-Ost, Rampe nach +X (weg von Mitte/Polster)
+	"nachtmarkt": [-12.0, 0.0, 4.0, 4.0, 3.6, "-x"],  # Mid-West, Rampe nach -X
+	"eisdiele": [0.0, 8.0, 4.0, 4.0, 3.6, "+x"],      # Nord-Mitte, Rampe nach +X (nicht ueber Ursprung)
+}
+
 ## Sprungpolster am Boden: [x, z]. Spieler drauf -> Abschuss auf ~JUMP_PAD_HEIGHT m. Gegner nicht.
 const PAD_LAYOUTS := {
 	"kueche": [[-10.0, 5.0], [10.0, -5.0]],
@@ -395,6 +445,9 @@ const JUMP_PAD_RADIUS := 0.9
 const JUMP_PAD_HEIGHT := 4.5
 signal jump_pad_used(pad: Node3D, player: Node)
 var jump_pads: Array = []   # Node3D, Gruppe "jump_pads", meta jump_pad=true, power (vy m/s), radius
+var _live: Array = []       # platforms, einmal pro Physik-Frame gefiltert
+var _live_frame := -1
+var _cams: Array = []       # Split-Kameras, nicht jedes Frame per Gruppe
 const RAMP_SLOPE := 2.2   # Rampenlaenge pro m Hoehe (~24 Grad)
 const RAMP_W := 3.0
 var platforms: Array = []   # [{rect, top, ramp, edge, axis, run, node}]
@@ -405,6 +458,8 @@ func build_levels(arena: String) -> void:
 	if is_instance_valid(_platform_root): _platform_root.queue_free()
 	_platform_root = null
 	jump_pads.clear()
+	_live_frame = -1
+	_live.clear()
 	# Art-Treppen/Bruecken (Fx._register_plat) der aktuellen Arena behalten, alles andere raus
 	platforms = platforms.filter(func(pl): return _plat_live(pl) and is_instance_valid(_arena_node) and _arena_node.is_ancestor_of(pl.node))
 	if versus or OS.get_environment("HICKS_NO_LEVELS") == "1": return
@@ -415,8 +470,20 @@ func build_levels(arena: String) -> void:
 		_add_platform(spec, arena)
 		if spec.size() > 6: _add_tier2(platforms[platforms.size() - 1], spec[6], arena)
 	for b in BRIDGE_LAYOUTS.get(arena, []): _add_bridge(b, arena)
+	var tw = TOWER_LAYOUTS.get(arena)
+	if tw: _add_tower(tw, arena)
 	for pd in PAD_LAYOUTS.get(arena, []): _add_jump_pad(Vector2(pd[0], pd[1]), arena)
 	_lift_bodies()
+
+## Turm: gleiche Geometrie wie eine Insel (Block + Rampe vom Boden), als "Tower" markiert.
+func _add_tower(spec: Array, theme: String) -> void:
+	_add_platform(spec, theme)
+	var pl: Dictionary = platforms[platforms.size() - 1]
+	pl["tower"] = true
+	var n = pl.get("node")
+	if n != null and is_instance_valid(n):
+		n.name = "Tower"
+		n.set_meta("tower", true)
 
 ## Obere Ebene auf einer Insel: Block von Insel-Top bis top, keine Rampe. edge/axis/run = "Absprungkante"
 ## zur Rampenseite (fuer Bot-Routing: Rampe hoch, an die Kante, springen).
@@ -526,17 +593,58 @@ func _add_jump_pad(c: Vector2, theme: String) -> void:
 	_platform_root.add_child(pad)
 	jump_pads.append(pad)
 
+## Art haengt Eintraege per Fx._register_plat/_ensure_plat_reg an -> Doppel (gleiche node) entfernen.
+var _plat_n := 0
+func _live_plats() -> Array:
+	var f := Engine.get_physics_frames()
+	if f == _live_frame:
+		return _live
+	_dedupe_platforms()
+	_live.clear()
+	for pl in platforms:
+		if not _plat_live(pl): continue
+		if not pl.has("span"):
+			pl["span"] = _is_span(pl)
+		_live.append(pl)
+	_live_frame = f
+	return _live
+
+func _dedupe_platforms() -> void:
+	if platforms.size() == _plat_n: return
+	_live_frame = -1
+	var seen := {}
+	var out: Array = []
+	for pl in platforms:
+		var n = pl.get("node")
+		var k = n.get_instance_id() if n != null and is_instance_valid(n) else pl
+		if n != null and not is_instance_valid(n): continue
+		if seen.has(k): continue
+		seen[k] = true
+		out.append(pl)
+	platforms.assign(out)
+	_plat_n = platforms.size()
+
 func _pads_tick() -> void:
+	var _t0 := Time.get_ticks_usec() if _PERF else 0
+	_dedupe_platforms()
 	if jump_pads.is_empty(): return
 	for pad in jump_pads:
 		if not is_instance_valid(pad): continue
-		var r: float = pad.get_meta("radius", JUMP_PAD_RADIUS)
+		var r: float = float(pad.get_meta("radius", JUMP_PAD_RADIUS))
+		var power: float = float(pad.get_meta("power", 14.7))
+		var py: float = pad.global_position.y + 0.25
 		for p in players.values():
-			if not is_instance_valid(p) or not p.alive or p.global_position.y > pad.global_position.y + 0.25: continue
-			if not p.is_on_floor() or dist_xz(p.global_position, pad.global_position) > r: continue   # erst landen (Stampfer), dann Abschuss
-			if p.has_method("launch") and p.launch(float(pad.get_meta("power", 14.7))):
+			if not is_instance_valid(p) or not p.alive or p.global_position.y > py: continue
+			var d := dist_xz(p.global_position, pad.global_position)
+			if p.pad_lock == pad:
+				if d > r + 0.4: p.pad_lock = null   # Polster verlassen -> wieder scharf
+				continue
+			if not p.is_on_floor() or d > r: continue   # erst landen (Stampfer), dann Abschuss
+			if p.launch(power):
+				p.pad_lock = pad
 				jump_pad_used.emit(pad, p)
 				fx("burst", [pad.global_position + Vector3.UP * 0.3, Color("ffe14a"), 10])
+	if _PERF: pf("pads_tick", Time.get_ticks_usec() - _t0)
 
 func _add_platform(spec: Array, theme: String) -> void:
 	var c := Vector2(spec[0], spec[1])
@@ -617,6 +725,29 @@ func _lift_bodies() -> void:
 			if n is Node3D and is_instance_valid(n):
 				if solid_at(n.global_position + Vector3.UP * 0.05):
 					n.global_position.y = ground_height(n.global_position) + 0.05
+	_lock_pads_under_players()
+
+## Wer beim Bau/Respawn schon auf einem Polster steht, wird nicht sofort abgeschossen.
+func _lock_pads_under_players() -> void:
+	for p in players.values():
+		if not is_instance_valid(p): continue
+		p.set("pad_lock", null)
+		for pad in jump_pads:
+			if is_instance_valid(pad) and dist_xz(p.global_position, pad.global_position) <= float(pad.get_meta("radius", JUMP_PAD_RADIUS)) + 0.4:
+				p.set("pad_lock", pad)
+
+## Sicherer Punkt nahe pos: in der Arena, nicht in fester Geometrie, nicht auf einem Polster; y = Oberflaeche.
+func safe_point(pos: Vector3, r := 0.6) -> Vector3:
+	var p := clamp_to_arena(pos, r + 0.2)
+	for pad in jump_pads:
+		if not is_instance_valid(pad): continue
+		var pr: float = float(pad.get_meta("radius", JUMP_PAD_RADIUS)) + r + 0.3
+		var d := Vector2(p.x - pad.global_position.x, p.z - pad.global_position.z)
+		if d.length() < pr:
+			d = (d.normalized() if d.length() > 0.05 else Vector2(1, 0)) * pr
+			p = clamp_to_arena(Vector3(pad.global_position.x + d.x, 0, pad.global_position.z + d.y), r + 0.2)
+	p.y = ground_height(p) + 0.05   # ueber einer Insel/Bruecke: oben drauf (nie im Block)
+	return p
 
 static func _plat_live(pl) -> bool:
 	var n = pl.get("node")
@@ -638,31 +769,36 @@ static func _is_span(pl) -> bool:
 ## Oberflaechenhoehe (hoechste Plattform / Rampe / Treppe / Bruecke) unter pos (Vector3 oder Vector2 x/z), sonst 0.
 ## Deckt Core-Inseln + Art-Eintraege (Fx._register_plat) in game.platforms ab.
 func ground_height(pos) -> float:
+	var _t0 := Time.get_ticks_usec() if _PERF else 0
 	var p: Vector2 = Vector2(pos.x, pos.z) if pos is Vector3 else Vector2(pos)
 	var best := 0.0
-	for pl in platforms:
-		if _plat_live(pl): best = maxf(best, _plat_surface(pl, p))
+	for pl in _live_plats():
+		best = maxf(best, _plat_surface(pl, p))
+	if _PERF: pf("ground_height", Time.get_ticks_usec() - _t0)
 	return best
 
 ## Wie ground_height, aber nur Flaechen unterhalb von pos.y (+step): unter einer Bruecke -> Boden.
 func surface_below(pos: Vector3, step := 0.3) -> float:
+	var _t0 := Time.get_ticks_usec() if _PERF else 0
 	var p := Vector2(pos.x, pos.z)
 	var best := 0.0
-	for pl in platforms:
-		if not _plat_live(pl): continue
+	for pl in _live_plats():
 		var h := _plat_surface(pl, p)
 		if h <= pos.y + step: best = maxf(best, h)
+	if _PERF: pf("surface_below", Time.get_ticks_usec() - _t0)
 	return best
 
 ## Steckt pos in fester Geometrie (Inselblock, Rampen-/Treppenkeil, Brueckenplatte)? Fuer Schuesse.
 func solid_at(pos: Vector3) -> bool:
+	var _t0 := Time.get_ticks_usec() if _PERF else 0
 	var p := Vector2(pos.x, pos.z)
-	for pl in platforms:
-		if not _plat_live(pl): continue
+	for pl in _live_plats():
 		var h := _plat_surface(pl, p)
 		if h <= 0.0 or pos.y >= h: continue
-		if _is_span(pl) and pos.y < h - BRIDGE_THICK - 0.05: continue   # unter der Bruecke frei
+		if pl.get("span", false) and pos.y < h - BRIDGE_THICK - 0.05: continue   # unter der Bruecke frei
+		if _PERF: pf("solid_at", Time.get_ticks_usec() - _t0)
 		return true
+	if _PERF: pf("solid_at", Time.get_ticks_usec() - _t0)
 	return false
 func ground_y(pos) -> float: return ground_height(pos)
 func platform_height_at(pos) -> float: return ground_height(pos)
@@ -926,6 +1062,7 @@ func _hitstop_tick() -> void:
 		Engine.time_scale = 1.0
 
 func _process(dt: float) -> void:
+	var _t0 := Time.get_ticks_usec() if _PERF else 0
 	_hitstop_tick()
 	if combo_t > 0.0:
 		combo_t -= dt
@@ -934,18 +1071,29 @@ func _process(dt: float) -> void:
 			combo_changed.emit(0, Vector3.ZERO)
 	_music_tick()
 	if split:
-		for v in split.views.values():
-			if not v.camera.is_in_group("cameras"):
-				v.camera.add_to_group("cameras")
+		var vs = split.views
+		if _cams.size() != vs.size():
+			_cams.clear()
+			for v in vs.values():
+				if not v.camera.is_in_group("cameras"):
+					v.camera.add_to_group("cameras")
+				_cams.append(v.camera)
 	# fallback camera shake when Art's 3D shake isn't there yet
-	for c in get_tree().get_nodes_in_group("cameras"):
+	for c in _cams:
+		if not is_instance_valid(c):
+			_cams.clear()
+			break
 		var t: float = c.get_meta("trauma", 0.0)
 		if t > 0.0:
 			c.h_offset = randf_range(-1, 1) * t * t * 0.6
 			c.v_offset = randf_range(-1, 1) * t * t * 0.6
 			c.set_meta("trauma", maxf(0.0, t - dt * 1.8))
+	if _PERF:
+		pf("game._process", Time.get_ticks_usec() - _t0)
+		pf_tick()
 
 func _physics_process(dt: float) -> void:
+	var _t0 := Time.get_ticks_usec() if _PERF else 0
 	if over:
 		if ui == null:
 			for pid in players:
@@ -973,6 +1121,7 @@ func _physics_process(dt: float) -> void:
 			var rp := randf()   # ~12 % Bonus ganz oben (Ebene 2), ~35 % auf Ebene 1, Rest Boden
 			var at := platform_point(0.6, 2) if rp < PICKUP_ON_TIER2 else (platform_point() if rp < PICKUP_ON_TIER2 + PICKUP_ON_PLATFORM else random_point(2.0))
 			spawn_pickup("gurke" if r < 0.05 and not _has_gurke() else ("chili" if r < 0.55 else "water"), at)
+	if _PERF: pf("game._physics_process", Time.get_ticks_usec() - _t0)
 
 ## Doener-Pickup nur, wenn jemand angeschlagen ist (< 70 % HP)
 func _team_hurt() -> bool:
@@ -1071,7 +1220,7 @@ var _scan_t := 0.0
 func _music_tick() -> void:
 	if not started or over: return
 	if Sfx.has_method("ambient_intensity"):
-		Sfx.ambient_intensity(clampf(get_tree().get_nodes_in_group("enemies").size() / 16.0, 0.0, 1.0))
+		Sfx.ambient_intensity(clampf(Inputs._group("enemies").size() / 16.0, 0.0, 1.0))
 	if is_instance_valid(_boss) and _boss.get("dead") != true:
 		return
 	_scan_t -= get_process_delta_time()
@@ -1079,7 +1228,7 @@ func _music_tick() -> void:
 	_scan_t = 0.5
 	var had := _boss_on
 	_boss = null
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in Inputs._group("enemies"):
 		if is_boss(e) and e.get("dead") != true:
 			_boss = e
 			break
@@ -1206,13 +1355,16 @@ func cam_zoom(pid: int, fov: float, hold: float = 0.8) -> void:
 const CAM_MARGIN := Vector2(7.0, 4.5)
 const CAM_JUMP_FOLLOW := 0.35
 func cam_focus(pos: Vector3) -> Vector3:
+	var _t0 := Time.get_ticks_usec() if _PERF else 0
 	var r := play_rect.grow_individual(-CAM_MARGIN.x, -CAM_MARGIN.y, -CAM_MARGIN.x, -CAM_MARGIN.y)
 	if r.size.x <= 0.0: r = Rect2(play_rect.get_center().x, r.position.y, 0, r.size.y)
 	if r.size.y <= 0.0: r = Rect2(r.position.x, play_rect.get_center().y, r.size.x, 0)
 	# Hoehe: Plattform-Ebene voll, Sprungbogen nur gedaempft (kein Kamera-Hopsen bei jedem Hicks)
 	var gy := surface_below(pos)
 	var y := lerpf(gy, pos.y, CAM_JUMP_FOLLOW) if pos.y >= gy else pos.y
-	return Vector3(clampf(pos.x, r.position.x, r.end.x), y, clampf(pos.z, r.position.y, r.end.y))
+	var out := Vector3(clampf(pos.x, r.position.x, r.end.x), y, clampf(pos.z, r.position.y, r.end.y))
+	if _PERF: pf("cam_focus", Time.get_ticks_usec() - _t0)
+	return out
 
 func recenter_cam(pid: int) -> void:
 	if not split or not split.views.has(pid): return

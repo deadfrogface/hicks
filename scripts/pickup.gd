@@ -50,13 +50,15 @@ func _ready() -> void:
 	add_child(visual)
 
 func _physics_process(dt: float) -> void:
+	var _t0 := Time.get_ticks_usec() if G._PERF else 0
 	t += dt
 	if G.fx3d():
 		G.fx("animate_pickup", [visual])
 	else:
 		visual.position.y = 0.6 + sin(t * 4.0) * 0.15
 		visual.rotation.y = t * 2.0
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in Inputs._group("players"):
+		if not is_instance_valid(p) or not p.alive: continue
 		if G.dist_xz(p.global_position, global_position) < radius + p.radius and absf(p.global_position.y - global_position.y) < PICK_DY:
 			if kind == "gurke":
 				if p.has_method("sour"): p.sour(5.0)
@@ -70,5 +72,7 @@ func _physics_process(dt: float) -> void:
 			var g := get_tree().get_first_node_in_group("game")
 			if g and g.has_signal("pickup"): g.pickup.emit(p.pid, kind)
 			G.fx("burst", [global_position + Vector3.UP * 0.6, {"chili": Color("ff3020"), "gurke": Color("6ad13a"), "turbo": Color("ffe14a"), "schild": Color("7af0ff"), "doener": Color("ffb347")}.get(kind, Color("40a0ff")), 8])
+			if G._PERF: G.pf("pickup._physics", Time.get_ticks_usec() - _t0)
 			queue_free()
 			return
+	if G._PERF: G.pf("pickup._physics", Time.get_ticks_usec() - _t0)

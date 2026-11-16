@@ -30,7 +30,7 @@ func _physics_process(delta: float) -> void:
 	global_position += dir * speed * delta
 	global_position.y = _y0 + absf(sin(t * 9.0)) * 0.4
 	rotation.x += delta * 12.0
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in EB.grp(self, "players"):
 		if not (p is Node3D) or not is_instance_valid(p) or p.get("dead") == true or p.is_in_group("downed"): continue
 		if EB.flat(p.global_position - global_position).length() < 0.5:
 			EB.hurt_player(p, damage, dir * 4.0)
