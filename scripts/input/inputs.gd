@@ -1856,8 +1856,13 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 	var g = _game_node()
 	if b["jcd"] > 0.0:
 		return
-	var hg: bool = g != null and g.has_method("ground_height")
-	var here: float = g.ground_height(pos) if hg else 0.0
+	if n is CharacterBody3D and not n.is_on_floor():   # in der Luft (billig, kein ground_height)
+		return
+	b["jt"] = float(b.get("jt", 0.0)) - dt
+	var probe: bool = b["jt"] <= 0.0   # Boden-Abfrage nur alle ~0.1 s pro Bot (perf 4P)
+	if probe: b["jt"] = randf_range(0.08, 0.12)
+	var hg: bool = probe and g != null and g.has_method("ground_height")
+	var here: float = g.ground_height(pos) if hg else pos.y
 	if pos.y > here + 0.3:   # in der Luft
 		return
 	var want := _boss_jump_dodge(pos) or bool(b.get("climb_jump", false))
@@ -1867,11 +1872,12 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 			var xz := Vector2(tg.global_position.x - pos.x, tg.global_position.z - pos.z).length()
 			if hd > 0.6 and xz < 5.0:
 				want = true
-	if hg and mv.length() > 0.3:
-		var ahead: Vector3 = pos + Vector3(mv.x, 0, mv.y).normalized() * 1.2
-		var step: float = g.ground_height(ahead) - here
-		if step > 0.35 and step < 2.2:
-			want = true
+	if mv.length() > 0.3:
+		if hg:
+			var ahead: Vector3 = pos + Vector3(mv.x, 0, mv.y).normalized() * 1.2
+			var step: float = g.ground_height(ahead) - here
+			if step > 0.35 and step < 2.2:
+				want = true
 		# festgelaufen: will laufen, kommt aber kaum vom Fleck
 		var vel = n.get("velocity")
 		var hv := Vector2(vel.x, vel.z).length() if vel is Vector3 else 9.0
