@@ -97,7 +97,8 @@ func _light_budget() -> void:
 		if is_instance_valid(l) and l is OmniLight3D:
 			live.append(l)
 	_blights = live
-	if not _lite:
+	var cap := Gfx.omni_budget(FxBurst3D.views, _lite)
+	if cap < 0:
 		for l in _blights:
 			if (l as Node).has_meta("fx_boff"):
 				(l as Node).remove_meta("fx_boff")
@@ -116,7 +117,7 @@ func _light_budget() -> void:
 	rows.sort_custom(_cmp_first)
 	for i in rows.size():
 		var li2 := rows[i][1] as OmniLight3D
-		if i < Gfx.lite_omni_max():
+		if i < cap:
 			if li2.has_meta("fx_boff"):
 				li2.remove_meta("fx_boff")
 				li2.visible = true

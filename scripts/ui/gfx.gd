@@ -62,9 +62,14 @@ static func shadows(views: int) -> bool:
 static func force_lite() -> bool:
 	return level() == 0
 
-## Deko-Punktlichter im Sparmodus: NIEDRIG 0, sonst 4 (naechste zu Spielern)
-static func lite_omni_max() -> int:
-	return 0 if level() == 0 else 4
+## Budget fuer Deko-Punktlichter (Laternen, Pickup-Glow, Sprungpolster ...), jeweils die naechsten zu Spielern.
+## Im Compatibility-Renderer zeichnet jedes Punktlicht die beleuchteten Objekte erneut -> teuer auf Onboard-GPUs.
+## -1 = unbegrenzt. NIEDRIG 0 | MITTEL 6 (Sparmodus 4) | HOCH unbegrenzt (Sparmodus 4)
+static func omni_budget(_views: int, lite: bool) -> int:
+	match level():
+		0: return 0
+		1: return 4 if lite else 6
+		_: return 4 if lite else -1
 
 # ---------------- Kamera-Zoom (Pausemenue "KAMERA-ZOOM", gespeichert als [opts] cam_zoom) ----------------
 ## Faktor auf den Kamera-Abstand (SplitScreen.BASE_OFFSET). NAH zeigt Figuren-Details, WEIT mehr Ueberblick.
