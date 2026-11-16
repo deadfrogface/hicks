@@ -1087,6 +1087,50 @@ func _on_player_landed(p, fall_speed = 0.0) -> void:
 		land_dust((p as Node3D).global_position, clampf(absf(float(fall_speed)) / 12.0, 0.4, 1.8))
 		_juice_set(p, "land", clampf(absf(float(fall_speed)) / 12.0, 0.4, 1.8))
 
+func _on_player_stomped(p, fall_speed = 0.0) -> void:
+	if is_instance_valid(p) and p is Node3D:
+		var pos: Vector3 = (p as Node3D).global_position
+		pos.y = height_at(Vector2(pos.x, pos.z))
+		stomp(pos, float(fall_speed))
+
+## Stampfer: Schockring r~1.6, Staub, Riss-Decal, Shake nach Fallgeschwindigkeit.
+func stomp(pos: Vector3, fall_speed: float = 12.0) -> void:
+	var s := clampf(absf(fall_speed) / 14.0, 0.6, 1.8)
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.45, 0.95), 1.6 * s, 0.32))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.08, Color(1.0, 0.72, 0.28, 0.7), 1.15 * s, 0.22))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.72, 0.58, 0.4), int(18.0 * s), 0.9 + 0.5 * s, true))
+	_stomp_crack(pos, 1.55 * (0.75 + 0.25 * s))
+	shake(0.14 * s)
+	if not FxModels._HL:
+		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.85, 0.4), 3.4 + s))
+
+func _stomp_crack(pos: Vector3, radius: float) -> void:
+	var holder := Node3D.new()
+	holder.name = "StompCrack"
+	holder.position = Vector3(pos.x, pos.y + 0.035, pos.z)
+	_fx_parent().add_child(holder)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.08, 0.05, 0.04, 0.85)
+	mat.disable_receive_shadows = true
+	var n := 6
+	for i in n:
+		var ang := float(i) * TAU / float(n) + 0.18
+		var len := radius * (0.55 + 0.35 * float(i % 2))
+		var crack := FxModels.box(holder, "C%d" % i, Vector3(0.07, 0.02, len), Vector3(sin(ang) * len * 0.45, 0, cos(ang) * len * 0.45), mat)
+		crack.rotation.y = ang
+		crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var b_ang := ang + 0.55
+		var bl := len * 0.4
+		var br := FxModels.box(holder, "B%d" % i, Vector3(0.05, 0.02, bl), Vector3(sin(ang) * len * 0.7 + sin(b_ang) * bl * 0.35, 0, cos(ang) * len * 0.7 + cos(b_ang) * bl * 0.35), mat)
+		br.rotation.y = b_ang
+		br.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.7).set_delay(0.28)
+	tw.tween_callback(holder.queue_free)
+
 # [player, mode, t, str]  — untyped, players can vanish
 var _juice: Array = []
 var _pads_vis: Array = []
@@ -1675,6 +1719,8 @@ func _physics_process(delta: float) -> void:
 			p.connect("jumped", _on_player_jumped)
 		if p is Node3D and p.has_signal("landed") and not p.is_connected("landed", _on_player_landed):
 			p.connect("landed", _on_player_landed)
+		if p is Node3D and p.has_signal("stomped") and not p.is_connected("stomped", _on_player_stomped):
+			p.connect("stomped", _on_player_stomped)
 		if p is Node3D and p.get_node_or_null("FxBlob") == null:
 			blob_shadow(p)
 	_ensure_plat_reg()
