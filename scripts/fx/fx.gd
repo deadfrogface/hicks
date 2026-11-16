@@ -1160,6 +1160,127 @@ func _on_player_stomped(p, fall_speed = 0.0) -> void:
 		pos.y = height_at(Vector2(pos.x, pos.z))
 		stomp(pos, float(fall_speed))
 
+# [player, pos] — letzte Position vor einem fell_out-Teleport
+var _fall_last: Array = []
+
+func _fall_cache_tick() -> void:
+	var live: Array = []
+	for p in get_tree().get_nodes_in_group("players"):
+		if not is_instance_valid(p) or not (p is Node3D):
+			continue
+		live.append(p)
+		_fall_cache_write(p, (p as Node3D).global_position)
+	var i := 0
+	while i < _fall_last.size():
+		var row = _fall_last[i]
+		if not is_instance_valid(row[0]) or not live.has(row[0]):
+			_fall_last.remove_at(i)
+			continue
+		i += 1
+
+func _fall_cache_write(p, pos: Vector3) -> void:
+	for row in _fall_last:
+		if row[0] == p:
+			row[1] = pos
+			return
+	_fall_last.append([p, pos])
+
+func _fall_cache_pos(p) -> Vector3:
+	for row in _fall_last:
+		if row[0] == p:
+			return row[1]
+	return Vector3(INF, INF, INF)
+
+func _on_player_fell_out(p) -> void:
+	if not is_instance_valid(p) or not (p is Node3D):
+		return
+	var dest: Vector3 = (p as Node3D).global_position
+	dest.y = height_at(Vector2(dest.x, dest.z))
+	var fall: Vector3 = _fall_cache_pos(p)
+	if fall.x < INF and (fall.y < dest.y - 2.0 or fall.distance_to(dest) > 2.0):
+		_respawn_poof(fall)
+	_respawn_arrive(dest)
+
+func _respawn_poof(pos: Vector3) -> void:
+	var y := maxf(height_at(Vector2(pos.x, pos.z)), 0.0)
+	var at := Vector3(pos.x, y, pos.z)
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.make(at + Vector3.UP * 0.2, Color(0.5, 0.42, 0.62, 0.95), 20, 1.05, true))
+	par.add_child(FxBurst3D.make(at + Vector3.UP * 0.15, Color(0.85, 0.75, 1.0), 12, 0.8, false))
+	par.add_child(FxBurst3D.ring(at, Color(0.7, 0.6, 0.95, 0.85), 1.5, 0.3))
+	_outlined_ring(at, Color(0.75, 0.65, 1.0), 1.35, 0.32)
+	if not FxModels._HL:
+		par.add_child(FxBurst3D.flash_light(at, Color(0.7, 0.6, 1.0), 3.2))
+
+func _respawn_arrive(pos: Vector3) -> void:
+	var at := pos
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(at, Color(0.6, 0.92, 1.0, 0.95), 1.7, 0.32))
+	par.add_child(FxBurst3D.ring(at + Vector3.UP * 0.45, Color(0.85, 0.98, 1.0, 0.7), 1.05, 0.26))
+	par.add_child(FxBurst3D.make(at + Vector3.UP * 0.25, Color(0.75, 0.95, 1.0), 22, 1.15, false))
+	if not FxModels._HL:
+		par.add_child(FxBurst3D.flash_light(at, Color(0.7, 0.95, 1.0), 4.5))
+		_respawn_sparkle(at)
+	var holder := Node3D.new()
+	holder.name = "RespawnBeam"
+	holder.position = at
+	par.add_child(holder)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(0.7, 0.95, 1.0, 0.7)
+	pm.emission_enabled = true
+	pm.emission = Color(0.55, 0.9, 1.0)
+	pm.emission_energy_multiplier = 2.8
+	pm.disable_receive_shadows = true
+	var pillar := FxModels.cyl(holder, "Beam", 0.22, 0.38, 3.4, Vector3(0, 1.7, 0), pm)
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(pillar, "scale", Vector3(0.12, 1.25, 0.12), 0.45).from(Vector3(1.15, 0.2, 1.15)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pm, "albedo_color:a", 0.0, 0.45).from(0.7)
+	tw.chain().tween_callback(holder.queue_free)
+	shake(0.1)
+
+func _respawn_sparkle(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "RespawnSpark"
+	p.position = pos + Vector3(0, 0.2, 0)
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.amount = 16
+	p.lifetime = 0.6
+	p.direction = Vector3.UP
+	p.spread = 28.0
+	p.gravity = Vector3(0, 2.0, 0)
+	p.initial_velocity_min = 2.2
+	p.initial_velocity_max = 5.5
+	var m := SphereMesh.new()
+	m.radius = 0.05
+	m.height = 0.1
+	m.radial_segments = 6
+	m.rings = 3
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mt
+	if not FxModels._HL:
+		p.mesh = m
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	g.set_color(g.get_point_count() - 1, Color(0.5, 0.9, 1.0, 0.0))
+	p.color_ramp = g
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 1.0))
+	cv.add_point(Vector2(1, 0.15))
+	p.scale_amount_curve = cv
+	p.emitting = true
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_parent().add_child(p)
+	var tw := p.create_tween()
+	tw.tween_interval(0.95)
+	tw.tween_callback(p.queue_free)
+
 ## Stampfer: umrandeter Schockring, Staubwolke, Splitter, Riss, Shake nach Fallgeschwindigkeit.
 func stomp(pos: Vector3, fall_speed: float = 12.0) -> void:
 	var s := clampf(absf(fall_speed) / 14.0, 0.6, 1.8)
@@ -1938,6 +2059,7 @@ func _physics_process(delta: float) -> void:
 	_jump_juice_tick(delta)
 	_pad_vis_tick()
 	_tier2_vis_tick()
+	_fall_cache_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
@@ -1960,6 +2082,8 @@ func _physics_process(delta: float) -> void:
 			p.connect("landed", _on_player_landed)
 		if p is Node3D and p.has_signal("stomped") and not p.is_connected("stomped", _on_player_stomped):
 			p.connect("stomped", _on_player_stomped)
+		if p is Node3D and p.has_signal("fell_out") and not p.is_connected("fell_out", _on_player_fell_out):
+			p.connect("fell_out", _on_player_fell_out)
 		if p is Node3D and p.get_node_or_null("FxBlob") == null:
 			blob_shadow(p)
 	_ensure_plat_reg()
