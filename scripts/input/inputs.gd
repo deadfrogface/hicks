@@ -1775,7 +1775,8 @@ func _nearest_rival(me: Node, from: Vector3):
 ## Bot-Sprung: Ziel höher (Plattform), Stufe vor den Füßen oder festgelaufen -> "jump" (Kante, Cooldown 0.7 s).
 ## Richtung Rampenfuß -> Rampe hoch, wenn goal auf einer Plattform deutlich höher liegt; sonst ZERO.
 ## Etage 2 (tier 2, keine Rampe): erst auf die Eltern-Plattform, dann an edge+axis*1.4 Anlauf und springen (b.climb_jump).
-func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
+## max_tier: Rekursion zur Eltern-Plattform nur mit 1 (sonst Endlosschleife, wenn Etage 2 die Eltern-Mitte überdeckt).
+func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, max_tier := 2) -> Vector2:
 	var g = _game_node()
 	var pls = g.get("platforms") if g else null
 	if not (pls is Array):
@@ -1786,6 +1787,8 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
 	for pl in pls:
 		if not (pl is Dictionary and pl.get("rect") is Rect2 and pl.get("ramp") is Rect2) or pl.get("bridge", false):
 			continue
+		if int(pl.get("tier", 1)) > max_tier:
+			continue
 		if pl.rect.has_point(gx) and float(pl.top) > pos.y + 0.8 and (best == null or float(pl.top) > float(best.top)):
 			best = pl
 	if best == null:
@@ -1793,7 +1796,9 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
 	var ax: Vector2 = best.axis
 	var edge: Vector2 = best.edge
 	var tgt: Vector2
-	if int(best.get("tier", 1)) == 2:
+	if int(best.get("tier", 1)) >= 2:
+		if max_tier < 2:
+			return Vector2.ZERO
 		var par = null
 		for pl in pls:
 			if pl is Dictionary and pl.get("node") == best.get("parent"):
@@ -1801,7 +1806,7 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
 		if par == null:
 			return Vector2.ZERO
 		if not (par.rect.has_point(p) and pos.y > float(par.top) - 0.4):
-			return _bot_climb(pos, Vector3(par.rect.get_center().x, float(par.top), par.rect.get_center().y), b)
+			return _bot_climb(pos, Vector3(par.rect.get_center().x, float(par.top), par.rect.get_center().y), b, 1)
 		var stage := edge + ax * 1.4
 		if p.distance_to(stage) > 0.7:
 			tgt = stage
