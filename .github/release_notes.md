@@ -2,22 +2,20 @@
 
 Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schuss.
 
-**Neu**
-- Ebenen v2: 2. Etage, Brücke und Sprungpolster
-- Springen mit L1 / Leertaste
-- Stampfer: Landung mit Flächenschaden
-- Neuer Gegner: Knödel-Hopser
-- HUD- und Menü-Design-Pass, Tutorial für Stampfer und Sprungpolster
-- Pad-Glyphen mit deutschen Tastennamen
-- Rumble für Stampfer und Sprungpolster
-- Audio: Stampfer, Sprungpolster, Höhenwind
+**Inhalt**
+- Story-Intro im Scharf-Imbiss (überspringbar mit X/Enter/Options)
+- Spielfiguren Kemal, Lena, Jay, Olli mit Doppelflinte; Schrotgarbe mit Distanz-Abfall und Rückstoß
+- Gegner: Kotz-, Spuck- und Grab-Zombies, Grabscher, Knödel-Hopser, Poltergeister, Elite-Gegner je Arena; Themen-Wellen „Zombie-Horde“ und „Geisterstunde“
+- Boss „Der untote Dönermann“ mit Dönerspieß-Phase, Wasabi-Wal, Minibosse
+- Ebenen: Turm mit Rampe, 2. Etage, Brücken, Sprungpolster; Springen (L1 / Leertaste) und Stampfer-Landung mit Flächenschaden
+- Scharf-Döner heilt, heizt aber ein; Chili/Wasser-Rhythmus-Layer in der Musik
+- 1–4 Spieler Splitscreen (Solo, Koop, Daily, Versus), Tastenbelegung pro Spieler
 
-**Fixes & Performance**
-- Boss-Fixes für 3–4 Spieler auf Welle 5; Slam-Ansage, wenn der Treffer auf einer anderen Ebene landet
-- Balance der Wellen 11–15
-- Bots klettern auf die 2. Etage
-- Bugfix: Stack-Overflow ab Welle 11 (Bot-Kletter-Rekursion)
-- Musik startet wieder nach der Rückkehr ins Titelmenü
-- HUD ohne Ruckler: Schriftgrößen werden gestuft gecacht, ruhige Frames mit halber Rate
+**Performance & Fixes**
+- Schatten wurden doppelt gerendert (Aufhelllicht warf mit) – behoben; bis zu 60 % weniger Draw-Calls
+- Kein Ruckler mehr beim ersten Auftauchen eines Gegnertyps (Modelle/Shader werden beim Start vorbereitet)
+- HUD ohne Ruckler, Kantinen-Deko zusammengefasst, Schrotkugeln teilen Mesh/Material
+- Musik läuft lückenlos: auch im Warte-Bildschirm nach dem Intro und nach der Rückkehr ins Titelmenü
+- Bots hängen nicht mehr beim Klettern auf die 2. Etage; Boss-Balance für 3–4 Spieler
 
 **Download:** `HICKS_windows.zip` (HICKS.exe) bzw. `HICKS_linux.zip` (HICKS.x86_64) – entpacken, starten.

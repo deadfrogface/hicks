@@ -48,3 +48,17 @@ jobs:
             dist/HICKS_linux.zip
           generate_release_notes: false
           body_path: .github/release_notes.md
+      - name: Nur die Endversion behalten
+        # Bei "[nur-endversion]" in der Commit-Nachricht: alle anderen Releases samt Tags entfernen,
+        # erst nachdem das neue Release erfolgreich veroeffentlicht wurde.
+        if: success() && contains(github.event.head_commit.message, '[nur-endversion]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ steps.ver.outputs.tag }}
+        run: |
+          for t in $(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName'); do
+            if [ "$t" != "$KEEP" ]; then
+              echo "entferne Release $t"
+              gh release delete "$t" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            fi
+          done
