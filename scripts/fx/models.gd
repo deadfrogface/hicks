@@ -181,6 +181,15 @@ static func set_scenery_outlines(lite: bool) -> void:
 		keep.append(row)
 	_scen = keep
 
+## Restart-Leak: tote Registry-Zeilen (Material mit alter Szene freigegeben) entfernen
+static func prune_scenery() -> void:
+	var keep: Array = []
+	for row in _scen:
+		var m = (row[0] as WeakRef).get_ref()
+		if m != null and m is Material:
+			keep.append(row)
+	_scen = keep
+
 static func _ol_set(m: Material, om: Material, scen: bool) -> void:
 	if scen:
 		_scen.append([weakref(m), om])

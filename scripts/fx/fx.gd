@@ -2465,6 +2465,8 @@ func _physics_process(delta: float) -> void:
 	if _hook_t > 0.0:
 		return
 	_hook_t = 0.25
+	_scene_check()
+	_scene_prune_tick()
 	_players = grp("players").duplicate()
 	_mints.clear()
 	for e in grp("enemies"):
@@ -3426,6 +3428,35 @@ func _frost_shell(p: Node3D) -> MeshInstance3D:
 		sn.emitting = false
 		mi.add_child(sn)
 	return mi
+
+# ---------------- Restart-Hygiene ----------------
+var _scene_id := 0
+var _scene_prune := 0
+## Fx ist Autoload: bei reload_current_scene haengen Registry/Dicts noch an der alten Szene
+func _scene_check() -> void:
+	var cs := get_tree().current_scene
+	var sid: int = cs.get_instance_id() if cs else 0
+	if sid == _scene_id:
+		return
+	_scene_id = sid
+	_scene_prune = 4   # alte Szene wird verzoegert freigegeben -> ein paar Ticks nachpruenen
+	_prune_ids(_hicks_count)
+	_prune_ids(_dash_prev)
+	_prune_ids(_cam3d_off)
+
+func _scene_prune_tick() -> void:
+	if _scene_prune <= 0:
+		return
+	_scene_prune -= 1
+	FxModels.prune_scenery()
+	_prune_ids(_hicks_count)
+	_prune_ids(_dash_prev)
+	_prune_ids(_cam3d_off)
+
+func _prune_ids(d: Dictionary) -> void:
+	for id in d.keys():
+		if not is_instance_id_valid(int(id)):
+			d.erase(id)
 
 # ---------------- Burp-Dash ----------------
 var _players: Array = []
