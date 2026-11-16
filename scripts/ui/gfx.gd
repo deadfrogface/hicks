@@ -65,3 +65,34 @@ static func force_lite() -> bool:
 ## Deko-Punktlichter im Sparmodus: NIEDRIG 0, sonst 4 (naechste zu Spielern)
 static func lite_omni_max() -> int:
 	return 0 if level() == 0 else 4
+
+# ---------------- Kamera-Zoom (Pausemenue "KAMERA-ZOOM", gespeichert als [opts] cam_zoom) ----------------
+## Faktor auf den Kamera-Abstand (SplitScreen.BASE_OFFSET). NAH zeigt Figuren-Details, WEIT mehr Ueberblick.
+const ZOOM_NAMES := ["NAH", "NORMAL", "WEIT"]
+const ZOOM_SCALE := [0.72, 0.86, 1.0]
+const ZOOM_DEFAULT := 1
+static var _zoom := -1
+
+static func zoom_level() -> int:
+	if _zoom < 0:
+		var env := OS.get_environment("HICKS_ZOOM")
+		if env.is_valid_int():
+			_zoom = clampi(int(env), 0, 2)
+		else:
+			var c := ConfigFile.new()
+			c.load(UiUtil.SAVE)
+			_zoom = clampi(int(c.get_value("opts", "cam_zoom", ZOOM_DEFAULT)), 0, 2)
+	return _zoom
+
+static func set_zoom(z: int) -> void:
+	_zoom = clampi(z, 0, 2)
+	var c := ConfigFile.new()
+	c.load(UiUtil.SAVE)
+	c.set_value("opts", "cam_zoom", _zoom)
+	c.save(UiUtil.SAVE)
+
+static func zoom_name() -> String:
+	return ZOOM_NAMES[zoom_level()]
+
+static func cam_scale() -> float:
+	return ZOOM_SCALE[zoom_level()]

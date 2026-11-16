@@ -5,7 +5,8 @@ extends Control
 ## Kameras folgen den Nodes in Gruppe "players" (pid-Property, Node3D).
 ## 1 Spieler = Vollbild, 2 = links/rechts, 3-4 = 2x2.
 
-@export var cam_offset := Vector3(0, 14, 9)   # schräg von oben
+const BASE_OFFSET := Vector3(0, 14, 9)   # schräg von oben, Zoom WEIT
+@export var cam_offset := BASE_OFFSET * Gfx.cam_scale()   # Kamera-Zoom aus dem Pausemenue
 @export var cam_fov := 55.0
 @export var follow_speed := 6.0
 var world_root: Node3D
@@ -27,6 +28,7 @@ func _process(delta: float) -> void:
 	var seen := {}
 	var g := get_tree().get_first_node_in_group("game")
 	var focus_ok: bool = g != null and g.has_method("cam_focus")
+	cam_offset = BASE_OFFSET * Gfx.cam_scale()   # Zoom live aenderbar (Pausemenue)
 	for p in players:
 		if not (p is Node3D):
 			continue
