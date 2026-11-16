@@ -957,7 +957,7 @@ static func _unique_mats(root: Node3D) -> void:
 func build_bear() -> Node3D: return _cached("bear", &"_mk_bear")   # Kotz-Zombie
 func _mk_bear() -> Node3D: return FxModels.outline(FxModels.zombie(1), FxModels.OL_CHAR)
 func build_ghost() -> Node3D: return _cached("ghost", &"_mk_ghost")   # Poltergeist (transparent, ohne Outline)
-func _mk_ghost() -> Node3D: return FxModels.spook()
+func _mk_ghost() -> Node3D: return FxModels.spook2()   # v2: Lathe-Laken + Geister-Shader
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), FxModels.OL_BOSS)   # Boss: Der untote Doenermann
 ## Perf: 7 Puffs -> 1 Mesh (bewegen sich nur gemeinsam), Vorlage pro Radius geklont (3 Wolken je Kotzer)
 func build_cough_cloud(radius: float = 0.6) -> Node3D:

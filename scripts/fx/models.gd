@@ -5038,3 +5038,88 @@ static func skin_humanoid(root: Node3D) -> void:
 	smi.skin = skin
 	root.add_child(smi)
 	smi.skeleton = smi.get_path_to(skel)
+
+## ---- Poltergeist v2: gedrehtes Laken (Lathe) mit welligem Saum + Aermel in EINEM Mesh, Geister-Shader
+## (Fresnel-Rand, Durchscheinen, Saum-Wabbeln auf der GPU). Kinder fuer animate_ghost: Body, Eye-1/Eye1, Nose.
+static var _ghost_mesh: ArrayMesh = null
+static var _ghost_mats := {}
+static func _ghost_body_mesh() -> ArrayMesh:
+	if _ghost_mesh != null:
+		return _ghost_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	# Profil (Radius, Hoehe) von oben (Kopfkuppel) nach unten (ausgestellter Saum), Body-Raum
+	var prof := [Vector2(0.0, 0.64), Vector2(0.16, 0.61), Vector2(0.29, 0.53), Vector2(0.38, 0.41), Vector2(0.43, 0.26),
+		Vector2(0.45, 0.08), Vector2(0.46, -0.12), Vector2(0.5, -0.36), Vector2(0.56, -0.58), Vector2(0.62, -0.78)]
+	var seg := 28
+	var rings: Array = []
+	for i in prof.size():
+		var ring := []
+		var pr: Vector2 = prof[i]
+		for j in seg + 1:
+			var a := TAU * j / seg
+			var r := pr.x
+			var y := pr.y
+			if i == prof.size() - 1:
+				y += 0.09 * sin(a * 6.0)       # Zipfel-Saum
+				r += 0.04 * cos(a * 6.0)
+			ring.append(Vector3(cos(a) * r, y, sin(a) * r))
+		rings.append(ring)
+	for i in rings.size() - 1:
+		for j in seg:
+			var a: Vector3 = rings[i][j]
+			var b: Vector3 = rings[i][j + 1]
+			var c: Vector3 = rings[i + 1][j]
+			var d: Vector3 = rings[i + 1][j + 1]
+			st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
+			st.add_vertex(b); st.add_vertex(c); st.add_vertex(d)
+	st.generate_normals()
+	st.index()   # indiziert, sonst verwirft append_from mit den (indizierten) Aermeln die Koerper-Dreiecke
+	var body := st.commit()
+	# Aermel als Kapseln dazu (gleiches Material -> 1 Draw)
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st2.append_from(body, 0, Transform3D.IDENTITY)
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.11
+	cm.height = 0.5
+	cm.radial_segments = 12
+	cm.rings = 3
+	for side: float in [-1.0, 1.0]:
+		var xf := Transform3D(Basis.from_euler(Vector3(-1.05, 0, side * 0.65)), Vector3(side * 0.44, 0.02, -0.14))
+		st2.append_from(cm, 0, xf)
+	_ghost_mesh = st2.commit()
+	return _ghost_mesh
+
+static func spook2(c: Color = Color(0.92, 0.96, 1.0)) -> Node3D:
+	var root := Node3D.new()
+	root.name = "GhostModel"
+	_shadow(root, 0.5)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.9
+	root.add_child(body)
+	var key := c.to_html()
+	if not _ghost_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/ghost.gdshader")
+		sm.set_shader_parameter("base", Color(c, 0.8))
+		sm.set_shader_parameter("rim", c.lerp(Color(0.45, 0.8, 1.0), 0.6))
+		_ghost_mats[key] = sm
+	var mi := MeshInstance3D.new()
+	mi.name = "Sheet"
+	if not _HL:
+		mi.mesh = _ghost_body_mesh()
+	mi.material_override = _ghost_mats[key]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(mi)
+	# hohle Augen mit Glimmen + "O"-Mund (Nose: waechst beim Aufladen)
+	var hole := detail(Color(0.06, 0.03, 0.12), 0.9)
+	var glow := detail(Color(0.45, 1.0, 0.95), 0.2, 3.0)
+	for side: float in [-1.0, 1.0]:
+		var e := sphere(body, "Eye%d" % int(side), 0.085, Vector3(side * 0.15, 0.3, -0.36), hole, Vector3(1, 1.35, 0.5))
+		sphere(e, "EyeBulbG", 0.035, Vector3(0, 0.01, -0.04), glow)
+	sphere(body, "Nose", 0.075, Vector3(0, 0.08, -0.42), hole, Vector3(1, 1.35, 0.5))
+	merge_tree(root)
+	return root
