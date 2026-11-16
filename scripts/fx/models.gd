@@ -3315,6 +3315,7 @@ static func friend(pid: int, color: Color) -> Node3D:
 	al.rotation = Vector3(1.3, -0.55, 0)
 	(al.get_node("Elbow") as Node3D).rotation.x = 0.2
 	root.set_meta("arms_fixed", true)
+	skin_humanoid(root)
 	return root
 
 ## Zombie-Varianten: 0 Schlurfer, 1 Kotz-Zombie (dick), 2 Spuck-Zombie, 3 Grab-Zombie (Erde/Moos)
@@ -3354,6 +3355,7 @@ static func zombie(kind: int = 0, s: float = 1.0) -> Node3D:
 		var head := torso.get_node("Neck/Head") as Node3D
 		var glob := sphere(head, "Glob", 0.07 * s, Vector3(0, -0.09 * s, -0.22 * s), mat(Color(0.6, 0.85, 0.4), 0.1, 0.4))
 		glob.visible = false
+	skin_humanoid(root)
 	return root
 
 ## Grabscher (Kueche, Kriech-Zombie): Imbiss-Koch-Zombie auf dem Bauch, Arme mit Krallen nach vorn,
@@ -3379,6 +3381,7 @@ static func grabscher() -> Node3D:
 			var c := box(arm, "Claw%d" % k, Vector3(0.022, 0.09, 0.022), Vector3((k - 1) * 0.035, -0.67, -0.03), nail)
 			c.rotation.x = -0.35
 	animate_grabscher(root, 0, 0.0, 0.0)
+	skin_humanoid(root)
 	return root
 
 ## state 0 kriechen | 1 eingraben (k 0..1) | 2 unten | 3 auftauchen (k) | 4 festhalten (k); t = Fx-Zeit
@@ -4897,3 +4900,118 @@ static func _beam_go(root: Node3D, mats: Array, ring: Node3D) -> void:
 	if is_instance_valid(ring):
 		var tr := root.create_tween().set_loops()
 		tr.tween_property(ring, "scale", Vector3(1.35, 0.12, 1.35), 0.22).from(Vector3(0.8, 0.12, 0.8))
+
+# ---------------------------------------------------------------------------------------------
+# Perf: Humanoide als EIN geskinntes Mesh (statt ~10 Einzelmeshes + Outline je Teil).
+# 4P-Splitscreen: jede Figur wird in jeder Ansicht gezeichnet -> Zombie ~25 -> ~8 Draw-Calls.
+# Pivots (Rig/Hips/LegL/Knee/Torso/Neck/Head/ArmL/Elbow/Gun/...) bleiben als leere Knoten und werden wie bisher
+# animiert; skin_sync.gd kopiert ihre Lage pro Frame auf die Knochen. Teile mit eigener Logik (MERGE_SKIP:
+# Face/Shirt/Mouth/Belly/Glob/..., unsichtbare Meshes, Teilbaeume in SKIN_KEEP) bleiben normale Meshes.
+const SKIN_KEEP := ["Stars"]
+static var _skin_script: Script
+
+static func skin_humanoid(root: Node3D) -> void:
+	if _HL or root == null:
+		return
+	# Knochen: root (Index 0) + alle Pivot-Node3D (keine Meshes/Lichter/Partikel/Marker), ohne SKIN_KEEP-Teilbaeume
+	var bones: Array[Node3D] = [root]
+	var rests: Array[Transform3D] = [Transform3D.IDENTITY]
+	var paths := PackedStringArray([""])
+	var queue: Array = [[root, Transform3D.IDENTITY]]
+	while not queue.is_empty():
+		var it: Array = queue.pop_front()
+		for c in (it[0] as Node).get_children():
+			if not (c is Node3D) or c is MeshInstance3D or c is Light3D or c is GPUParticles3D or c is CPUParticles3D or c is Marker3D or c is Skeleton3D:
+				continue
+			if SKIN_KEEP.has(String(c.name)):
+				continue
+			var xf: Transform3D = (it[1] as Transform3D) * (c as Node3D).transform
+			bones.append(c as Node3D)
+			rests.append(xf)
+			paths.append(String(root.get_path_to(c)))
+			queue.append([c, xf])
+	# Meshes je Knochen einsammeln (direkte Mesh-Kinder samt verschachtelter Mesh-Kinder)
+	var groups := {}
+	var order: Array[String] = []
+	var victims: Array[MeshInstance3D] = []
+	for bi in bones.size():
+		var b := bones[bi]
+		for c in b.get_children():
+			if not (c is MeshInstance3D) or not _static_ok(c, []):
+				continue
+			var items: Array = []
+			_collect_static(c, Transform3D.IDENTITY, [], items)
+			victims.append(c as MeshInstance3D)
+			for itm: Array in items:
+				var mi: MeshInstance3D = itm[0]
+				var base_m := mi.material_override as BaseMaterial3D
+				var np: Material = base_m.next_pass
+				var k := _mat_key(base_m) + "|np%d" % (np.get_instance_id() if np else 0)
+				if not groups.has(k):
+					var mm := base_m.duplicate() as BaseMaterial3D
+					mm.vertex_color_use_as_albedo = true
+					mm.albedo_color = Color.WHITE
+					mm.next_pass = np
+					if base_m.has_meta("no_ol"):
+						mm.set_meta("no_ol", true)
+					groups[k] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(),
+						"b": PackedInt32Array(), "w": PackedFloat32Array(), "m": mm}
+					order.append(k)
+				var g: Dictionary = groups[k]
+				var arr := mi.mesh.surface_get_arrays(0)
+				var xf: Transform3D = rests[bi] * (itm[1] as Transform3D)
+				var nb := xf.basis.inverse().transposed()
+				var col := base_m.albedo_color
+				var start := (g["v"] as PackedVector3Array).size()
+				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				for j in vs.size():
+					g["v"].append(xf * vs[j])
+					g["n"].append((nb * ns[j]).normalized() if j < ns.size() else Vector3.UP)
+					g["c"].append(col)
+					g["b"].append_array(PackedInt32Array([bi, 0, 0, 0]))
+					g["w"].append_array(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+				var ids = arr[Mesh.ARRAY_INDEX]
+				if ids == null or (ids as PackedInt32Array).is_empty():
+					for j in vs.size():
+						g["i"].append(start + j)
+				else:
+					for j: int in (ids as PackedInt32Array):
+						g["i"].append(start + j)
+	if victims.size() < 2:
+		return
+	var am := ArrayMesh.new()
+	for k: String in order:
+		var g: Dictionary = groups[k]
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = g["v"]
+		a[Mesh.ARRAY_NORMAL] = g["n"]
+		a[Mesh.ARRAY_COLOR] = g["c"]
+		a[Mesh.ARRAY_INDEX] = g["i"]
+		a[Mesh.ARRAY_BONES] = g["b"]
+		a[Mesh.ARRAY_WEIGHTS] = g["w"]
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		am.surface_set_material(am.get_surface_count() - 1, g["m"])
+	for v in victims:
+		v.get_parent().remove_child(v)
+		v.free()
+	var skel := Skeleton3D.new()
+	skel.name = "Skel"
+	var skin := Skin.new()
+	for i in bones.size():
+		skel.add_bone("b%d" % i)
+		skel.set_bone_rest(i, rests[i])
+		skel.set_bone_pose(i, rests[i])
+		skin.add_bind(i, rests[i].affine_inverse())
+	if _skin_script == null:
+		_skin_script = load("res://scripts/fx/skin_sync.gd")
+	skel.set_script(_skin_script)
+	root.set_meta("skin_bones", paths)
+	root.add_child(skel)
+	var smi := MeshInstance3D.new()
+	smi.name = "Skinned"
+	smi.mesh = am
+	smi.skin = skin
+	root.add_child(smi)
+	smi.skeleton = smi.get_path_to(skel)

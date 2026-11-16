@@ -958,7 +958,15 @@ func _mk_bear() -> Node3D: return FxModels.outline(FxModels.zombie(1), FxModels.
 func build_ghost() -> Node3D: return _cached("ghost", &"_mk_ghost")   # Poltergeist (transparent, ohne Outline)
 func _mk_ghost() -> Node3D: return FxModels.spook()
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), FxModels.OL_BOSS)   # Boss: Der untote Doenermann
-func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
+## Perf: 7 Puffs -> 1 Mesh (bewegen sich nur gemeinsam), Vorlage pro Radius geklont (3 Wolken je Kotzer)
+func build_cough_cloud(radius: float = 0.6) -> Node3D:
+	var key := "cough_%.2f" % radius
+	var t = _tpl.get(key)
+	if t == null or not is_instance_valid(t):
+		t = FxModels.cough_cloud(radius)
+		FxModels.merge_static(t)
+		_tpl[key] = t
+	return (t as Node3D).duplicate() as Node3D
 func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), OL_DROP)
 func build_gurke() -> Node3D: return _drop_fx(FxModels.outline(FxModels.gurke(), OL_DROP_S), Color(0.45, 1.0, 0.25), 0.8)
 func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), FxModels.OL_CHAR)
