@@ -489,7 +489,7 @@ func take_damage(dmg: float, source = null) -> void:
 	vel += push.limit_length(KNOCK * 1.5)
 	if is_on_floor() and push != Vector3.ZERO:
 		velocity.y = HOP_VEL * 0.6
-	G.fx("hit_flash", [visual])
+	G.fx("hit_flash", [visual, source])
 	G.fx("shake", [5.0])
 	Sfx.play("hit", self, pid)
 	_rum("hit")
