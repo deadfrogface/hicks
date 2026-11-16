@@ -268,7 +268,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"gr_break": -2.0, "wave_zombies": 0.0, "wave_geister": 0.0,
 	"gr_spawn": -6.0, "gr_dig": -4.0, "gr_crack": -1.0, "gr_burst": -2.0, "gr_grab": 0.0, "gr_release": -3.0, "gr_die": -3.0,
-	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -6.0, "kn_jump": -6.0, "kn_land": -3.0, "jump_pad": -2.0,
+	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -2.5, "kn_jump": -7.0, "kn_land": -3.0, "jump_pad": -2.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
@@ -420,7 +420,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"gr_break": 2, "wave_zombies": 1, "wave_geister": 1,
 	"gr_spawn": 2, "gr_dig": 2, "gr_crack": 3, "gr_burst": 2, "gr_grab": 2, "gr_release": 2, "gr_die": 3,
-	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 2,
+	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 2, "kn_jump": 3, "kn_land": 3, "jump_pad": 2,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
@@ -584,10 +584,13 @@ var _ice := false
 var _amb_ice := 0.0
 var _ambient_ice_player: AudioStreamPlayer
 var _wind_player: AudioStreamPlayer
+var _title_scene_id := 0
+var _title_guard_until := -1.0
+const TITLE_GUARD_S := 3.0
 var _wind_x := 0.0
 var _wind_target := 0.0
 var _wind_scan := 0.0
-const WIND_DB := -2.0     # vs the arena ambience base (wind_loop renders at -29 dB RMS)
+const WIND_DB := 3.0      # vs the arena ambience base (wind_loop renders at -29 dB RMS)
 const WIND_MIN := 0.6     # one player up (splitscreen: the rest stay on the ground)
 const WIND_IN := 2.0
 const WIND_OUT := 2.5
@@ -986,6 +989,7 @@ func _process(delta: float) -> void:
 	if prof: _pt("fades")
 	_update_ambient(delta)
 	_update_wind(delta)
+	_update_title_guard()
 	if prof: _pt("ambient")
 	_update_overheat(delta)
 	if prof: _pt("overheat")
@@ -1801,6 +1805,25 @@ func _on_jump_pad(pad = null, player = null) -> void:
 	elif is_instance_valid(pad) and pad is Node3D:
 		pos = (pad as Node3D).global_position
 	play("jump_pad", pos, pid)
+
+
+## Back to the title (pause menu / game over / scene change): title.gd _ready asks for "title", but the old
+## game node's NOTIFICATION_PREDELETE (game.gd _notification -> Sfx.music(false)) can land AFTER that and the
+## title stayed silent. For the first seconds of a title scene, music that got switched off is restarted;
+## the arena ambience fades out on entering the title.
+func _update_title_guard() -> void:
+	var cs := get_tree().current_scene if is_inside_tree() else null
+	if cs == null:
+		return
+	var id := cs.get_instance_id()
+	if id != _title_scene_id:
+		_title_scene_id = id
+		var sc = cs.get_script()
+		_title_guard_until = Time.get_ticks_msec() / 1000.0 + TITLE_GUARD_S if (sc is Script and (sc as Script).resource_path.ends_with("ui/title.gd")) else -1.0
+		if _title_guard_until > 0.0:
+			ambient(false)   # quit via pause menu never stops the arena ambience (game over does)
+	if _title_guard_until > 0.0 and not _music_on and Time.get_ticks_msec() / 1000.0 < _title_guard_until:
+		music_track("title")
 
 
 ## ---- Hoehenwind (tier 2) ----------------------------------------------------------------------

@@ -6,6 +6,11 @@
 #   SFX - Ambient (momentary, 5th pct)     >= 12 LU    (measured 16.3 / 14.3 / 17.6)
 #   Hiccup margin over ambient (hicks onset momentary vs ambient) min >= 12 LU, p5 >= 14 LU
 #                                                      (measured min 13.4 / 12.1 / 14.9, p5 18.5 / 14.6 / 18.2)
+# mix pass 2026-11-16 (4P bots, W3 kueche / W5 boss / W8 nachtmarkt, t_mix.gd: bus RMS 400 ms, cue = ST-max + volume + 3D att.):
+#   buses W8: Master med -19.3 / SFX -17.8 / Music -27.9 (p90-med 1.0 dB, no pumping) / Ambient -39.8 (wind half the time); Master peak -4.4..-5.7
+#   bed: shot med -20.9, hit -21.4 | telegraphs: kn_crouch -16.6 (was -18..-20 -> gain -6 -> -2.5, 2 voices), gr_crack -15, boss_tell -13.5
+#   jump_pad -14, stomp med -17.5 max -12, kn_land -19 (bass budget), kn_jump -21.6 (-6 -> -7), plat_step -26.8 (under the bed on purpose)
+#   ambient_wind: WIND_DB -2 -> +3 (Ambient bus -43.7 -> -39.8 with 1 player up; still ~12 dB under the music bus)
 #   Ambient short-term ~ 8..12 LU below music; night bed NIGHT_AMB_DB -1.5 dB below kitchen
 #   Ducking: music+ambience only (SFX never); stinger holds (chain -3, flambé -3, intro -6, announce -6,
 #     boss stinger -10) attack 60 ms / release 0.8 s, retrigger extends hold; density duck <= 4 dB
