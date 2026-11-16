@@ -1830,6 +1830,19 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, max_tier := 2) 
 			best = pl
 	if best == null:
 		return Vector2.ZERO
+	if int(best.get("tier", 1)) < 2 and not (best.ramp as Rect2).has_area():
+		# Deck ohne eigene Rampe (z.B. Bühne mit Seitenrampen): nächste anliegende Rampe gleicher Höhe
+		var alt = null
+		for pl in pls:
+			if pl is Dictionary and pl.get("ramp") is Rect2 and (pl.ramp as Rect2).has_area() and absf(float(pl.top) - float(best.top)) < 0.3 \
+					and best.rect.grow(0.6).has_point(pl.edge) and (alt == null or p.distance_to(pl.edge) < p.distance_to(alt.edge)):
+				alt = pl
+		if alt == null:
+			return Vector2.ZERO
+		if alt.rect.has_point(p) or (pos.y > float(best.top) - 0.5):   # auf der Rampe/oben: direkt zum Ziel
+			var dv := gx - p
+			return dv.normalized() if dv.length() > 0.05 else Vector2.ZERO
+		best = alt
 	var ax: Vector2 = best.axis
 	var edge: Vector2 = best.edge
 	var tgt: Vector2
@@ -1854,9 +1867,33 @@ func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}, max_tier := 2) 
 		return Vector2.ZERO
 	else:
 		var foot: Vector2 = edge + ax * float(best.run)
-		tgt = (edge - ax * 1.0) if (best.ramp.has_point(p) or p.distance_to(foot) < 1.2) else (foot + ax * 0.8)
+		tgt = (edge - ax * 1.0) if (best.ramp.has_point(p) or p.distance_to(foot) < 1.2) else _climb_detour(p, foot + ax * 0.8, best, ax)
 	var v := tgt - p
 	return v.normalized() if v.length() > 0.05 else Vector2.ZERO
+
+## Rampenfuß hinter dem Block (z.B. Turm von der Rückseite): um die Ecke statt gegen die Wand.
+func _climb_detour(p: Vector2, tgt: Vector2, pl: Dictionary, ax: Vector2) -> Vector2:
+	var r: Rect2 = (pl.rect as Rect2).merge(pl.ramp).grow(0.5)
+	if r.has_point(p) or not _seg_hits_rect(p, tgt, r):
+		return tgt
+	var c := r.get_center()
+	var perp := ax.orthogonal()
+	var side := signf((p - c).dot(perp))
+	if side == 0.0: side = 1.0
+	var rg := r.grow(1.0)
+	var front := tgt; var back := tgt
+	for k in 4:
+		var q := Vector2(rg.position.x if k % 2 == 0 else rg.end.x, rg.position.y if k < 2 else rg.end.y)
+		if (q - c).dot(perp) * side <= 0.0: continue
+		if (q - c).dot(ax) > 0.0: front = q
+		else: back = q
+	return back if _seg_hits_rect(p, front, r) else front
+
+func _seg_hits_rect(a: Vector2, b: Vector2, r: Rect2) -> bool:
+	for i in range(1, 12):
+		if r.has_point(a.lerp(b, i / 12.0)):
+			return true
+	return false
 
 ## Boss-Ringe (10 m/s, treffen nur |dy|<1) und Dönerspieß (trifft nur y < boss+1.6): kurz vorher springen.
 func _boss_jump_dodge(pos: Vector3) -> bool:
@@ -1907,7 +1944,7 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 		if tg is Node3D and is_instance_valid(tg) and tg != n:
 			var hd: float = tg.global_position.y - pos.y
 			var xz := Vector2(tg.global_position.x - pos.x, tg.global_position.z - pos.z).length()
-			if hd > 0.6 and xz < 5.0:
+			if hd > 0.6 and xz < 5.0 and not (b.get("reaching", false) and hd > 2.3):   # zu hoch: Rampe statt Hüpfen
 				want = true
 	if mv.length() > 0.3:
 		if hg:
@@ -1926,6 +1963,77 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 		act["jump"] = true
 		b["jcd"] = 0.7
 		b["jhold"] = 0.45
+
+## Ziel auf erhöhter Ebene (Drop/Revive): Rampe, Brücke über End-Insel, oder Sprungpolster wenn deutlich kürzer.
+## In der Luft nach Polster-Abschuss: auf das Ziel lenken (b["air_goal"]).
+const BOT_PAD_REACH := 6.0   # Polster max. so weit (xz) vom Ziel
+func _bot_reach(b: Dictionary, n: Node3D, pos: Vector3, goal: Vector3) -> Vector2:
+	var p := Vector2(pos.x, pos.z)
+	var gx := Vector2(goal.x, goal.z)
+	if n is CharacterBody3D and not n.is_on_floor():
+		var ag = b.get("air_goal")
+		if ag is Vector3 and n.get("pad_lock") != null and pos.y > ag.y - 0.5:
+			var av := Vector2(ag.x, ag.z) - p
+			return av.normalized() if av.length() > 0.2 else Vector2.ZERO
+		if pos.y > goal.y - 0.4 and p.distance_to(gx) < 6.0:   # Sprung hoch genug: aufs Ziel lenken statt drüber hinaus
+			var gv := gx - p
+			return gv.normalized() if gv.length() > 0.2 else Vector2.ZERO
+		return b.get("reach_dir", Vector2.ZERO)   # Zwischensprung: Kurs halten
+	b.erase("air_goal")
+	var rd := _bot_reach_ground(b, n, pos, goal, p, gx)
+	b["reach_dir"] = rd
+	return rd
+
+func _bot_reach_ground(b: Dictionary, n: Node3D, pos: Vector3, goal: Vector3, p: Vector2, gx: Vector2) -> Vector2:
+	var g = _game_node()
+	if g == null or not g.has_method("ground_height"):
+		return Vector2.ZERO
+	if pos.y > 0.8 and absf(goal.y - pos.y) < 0.8 and p.distance_to(gx) < 12.0:   # schon auf Zielebene (Deck/Brücke): direkt hin
+		var sv := gx - p
+		return sv.normalized() if sv.length() > 0.2 else Vector2.ZERO
+	if goal.y < pos.y + 0.8:
+		return Vector2.ZERO
+	var dir := Vector2.ZERO
+	var pls = g.get("platforms")
+	var br = null
+	if pls is Array:
+		for pl in pls:
+			if pl is Dictionary and pl.get("bridge", false) and pl.get("rect") is Rect2 and pl.rect.grow(0.3).has_point(gx) and absf(float(pl.top) - goal.y) < 1.6:
+				br = pl
+	var cost := p.distance_to(gx)
+	if br != null:   # Brücke: über die nähere End-Insel
+		if pos.y > float(br.top) - 0.5:
+			var v := gx - p
+			return v.normalized() if v.length() > 0.2 else Vector2.ZERO
+		var r: Rect2 = br.rect
+		var long_x := r.size.x >= r.size.y
+		var c := r.get_center()
+		var ext := (Vector2(r.size.x * 0.5 + 1.5, 0) if long_x else Vector2(0, r.size.y * 0.5 + 1.5))
+		var e1 := c - ext; var e2 := c + ext
+		var end := e1 if p.distance_to(e1) < p.distance_to(e2) else e2
+		dir = _bot_climb(pos, Vector3(end.x, float(br.top), end.y), b)
+		cost = p.distance_to(end) + end.distance_to(gx) + 4.0
+	else:
+		dir = _bot_climb(pos, goal, b)
+		cost = p.distance_to(gx) + (6.0 if dir != Vector2.ZERO else 99.0)
+	# Polster deutlich kürzer? (Abschuss ~4.5 m hoch, Luftsteuerung aufs Ziel)
+	var jp = g.get("jump_pads")
+	if jp is Array and goal.y - pos.y < 4.2:
+		var best = null
+		var bc := cost * 0.75
+		for pd in jp:
+			if not (pd is Node3D and is_instance_valid(pd)) or n.get("pad_lock") == pd: continue
+			var pp := Vector2(pd.global_position.x, pd.global_position.z)
+			var reach := pp.distance_to(gx)
+			if reach > BOT_PAD_REACH or absf(pd.global_position.y - pos.y) > 1.2: continue
+			var c2 := p.distance_to(pp) + reach
+			if c2 < bc:
+				bc = c2; best = pd
+		if best != null:
+			b["air_goal"] = goal
+			var v: Vector2 = Vector2(best.global_position.x, best.global_position.z) - p
+			return v.normalized() if v.length() > 0.15 else Vector2.ZERO
+	return dir
 
 ## Stampfer-KI: am Boden ein Polster nahe einer Gegnergruppe anlaufen (Abschuss -> Stampfer),
 ## auf Plattform über Gruppe von der Kante springen, in der Luft auf die Gruppe darunter lenken.
@@ -2049,7 +2157,7 @@ func _bot_think(pid: int) -> void:
 			mv += dir.orthogonal() * (1.4 if pid % 2 == 0 else -1.4) + dir * 0.4
 		if d < 3.0 and randf() < 0.05:
 			act["dash"] = true
-	var pk = _nearest("pickups", pos, 20.0 if vs else 12.0)   # Versus: Turbo/Schild aktiv holen
+	var pk = _nearest("pickups", pos, 20.0 if vs else 16.0)   # Versus: Turbo/Schild aktiv holen
 	if pk:
 		mv += Vector2(pk.global_position.x - pos.x, pk.global_position.z - pos.z).normalized() * (1.2 if vs else 0.8)
 	# Koop-Revive: umgefallenen Mitspieler (Gruppe downed) bis ~5 m anlaufen und anhicksen (zielen)
@@ -2063,12 +2171,15 @@ func _bot_think(pid: int) -> void:
 			mv = tv / td * (1.0 if td > 5.0 else 0.15) + mv * 0.2
 	# Ziel oben auf Plattform (Revive/Pickup): über die Rampe statt drunter kreisen
 	var up = dn if (dn and dn != n) else pk
+	var reaching := false
 	if up is Node3D:
-		var cl := _bot_climb(pos, up.global_position, b)
+		var cl := _bot_reach(b, n, pos, up.global_position)
 		if cl != Vector2.ZERO:
 			mv = cl + mv * 0.2
+			reaching = true
+	b["reaching"] = reaching
 	# Ebenen nutzen: Sprungpolster anlaufen / von oben auf Gegnergruppen stampfen
-	if not (dn and dn != n):
+	if not (dn and dn != n) and not reaching:
 		var st := _bot_stomp(b, n, pos)
 		if st != Vector2.ZERO:
 			mv = st + mv * 0.15
