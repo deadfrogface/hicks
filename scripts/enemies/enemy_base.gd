@@ -30,6 +30,7 @@ var world_elite: Node = null   # Welt-Elite-Komponente (world_elite.gd), setzt w
 ## Turm-Posten (setzt waves.gd ab W3): Bewegung bleibt im XZ-Rechteck des Turmdecks, kein Rampen-Routing.
 ## Wird er Nachzuegler (meta "straggler"), gibt er den Posten auf und kommt runter.
 var perch := Rect2()
+var perch_t := 0.0   # >0: Posten nur so lange (Deck-Elite W11-14), danach frei
 
 func _ready() -> void:
 	hp = max_hp
@@ -403,6 +404,9 @@ func _physics_process(delta: float) -> void:
 			var tp := flat(to_player(sp))
 			if tp.length() > 2.5: v = v.lerp(tp.normalized() * maxf(speed, 2.5), 0.7)
 	if perch.has_area() and has_meta("straggler"): perch = Rect2()
+	if perch_t > 0.0:
+		perch_t -= delta
+		if perch_t <= 0.0: perch = Rect2()
 	if hover <= 0.0 and not perch.has_area(): v = _avoid_pads(_route_platform(v))
 	var vy := velocity.y
 	velocity = Vector3(v.x, 0, v.z) + knockback

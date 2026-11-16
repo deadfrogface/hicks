@@ -246,6 +246,8 @@ func _begin_wave(n: int) -> void:
 	gap = 0.0
 	var players := maxi(1, get_tree().get_nodes_in_group("players").size())
 	to_spawn.clear()
+	# W11-14: mit 50 % darf 1 Elite dieser Welle oben auf dem Turmdeck spawnen (Test: HICKS_DECK_ELITE=1 -> immer)
+	_deck_elite = 1 if n >= 11 and n <= 15 and n % 5 != 0 and not versus_mode() and (randf() < 0.5 or OS.get_environment("HICKS_DECK_ELITE") == "1") else 0
 	if n % 5 == 0:
 		to_spawn.append("boss")
 		# Endlos ab W20: Boss bekommt Eskorte (Brezel-Trupps, ab W30 Grillmeister)
@@ -422,8 +424,10 @@ func _tower() -> Dictionary:
 ## Turm-Fernkaempfer je Welt: Kueche/Eisdiele Spuck-Lama (Bogenschuss nach unten), Nachtmarkt Laternen-Geist.
 const PERCH_KIND := {"kueche": "llama", "nachtmarkt": "lantern", "eisdiele": "llama"}
 
+var _deck_elite := 0
 func _spawn(kind: String, at = null) -> Node:
 	var perch_r := Rect2()
+	var perch_t := 0.0
 	if kind == "perch":
 		var tw := _tower()
 		kind = PERCH_KIND.get(_arena(), "llama")
@@ -540,8 +544,20 @@ func _spawn(kind: String, at = null) -> Node:
 				e.set_meta("gold_elite", true)
 			var sx := get_node_or_null("/root/Sfx")
 			if sx: sx.play("elite_spawn", e.position)
+	if _deck_elite > 0 and not perch_r.has_area() and e.has_meta("elite") and kind != "pretzel" and wave % 5 != 0:
+		var tw := _tower()
+		if not tw.is_empty():
+			_deck_elite -= 1
+			perch_r = tw.rect
+			perch_t = 6.0
+			var r: Rect2 = tw.rect.grow(-minf(float(e.get("radius")) + 0.3, 1.6))
+			var top: float = tw.top
+			e.position = Vector3(randf_range(r.position.x, r.end.x), top + 0.05, randf_range(r.position.y, r.end.y))
+			var fx := get_node_or_null("/root/Fx")
+			if fx and fx.has_method("ring"): fx.ring(e.position + Vector3.UP * 0.05, Color(1, 0.85, 0.3), 1.4)
 	if perch_r.has_area():
 		e.set("perch", perch_r)
+		e.set("perch_t", perch_t)
 		e.set_meta("perched", true)
 	e.died.connect(_on_died)
 	_target().add_child(e)

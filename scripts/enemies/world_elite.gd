@@ -106,6 +106,11 @@ func _marks_gone() -> bool:
 func _players() -> Array:
 	return (host as EB).alive_players() if host is EB else EB.grp(host, "players")
 
+## Marker/Treffpunkt auf die Oberflaeche unter p (Deck/Etage/Boden), nicht in die Luft.
+func _floor(p: Vector3) -> Vector3:
+	if host is EB: p.y = (host as EB).ground_at(p + Vector3.UP * 0.3, true)
+	return p
+
 func _same_level(p: Node3D, y: float) -> bool:
 	return absf(p.global_position.y - y) < DY
 
@@ -121,7 +126,7 @@ func _try_start() -> bool:
 			_dir = d.normalized()
 			var mid := host.global_position + _dir * (CHARGE_V * CHARGE_T * 0.5)
 			_targets.append(mid)
-			var st_m := _mk_stripe(host.global_position, _dir, CHARGE_V * CHARGE_T + 0.8)
+			var st_m := _mk_stripe(_floor(host.global_position), _dir, CHARGE_V * CHARGE_T + 0.8)
 			for k in [0.15, 0.5, 0.85]:
 				var h := Node3D.new()
 				h.add_to_group("hazards")
@@ -135,7 +140,7 @@ func _try_start() -> bool:
 			if ps.is_empty(): return _retry()
 			ps.sort_custom(func(a, b): return EB.flat(a.global_position - host.global_position).length() < EB.flat(b.global_position - host.global_position).length())
 			for i in mini(2, ps.size()):
-				var pp: Vector3 = (ps[i] as Node3D).global_position
+				var pp: Vector3 = _floor((ps[i] as Node3D).global_position)
 				_targets.append(pp)
 				_mk_disc(pp, BOOM_R)
 		"frost":
@@ -143,8 +148,8 @@ func _try_start() -> bool:
 			for p in _players():
 				if EB.flat(p.global_position - host.global_position).length() < NOVA_R + 1.0 and _same_level(p, hy): near = true
 			if not near: return _retry()
-			_targets.append(host.global_position)
-			var dm := _mk_disc(host.global_position, NOVA_R)
+			_targets.append(_floor(host.global_position))
+			var dm := _mk_disc(_floor(host.global_position), NOVA_R)
 			dm.scale = Vector3(0.2, 1, 0.2)
 	state = 1
 	st = float(TELL.get(kind, 0.8))
@@ -184,6 +189,7 @@ func _act() -> void:
 						EB.hurt_player(p, dmg * 0.9, tp)
 			EB.call_al("Fx", "shake", [4.0])
 		"frost":
+			pos = _floor(pos)
 			EB.call_al("Fx", "ring", [pos + Vector3.UP * 0.08, col(), NOVA_R])
 			EB.call_al("Fx", "burst", [pos + Vector3.UP * 0.5, col(), 18])
 			for p in _players():
