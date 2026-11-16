@@ -3525,6 +3525,34 @@ static func doener_boss(radius := 3.0) -> Node3D:
 	root.add_child(glow)
 	var ar := torso.get_node("ArmR") as Node3D
 	ar.rotation.x = 0.9
+	# Details: Doenermesser links, grimmige Brauen, Schuerzen-Logo, Goldkettchen
+	var ell := torso.get_node("ArmL/Elbow") as Node3D
+	var knife := Node3D.new()
+	knife.name = "Knife"
+	knife.position = Vector3(0, -0.3 * s, 0)
+	ell.add_child(knife)
+	var blade := mat(Color(0.82, 0.84, 0.88), 0.2)
+	blade.metallic = 0.85
+	# Klinge verlaengert den Unterarm (Arm ist nach vorn gehoben -> Messer zeigt nach vorn)
+	box(knife, "Handle", Vector3(0.05, 0.16, 0.06) * s, Vector3(0, -0.04 * s, 0), toon(Color(0.2, 0.12, 0.08)))
+	box(knife, "Blade", Vector3(0.025, 0.5, 0.1) * s, Vector3(0, -0.36 * s, -0.02 * s), blade)
+	var head := torso.get_node("Neck/Head") as Node3D
+	var brow_m := toon(Color(0.1, 0.08, 0.06))
+	for side: float in [-1.0, 1.0]:
+		var br := box(head, "BossBrow%d" % int(side), Vector3(0.1, 0.025, 0.03) * s, Vector3(side * 0.075 * s, 0.1 * s, -0.17 * s), brow_m)
+		br.rotation.z = -side * 0.45
+	# Logo auf der Bauchwoelbung (Schuerze liegt verdeckt im dicken Bauch)
+	var logo := cyl(torso, "Logo", 0.1 * s, 0.1 * s, 0.02 * s, Vector3(0, 0.3 * s, -0.56 * s), toon(Color(0.85, 0.15, 0.1)))
+	logo.rotation.x = PI / 2 - 0.25
+	var logo_i := cyl(torso, "LogoIn", 0.055 * s, 0.055 * s, 0.022 * s, Vector3(0, 0.302 * s, -0.567 * s), toon(Color(1.0, 0.85, 0.3)))
+	logo_i.rotation.x = PI / 2 - 0.25
+	var gold := mat(Color(1.0, 0.78, 0.25), 0.25, 0.3)
+	gold.metallic = 0.7
+	for k in 7:
+		var a := lerpf(-1.1, 1.1, k / 6.0)
+		sphere(torso, "Chain%d" % k, 0.025 * s, Vector3(sin(a) * 0.16 * s, (0.6 - cos(a) * 0.08) * s, -cos(a) * 0.17 * s - 0.05 * s), gold)
+	# Perf: ein geskinntes Mesh statt ~20 Einzelteile (Boss ist gross und in allen 4 Ansichten sichtbar)
+	skin_humanoid(root)
 	return root
 
 ## Geist: Bettlaken mit Faltenrock, hohlen gluehenden Augen und "O"-Mund (Kind Nose = Mund, waechst beim Laden).
