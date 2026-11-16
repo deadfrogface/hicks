@@ -612,6 +612,23 @@ func hit_flash(node: Node, source = null) -> void:
 # Alle Helfer zeichnen um (0,0) des uebergebenen CanvasItems.
 # Aufruf aus _draw(): Fx.draw_player(self, pid, aim, heat, squash)
 
+## Guard gegen "Invalid polygon data, triangulation failed": nur zeichnen, wenn >= 3 endliche Punkte
+## und Flaeche > 0.25 px^2 (Radius 0 / Alpha-Einblendung mit Groesse 0 / NaN / kollinear -> skip).
+static func _poly(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
+	if pts.size() < 3 or c.a <= 0.0:
+		return
+	var area := 0.0
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		if not (is_finite(a.x) and is_finite(a.y)):
+			return
+		var b := pts[(i + 1) % n]
+		area += a.x * b.y - b.x * a.y
+	if absf(area) < 0.5:
+		return
+	ci.draw_colored_polygon(pts, c)
+
 func _outline_circle(ci: CanvasItem, p: Vector2, r: float, c: Color) -> void:
 	ci.draw_circle(p, r + 3.0, COL_OUTLINE)
 	ci.draw_circle(p, r, c)
@@ -723,7 +740,7 @@ func draw_ghost(ci: CanvasItem, charge: float = 0.0, dashing: bool = false, faci
 		pts.append(Vector2(x, y))
 	var outline := pts.duplicate()
 	outline.append(pts[0])
-	ci.draw_colored_polygon(pts, c)
+	_poly(ci, pts, c)
 	ci.draw_polyline(outline, COL_OUTLINE, 3.0)
 	# Augen: blinzeln immer schneller je naeher am Niesen
 	var blink := charge > 0.3 and sin(_time * (8.0 + charge * 30.0)) > 0.3
@@ -754,7 +771,7 @@ func draw_diaphragm(ci: CanvasItem, hp: float = 1.0, rage: float = 0.0, radius: 
 	pts.append(Vector2(-radius, radius * 0.2))
 	var ol := pts.duplicate()
 	ol.append(pts[0])
-	ci.draw_colored_polygon(pts, c)
+	_poly(ci, pts, c)
 	ci.draw_polyline(ol, COL_OUTLINE, 5.0)
 	# Muskelfasern
 	for i in 9:
@@ -782,7 +799,7 @@ func draw_chili(ci: CanvasItem) -> void:
 	var pts := PackedVector2Array([Vector2(-4, -10), Vector2(6, -8), Vector2(9, 0), Vector2(4, 10), Vector2(-2, 14), Vector2(-3, 6), Vector2(-7, -2)])
 	var ol := pts.duplicate()
 	ol.append(pts[0])
-	ci.draw_colored_polygon(pts, COL_CHILI)
+	_poly(ci, pts, COL_CHILI)
 	ci.draw_polyline(ol, COL_OUTLINE, 2.5)
 	ci.draw_line(Vector2(0, -10), Vector2(3, -16), Color(0.3, 0.8, 0.2), 3.0)
 	ci.draw_circle(Vector2(-2, -4), 2.0, Color(1, 0.7, 0.6))
@@ -796,8 +813,8 @@ func draw_water(ci: CanvasItem) -> void:
 	ci.draw_set_transform(Vector2(0, bob), 0.0, Vector2.ONE)
 	var glass := PackedVector2Array([Vector2(-8, -12), Vector2(8, -12), Vector2(6, 12), Vector2(-6, 12)])
 	var water := PackedVector2Array([Vector2(-7, -3 + sin(_time * 5.0)), Vector2(7, -3 - sin(_time * 5.0)), Vector2(6, 11), Vector2(-6, 11)])
-	ci.draw_colored_polygon(glass, Color(0.8, 0.9, 1.0, 0.35))
-	ci.draw_colored_polygon(water, COL_WATER)
+	_poly(ci, glass, Color(0.8, 0.9, 1.0, 0.35))
+	_poly(ci, water, COL_WATER)
 	var ol := glass.duplicate()
 	ol.append(glass[0])
 	ci.draw_polyline(ol, COL_OUTLINE, 2.5)
@@ -1091,6 +1108,8 @@ func _on_perk_chosen(pid: int, id: String, level: int) -> void:
 			return
 ## Perk-Icon (2D, fuer Build-Karten): Fx.draw_perk_icon(ci, "hicks"|"chili"|"revive", mitte, groesse px, stufe, alpha)
 func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, level: int = 0, a: float = 1.0) -> void:
+	if not (size > 1.0) or not is_finite(c.x) or not is_finite(c.y) or a <= 0.0:
+		return
 	var r := size * 0.5
 	var col: Color = PERK_COL.get(id, Color.WHITE)
 	var t := _time
@@ -1124,7 +1143,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 				var u := float(i) / n
 				var p := c + Vector2(lerpf(-0.45, 0.4, u) * r, (sin(u * PI * 0.9) * 0.45 - 0.15) * r)
 				pts.append(p + Vector2(0, r * (0.26 * (1.0 - u * 0.85))))
-			ci.draw_colored_polygon(pts, Color(1, 0.2, 0.12, a))
+			_poly(ci, pts, Color(1, 0.2, 0.12, a))
 			ci.draw_polyline(pts, ol, 3.0, true)
 			ci.draw_line(c + Vector2(-r * 0.45, -r * 0.15), c + Vector2(-r * 0.62, -r * 0.42), Color(0.3, 0.75, 0.25, a), r * 0.12)
 			ci.draw_line(c + Vector2(-r * 0.2, -r * 0.3), c + Vector2(r * 0.05, -r * 0.25), Color(1, 0.7, 0.6, a * 0.8), r * 0.06)
@@ -1138,7 +1157,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 			for i in 24:
 				var u := float(i) / 24.0 * TAU
 				hp.append(hc + Vector2(16.0 * pow(sin(u), 3), -(13.0 * cos(u) - 5.0 * cos(2 * u) - 2.0 * cos(3 * u) - cos(4 * u))) * s / 16.0)
-			ci.draw_colored_polygon(hp, Color(0.35, 1, 0.5, a))
+			_poly(ci, hp, Color(0.35, 1, 0.5, a))
 			hp.append(hp[0])
 			ci.draw_polyline(hp, ol, 3.0, true)
 			ci.draw_rect(Rect2(hc + Vector2(-s * 0.12, -s * 0.45), Vector2(s * 0.24, s * 0.8)), Color(1, 1, 1, a))
@@ -1154,7 +1173,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 			for sd: float in [-1.0, 1.0]:
 				var tip := c + Vector2(sd * r * (0.68 + ext), 0)
 				var tri := PackedVector2Array([tip, tip + Vector2(-sd * r * 0.2, -r * 0.16), tip + Vector2(-sd * r * 0.2, r * 0.16)])
-				ci.draw_colored_polygon(tri, Color(0.72, 0.5, 1, a).lightened(0.3))
+				_poly(ci, tri, Color(0.72, 0.5, 1, a).lightened(0.3))
 				tri.append(tri[0])
 				ci.draw_polyline(tri, ol, 2.0, true)
 		"water":
@@ -1165,7 +1184,7 @@ func draw_perk_icon(ci: CanvasItem, id: String, c: Vector2, size: float = 64.0, 
 				var rr := r * 0.36
 				var q := Vector2(sin(u) * rr * (1.0 - 0.75 * pow(max(0.0, cos(u)), 3)), -cos(u) * rr * 1.3)
 				dp.append(dc + q + Vector2(0, -r * 0.0))
-			ci.draw_colored_polygon(dp, Color(0.35, 0.72, 1, a))
+			_poly(ci, dp, Color(0.35, 0.72, 1, a))
 			dp.append(dp[0])
 			ci.draw_polyline(dp, ol, 3.0, true)
 			ci.draw_circle(dc + Vector2(-r * 0.12, r * 0.05), r * 0.08, Color(1, 1, 1, a * 0.85))
