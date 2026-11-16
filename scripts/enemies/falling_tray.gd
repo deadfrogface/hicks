@@ -26,6 +26,8 @@ func _ready() -> void:
 	shadow.position.y = 0.03
 	add_child(shadow)
 	var f := EB.al("Fx")
+	if f and f.has_method("lay_on_surface"):
+		f.lay_on_surface(shadow, global_position, 0.03)   # Landeschatten auf Rampe geneigt
 	if f and f.has_method("build_tray"):
 		tray = f.build_tray()
 	else:
