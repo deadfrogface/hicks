@@ -1927,6 +1927,87 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 		b["jcd"] = 0.7
 		b["jhold"] = 0.45
 
+## Stampfer-KI: am Boden ein Polster nahe einer Gegnergruppe anlaufen (Abschuss -> Stampfer),
+## auf Plattform über Gruppe von der Kante springen, in der Luft auf die Gruppe darunter lenken.
+const BOT_PAD_RANGE := 12.0    # Polster max. so weit vom Bot
+const BOT_PAD_FOES := 2        # min. Gegner (oder Boss) nahe Polster
+const BOT_PAD_FOE_R := 11.0
+const BOT_STOMP_MIN_H := 2.6   # = player.STOMP_MIN_H
+var bot_pad_plans := 0   # Test-Zähler
+func _foes_near(c: Vector3, r: float, dy: float) -> Array:
+	var cnt := 0
+	var sum := Vector3.ZERO
+	for e in _group("enemies"):
+		if not (e is Node3D and is_instance_valid(e)): continue
+		var ep: Vector3 = e.global_position
+		if absf(ep.y - c.y) > dy or Vector2(ep.x - c.x, ep.z - c.z).length() > r: continue
+		var w := 3 if e.is_in_group("bosses") else 1
+		cnt += w
+		sum += ep * w
+	return [cnt, (sum / cnt) if cnt > 0 else c]
+
+func _bot_stomp(b: Dictionary, n: Node3D, pos: Vector3) -> Vector2:
+	if _is_versus() or not (n is CharacterBody3D):
+		b.erase("pad")
+		return Vector2.ZERO
+	var dt := get_process_delta_time()
+	var cd = n.get("_stomp_cd")
+	var ready: bool = cd == null or float(cd) <= 0.0
+	var p := Vector2(pos.x, pos.z)
+	var pad = b.get("pad")
+	if pad != null and (not is_instance_valid(pad) or float(b.get("pad_t", 0.0)) <= 0.0 or n.get("pad_lock") == pad):
+		b.erase("pad"); pad = null   # abgeschossen / Zeit um
+	if not n.is_on_floor():
+		if pad != null:   # Zwischensprung auf dem Weg: Kurs halten
+			b["pad_t"] = float(b["pad_t"]) - dt
+			var pv: Vector2 = Vector2(pad.global_position.x, pad.global_position.z) - p
+			return pv.normalized() if pv.length() > 0.15 else Vector2.ZERO
+		if not ready: return Vector2.ZERO
+		# in der Luft: auf Gruppe darunter lenken (Abschuss oder Kantensprung)
+		var lo := _foes_near(pos - Vector3.UP * 4.0, 7.0, 4.0)
+		var tg: Vector3 = lo[1]
+		if int(lo[0]) >= 1 and pos.y - tg.y > 1.0:
+			var v := Vector2(tg.x, tg.z) - p
+			return v.normalized() if v.length() > 0.4 else Vector2.ZERO
+		return Vector2.ZERO
+	if not ready:
+		b.erase("pad")
+		return Vector2.ZERO
+	var g = _game_node()
+	# Plattform: Gruppe unten nah -> Kante runter
+	if pos.y > BOT_STOMP_MIN_H + 0.3:
+		var lo := _foes_near(pos - Vector3.UP * (BOT_STOMP_MIN_H + 1.0), 6.0, 1.6)
+		var tg: Vector3 = lo[1]
+		if int(lo[0]) >= BOT_PAD_FOES and pos.y - tg.y >= BOT_STOMP_MIN_H:
+			var v := Vector2(tg.x, tg.z) - p
+			if v.length() > 0.3: return v.normalized()
+	b["spt"] = float(b.get("spt", 0.0)) - dt
+	if pad == null and b["spt"] <= 0.0 and g != null and g.get("jump_pads") is Array:
+		b["spt"] = randf_range(0.4, 0.7)
+		var best_s := 0.0
+		for pd in g.jump_pads:
+			if not (pd is Node3D and is_instance_valid(pd)): continue
+			if n.get("pad_lock") == pd: continue
+			var pp: Vector3 = pd.global_position
+			if absf(pp.y - pos.y) > 1.2: continue
+			var d := Vector2(pp.x - pos.x, pp.z - pos.z).length()
+			if d > BOT_PAD_RANGE: continue
+			var fn := _foes_near(pp, BOT_PAD_FOE_R, 1.5)
+			if int(fn[0]) < BOT_PAD_FOES: continue
+			var sc := float(fn[0]) - d * 0.15
+			if sc > best_s:
+				best_s = sc; pad = pd
+		if pad != null and randf() < 0.4 + 0.6 * BOT_SKILL:
+			b["pad"] = pad
+			b["pad_t"] = 5.0
+			bot_pad_plans += 1
+		else:
+			pad = null
+	if pad == null: return Vector2.ZERO
+	b["pad_t"] = float(b["pad_t"]) - dt
+	var v: Vector2 = Vector2(pad.global_position.x, pad.global_position.z) - p
+	return v.normalized() if v.length() > 0.15 else Vector2.ZERO
+
 func _bot_think(pid: int) -> void:
 	var b: Dictionary = _bot[pid]
 	var act := {}
@@ -1986,6 +2067,11 @@ func _bot_think(pid: int) -> void:
 		var cl := _bot_climb(pos, up.global_position, b)
 		if cl != Vector2.ZERO:
 			mv = cl + mv * 0.2
+	# Ebenen nutzen: Sprungpolster anlaufen / von oben auf Gegnergruppen stampfen
+	if not (dn and dn != n):
+		var st := _bot_stomp(b, n, pos)
+		if st != Vector2.ZERO:
+			mv = st + mv * 0.15
 	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
 	# Menschlich: Reaktionszeit + nicht jede Gefahr wird bemerkt (HICKS_BOT_SKILL 0..1, Std 0.7)
 	# Eis: früher ausweichen, Wände eher meiden, Bewegung glätten, kaum dashen (rutscht unkontrolliert)
