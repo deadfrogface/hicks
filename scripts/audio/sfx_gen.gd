@@ -41,7 +41,7 @@ const NAMES := ["hicks", "shot", "hit", "chili", "water", "burp", "explode", "en
 	"zapfenmoewe_spawn", "zapfenmoewe_tell", "zapfenmoewe_hit", "zapfenmoewe_die", "eiszapfen_tell", "eiszapfen_impact",
 	"mod_eiszeit", "mod_nachtschicht", "mod_glaskanone", "mod_dauerhicks", "mod_turbo", "mod_gurkenregen", "mod_generic",
 	"laternengeist_spawn", "laternengeist_blink", "laternengeist_tell", "laternengeist_shot", "laternengeist_hit", "laternengeist_die", "laternengeist_ember_hit",
-	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "boss_spiess", "boss_spiess_hit", "jump", "land", "chili_pickup", "water_pickup", "stomp", "fall_respawn", "plat_step", "kn_crouch", "kn_jump", "kn_land",
+	"go_record", "go_mvp", "versus_match_draw", "vs_podium", "boss_tell", "boss_lock", "boss_phase", "boss_spiess", "boss_spiess_hit", "jump", "land", "chili_pickup", "water_pickup", "stomp", "fall_respawn", "plat_step", "kn_crouch", "kn_jump", "kn_land", "jump_pad",
 	"gr_spawn", "gr_dig", "gr_crack", "gr_burst", "gr_grab", "gr_release", "gr_die",
 	"gr_break", "wave_zombies", "wave_geister"]
 ## Player voices P1..P4 – pitch AND timbre differ (formants, waveform, envelope, vibrato,
@@ -88,7 +88,7 @@ const VARIANT_COUNT := {"shot": 7, "combo": 8, "boss_stinger": 4, "game_over": 1
 	"highscore": 1, "combo_tick": 2,
 	"stats_done": 2,
 	"gr_crack": 2, "wave_zombies": 1, "wave_geister": 1,
-	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 3, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
+	"go_record": 1, "go_mvp": 4, "versus_match_draw": 1, "vs_podium": 3, "boss_tell": 3, "boss_lock": 2, "boss_phase": 3, "boss_spiess": 2, "boss_spiess_hit": 3, "jump": 4, "land": 3, "chili_pickup": 3, "water_pickup": 3, "stomp": 3, "fall_respawn": 1, "plat_step": 12, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 3,   # go_mvp v = pid; vs_podium v0 low/1 2nd/2 winner; boss_tell v0 generic/1 slam/2 suck
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
 	"versus_round_start": 4,   # v0-2 = "3","2","1", v3 = "LOS!"
 	"versus_round_win": 4,     # v = winner pid (voice colour)
@@ -125,7 +125,7 @@ const LOUDNESS_DB := {
 	"slide_loop": -27.0,    # ice slide loop (eisdiele, per sliding player)
 	"roll_loop": -25.0,
 	"hiss_loop": -26.0,
-	"cloud_loop": -27.0,
+	"cloud_loop": -27.0, "wind_loop": -29.0,
 	"irrlicht_loop": -27.0,
 	"turbo_loop": -29.0,     # versus turbo power-up active (per player)
 	"schild_loop": -31.0,    # versus shield active (per player)  # lantern ghost will-o'-wisp orb hum (per orb, positional)
@@ -165,7 +165,7 @@ const CATEGORY := {
 	"stats_tick": "ui", "stats_done": "ui", "miniboss_rage": "voice",
 	"gr_break": "impact", "wave_zombies": "jingle", "wave_geister": "jingle",
 	"gr_spawn": "voice", "gr_dig": "impact", "gr_crack": "ambient", "gr_burst": "impact", "gr_grab": "voice", "gr_release": "voice", "gr_die": "impact",
-	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact", "boss_spiess": "impact", "boss_spiess_hit": "impact", "jump": "ui", "land": "impact", "chili_pickup": "ui", "water_pickup": "ui", "stomp": "impact", "fall_respawn": "ui", "plat_step": "ui", "kn_crouch": "voice", "kn_jump": "voice", "kn_land": "impact",
+	"go_record": "jingle", "go_mvp": "ui", "versus_match_draw": "jingle", "vs_podium": "ui", "boss_tell": "voice", "boss_lock": "impact", "boss_phase": "impact", "boss_spiess": "impact", "boss_spiess_hit": "impact", "jump": "ui", "land": "impact", "chili_pickup": "ui", "water_pickup": "ui", "stomp": "impact", "fall_respawn": "ui", "plat_step": "ui", "kn_crouch": "voice", "kn_jump": "voice", "kn_land": "impact", "jump_pad": "impact",
 	"popcorn_spawn": "voice", "popcorn_tell": "ambient", "popcorn_pop": "impact", "popcorn_hit": "impact", "popcorn_die": "impact",
 	"rutschkugel_spawn": "voice", "rutschkugel_tell": "ambient", "rutschkugel_roll": "ambient", "rutschkugel_bounce": "impact",
 	"rutschkugel_hit": "impact", "rutschkugel_die": "impact",
@@ -225,6 +225,7 @@ const MUSIC_TRACKS := {
 	# ice cream parlour arena (W21+): celesta/glockenspiel variants, same tempo grid
 	"ice_s0": 2000, "ice_s1": 1930, "ice_s2": 1864, "ice_s3": 1803, "ice_s4": 1746, "ice_s5": 1693, "ice_s6": 1642,
 	"ambient_ice": 2100,        # eisdiele ambience (~12.2 s): fridge hum + waffle cracks
+	"ambient_wind": 2100,       # Hoehenwind (~12.2 s, seamless): fades in while players stand on tier-2 platforms
 	"ice_slide_loop": 600,      # ice slide loop (~3.5 s)
 	"scoop_roll_loop": 600,
 	"steam_hiss_loop": 600,
@@ -2725,6 +2726,8 @@ func _track_gain(track: String, raw: PackedFloat32Array) -> float:
 			target = LOUDNESS_DB.sprint_loop
 		elif key == "grill_sizzle_loop":
 			target = LOUDNESS_DB.grill_loop
+		elif key == "ambient_wind":
+			target = LOUDNESS_DB.wind_loop
 		elif key == "ambient_night" or key == "ambient_ice":
 			target = LOUDNESS_DB.ambient_loop
 		elif key == "ice_slide_loop":
@@ -2794,6 +2797,8 @@ func _render_raw(track: String) -> PackedFloat32Array:
 		_song_fight(out, STEP, rng, "all", ist, ist, false, true)
 	elif track == "ambient_ice":
 		_ice_bed(out, rng)
+	elif track == "ambient_wind":
+		_wind_bed(out, rng)
 	elif track == "ice_slide_loop":
 		_slide_bed(out, rng)
 	elif track == "scoop_roll_loop":
@@ -5344,6 +5349,64 @@ func _gen_kn_land(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		Synth.mix_into(b, _bubble(rng, 250.0, 520.0), int((0.06 + 0.05 * k + rng.randf_range(0.0, 0.03)) * R), 0.22)
 	Synth.mix_into(b, Synth.resonate(Synth.noise(0.15, 0.02, 0.05, 0.4, rng), 700.0, 400.0, 300.0), int(0.08 * R), 0.25)
 	return Synth.fade_tail(b, 0.05)
+
+
+## jump_pad (game.jump_pad_used): Sprungpolster - Feder-Klong beim Eintreten + grosses federndes "BOOO-ING"
+## (Sinus mit abklingendem Wabbeln) + Aufwaerts-Sweep (Pfeife + Luftzug), ~0.75 s. v = Tonhoehe.
+func _gen_jump_pad(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var R := Synth.RATE
+	var b := Synth.buf(0.8)
+	var f0: float = 110.0 * pow(2.0, [0, 2, -2][v % 3] / 12.0)
+	Synth.mix_into(b, _metal(rng, 380.0 + 40.0 * v, 0.05), 0, 0.25)                                  # spring klong
+	Synth.mix_into(b, Synth.sweep(0.08, 140.0, 70.0, 0, 0.001, 0.03), 0, 0.5)                         # pad thump
+	var n := int(0.55 * R)
+	var w := PackedFloat32Array()
+	w.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / R
+		var f := f0 * pow(4.0, k) * (1.0 + 0.18 * sin(TAU * 22.0 * t) * exp(-t * 6.0))
+		ph = fmod(ph + f / R, 1.0)
+		w[i] = (sin(TAU * ph) + 0.25 * sin(TAU * 2.0 * ph)) * minf(k * 60.0, 1.0) * pow(1.0 - k, 1.2)
+	Synth.mix_into(b, w, int(0.01 * R), 0.6)
+	Synth.mix_into(b, Synth.sweep(0.45, 700.0, 2600.0, 0, 0.05, 0.2), int(0.08 * R), 0.12)            # whistle up
+	Synth.mix_into(b, Synth.resonate(Synth.noise(0.5, 0.05, 0.18, 0.6, rng), 600.0, 3200.0, 1300.0), int(0.05 * R), 0.35)
+	return Synth.fade_tail(b, 0.05)
+
+
+## Hoehenwind loop (ambient_wind): two noise bands through a slowly wandering resonant filter (whistle),
+## gusts from integer-cycle LFOs (seamless), rendered with pre-roll + equal-power wrap crossfade.
+func _wind_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var R := Synth.RATE
+	var n := out.size()
+	var xf := int(0.6 * R)
+	var m := n + xf
+	var raw := PackedFloat32Array()
+	raw.resize(m)
+	var lp := 0.0
+	var lp2 := 0.0
+	var bp_l := 0.0
+	var bp_b := 0.0
+	for i in m:
+		var k := float(i) / n   # integer cycles over n -> modulation identical at i and i + n
+		var gust := 0.55 + 0.25 * sin(TAU * 3.0 * k) + 0.15 * sin(TAU * 5.0 * k + 1.3) + 0.05 * sin(TAU * 11.0 * k + 0.4)
+		var x := rng.randf_range(-1.0, 1.0)
+		lp += (x - lp) * 0.12
+		lp2 += (lp - lp2) * 0.02
+		var body := (lp - lp2) * (0.6 + 0.4 * gust)
+		var fc := 520.0 + 260.0 * sin(TAU * 2.0 * k + 0.7) + 120.0 * sin(TAU * 7.0 * k)
+		var f := 2.0 * sin(PI * fc / R)
+		bp_l += f * bp_b
+		var hp := x * 0.5 - bp_l - 0.08 * bp_b
+		bp_b += f * hp
+		raw[i] = body * 0.8 + bp_b * 0.22 * gust * gust
+	for i in n:
+		if i < xf:
+			var a := float(i) / xf
+			out[i] += raw[i] * sqrt(a) + raw[n + i] * sqrt(1.0 - a)
+		else:
+			out[i] += raw[i]
 
 
 ## ---- Grabscher (Kueche, Kriech-Zombie: buddelt sich ein, Erdriss-Ansage, packt Spieler) ----------

@@ -268,7 +268,7 @@ const GAIN_DB := {
 	"stats_tick": -8.0, "stats_done": -3.0, "miniboss_rage": 0.0,
 	"gr_break": -2.0, "wave_zombies": 0.0, "wave_geister": 0.0,
 	"gr_spawn": -6.0, "gr_dig": -4.0, "gr_crack": -1.0, "gr_burst": -2.0, "gr_grab": 0.0, "gr_release": -3.0, "gr_die": -3.0,
-	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -6.0, "kn_jump": -6.0, "kn_land": -3.0,
+	"go_record": -2.0, "go_mvp": -4.0, "versus_match_draw": 0.0, "vs_podium": -4.0, "boss_tell": -3.0, "boss_lock": -4.0, "boss_phase": -2.0, "boss_spiess": -1.0, "boss_spiess_hit": -3.0, "jump": -7.0, "land": -5.0, "chili_pickup": -1.0, "water_pickup": -1.0, "stomp": 0.0, "fall_respawn": -2.0, "plat_step": -11.0, "kn_crouch": -6.0, "kn_jump": -6.0, "kn_land": -3.0, "jump_pad": -2.0,
 	"popcorn_spawn": -5.0, "popcorn_tell": -4.0, "popcorn_pop": -3.0, "popcorn_hit": -7.0, "popcorn_die": -3.0,
 	"rutschkugel_spawn": -5.0, "rutschkugel_tell": -4.0, "rutschkugel_roll": -3.0, "rutschkugel_bounce": -2.0, "rutschkugel_hit": -6.0, "rutschkugel_die": -3.0,
 	"mod_eiszeit": -2.0, "mod_nachtschicht": -2.0, "mod_glaskanone": -2.0, "mod_dauerhicks": -2.0, "mod_turbo": -2.0, "mod_gurkenregen": -2.0, "mod_generic": -2.0,
@@ -307,6 +307,7 @@ const ALIASES := {
 	"new_record": "go_record", "neuer_rekord": "go_record", "record": "go_record", "mvp": "go_mvp", "mvp_crown": "go_mvp", "crown": "go_mvp",
 	"vs_draw": "versus_match_draw", "match_draw": "versus_match_draw", "podium": "vs_podium", "podest": "vs_podium",
 	"doener_spiess": "boss_spiess", "spiess": "boss_spiess", "spiess_hit": "boss_spiess_hit", "doener_spiess_hit": "boss_spiess_hit",
+	"pad_launch": "jump_pad", "sprungpolster": "jump_pad", "jumppad": "jump_pad", "pad_jump": "jump_pad",
 	"knoedel_crouch": "kn_crouch", "knoedel_jump": "kn_jump", "knoedel_land": "kn_land", "kn_tell": "kn_crouch", "kn_stomp": "kn_land",
 	"jump_stomp": "stomp", "stampf": "stomp", "ground_pound": "stomp", "player_stomp": "stomp", "stomp_land": "stomp", "jump_attack": "stomp",
 	"respawn_fall": "fall_respawn", "fall_out": "fall_respawn", "fell_out": "fall_respawn", "out_of_bounds": "fall_respawn", "fall_reset": "fall_respawn",
@@ -419,7 +420,7 @@ const VOICE_LIMIT := {
 	"stats_tick": 3, "stats_done": 1, "miniboss_rage": 1,
 	"gr_break": 2, "wave_zombies": 1, "wave_geister": 1,
 	"gr_spawn": 2, "gr_dig": 2, "gr_crack": 3, "gr_burst": 2, "gr_grab": 2, "gr_release": 2, "gr_die": 3,
-	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3,
+	"go_record": 1, "go_mvp": 2, "versus_match_draw": 1, "vs_podium": 4, "boss_tell": 2, "boss_lock": 2, "boss_phase": 1, "boss_spiess": 1, "boss_spiess_hit": 2, "jump": 3, "land": 3, "chili_pickup": 2, "water_pickup": 2, "stomp": 2, "fall_respawn": 2, "plat_step": 3, "kn_crouch": 3, "kn_jump": 3, "kn_land": 3, "jump_pad": 2,
 	"popcorn_spawn": 2, "popcorn_tell": 2, "popcorn_pop": 2, "popcorn_hit": 2, "popcorn_die": 2,
 	"rutschkugel_spawn": 2, "rutschkugel_tell": 2, "rutschkugel_roll": 2, "rutschkugel_bounce": 2, "rutschkugel_hit": 2, "rutschkugel_die": 3,
 	"mod_eiszeit": 1, "mod_nachtschicht": 1, "mod_glaskanone": 1, "mod_dauerhicks": 1, "mod_turbo": 1, "mod_gurkenregen": 1, "mod_generic": 1,
@@ -442,7 +443,7 @@ const MIN_INTERVAL := {
 	"elite_die": 0.08, "llama_spit": 0.06, "ui_move": 0.03, "overheat": 0.15,
 	"mint_spawn": 0.12, "mint_frost_hit": 0.06, "mint_die": 0.05,
 	"ice_slide": 0.15, "softserve_shot": 0.04, "softserve_hit": 0.04, "scoop_roll": 0.1, "scoop_split": 0.05,
-	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
+	"chain_chord": 0.15, "tutorial_prompt": 0.3, "tutorial_hint": 1.2, "grill_burn": 0.15, "grillmeister_hit": 0.05, "eiskoenig_hit": 0.06, "suppenkasper_hit": 0.06, "zuckerwatte_hit": 0.06, "perk_timeout": 0.3, "versus_round_start": 0.15, "versus_round_win": 0.5, "versus_round_draw": 0.5, "stats_tick": 0.03, "popcorn_spawn": 0.2, "popcorn_tell": 0.3, "popcorn_pop": 0.12, "popcorn_hit": 0.1, "popcorn_die": 0.08, "rutschkugel_spawn": 0.2, "rutschkugel_tell": 0.3, "rutschkugel_roll": 0.25, "rutschkugel_bounce": 0.08, "rutschkugel_hit": 0.08, "rutschkugel_die": 0.06, "zapfenmoewe_spawn": 0.2, "zapfenmoewe_tell": 0.15, "zapfenmoewe_hit": 0.08, "zapfenmoewe_die": 0.06, "eiszapfen_tell": 0.08, "eiszapfen_impact": 0.06, "powerup_turbo": 0.1, "powerup_schild": 0.1, "shield_break": 0.05, "laternengeist_spawn": 0.15, "laternengeist_blink": 0.06, "laternengeist_tell": 0.15, "laternengeist_shot": 0.08, "laternengeist_hit": 0.06, "laternengeist_die": 0.06, "laternengeist_ember_hit": 0.15, "stats_done": 0.3, "miniboss_rage": 0.5, "gr_break": 0.15, "wave_zombies": 2.0, "wave_geister": 2.0, "gr_spawn": 0.25, "gr_dig": 0.1, "gr_crack": 0.05, "gr_burst": 0.06, "gr_grab": 0.1, "gr_release": 0.1, "gr_die": 0.06, "go_record": 1.0, "go_mvp": 0.3, "vs_podium": 0.08, "boss_tell": 0.4, "boss_lock": 0.3, "boss_phase": 1.0, "boss_spiess": 0.5, "boss_spiess_hit": 0.08, "jump": 0.07, "land": 0.08, "chili_pickup": 0.12, "water_pickup": 0.12, "stomp": 0.1, "fall_respawn": 0.3, "plat_step": 0.06, "kn_crouch": 0.1, "kn_jump": 0.08, "kn_land": 0.07, "jump_pad": 0.1, "zuckerwatte_flock_die": 0.05, "zuckerwatte_puff": 0.1, "zuckerwatte_tell": 0.3, "zuckerwatte_split": 0.1, "suppenkasper_splash": 0.05, "suppenkasper_steam_tell": 0.3, "suppenkasper_steam": 0.15, "suppenkasper_throw": 0.1, "eiskoenig_frost_tell": 0.3, "eiskoenig_frost": 0.15, "eiskoenig_throw": 0.1,
 	"pretzel_whistle": 0.25, "pretzel_hit": 0.05, "pretzel_dash": 0.08, "pickup": 0.05,
 	"barrel_hit": 0.03, "crate_hit": 0.03, "barrel_break": 0.04, "crate_break": 0.04, "combo_tick": 0.045,
 	"whale_hit": 0.05, "pretzel_die": 0.05, "pretzel_spawn": 0.2, "pretzel_rage": 0.2, "scoop_die": 0.05, "scoop_spawn": 0.1,
@@ -582,6 +583,14 @@ const SLIDE_OFF := 0.25
 var _ice := false
 var _amb_ice := 0.0
 var _ambient_ice_player: AudioStreamPlayer
+var _wind_player: AudioStreamPlayer
+var _wind_x := 0.0
+var _wind_target := 0.0
+var _wind_scan := 0.0
+const WIND_DB := -2.0     # vs the arena ambience base (wind_loop renders at -29 dB RMS)
+const WIND_MIN := 0.6     # one player up (splitscreen: the rest stay on the ground)
+const WIND_IN := 2.0
+const WIND_OUT := 2.5
 var _slide := {}                  # pid -> loop handle
 const CHAIN_SIGNALS := ["hicks_chain", "chain_triggered", "hicks_chain_triggered", "chain"]
 const CHAIN_MULTI_SIGNALS := ["hicks_chain_multi", "chain_multi"]
@@ -648,7 +657,7 @@ const TIER_FEEDBACK := ["hicks", "mega_hicks", "burp", "life_lost", "revive", "p
 	"grillmeister_throw", "grillmeister_sizzle", "grillmeister_die", "eiskoenig_frost", "eiskoenig_throw", "eiskoenig_die",
 	"suppenkasper_throw", "suppenkasper_steam", "suppenkasper_die", "zuckerwatte_puff", "zuckerwatte_split", "zuckerwatte_die",
 	"whale_spawn", "whale_dive", "whale_crash", "whale_spout", "whale_suck", "whale_die", "explode", "gr_crack", "gr_grab", "gr_burst", "gr_break",
-	"boss_spiess_hit", "land", "chili_pickup", "water_pickup"]
+	"boss_spiess_hit", "land", "chili_pickup", "water_pickup", "jump_pad"]
 const TIER_DETAIL := ["puddle_step", "sprint_start", "ice_slide", "scoop_roll", "rutschkugel_roll", "laternengeist_blink",
 	"laternengeist_ember_hit", "stall_creak", "grill_burn", "mole_dig", "frog_suck", "igel_roll", "igel_fart",
 	"zuckerwatte_flock_die", "frog_yawn", "whale_steam", "popcorn_hit", "puddle_splat", "jump", "plat_step"]
@@ -810,7 +819,7 @@ var _land_v := -1
 var _force_v := -1              # stomp / plat_step variant for the next play()
 var _stomp_t := {}              # pid -> time of last stomp (swallows the landed() thud of the same touch-down)
 var _pst := {}                  # pid -> {"y": last y, "acc": step distance}
-const STOMP_H := [2.7, 4.0]     # every landing >= 1.2 m is a stomp (Core): normal jump (2.4 m) = light v0
+const STOMP_H := [3.5, 5.0]     # stomp = landing >= STOMP_MIN_H (2.6 m: platform drop v0, jump pad 4.5 m v1, higher v2)
 const STEP_STRIDE := 1.7        # m per platform step (SPEED 8 -> ~4.7 steps/s)
 const STEP_MIN_SPEED := 1.2
 const STEP_MIN_Y := 0.3         # standing higher than this on a floor = platform / ramp / bridge
@@ -938,6 +947,9 @@ func _ready() -> void:
 	_ambient_ice_player = AudioStreamPlayer.new()
 	_ambient_ice_player.bus = _ambient_player.bus
 	add_child(_ambient_ice_player)
+	_wind_player = AudioStreamPlayer.new()
+	_wind_player.bus = _ambient_player.bus
+	add_child(_wind_player)
 	load_settings()
 
 
@@ -973,6 +985,7 @@ func _process(delta: float) -> void:
 	_update_fades(delta)
 	if prof: _pt("fades")
 	_update_ambient(delta)
+	_update_wind(delta)
 	if prof: _pt("ambient")
 	_update_overheat(delta)
 	if prof: _pt("overheat")
@@ -1057,6 +1070,9 @@ func _exit_tree() -> void:
 	if _ambient_ice_player:
 		_ambient_ice_player.stop()
 		_ambient_ice_player.stream = null
+	if _wind_player:
+		_wind_player.stop()
+		_wind_player.stream = null
 	for st in _oh.values():
 		for k in ["steam3", "steam2", "kettle3", "kettle2"]:
 			st[k].stop()
@@ -1767,7 +1783,66 @@ func _air_play(key: String, who, lv: int) -> void:
 
 ## Core player signals (player.gd): jumped(player), landed(player, fall_speed) - auto-connected per player.
 func _on_jumped(player = null) -> void:
+	if is_instance_valid(player):
+		var lc = player.get("_launch_cd")
+		if (lc is float or lc is int) and float(lc) > 0.35:
+			return   # player.launch() (jump pad) also emits jumped: the pad "boing" is the take-off sound
 	_air_play("jump", player if is_instance_valid(player) else null, -1)
+
+
+## game.jump_pad_used(pad, player): spring boing at the player (untyped: either may be freed)
+func _on_jump_pad(pad = null, player = null) -> void:
+	var pid := -1
+	var pos = null
+	if is_instance_valid(player) and player is Node3D:
+		pos = player
+		var pv = player.get("pid")
+		pid = pv if pv is int else -1
+	elif is_instance_valid(pad) and pad is Node3D:
+		pos = (pad as Node3D).global_position
+	play("jump_pad", pos, pid)
+
+
+## ---- Hoehenwind (tier 2) ----------------------------------------------------------------------
+## Players standing on a tier-2 platform (game.platforms entry "tier" 2, on its top) -> wind loop on the
+## Ambient bus: 0 up -> silent, any -> WIND_MIN, all alive -> 1. Ducked like the ambience, fades on the way down.
+func _update_wind(delta: float) -> void:
+	if _wind_player == null:
+		return
+	_wind_scan -= delta
+	if _wind_scan <= 0.0:
+		_wind_scan = 0.2
+		_wind_target = 0.0
+		var g := get_tree().get_first_node_in_group("game") if is_inside_tree() else null
+		var plats = g.get("platforms") if g else null
+		if plats is Array:
+			var alive := 0
+			var up := 0
+			for p in get_tree().get_nodes_in_group("players"):
+				if not is_instance_valid(p) or not (p is Node3D) or p.get("alive") == false:
+					continue
+				alive += 1
+				var pp := (p as Node3D).global_position
+				for pl in plats:
+					if pl is Dictionary and int(pl.get("tier", 1)) == 2 and pl.get("rect") is Rect2 \
+							and (pl["rect"] as Rect2).grow(0.3).has_point(Vector2(pp.x, pp.z)) and absf(pp.y - float(pl.get("top", 0.0))) < 0.6:
+						up += 1
+						break
+			if up > 0 and alive > 0:
+				_wind_target = lerpf(WIND_MIN, 1.0, float(up - 1) / maxf(alive - 1, 1))
+	if _wind_x < _wind_target:
+		_wind_x = minf(_wind_x + delta / WIND_IN, _wind_target)
+	elif _wind_x > _wind_target:
+		_wind_x = maxf(_wind_x - delta / WIND_OUT, _wind_target)
+	if _wind_x <= 0.0:
+		if _wind_player.playing:
+			_wind_player.stop()
+		return
+	if not _wind_player.playing and _music.has("ambient_wind"):
+		_wind_player.stream = _music["ambient_wind"]
+		_wind_player.play()
+	var gw := sin(_wind_x * PI * 0.5) * maxf(get_category_volume("ambience"), 0.0)
+	_wind_player.volume_db = ambient_volume_db + WIND_DB + _amb_duck_db + _pause_db + linear_to_db(maxf(gw, 0.0001))
 
 
 func _on_landed(player = null, fall_speed = 0.0) -> void:
@@ -3934,6 +4009,8 @@ func _update_game_hooks(delta: float) -> void:
 			g.connect(sn, cb)
 	if g.has_signal("run_stats_ready") and not g.is_connected("run_stats_ready", _on_run_stats_ready):
 		g.connect("run_stats_ready", _on_run_stats_ready)
+	if g.has_signal("jump_pad_used") and not g.is_connected("jump_pad_used", _on_jump_pad):
+		g.connect("jump_pad_used", _on_jump_pad)
 	if g.has_signal("boss_phase_changed") and not g.is_connected("boss_phase_changed", _on_boss_phase_changed):
 		g.connect("boss_phase_changed", _on_boss_phase_changed)
 
