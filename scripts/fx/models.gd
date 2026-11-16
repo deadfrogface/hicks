@@ -2625,7 +2625,7 @@ static func laternen_geist() -> Node3D:
 	root.name = "LaternenGeist"
 	var body := Node3D.new(); body.name = "Body"; body.position.y = 0.6; root.add_child(body)
 	var paper := mat(Color(0.95, 0.3, 0.18), 0.7, 0.6)
-	paper.name = "Paper"
+	paper.resource_name = "Paper"
 	var lamp := sphere(body, "Lamp", 0.5, Vector3.ZERO, paper, Vector3(1, 1.15, 1))
 	lamp.name = "Lamp"
 	var rib := toon(Color(0.35, 0.08, 0.06))
@@ -2636,7 +2636,7 @@ static func laternen_geist() -> Node3D:
 	cyl(body, "CapB", 0.28, 0.22, 0.1, Vector3(0, -0.6, 0), capm)
 	cyl(body, "Hook", 0.03, 0.03, 0.2, Vector3(0, 0.75, 0), capm)
 	var glow := mat(Color(1, 0.85, 0.4), 0.2, 3.0)
-	glow.name = "Glow"
+	glow.resource_name = "Glow"
 	sphere(body, "Glow", 0.2, Vector3(0, 0, 0.12), glow)
 	var face := Node3D.new(); face.name = "Head"; face.position = Vector3(0, 0.05, -0.5); body.add_child(face)
 	var dark := toon(Color(0.12, 0.03, 0.05))
