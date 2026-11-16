@@ -265,6 +265,7 @@ func _ready() -> void:
 	daily = OS.get_environment("HICKS_DAILY") == "1" or bool(Engine.get_meta("hicks_daily", false))
 	versus = OS.get_environment("HICKS_VERSUS") == "1" or bool(Engine.get_meta("hicks_versus", false))
 	if not versus and Fx.has_method("prewarm"): Fx.prewarm()   # Gegner-Templates vorab (kein Ruckler beim 1. Spawn)
+	_lobby_music.call_deferred()
 	if daily:
 		seed(daily_seed())
 		var env_mod := OS.get_environment("HICKS_DAILY_MOD")
@@ -835,17 +836,21 @@ func _tune_shadows() -> void:
 	var n: int = maxi(1, players.size())
 	for l in world.find_children("*", "DirectionalLight3D", true, false):
 		var sun := l as DirectionalLight3D
-		if n == 1:
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-			sun.directional_shadow_max_distance = 60.0
-		elif n == 2:
+		# Nur Lichter, die von sich aus Schatten werfen (Sonne) – das Aufhelllicht "Fill" bleibt schattenlos.
+		# (Frueher wurde shadow_enabled pauschal gesetzt -> Fill warf auch Schatten = doppelte Schatten-Passes.)
+		if not sun.has_meta("casts"):
+			sun.set_meta("casts", sun.shadow_enabled)
+		if not bool(sun.get_meta("casts")):
+			continue
+		if Gfx.shadows(n):
+			# Top-Down-Kamera: 2 Kaskaden reichen (4 Kaskaden rendern jeden Schattenwerfer 4x pro View)
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun.directional_shadow_max_distance = 45.0
+			sun.directional_shadow_max_distance = 50.0 if n == 1 else 42.0
 		else:
 			# 3-4 Views: Echtzeit-Schatten aus (jede View rendert sonst eigene Shadow-Map), Blob-Schatten bleiben
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 			sun.directional_shadow_max_distance = 35.0
-		sun.shadow_enabled = n <= 2
+		sun.shadow_enabled = Gfx.shadows(n)
 
 func _on_player_joined(pid: int) -> void:
 	if players.has(pid) or over:
@@ -1188,6 +1193,12 @@ func _notification(what: int) -> void:
 			save_score()   # quit mid-run still counts
 
 
+## Bis jemand beitritt (X/Enter) laeuft die Titelmusik weiter – das Intro schaltet die Musik ab, und ohne das
+## blieb es im Warte-Bildschirm still. Beim Beitritt wechselt _on_player_joined taktgenau auf "fight".
+func _lobby_music() -> void:
+	if not started and not over and Sfx.has_method("music_track"):
+		Sfx.music_track("title")
+
 static func is_boss(e) -> bool:
 	return is_instance_valid(e) and (e.is_in_group("bosses") or "boss_phase" in e)
 
@@ -1281,6 +1292,7 @@ func set_arena(arena: String) -> void:
 	arena_name = arena
 	build_levels(arena)
 	arena_changed.emit(arena)
+	_tune_shadows.call_deferred()   # neue Arena-Lichter: Fill ohne Schatten, Kaskaden nach Spielerzahl
 
 func hick_revive_ready() -> bool:
 	if versus: return false

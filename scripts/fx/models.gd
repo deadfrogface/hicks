@@ -230,6 +230,8 @@ static func outline(root: Node3D, w: float = OL_CHAR, c: Color = INK, force := f
 
 static var _HL := DisplayServer.get_name() == "headless"
 
+## Figuren (geskinnt = 1 Draw) duerfen feiner tesselliert sein: humanoid() setzt _fine waehrend des Baus.
+static var _fine := false
 static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Material, scale := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = name
@@ -237,8 +239,8 @@ static func sphere(parent: Node3D, name: String, r: float, pos: Vector3, m: Mate
 	s.radius = r
 	s.height = r * 2.0
 	# Perf: 16x8 statt 24x12 (halbe Vertices; mit Toon-Outline doppelt relevant)
-	s.radial_segments = 16 if r > 0.25 else 10
-	s.rings = 8 if r > 0.25 else 5
+	s.radial_segments = 20 if _fine else (16 if r > 0.25 else 10)
+	s.rings = 10 if _fine else (8 if r > 0.25 else 5)
 	if not _HL:
 		mi.mesh = s  # Dummy-Renderer spammt sonst mesh_get_surface_count
 	mi.material_override = m
@@ -266,7 +268,7 @@ static func cyl(parent: Node3D, name: String, r_top: float, r_bot: float, h: flo
 	c.top_radius = r_top
 	c.bottom_radius = r_bot
 	c.height = h
-	c.radial_segments = 16 if maxf(r_top, r_bot) > 0.25 else 10
+	c.radial_segments = 18 if _fine else (16 if maxf(r_top, r_bot) > 0.25 else 10)
 	c.rings = 1
 	if not _HL:
 		mi.mesh = c  # Dummy-Renderer spammt sonst mesh_get_surface_count
@@ -532,27 +534,17 @@ static func mint_ghost() -> Node3D:
 	body.name = "Body"
 	body.position.y = 0.9
 	root.add_child(body)
-	var m := toon(Color(0.55, 0.98, 0.82, 0.88))
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.emission_enabled = true
-	m.emission = Color(0.1, 0.35, 0.3)
-	sphere(body, "Head", 0.55, Vector3.ZERO, m)
-	cyl(body, "Sheet", 0.55, 0.65, 0.6, Vector3(0, -0.3, 0), m)
-	for i in 8:
-		var a := i * TAU / 8.0
-		sphere(body, "Tail%d" % i, 0.15, Vector3(cos(a) * 0.55, -0.64, sin(a) * 0.55), m)
-	var stripes := Node3D.new()
-	stripes.name = "Stripes"
-	body.add_child(stripes)
+	# Laken mit Geister-Shader (Minz-Toenung, eisblauer Rand) statt Kugel+Zylinder+Zipfelkugeln
+	var sheet := ghost_sheet(body, "Sheet", Color(0.55, 0.98, 0.82), Vector3(0, -0.02, 0), Vector3(1.22, 1.08, 1.22), Color(0.7, 0.95, 1.0))
+	var smm := (sheet.material_override as ShaderMaterial).duplicate() as ShaderMaterial
+	smm.set_shader_parameter("stripes", 1.0)
+	sheet.material_override = smm
 	var wm := toon(Color(1, 1, 1))
-	for i in 5:
-		var a := i * TAU / 5.0
-		var st := box(stripes, "Stripe%d" % i, Vector3(0.12, 0.95, 0.04), Vector3(cos(a) * 0.53, -0.12, sin(a) * 0.53), wm)
-		st.rotation = Vector3(0, -a + PI / 2, 0.45)
+	# Bonbon-Streifen jetzt im Geister-Shader (Spiralbaender auf dem Laken, drehen sich)
 	var ice := mat(Color(0.8, 0.97, 1.0), 0.1, 0.6)
 	for i in 6:
 		var a := i * TAU / 6.0 + 0.3
-		var ic := cyl(body, "Icicle%d" % i, 0.05, 0.0, 0.28, Vector3(cos(a) * 0.62, -0.86, sin(a) * 0.62), ice)
+		var ic := cyl(body, "Icicle%d" % i, 0.05, 0.0, 0.28, Vector3(cos(a) * 0.66, -0.92, sin(a) * 0.66), ice)
 		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var leaf := Node3D.new()
 	leaf.name = "Leaf"
@@ -1035,11 +1027,27 @@ static func animate_pickup(model: Node3D, t: float) -> void:
 	if is_instance_valid(l):
 		l.light_energy = 1.7 + 1.0 * pulse
 
+## Perf: Mesh + Material pro Farbe teilen (4P x 7-10 Schrot pro Hicks -> sonst je Kugel neues Mesh/Material)
+static var _bullet_res := {}
 static func bullet(color: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = "BulletModel"
-	var mi := sphere(root, "Ball", 0.15, Vector3(0, 0.5, 0), mat(color.lightened(0.3), 0.2, 2.0))
+	var key := color.to_html()
+	if not _bullet_res.has(key):
+		var sm := SphereMesh.new()
+		sm.radius = 0.15
+		sm.height = 0.3
+		sm.radial_segments = 10
+		sm.rings = 5
+		_bullet_res[key] = [sm, mat(color.lightened(0.3), 0.2, 2.0)]
+	var res: Array = _bullet_res[key]
+	var mi := MeshInstance3D.new()
+	mi.name = "Ball"
+	if not _HL: mi.mesh = res[0]
+	mi.material_override = res[1]
+	mi.position = Vector3(0, 0.5, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 	return root
 
 ## Arena: Schachbrett-Boden, Wand-Bande, Licht, Environment. size in Metern (x, z), zentriert um 0
@@ -1069,6 +1077,23 @@ static func arena(size: Vector2) -> Node3D:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.55, 0.45, 0.7)
 	env.ambient_light_energy = 0.35
+	# Weicheres Licht: Umgebungslicht teils aus einem prozeduralen Himmel (oben warm-hell, Horizont/unten kuehler)
+	# statt nur einer Einheitsfarbe -> Figuren/Plattformen bekommen sanfte Verlaeufe. Hintergrund bleibt Farbe;
+	# arena_theme.gd setzt weiterhin ambient_light_color/energy je Theme (wird mit dem Himmel gemischt).
+	if Gfx.level() >= 1:
+		var sky_m := ProceduralSkyMaterial.new()
+		sky_m.sky_top_color = Color(0.6, 0.55, 0.48)
+		sky_m.sky_horizon_color = Color(0.38, 0.36, 0.46)
+		sky_m.ground_horizon_color = Color(0.26, 0.24, 0.32)
+		sky_m.ground_bottom_color = Color(0.12, 0.11, 0.17)
+		sky_m.sun_angle_max = 0.0
+		var sky := Sky.new()
+		sky.sky_material = sky_m
+		sky.radiance_size = Sky.RADIANCE_SIZE_32
+		sky.process_mode = Sky.PROCESS_MODE_QUALITY
+		env.sky = sky
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
 	env.glow_intensity = 0.4
@@ -2685,9 +2710,9 @@ static func laternen_geist() -> Node3D:
 	var tas := toon(Color(1, 0.8, 0.2))
 	cyl(body, "Tassel", 0.02, 0.06, 0.35, Vector3(0, -0.82, 0), tas)
 	var tail := Node3D.new(); tail.name = "Tail"; tail.position = Vector3(0, -0.7, 0.15); body.add_child(tail)
-	var wisp := _alpha(Color(1, 0.75, 0.45, 0.35))
-	for i in 3:
-		sphere(tail, "Wisp%d" % i, 0.22 - i * 0.05, Vector3(0, -i * 0.15, i * 0.22), wisp)
+	# Geister-Schweif: kleines Laken mit Geister-Shader in Laternen-Glut
+	var wisp := ghost_sheet(tail, "Wisp", Color(1.0, 0.78, 0.5), Vector3(0, -0.05, 0.05), Vector3(0.5, 0.55, 0.5), Color(1.0, 0.55, 0.2))
+	wisp.rotation.x = 0.5
 	return root
 
 ## state 0 idle (schaukelt), 1 tell (blaeht, flackert), 2 blink (duenn gestaucht); glow 0..1 Kernleuchten
@@ -3100,8 +3125,8 @@ static func cap(parent: Node3D, name: String, r: float, h: float, pos: Vector3, 
 	var c := CapsuleMesh.new()
 	c.radius = r
 	c.height = maxf(h, r * 2.0)
-	c.radial_segments = 10
-	c.rings = 2
+	c.radial_segments = 16 if _fine else 10
+	c.rings = 4 if _fine else 2
 	if not _HL:
 		mi.mesh = c
 	mi.material_override = m
@@ -3125,11 +3150,16 @@ static func _leg(hips: Node3D, name: String, x: float, s: float, pants: Material
 	var knee := leg if stiff else _pivot(leg, "Knee", Vector3(0, -0.44 * s, 0))
 	if stiff:
 		var sh := cap(leg, "Shin", 0.08 * s, 0.46 * s, Vector3(0, -0.64 * s, 0), skin if torn else pants)
-		box(leg, "Shoe", Vector3(0.15, 0.1, 0.27) * s, Vector3(0, -0.85 * s, -0.05 * s), shoe)
+		_shoe(leg, s, Vector3(0, -0.85 * s, -0.05 * s), shoe)
 		return leg
 	cap(knee, "Shin", 0.08 * s, 0.46 * s, Vector3(0, -0.2 * s, 0), skin if torn else pants)
-	box(knee, "Shoe", Vector3(0.15, 0.1, 0.27) * s, Vector3(0, -0.41 * s, -0.05 * s), shoe)
+	_shoe(knee, s, Vector3(0, -0.41 * s, -0.05 * s), shoe)
 	return leg
+
+## Abgerundeter Schuh (Kappe) mit heller Sohle
+static func _shoe(parent: Node3D, s: float, pos: Vector3, shoe: Material) -> void:
+	sphere(parent, "Shoe", 0.09 * s, pos + Vector3(0, 0.01 * s, -0.03 * s), shoe, Vector3(0.9, 0.62, 1.55))
+	box(parent, "Sole", Vector3(0.15, 0.035, 0.27) * s, pos + Vector3(0, -0.045 * s, -0.02 * s), toon(Color(0.92, 0.9, 0.85)))
 
 ## Ein Arm: Schulter -> Ellbogen -> Hand.
 static func _arm(torso: Node3D, name: String, x: float, s: float, sleeve: Material, skin: Material, short_sleeve: bool, stiff := false) -> Node3D:
@@ -3150,6 +3180,8 @@ static func humanoid(o: Dictionary) -> Node3D:
 	var s: float = o.get("s", 1.0)
 	var zombie: bool = o.get("zombie", false)
 	var fat: float = o.get("fat", 0.0)
+	var was_fine := _fine
+	_fine = Gfx.level() >= 1   # NIEDRIG: grobere Figuren (weniger Vertices)
 	var root := Node3D.new()
 	root.name = "HumanModel"
 	root.set_meta("humanoid", true)
@@ -3171,15 +3203,19 @@ static func humanoid(o: Dictionary) -> Node3D:
 	box(torso, "Belt", Vector3(0.36 + fat * 0.2, 0.12, 0.22 + fat * 0.12) * s, Vector3(0, 0.04 * s, 0), pants)
 	var sh := cap(torso, "Shirt", 0.2 * s, 0.62 * s, Vector3(0, 0.34 * s, 0), shirt, Vector3(1.15 + fat * 0.6, 1.0, 0.78 + fat * 0.55))
 	sh.name = "Shirt"
+	# Kragen
+	cyl(torso, "Collar", 0.1 * s, 0.13 * s, 0.05 * s, Vector3(0, 0.64 * s, 0), toon_detail(Color(o.get("shirt", Color(0.8, 0.2, 0.2))).darkened(0.25)))
 	if fat > 0.0:
 		sphere(torso, "Belly", 0.24 * s * (0.8 + fat), Vector3(0, 0.22 * s, -0.08 * s * (1.0 + fat)), shirt, Vector3(1.1, 0.95, 0.9))
 	if zombie:
 		# zerrissenes Hemd: Hautflecken + Rippen-Riss
 		sphere(torso, "Rip", 0.09 * s, Vector3(-0.1 * s, 0.4 * s, -0.15 * s * (1.0 + fat * 0.6)), skin, Vector3(1.4, 1, 0.5))
 		sphere(torso, "Wound", 0.05 * s, Vector3(0.09 * s, 0.25 * s, -0.16 * s * (1.0 + fat * 0.6)), detail(Color(0.45, 0.05, 0.08), 0.6))
-	var neck := _pivot(torso, "Neck", Vector3(0, 0.66 * s, 0))
+	var neck := _pivot(torso, "Neck", Vector3(0, (0.67 if zombie else 0.71) * s, 0))   # Platz fuer den groesseren Kopf
 	cap(torso, "NeckMesh", 0.06 * s, 0.14 * s, Vector3(0, 0.69 * s, 0), skin)
 	var head := _pivot(neck, "Head", Vector3(0, 0.2 * s, 0))
+	# Comic-Proportion: groesserer Kopf liest sich aus der Top-Down-Kamera viel besser
+	head.scale = Vector3.ONE * (1.12 if zombie else 1.28)
 	var face := sphere(head, "Face", 0.19 * s, Vector3.ZERO, skin, Vector3(0.95, 1.05, 1.0))
 	face.name = "Face"
 	sphere(head, "EarL", 0.05 * s, Vector3(-0.18 * s, 0, 0.01), skin, Vector3(0.5, 1, 0.8))
@@ -3197,14 +3233,23 @@ static func humanoid(o: Dictionary) -> Node3D:
 		var black := detail(OUTLINE, 0.2)
 		var brow_m := toon_detail(o.get("hair", Color(0.2, 0.12, 0.08)))
 		for side: float in [-1.0, 1.0]:
-			var e := sphere(head, "Eye%d" % int(side), 0.042 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.16 * s), white)
-			sphere(e, "Pupil", 0.022 * s, Vector3(0, 0, -0.03 * s), black)
+			var e := sphere(head, "Eye%d" % int(side), 0.046 * s, Vector3(side * 0.075 * s, 0.04 * s, -0.158 * s), white, Vector3(1, 1.15, 1))
+			var pu := sphere(e, "Pupil", 0.026 * s, Vector3(0, -0.004 * s, -0.032 * s), black)
+			sphere(pu, "Glint", 0.009 * s, Vector3(0.008 * s, 0.01 * s, -0.02 * s), white)   # Glanzlicht
+			sphere(head, "Blush%d" % int(side), 0.035 * s, Vector3(side * 0.12 * s, -0.04 * s, -0.135 * s), toon_detail(skin_c.lerp(Color(1.0, 0.45, 0.45), 0.45)), Vector3(1.2, 0.6, 0.5))
 			var brow := box(head, "Brow%d" % int(side), Vector3(0.08, 0.02, 0.02) * s, Vector3(side * 0.075 * s, 0.1 * s, -0.175 * s), brow_m)
 			brow.rotation.z = side * 0.12
 	var mouth := box(head, "Mouth", Vector3(0.09, 0.025, 0.02) * s, Vector3(0, -0.08 * s, -0.178 * s), detail(Color(0.25, 0.05, 0.06), 0.6))
 	mouth.name = "Mouth"
 	if zombie:
 		box(head, "Teeth", Vector3(0.07, 0.015, 0.01) * s, Vector3(0, -0.065 * s, -0.19 * s), detail(Color(0.9, 0.88, 0.7), 0.5))
+		# Naht ueber der Stirn
+		var stitch := detail(Color(0.18, 0.1, 0.12), 0.8)
+		var seam := box(head, "Seam", Vector3(0.012, 0.012, 0.16) * s, Vector3(0.05 * s, 0.15 * s, -0.08 * s), stitch)
+		seam.rotation = Vector3(-0.9, 0.35, 0)
+		for k in 4:
+			var st := box(head, "Stitch%d" % k, Vector3(0.05, 0.01, 0.01) * s, Vector3(0.05 * s + 0.01 * s * k, 0.17 * s - 0.03 * s * k, -0.06 * s - 0.035 * s * k), stitch)
+			st.rotation.y = 0.35
 	# Haare / Kopfbedeckung
 	match int(o.get("hair_style", 0)):
 		0:  # kurz
@@ -3244,6 +3289,7 @@ static func humanoid(o: Dictionary) -> Node3D:
 		# Gesicht/Hemd werden nicht eingefaerbt -> umbenennen, damit sie mitgemerged werden
 		(torso.get_node("Shirt") as Node).name = "Chest"
 		(head.get_node("Face") as Node).name = "Skull"
+	_fine = was_fine
 	return root
 
 ## Doppelflinte (Fund aus dem Doenerladen). Muzzle-Marker an der Muendung.
@@ -3299,6 +3345,7 @@ static func friend(pid: int, color: Color) -> Node3D:
 	al.rotation = Vector3(1.3, -0.55, 0)
 	(al.get_node("Elbow") as Node3D).rotation.x = 0.2
 	root.set_meta("arms_fixed", true)
+	skin_humanoid(root)
 	return root
 
 ## Zombie-Varianten: 0 Schlurfer, 1 Kotz-Zombie (dick), 2 Spuck-Zombie, 3 Grab-Zombie (Erde/Moos)
@@ -3338,6 +3385,7 @@ static func zombie(kind: int = 0, s: float = 1.0) -> Node3D:
 		var head := torso.get_node("Neck/Head") as Node3D
 		var glob := sphere(head, "Glob", 0.07 * s, Vector3(0, -0.09 * s, -0.22 * s), mat(Color(0.6, 0.85, 0.4), 0.1, 0.4))
 		glob.visible = false
+	skin_humanoid(root)
 	return root
 
 ## Grabscher (Kueche, Kriech-Zombie): Imbiss-Koch-Zombie auf dem Bauch, Arme mit Krallen nach vorn,
@@ -3363,6 +3411,7 @@ static func grabscher() -> Node3D:
 			var c := box(arm, "Claw%d" % k, Vector3(0.022, 0.09, 0.022), Vector3((k - 1) * 0.035, -0.67, -0.03), nail)
 			c.rotation.x = -0.35
 	animate_grabscher(root, 0, 0.0, 0.0)
+	skin_humanoid(root)
 	return root
 
 ## state 0 kriechen | 1 eingraben (k 0..1) | 2 unten | 3 auftauchen (k) | 4 festhalten (k); t = Fx-Zeit
@@ -3476,6 +3525,34 @@ static func doener_boss(radius := 3.0) -> Node3D:
 	root.add_child(glow)
 	var ar := torso.get_node("ArmR") as Node3D
 	ar.rotation.x = 0.9
+	# Details: Doenermesser links, grimmige Brauen, Schuerzen-Logo, Goldkettchen
+	var ell := torso.get_node("ArmL/Elbow") as Node3D
+	var knife := Node3D.new()
+	knife.name = "Knife"
+	knife.position = Vector3(0, -0.3 * s, 0)
+	ell.add_child(knife)
+	var blade := mat(Color(0.82, 0.84, 0.88), 0.2)
+	blade.metallic = 0.85
+	# Klinge verlaengert den Unterarm (Arm ist nach vorn gehoben -> Messer zeigt nach vorn)
+	box(knife, "Handle", Vector3(0.05, 0.16, 0.06) * s, Vector3(0, -0.04 * s, 0), toon(Color(0.2, 0.12, 0.08)))
+	box(knife, "Blade", Vector3(0.025, 0.5, 0.1) * s, Vector3(0, -0.36 * s, -0.02 * s), blade)
+	var head := torso.get_node("Neck/Head") as Node3D
+	var brow_m := toon(Color(0.1, 0.08, 0.06))
+	for side: float in [-1.0, 1.0]:
+		var br := box(head, "BossBrow%d" % int(side), Vector3(0.1, 0.025, 0.03) * s, Vector3(side * 0.075 * s, 0.1 * s, -0.17 * s), brow_m)
+		br.rotation.z = -side * 0.45
+	# Logo auf der Bauchwoelbung (Schuerze liegt verdeckt im dicken Bauch)
+	var logo := cyl(torso, "Logo", 0.1 * s, 0.1 * s, 0.02 * s, Vector3(0, 0.3 * s, -0.56 * s), toon(Color(0.85, 0.15, 0.1)))
+	logo.rotation.x = PI / 2 - 0.25
+	var logo_i := cyl(torso, "LogoIn", 0.055 * s, 0.055 * s, 0.022 * s, Vector3(0, 0.302 * s, -0.567 * s), toon(Color(1.0, 0.85, 0.3)))
+	logo_i.rotation.x = PI / 2 - 0.25
+	var gold := mat(Color(1.0, 0.78, 0.25), 0.25, 0.3)
+	gold.metallic = 0.7
+	for k in 7:
+		var a := lerpf(-1.1, 1.1, k / 6.0)
+		sphere(torso, "Chain%d" % k, 0.025 * s, Vector3(sin(a) * 0.16 * s, (0.6 - cos(a) * 0.08) * s, -cos(a) * 0.17 * s - 0.05 * s), gold)
+	# Perf: ein geskinntes Mesh statt ~20 Einzelteile (Boss ist gross und in allen 4 Ansichten sichtbar)
+	skin_humanoid(root)
 	return root
 
 ## Geist: Bettlaken mit Faltenrock, hohlen gluehenden Augen und "O"-Mund (Kind Nose = Mund, waechst beim Laden).
@@ -3827,6 +3904,20 @@ static func _deck_col(col: Dictionary) -> Color:
 		return (col["top"] as Color).lerp(Color(0.26, 0.42, 0.62), 0.85)
 	return (col["top"] as Color).darkened(0.08)
 
+## Deck-Material mit Arena-Muster (shaders/deck.gdshader), pro Theme gecacht
+static var _deck_mats := {}
+static func deck_mat(col: Dictionary, theme: String) -> Material:
+	var style := 1 if theme == "nachtmarkt" else (2 if theme == "eisdiele" else 0)
+	var c := _deck_col(col)
+	var key := "%d|%s" % [style, c.to_html()]
+	if not _deck_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/deck.gdshader")
+		sm.set_shader_parameter("col", c)
+		sm.set_shader_parameter("style", style)
+		_deck_mats[key] = sm
+	return _deck_mats[key]
+
 static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	var root := Node3D.new()
 	root.name = "PlatformLook"
@@ -3854,7 +3945,7 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	# Deck: bottom ~h-0.05, top ~h+0.01 (flush with collision, no overlap with Body)
 	# Deck leicht abgedunkelt (Eis: ohne Emission), damit helle Figuren/Hit-FX darauf abheben
 	var deck_c: Color = _deck_col(col)
-	var top_m: Material = toon(deck_c)
+	var top_m: Material = deck_mat(col, theme) if not _HL else toon(deck_c)
 	box(root, "Top", Vector3(size.x + 0.12, 0.06, size.z + 0.12), Vector3(0, h - 0.02, 0), top_m)
 	# Innen-AO-Band entlang der Deckkante: Kante liest sich als Stufe (Fake-Occlusion, merged)
 	var ao_m: Material = toon(deck_c.darkened(0.3))
@@ -3897,7 +3988,7 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	var ang := -atan2(h, run)
 	var nrm := Vector3(h, run, 0).normalized()
 	# Walk surface slightly above the wedge so the path reads and does not z-fight
-	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, toon(_deck_col(col)))
+	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, deck_mat(col, theme) if not _HL else toon(_deck_col(col)))
 	walk.rotation.z = ang
 	var tm := toon((col["band"] as Color).lightened(0.08))
 	var steps := maxi(3, int(round(hyp / 0.55)))
@@ -4881,3 +4972,210 @@ static func _beam_go(root: Node3D, mats: Array, ring: Node3D) -> void:
 	if is_instance_valid(ring):
 		var tr := root.create_tween().set_loops()
 		tr.tween_property(ring, "scale", Vector3(1.35, 0.12, 1.35), 0.22).from(Vector3(0.8, 0.12, 0.8))
+
+# ---------------------------------------------------------------------------------------------
+# Perf: Humanoide als EIN geskinntes Mesh (statt ~10 Einzelmeshes + Outline je Teil).
+# 4P-Splitscreen: jede Figur wird in jeder Ansicht gezeichnet -> Zombie ~25 -> ~8 Draw-Calls.
+# Pivots (Rig/Hips/LegL/Knee/Torso/Neck/Head/ArmL/Elbow/Gun/...) bleiben als leere Knoten und werden wie bisher
+# animiert; skin_sync.gd kopiert ihre Lage pro Frame auf die Knochen. Teile mit eigener Logik (MERGE_SKIP:
+# Face/Shirt/Mouth/Belly/Glob/..., unsichtbare Meshes, Teilbaeume in SKIN_KEEP) bleiben normale Meshes.
+const SKIN_KEEP := ["Stars"]
+static var _skin_script: Script
+
+static func skin_humanoid(root: Node3D) -> void:
+	if _HL or root == null:
+		return
+	# Knochen: root (Index 0) + alle Pivot-Node3D (keine Meshes/Lichter/Partikel/Marker), ohne SKIN_KEEP-Teilbaeume
+	var bones: Array[Node3D] = [root]
+	var rests: Array[Transform3D] = [Transform3D.IDENTITY]
+	var paths := PackedStringArray([""])
+	var queue: Array = [[root, Transform3D.IDENTITY]]
+	while not queue.is_empty():
+		var it: Array = queue.pop_front()
+		for c in (it[0] as Node).get_children():
+			if not (c is Node3D) or c is MeshInstance3D or c is Light3D or c is GPUParticles3D or c is CPUParticles3D or c is Marker3D or c is Skeleton3D:
+				continue
+			if SKIN_KEEP.has(String(c.name)):
+				continue
+			var xf: Transform3D = (it[1] as Transform3D) * (c as Node3D).transform
+			bones.append(c as Node3D)
+			rests.append(xf)
+			paths.append(String(root.get_path_to(c)))
+			queue.append([c, xf])
+	# Meshes je Knochen einsammeln (direkte Mesh-Kinder samt verschachtelter Mesh-Kinder)
+	var groups := {}
+	var order: Array[String] = []
+	var victims: Array[MeshInstance3D] = []
+	for bi in bones.size():
+		var b := bones[bi]
+		for c in b.get_children():
+			if not (c is MeshInstance3D) or not _static_ok(c, []):
+				continue
+			var items: Array = []
+			_collect_static(c, Transform3D.IDENTITY, [], items)
+			victims.append(c as MeshInstance3D)
+			for itm: Array in items:
+				var mi: MeshInstance3D = itm[0]
+				var base_m := mi.material_override as BaseMaterial3D
+				var np: Material = base_m.next_pass
+				var k := _mat_key(base_m) + "|np%d" % (np.get_instance_id() if np else 0)
+				if not groups.has(k):
+					var mm := base_m.duplicate() as BaseMaterial3D
+					mm.vertex_color_use_as_albedo = true
+					mm.albedo_color = Color.WHITE
+					mm.next_pass = np
+					if base_m.has_meta("no_ol"):
+						mm.set_meta("no_ol", true)
+					groups[k] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(),
+						"b": PackedInt32Array(), "w": PackedFloat32Array(), "m": mm}
+					order.append(k)
+				var g: Dictionary = groups[k]
+				var arr := mi.mesh.surface_get_arrays(0)
+				var xf: Transform3D = rests[bi] * (itm[1] as Transform3D)
+				var nb := xf.basis.inverse().transposed()
+				var col := base_m.albedo_color
+				var start := (g["v"] as PackedVector3Array).size()
+				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				for j in vs.size():
+					g["v"].append(xf * vs[j])
+					g["n"].append((nb * ns[j]).normalized() if j < ns.size() else Vector3.UP)
+					g["c"].append(col)
+					g["b"].append_array(PackedInt32Array([bi, 0, 0, 0]))
+					g["w"].append_array(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+				var ids = arr[Mesh.ARRAY_INDEX]
+				if ids == null or (ids as PackedInt32Array).is_empty():
+					for j in vs.size():
+						g["i"].append(start + j)
+				else:
+					for j: int in (ids as PackedInt32Array):
+						g["i"].append(start + j)
+	if victims.size() < 2:
+		return
+	var am := ArrayMesh.new()
+	for k: String in order:
+		var g: Dictionary = groups[k]
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = g["v"]
+		a[Mesh.ARRAY_NORMAL] = g["n"]
+		a[Mesh.ARRAY_COLOR] = g["c"]
+		a[Mesh.ARRAY_INDEX] = g["i"]
+		a[Mesh.ARRAY_BONES] = g["b"]
+		a[Mesh.ARRAY_WEIGHTS] = g["w"]
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		am.surface_set_material(am.get_surface_count() - 1, g["m"])
+	for v in victims:
+		v.get_parent().remove_child(v)
+		v.free()
+	var skel := Skeleton3D.new()
+	skel.name = "Skel"
+	var skin := Skin.new()
+	for i in bones.size():
+		skel.add_bone("b%d" % i)
+		skel.set_bone_rest(i, rests[i])
+		skel.set_bone_pose(i, rests[i])
+		skin.add_bind(i, rests[i].affine_inverse())
+	if _skin_script == null:
+		_skin_script = load("res://scripts/fx/skin_sync.gd")
+	skel.set_script(_skin_script)
+	root.set_meta("skin_bones", paths)
+	root.add_child(skel)
+	var smi := MeshInstance3D.new()
+	smi.name = "Skinned"
+	smi.mesh = am
+	smi.skin = skin
+	root.add_child(smi)
+	smi.skeleton = smi.get_path_to(skel)
+
+## ---- Poltergeist v2: gedrehtes Laken (Lathe) mit welligem Saum + Aermel in EINEM Mesh, Geister-Shader
+## (Fresnel-Rand, Durchscheinen, Saum-Wabbeln auf der GPU). Kinder fuer animate_ghost: Body, Eye-1/Eye1, Nose.
+static var _ghost_mesh: ArrayMesh = null
+static var _ghost_mats := {}
+static func _ghost_body_mesh() -> ArrayMesh:
+	if _ghost_mesh != null:
+		return _ghost_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	# Profil (Radius, Hoehe) von oben (Kopfkuppel) nach unten (ausgestellter Saum), Body-Raum
+	var prof := [Vector2(0.0, 0.64), Vector2(0.16, 0.61), Vector2(0.29, 0.53), Vector2(0.38, 0.41), Vector2(0.43, 0.26),
+		Vector2(0.45, 0.08), Vector2(0.46, -0.12), Vector2(0.5, -0.36), Vector2(0.56, -0.58), Vector2(0.62, -0.78)]
+	var seg := 28
+	var rings: Array = []
+	for i in prof.size():
+		var ring := []
+		var pr: Vector2 = prof[i]
+		for j in seg + 1:
+			var a := TAU * j / seg
+			var r := pr.x
+			var y := pr.y
+			if i == prof.size() - 1:
+				y += 0.09 * sin(a * 6.0)       # Zipfel-Saum
+				r += 0.04 * cos(a * 6.0)
+			ring.append(Vector3(cos(a) * r, y, sin(a) * r))
+		rings.append(ring)
+	for i in rings.size() - 1:
+		for j in seg:
+			var a: Vector3 = rings[i][j]
+			var b: Vector3 = rings[i][j + 1]
+			var c: Vector3 = rings[i + 1][j]
+			var d: Vector3 = rings[i + 1][j + 1]
+			st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
+			st.add_vertex(b); st.add_vertex(c); st.add_vertex(d)
+	st.generate_normals()
+	st.index()   # indiziert, sonst verwirft append_from mit den (indizierten) Aermeln die Koerper-Dreiecke
+	var body := st.commit()
+	# Aermel als Kapseln dazu (gleiches Material -> 1 Draw)
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st2.append_from(body, 0, Transform3D.IDENTITY)
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.11
+	cm.height = 0.5
+	cm.radial_segments = 12
+	cm.rings = 3
+	for side: float in [-1.0, 1.0]:
+		var xf := Transform3D(Basis.from_euler(Vector3(-1.05, 0, side * 0.65)), Vector3(side * 0.44, 0.02, -0.14))
+		st2.append_from(cm, 0, xf)
+	_ghost_mesh = st2.commit()
+	return _ghost_mesh
+
+## Geister-Laken (Lathe-Mesh + Geister-Shader) als Kind von parent. Material pro Farbe gecacht.
+static func ghost_sheet(parent: Node3D, nm: String, c: Color, pos := Vector3.ZERO, scl := Vector3.ONE, rim := Color(0.45, 0.8, 1.0)) -> MeshInstance3D:
+	var key := c.to_html() + rim.to_html()
+	if not _ghost_mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/ghost.gdshader")
+		sm.set_shader_parameter("base", Color(c, 0.8))
+		sm.set_shader_parameter("rim", c.lerp(rim, 0.6))
+		_ghost_mats[key] = sm
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	if not _HL:
+		mi.mesh = _ghost_body_mesh()
+	mi.material_override = _ghost_mats[key]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	mi.scale = scl
+	parent.add_child(mi)
+	return mi
+
+static func spook2(c: Color = Color(0.92, 0.96, 1.0)) -> Node3D:
+	var root := Node3D.new()
+	root.name = "GhostModel"
+	_shadow(root, 0.5)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = 0.9
+	root.add_child(body)
+	ghost_sheet(body, "Sheet", c)
+	# hohle Augen mit Glimmen + "O"-Mund (Nose: waechst beim Aufladen)
+	var hole := detail(Color(0.06, 0.03, 0.12), 0.9)
+	var glow := detail(Color(0.45, 1.0, 0.95), 0.2, 3.0)
+	for side: float in [-1.0, 1.0]:
+		var e := sphere(body, "Eye%d" % int(side), 0.085, Vector3(side * 0.15, 0.3, -0.36), hole, Vector3(1, 1.35, 0.5))
+		sphere(e, "EyeBulbG", 0.035, Vector3(0, 0.01, -0.04), glow)
+	sphere(body, "Nose", 0.075, Vector3(0, 0.08, -0.42), hole, Vector3(1, 1.35, 0.5))
+	merge_tree(root)
+	return root

@@ -5,7 +5,8 @@ extends Control
 ## Kameras folgen den Nodes in Gruppe "players" (pid-Property, Node3D).
 ## 1 Spieler = Vollbild, 2 = links/rechts, 3-4 = 2x2.
 
-@export var cam_offset := Vector3(0, 14, 9)   # schräg von oben
+const BASE_OFFSET := Vector3(0, 14, 9)   # schräg von oben, Zoom WEIT
+@export var cam_offset := BASE_OFFSET * Gfx.cam_scale()   # Kamera-Zoom aus dem Pausemenue
 @export var cam_fov := 55.0
 @export var follow_speed := 6.0
 var world_root: Node3D
@@ -27,6 +28,7 @@ func _process(delta: float) -> void:
 	var seen := {}
 	var g := get_tree().get_first_node_in_group("game")
 	var focus_ok: bool = g != null and g.has_method("cam_focus")
+	cam_offset = BASE_OFFSET * Gfx.cam_scale()   # Zoom live aenderbar (Pausemenue)
 	for p in players:
 		if not (p is Node3D):
 			continue
@@ -48,11 +50,10 @@ func _process(delta: float) -> void:
 			_layout()
 
 func _add_view(pid: int) -> void:
-	var c := SubViewportContainer.new()
-	c.stretch = true
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vp := SubViewport.new()
-	vp.handle_input_locally = false
+	# HiResView statt SubViewportContainer(stretch): rendert in nativer Fensteraufloesung (vorher immer
+	# 1280x720 hochskaliert -> verpixelt) mit MSAA/Render-Skalierung nach Gfx-Stufe.
+	var c := HiResView.new()
+	var vp := c.viewport
 	vp.audio_listener_enable_3d = (views.is_empty())
 	if world_root:
 		vp.world_3d = world_root.get_world_3d()
@@ -60,7 +61,6 @@ func _add_view(pid: int) -> void:
 	cam.fov = cam_fov
 	cam.current = true
 	vp.add_child(cam)
-	c.add_child(vp)
 	add_child(c)
 	move_child(c, 0)
 	views[pid] = {"container": c, "viewport": vp, "camera": cam}
@@ -77,9 +77,11 @@ func _layout() -> void:
 			r = Rect2(Vector2(sz.x / 2 * i, 0), Vector2(sz.x / 2, sz.y))
 		elif n >= 3:
 			r = Rect2(Vector2(sz.x / 2 * (i % 2), sz.y / 2 * (i / 2)), sz / 2)
-		var c: SubViewportContainer = views[pids[i]].container
+		var c: HiResView = views[pids[i]].container
+		c.views = n
 		c.position = r.position
 		c.size = r.size
+		c.refresh()
 	if _overlay:
 		move_child(_overlay, -1)
 		_overlay.queue_redraw()

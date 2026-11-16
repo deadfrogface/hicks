@@ -32,16 +32,14 @@ func _add_3d() -> void:
 	var fx := UiUtil.autoload("Fx")
 	if fx == null or not fx.has_method("build_title_scene"):
 		return
-	var c := SubViewportContainer.new()
-	c.stretch = true
+	# HiResView: 3D in nativer Aufloesung + MSAA (statt 1280x720 hochskaliert)
+	var c := HiResView.new()
 	c.show_behind_parent = true
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var vp := SubViewport.new()
+	var vp := c.viewport
 	vp.own_world_3d = true
 	vp.transparent_bg = false
 	vp.add_child(fx.build_title_scene())
-	c.add_child(vp)
 	add_child(c)
 	has_3d = true
 

@@ -82,6 +82,8 @@ func _make_bar() -> void:
 	bar.pixel_size = 0.01
 	bar.modulate = Color(1, 0.4, 0.5)
 	bar.outline_size = 12
+	# Die HUD-Bossleiste zeigt Name + HP bereits; die alte 3D-Textleiste ragte gross durchs Bild -> aus.
+	bar.visible = false
 	add_child(bar)
 
 func think(delta: float) -> Vector3:

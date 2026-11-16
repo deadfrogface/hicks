@@ -22,7 +22,7 @@ static var _live := 0
 static var _flash_live := 0
 
 static func lite() -> bool:
-	return views >= 3
+	return views >= 3 or Gfx.force_lite()
 
 static func max_live() -> int:
 	return MAX_LIVE_LITE if lite() else MAX_LIVE

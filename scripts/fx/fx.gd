@@ -97,7 +97,8 @@ func _light_budget() -> void:
 		if is_instance_valid(l) and l is OmniLight3D:
 			live.append(l)
 	_blights = live
-	if not _lite:
+	var cap := Gfx.omni_budget(FxBurst3D.views, _lite)
+	if cap < 0:
 		for l in _blights:
 			if (l as Node).has_meta("fx_boff"):
 				(l as Node).remove_meta("fx_boff")
@@ -116,7 +117,7 @@ func _light_budget() -> void:
 	rows.sort_custom(_cmp_first)
 	for i in rows.size():
 		var li2 := rows[i][1] as OmniLight3D
-		if i < LITE_OMNI_MAX:
+		if i < cap:
 			if li2.has_meta("fx_boff"):
 				li2.remove_meta("fx_boff")
 				li2.visible = true
@@ -919,10 +920,19 @@ func _cached(key: String, make: StringName) -> Node3D:
 
 ## Materialien (und ArrayMesh-Surfaces) eines geklonten Modells instanzeigen machen
 ## Templates vorab bauen (Spielstart), damit der erste Spawn jedes Typs nicht ruckelt
+## Zusaetzlich alle uebrigen Gegner-/Boss-Modelle einmal bauen: das erste Erzeugen eines Materialtyps kompiliert
+## dessen Shader (gemessen bis ~100 ms beim ersten Minz-Geist) -> passiert jetzt beim Laden statt mitten im Kampf.
+const PREWARM_CACHED := ["build_bear", "build_ghost", "build_llama", "build_mole", "build_hedgehog", "build_frog", "build_grabscher",
+	"build_mint_ghost", "build_zapfen_moewe", "build_knoedel", "build_popcorn_tuete"]
+const PREWARM_SHADERS := ["build_diaphragm", "build_wasabi_whale", "build_eiskoenig", "build_suppenkasper", "build_grillmeister",
+	"build_pretzel", "build_laternen_geist", "build_zausel", "build_rutsch_kugel", "build_kugel_kumpel", "build_scoop_buddy",
+	"build_softeis_kanone", "build_softeis_blob", "build_irrlicht", "build_popcorn_korn", "build_eiszapfen", "build_spit_glob",
+	"build_soup_blob", "build_doener", "build_chili", "build_water", "build_gurke"]
 func prewarm() -> void:
-	for b in ["build_bear", "build_ghost", "build_llama", "build_mole", "build_hedgehog", "build_frog", "build_grabscher"]:
-		var m: Node = call(b)
-		if m: m.free()
+	for b in PREWARM_CACHED + PREWARM_SHADERS:
+		if not has_method(b): continue
+		var m = call(b)
+		if m is Node: (m as Node).free()
 
 func _exit_tree() -> void:
 	for t in _tpl.values():
@@ -947,9 +957,17 @@ static func _unique_mats(root: Node3D) -> void:
 func build_bear() -> Node3D: return _cached("bear", &"_mk_bear")   # Kotz-Zombie
 func _mk_bear() -> Node3D: return FxModels.outline(FxModels.zombie(1), FxModels.OL_CHAR)
 func build_ghost() -> Node3D: return _cached("ghost", &"_mk_ghost")   # Poltergeist (transparent, ohne Outline)
-func _mk_ghost() -> Node3D: return FxModels.spook()
+func _mk_ghost() -> Node3D: return FxModels.spook2()   # v2: Lathe-Laken + Geister-Shader
 func build_diaphragm(radius: float = 3.0) -> Node3D: return FxModels.outline(FxModels.doener_boss(radius), FxModels.OL_BOSS)   # Boss: Der untote Doenermann
-func build_cough_cloud(radius: float = 0.6) -> Node3D: return FxModels.cough_cloud(radius)
+## Perf: 7 Puffs -> 1 Mesh (bewegen sich nur gemeinsam), Vorlage pro Radius geklont (3 Wolken je Kotzer)
+func build_cough_cloud(radius: float = 0.6) -> Node3D:
+	var key := "cough_%.2f" % radius
+	var t = _tpl.get(key)
+	if t == null or not is_instance_valid(t):
+		t = FxModels.cough_cloud(radius)
+		FxModels.merge_static(t)
+		_tpl[key] = t
+	return (t as Node3D).duplicate() as Node3D
 func build_chili() -> Node3D: return FxModels.outline(FxModels.chili(), OL_DROP)
 func build_gurke() -> Node3D: return _drop_fx(FxModels.outline(FxModels.gurke(), OL_DROP_S), Color(0.45, 1.0, 0.25), 0.8)
 func build_pretzel() -> Node3D: return FxModels.outline(FxModels.pretzel(), FxModels.OL_CHAR)
@@ -1015,7 +1033,8 @@ func blink(from: Vector3, to: Vector3, col: Color = Color(1, 0.7, 0.25)) -> void
 	tw.tween_property(mi, "scale", Vector3(0.1, 0.1, ln), 0.25)
 	tw.chain().tween_callback(mi.queue_free)
 
-func build_popcorn_tuete() -> Node3D: return FxModels.outline(FxModels.popcorn_tuete(), FxModels.OL_CHAR)
+func build_popcorn_tuete() -> Node3D: return _cached("popcorn_tuete", &"_mk_popcorn_tuete")
+func _mk_popcorn_tuete() -> Node3D: return FxModels.outline(FxModels.popcorn_tuete(), FxModels.OL_CHAR)
 func animate_popcorn_tuete(model: Node3D, state: int = 0, fill: float = 1.0) -> void:
 	FxModels.animate_popcorn_tuete(model, state, fill, _time)
 func build_popcorn_korn() -> Node3D: return _self_anim(FxModels.outline(FxModels.popcorn_korn(), FxModels.OL_PICK), 9.0)
@@ -1033,7 +1052,8 @@ func animate_rutsch_kugel(model: Node3D, state: int = 0, spin: float = 0.0) -> v
 	_ice_trail((lp as Vector3) + d * 0.5, d)
 
 ## Zapfen-Moewe (Eisdiele): animate state 0 fliegen | 1 tell, flap 0..1; Eiszapfen (Spitze unten); Einschlag mit Frost-Ring r
-func build_zapfen_moewe() -> Node3D: return FxModels.outline(FxModels.zapfen_moewe(), FxModels.OL_CHAR, FxModels.INK_ICE)
+func build_zapfen_moewe() -> Node3D: return _cached("zapfen_moewe", &"_mk_zapfen_moewe")
+func _mk_zapfen_moewe() -> Node3D: return FxModels.outline(FxModels.zapfen_moewe(), FxModels.OL_CHAR, FxModels.INK_ICE)
 func animate_zapfen_moewe(model: Node3D, state: int = 0, flap: float = 0.5) -> void:
 	FxModels.animate_zapfen_moewe(model, state, flap, _time)
 func build_eiszapfen() -> Node3D: return FxModels.outline(FxModels.eiszapfen(), FxModels.OL_PICK, FxModels.INK_ICE)
@@ -1416,8 +1436,8 @@ func build_boss_target(r: float = 1.8) -> Node3D:
 func animate_boss_target(m, k: float = 0.0) -> void:
 	if is_instance_valid(m) and m is Node3D:
 		FxModels.animate_boss_target(m, k, _time)
-func build_knoedel() -> Node3D:
-	return FxModels.outline(FxModels.knoedel(), 0.035)
+func build_knoedel() -> Node3D: return _cached("knoedel", &"_mk_knoedel")
+func _mk_knoedel() -> Node3D: return FxModels.outline(FxModels.knoedel(), 0.035)
 func animate_knoedel(m, st: int = 0, k: float = 0.0) -> void:
 	if is_instance_valid(m) and m is Node3D:
 		FxModels.animate_knoedel(m, st, k, _time)
@@ -2169,10 +2189,14 @@ func _hook_high_picks() -> void:
 			vis.set_meta("fx_pillar_h", 1.35)
 			vis.set_meta("fx_high_done", true)
 func build_doener() -> Node3D: return _drop_fx(FxModels.outline(FxModels.doener(), OL_DROP_S), Color(1.0, 0.7, 0.28), 0.9)
+## Normale Kugeln: leerer Platzhalter, gezeichnet gesammelt per MultiMesh (FxBulletBatch); MEGA: volles Modell.
 func build_bullet(pid: int) -> Node3D:
-	var m := FxModels.bullet(player_color(pid))
-	m.set_script(_bullet_mega_script)
+	var m := Node3D.new()
+	m.name = "BulletModel"
+	m.set_script(_bullet_proxy_script)
+	m.set("color", player_color(pid))
 	return m
+var _bullet_proxy_script: Script = load("res://scripts/fx/bullet_proxy.gd")
 var _bullet_mega_script: Script = load("res://scripts/fx/bullet_mega.gd")
 ## Arena inkl. Licht + WorldEnvironment, size in Metern (x, z), zentriert um den Ursprung
 func build_arena(size: Vector2 = Vector2(32, 18)) -> Node3D:
@@ -2281,7 +2305,8 @@ func make_water() -> Node3D:
 	m.set_script(load("res://scripts/fx/pickup_spin.gd"))
 	return m
 func make_bullet(pid: int) -> Node3D:
-	var m := build_bullet(pid)
+	var m := FxModels.bullet(player_color(pid))
+	m.set_script(_bullet_mega_script)
 	var b := m.get_node("Ball") as Node3D
 	b.position.y = 0.0  # Core setzt die Hoehe selbst
 	return m
@@ -2453,7 +2478,8 @@ func animate_wasabi_whale(model: Node3D, mouth: float = 0.0, boss_phase: int = 1
 		if ph != 2:
 			suck = minf(mouth, 0.09)
 	FxModels.animate_wasabi_whale(model, suck, steam, _time, boss_phase)
-func build_mint_ghost() -> Node3D:
+func build_mint_ghost() -> Node3D: return _cached("mint_ghost", &"_mk_mint_ghost")
+func _mk_mint_ghost() -> Node3D:
 	var m := FxModels.outline(FxModels.mint_ghost(), FxModels.OL_CHAR)
 	m.set_script(load("res://scripts/fx/mint_anim.gd"))
 	return m
