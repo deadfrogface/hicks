@@ -18,7 +18,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var h := 0.0
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in Fx.grp("players"):
 		var v = p.get("heat")
 		if v != null:
 			var hv := float(v)

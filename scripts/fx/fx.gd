@@ -166,7 +166,7 @@ var _menu_text := ""
 
 func _boss_arena(dt: float) -> void:
 	var boss: Node3D = null
-	for b in get_tree().get_nodes_in_group("bosses"):
+	for b in grp("bosses"):
 		if b is Node3D and is_instance_valid(b) and b.is_inside_tree():
 			boss = b
 			break
@@ -277,7 +277,7 @@ var _cam3d_off := {}
 
 func _apply_shake(off: Vector2) -> void:
 	# 3D / Split-Screen: alle Camera3D in Gruppe "cameras" (oder automatisch gefunden)
-	var cams := get_tree().get_nodes_in_group("cameras")
+	var cams := grp("cameras")
 	if cams.is_empty() and (off != Vector2.ZERO or not _cam3d_off.is_empty()):
 		cams = get_tree().root.find_children("*", "Camera3D", true, false)
 	if not cams.is_empty():
@@ -1163,17 +1163,30 @@ func animate_knoedel(m, st: int = 0, k: float = 0.0) -> void:
 		FxModels.animate_knoedel(m, st, k, _time)
 
 ## Oberflaechenhoehe unter xz (Plattform/Rampe/Treppe/Bruecke), sonst 0 (Boden).
+static var _gm_cache = null  # untyped: may be freed
+
+## Hot path (Blob-Schatten pro Spieler/Frame): nur game.ground_height (enthaelt Art-Treppen/Bruecken via
+## _ensure_plat_reg). Gruppen-Loop nur als Fallback ohne game/Methode.
 static func height_at(xz: Vector2) -> float:
 	var loop = Engine.get_main_loop()
 	if not (loop is SceneTree):
 		return 0.0
 	var tree := loop as SceneTree
-	var gm = tree.get_first_node_in_group("game")
+	if not is_instance_valid(_gm_cache) or not (_gm_cache as Node).is_inside_tree():
+		_gm_cache = tree.get_first_node_in_group("game")
+	var gm = _gm_cache
 	if is_instance_valid(gm) and gm.has_method("ground_height"):
-		# Core kennt eigene Inseln; Art-Treppen/Bruecken liegen in Gruppe "platforms" + meta.
-		var h := float(gm.ground_height(xz))
-		return maxf(h, _height_from_group(tree, xz))
+		return float(gm.ground_height(xz))
 	return _height_from_group(tree, xz)
+
+## Gruppen-Abfrage ueber Inputs._group (pro Frame gecacht), sonst direkt. Ergebnis nicht veraendern.
+var _inputs_node: Node = null
+func grp(g: String) -> Array:
+	if _inputs_node == null or not is_instance_valid(_inputs_node):
+		_inputs_node = get_node_or_null("/root/Inputs")
+	if _inputs_node != null and _inputs_node.has_method("_group"):
+		return _inputs_node.call("_group", g)
+	return get_tree().get_nodes_in_group(g)
 
 static func _height_from_group(tree: SceneTree, xz: Vector2) -> float:
 	var best := 0.0
@@ -1301,7 +1314,7 @@ var _fall_last: Array = []
 
 func _fall_cache_tick() -> void:
 	var live: Array = []
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in grp("players"):
 		if not is_instance_valid(p) or not (p is Node3D):
 			continue
 		live.append(p)
@@ -2200,9 +2213,9 @@ func _physics_process(delta: float) -> void:
 	if _hook_t > 0.0:
 		return
 	_hook_t = 0.25
-	_players = get_tree().get_nodes_in_group("players")
+	_players = grp("players").duplicate()
 	_mints.clear()
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in grp("enemies"):
 		if e is Node3D and "AURA_R" in e:
 			_mints.append(e)
 	for p in _players:
@@ -2247,10 +2260,10 @@ func _physics_process(delta: float) -> void:
 		gm.connect("boss_phase_changed", _on_game_boss_phase)
 	if gm and gm.has_signal("jump_pad_used") and not gm.is_connected("jump_pad_used", _on_jump_pad_used):
 		gm.connect("jump_pad_used", _on_jump_pad_used)
-	for b in get_tree().get_nodes_in_group("bosses"):
+	for b in grp("bosses"):
 		if b is Node3D and b.has_signal("phase_changed") and not b.is_connected("phase_changed", _on_boss_phase):
 			b.connect("phase_changed", _on_boss_phase.bind(b))
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e in grp("enemies"):
 		if e is Node3D and e.has_signal("died") and not e.is_connected("died", _on_enemy_died):
 			e.connect("died", _on_enemy_died)
 		if e is Node3D and (e.has_meta("elite") or e.is_in_group("elites")) and not e.has_meta("fx_elite"):

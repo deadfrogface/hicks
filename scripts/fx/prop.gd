@@ -31,7 +31,7 @@ func _physics_process(dt: float) -> void:
 		_model.rotation = Vector3(w, 0, w * 0.6)
 	if _frame % 3 != 0:
 		return
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in Fx.grp("players"):
 		if p is Node3D and _d2((p as Node3D).global_position) < R * R:
 			_wob = maxf(_wob, 0.5)
 	var g := get_tree().get_first_node_in_group("game")
