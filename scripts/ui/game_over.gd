@@ -207,7 +207,7 @@ func _draw() -> void:
 	if wave > 0:
 		var wa := _ease((t - 0.3) * 3.0)
 		var wt := "WELLE %d" % wave
-		var wfs := int(52 * k * (1.0 + 0.25 * (1.0 - wa)))
+		var wfs := UiUtil.snap_fs(52 * k * (1.0 + 0.25 * (1.0 - wa)))
 		var ww := font.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs).x
 		var wy := sz.y * 0.29
 		ww = UiUtil.text_w(wt, wfs, UiUtil.bold())
@@ -227,7 +227,7 @@ func _draw() -> void:
 		if record:
 			var pop := 1.0 + 0.6 * (1.0 - _ease(da * 4.0)) + 0.06 * sin(t * 9.0)
 			var rt := "NEUER REKORD!"
-			var rfs := int(40 * k * pop)
+			var rfs := UiUtil.snap_fs(40 * k * pop)
 			var rw := font.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
 			for j in 10:   # Funken
 				var ang := t * 1.6 + TAU * j / 10.0

@@ -75,7 +75,24 @@ func _process(delta: float) -> void:
 		hic_flash[k] = max(0.0, hic_flash[k] - delta * 3.0)
 	_perk_input(delta)
 	_hook_signals()
-	queue_redraw()
+	# Perf: das HUD-Zeichnen kostet ~2 ms (viele Outline-Texte/Panels pro Spieler). Ruhige Frames nur mit
+	# halber Rate neu zeichnen; bei laufenden Blitzen/Pops/Bannern jeden Frame.
+	_rd_odd = not _rd_odd
+	if _rd_odd or _animating():
+		queue_redraw()
+
+var _rd_odd := false
+func _animating() -> bool:
+	if wave_flash > 0.0 or phase_flash > 0.0 or stomp_flash > 0.0 or combo_pop > 0.0 or chain_t > 0.0 or arena_t > 0.0:
+		return true
+	for v in hic_flash.values():
+		if float(v) > 0.0: return true
+	return perk_pending_any()
+
+## Perk-Karten offen? Dann volle Rate (Eingabe-Feedback). Ohne Perk-Auswahl -> false.
+func perk_pending_any() -> bool:
+	var g := UiUtil.game()
+	return g != null and g.get("perk_pending") is Dictionary and not (g.get("perk_pending") as Dictionary).is_empty()
 
 func _hook_signals() -> void:
 	for p in get_tree().get_nodes_in_group("players"):
@@ -341,7 +358,7 @@ func _draw_wave(sz: Vector2) -> void:
 	var k := minf(wave_flash, 1.0)
 	var pop := 1.0 + 0.35 * UiUtil.ease_out(k) * k
 	var txt := "%d" % wave
-	var fs := int(38 * pop)
+	var fs := UiUtil.snap_fs(38 * pop)
 	var bf := UiUtil.bold()
 	var w := maxf(UiUtil.text_w(txt, fs, bf), 34.0 * pop)
 	var r := Rect2(Vector2(sz.x / 2 - w / 2 - 22 * pop, 8), Vector2(w + 44 * pop, 58 * pop))
@@ -396,7 +413,7 @@ func _draw_chain(sz: Vector2, font: Font) -> void:
 		return
 	var age := 1.6 - chain_t
 	var a := clampf(chain_t / 0.4, 0.0, 1.0)
-	var fs := int((44 + 10 * (chain_n - 2)) * (1.0 + 0.5 * maxf(0.0, 0.25 - age) * 4.0))
+	var fs := UiUtil.snap_fs((44 + 10 * (chain_n - 2)) * (1.0 + 0.5 * maxf(0.0, 0.25 - age) * 4.0))
 	var txt := "KETTE x%d!" % chain_n
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var pos := Vector2(sz.x / 2 - w / 2, maxf(sz.y * 0.26, 232.0))   # unter COMBO (y 156 + Balken)
@@ -429,7 +446,7 @@ func _draw_arena(sz: Vector2, font: Font) -> void:
 	UiUtil.text(self, Vector2(sz.x / 2, y + 26), "WELLE %d" % wave, 20, Color(UiUtil.GOLD, 0.9 * a), 1, 4)
 
 func _badge(pos: Vector2, font: Font, txt: String, col: Color, sc: float) -> void:
-	var fs := int(18 * sc)
+	var fs := UiUtil.snap_fs(18 * sc)
 	var w := UiUtil.text_w(txt, fs, UiUtil.bold())
 	UiUtil.pill(self, Rect2(pos, Vector2(w + 24, 28)), UiUtil.PANEL, Color(col, 0.85))
 	draw_circle(pos + Vector2(12, 14), 4, col)
@@ -479,7 +496,7 @@ func _draw_boss(sz: Vector2, font: Font) -> void:
 	if phase_flash > 0.0 and phase_n >= 2:
 		var ptxt := "PHASE %d!" % phase_n
 		var k := minf(phase_flash, 1.0)
-		var pfs := int(30 + 26 * minf((phase_flash - 1.2) * 2.0, 1.0)) if phase_flash > 1.2 else 30
+		var pfs := UiUtil.snap_fs(float(30 + 26 * minf((phase_flash - 1.2) * 2.0, 1.0)) if phase_flash > 1.2 else 30)
 		var sh := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 4.0 * maxf(0.0, phase_flash - 1.4)
 		var pw := font.get_string_size(ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs).x
 		var pp := Vector2(sz.x / 2 - pw / 2, pos.y + 52 + pfs) + sh
@@ -623,7 +640,7 @@ func _draw_theme(sz: Vector2, font: Font) -> void:
 	var txt := "ZOMBIE-HORDE!" if zom else "GEISTERSTUNDE!"
 	var col := Color(0.55, 0.9, 0.35) if zom else Color(0.75, 0.88, 1.0)
 	var k := minf(wave_flash, 1.0)
-	var fs := int(18 + 22 * k)
+	var fs := UiUtil.snap_fs(18 + 22 * k)
 	var wob := sin(t * (14.0 if zom else 5.0)) * (3.0 if zom else 6.0) * k
 	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var y := 84.0 + fs
@@ -642,7 +659,7 @@ func _draw_stomp(sz: Vector2, font: Font) -> void:
 	var shock := maxf(0.0, 1.0 - age * 4.0)
 	var sh := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 7.0 * shock
 	var txt := "STAMPFER!"
-	var fs := int(58 * pop)
+	var fs := UiUtil.snap_fs(58 * pop)
 	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var y := sz.y * 0.38 + sh.y
 	var x := sz.x * 0.5 + sh.x
