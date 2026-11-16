@@ -2351,6 +2351,24 @@ func build_intro_dressing() -> Node3D:
 	n.set_script(load("res://scripts/fx/intro_dressing.gd"))
 	return n
 ## 3D-Titelszene (eigene Kamera/Licht/Env) fuer eine SubViewport im Titel
+# ---------------- UI-Looks (opt-in fuer Build) ----------------
+const _UiFx := preload("res://scripts/fx/ui_fx.gd")
+## Farben (ink/cream/orange/chili/gold/water/herb/panel/panel_hi + Arena a/b/accent/tile_a/tile_b)
+func ui_palette(theme_name: String = "kueche") -> Dictionary: return _UiFx.palette(theme_name)
+## Gemeinsames Theme (StyleBoxFlat Panel/Button/LineEdit/ProgressBar, Label-Kontur, Fallback-Font fett)
+func ui_theme() -> Theme: return _UiFx.theme()
+func ui_font() -> Font: return _UiFx.font()
+## Shader-Hintergrund als ColorRect (full rect)
+func build_menu_bg(theme_name: String = "kueche") -> ColorRect: return _UiFx.menu_bg(theme_name)
+## Hintergrund hinter parent an/aus (idempotent, z.B. pro Frame in _draw/_process)
+func menu_bg_set(parent: Control, on: bool, theme_name: String = "kueche") -> void: _UiFx.menu_bg_set(parent, on, theme_name)
+## Ergebnis-/Pause-Grading hinter parent: mode "gameover" | "versus" (winner_pid -> Rand + Konfetti) | "pause" | "" (weg)
+func ui_overlay(parent: Control, mode: String, winner_pid: int = -1) -> Control:
+	return _UiFx.overlay(parent, mode, player_color(winner_pid) if winner_pid >= 0 else Color(0, 0, 0, 0))
+## Logo "HICKS!" (Toon-Kontur, Extrusion, Glanz) aus _draw()
+func draw_logo(ci: CanvasItem, center: Vector2, size: float = 150.0, t: float = 0.0, hic: float = 0.0, text: String = "HICKS!") -> void:
+	_UiFx.draw_logo(ci, center, size, t, hic, text)
+
 func build_title_scene() -> Node3D:
 	var n := Node3D.new()
 	n.name = "TitleScene"

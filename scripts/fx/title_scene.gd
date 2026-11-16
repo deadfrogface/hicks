@@ -13,6 +13,8 @@ var _last_beat := -1
 var _beat_n := 0
 var _bar_kick := 0.0
 var _sx: Node
+var _cam: Camera3D
+var _bg_mat: ShaderMaterial
 ## Attract-Parade: alle ~7 s laeuft ein Gegner hinter der Buehne durch und wird weggehickst.
 const PARADE := [["build_pretzel", "animate_pretzel"], ["build_popcorn_tuete", "animate_popcorn_tuete"], ["build_rutsch_kugel", "animate_rutsch_kugel"], ["build_laternen_geist", "animate_laternen_geist"], ["build_zausel", "animate_zausel"]]
 var _pz = null   # untypisiert: kann freigegeben sein (is_instance_valid)
@@ -28,6 +30,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.look_at_from_position(Vector3(0, 3.2, 8.5), Vector3(0, 0.9, 0))
 	cam.current = true
+	_cam = cam
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -47,10 +50,20 @@ func _ready() -> void:
 	var stage := FxModels.toon(Color(0.8, 0.4, 0.18))
 	FxModels.cyl(self, "Stage", 4.6, 4.8, 0.3, Vector3(0, -0.15, 0), stage)
 	FxModels.cyl(self, "StageRim", 4.95, 4.95, 0.3, Vector3(0, -0.22, 0), FxModels.toon(Color(0.25, 0.12, 0.3)))
-	var wall_a := FxModels.toon(Color(0.92, 0.92, 0.86))
-	var wall_b := FxModels.toon(Color(0.3, 0.62, 0.6))
-	for i in 9:
-		FxModels.box(self, "Tile%d" % i, Vector3(1.9, 1.9, 0.2), Vector3(-8.0 + i * 2.0, 2.0 + (i % 2) * 2.0 - 1.0, -4.0), wall_a if i % 2 == 0 else wall_b)
+	# Rueckwand: Shader-Sonnenstrahlen + Kacheln (Arena-Palette Kueche), statt Einzel-Kacheln
+	var back := MeshInstance3D.new()
+	back.name = "Backdrop"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(26.0, 10.8)
+	if not FxModels._HL:
+		back.mesh = qm
+	_bg_mat = ShaderMaterial.new()
+	_bg_mat.shader = load("res://shaders/title_bg.gdshader")
+	_bg_mat.set_shader_parameter("aspect", qm.size.x / qm.size.y)
+	back.material_override = _bg_mat
+	back.position = Vector3(0, 3.6, -4.3)
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(back)
 	FxModels.box(self, "Ledge", Vector3(18, 1.0, 1.1), Vector3(0, 0.5, -3.0), FxModels.toon(Color(0.35, 0.16, 0.42)))
 	FxModels.box(self, "LedgeTrim", Vector3(18, 0.12, 0.12), Vector3(0, 1.0, -2.45), FxModels.toon(Color(1.0, 0.8, 0.2)))
 	for i in 4:
@@ -124,6 +137,13 @@ func _process(d: float) -> void:
 		for k in _spots.size():
 			_spots[k].light_color = cols[(b + k) % cols.size()]
 	_parade(d)
+	# Kamera-Drift + Beat-Zoom, Rueckwand pulst mit
+	if is_instance_valid(_cam):
+		var cp := Vector3(sin(_t * 0.21) * 0.7, 3.2 + sin(_t * 0.33) * 0.18, 8.5 + sin(_t * 0.17) * 0.3)
+		_cam.look_at_from_position(cp, Vector3(sin(_t * 0.21) * 0.25, 0.95, 0))
+		_cam.fov = 40.0 - kick * 0.6 - _bar_kick * 0.8
+	if _bg_mat != null:
+		_bg_mat.set_shader_parameter("kick", maxf(kick * 0.6, _bar_kick))
 	for k in _spots.size():
 		var sp := _spots[k]
 		sp.light_energy = 0.4 + kick * 1.4 + _bar_kick * 1.2
