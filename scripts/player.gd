@@ -26,7 +26,7 @@ signal landed(player: Node, fall_speed: float)
 ## Stampfer: Landung nach >= STOMP_MIN_H m Fallhoehe (Gipfel - Landepunkt, Polster zaehlen mit) -> AoE auf Gegner.
 ## Sfx haengt sich selbst an stomped (kein direkter Sfx.stomp-Aufruf, sonst doppelt).
 signal stomped(player: Node, fall_speed: float)
-const STOMP_MIN_H := 1.2
+const STOMP_MIN_H := 2.6   # nur von Plattform/Pad, nicht flacher Sprung (2.43)
 const STOMP_R := 1.6
 const STOMP_DY := 1.2
 const STOMP_DMG := 8.0
