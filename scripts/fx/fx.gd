@@ -36,7 +36,7 @@ const LITE_OMNI_MAX := 4
 const LITE_PART_SCALE := 0.6
 const LOD_RANGE := 24.0
 const LOD_MARGIN := 3.0
-const BUDGET_LIGHTS := ["PickLight", "PadLight", "T2Light", "RageLight", "SizzleLight", "FxLamp", "ThemePulse", "Glow"]
+const BUDGET_LIGHTS := ["PickLight", "PadLight", "T2Light", "RageLight", "SizzleLight", "FxLamp", "ThemePulse", "Glow", "BeamLight"]
 var _lite := false
 var _lod_n := -1
 var _blights: Array = []  # untyped: may hold freed lights
@@ -1146,6 +1146,10 @@ func _pad_boost_updraft(pos: Vector3) -> void:
 	var tw := p.create_tween()
 	tw.tween_interval(0.9)
 	tw.tween_callback(p.queue_free)
+## Boss-Slam auf andere Ebene: Lichtsaeule (Ursprung Boden, Hoehe h). Ab 3 Views ohne OmniLight. Genutzt von diaphragm_boss._add_beam.
+static func build_boss_beam(h: float) -> Node3D:
+	return FxModels.boss_beam(h, FxBurst3D.lite())
+
 func build_boss_target(r: float = 1.8) -> Node3D:
 	return FxModels.boss_target(r)
 func animate_boss_target(m, k: float = 0.0) -> void:

@@ -4454,3 +4454,86 @@ static func animate_tier2_mark(model: Node3D, t: float) -> void:
 	var lamp = model.get_node_or_null("T2Light")
 	if is_instance_valid(lamp) and lamp is OmniLight3D:
 		(lamp as OmniLight3D).light_energy = 1.0 + 0.55 * pulse
+
+## Boss-Slam auf andere Ebene: rote Lichtsaeule (Ursprung = Boden, waechst nach +Y). Additiv + unshaded, billig;
+## OmniLight nur ohne Splitscreen-Lite (1-2 Views). Flackern per Tween auf den Materialien (Root-Scale gehoert dem Aufrufer).
+static func boss_beam(h: float, lite: bool = false) -> Node3D:
+	var root := Node3D.new()
+	root.name = "BossBeam"
+	var mats: Array = []
+	var specs := [
+		[0.12, 0.32, Color(1.0, 0.85, 0.6, 0.9)],   # heisser Kern
+		[0.35, 0.75, Color(1.0, 0.22, 0.12, 0.45)], # roter Mantel
+	]
+	for i in specs.size():
+		var sp: Array = specs[i]
+		var mi := MeshInstance3D.new()
+		mi.name = "BeamCyl%d" % i
+		var cm := CylinderMesh.new()
+		cm.top_radius = float(sp[0])
+		cm.bottom_radius = float(sp[1])
+		cm.height = h
+		cm.radial_segments = 10 if lite else 14
+		cm.rings = 1
+		cm.cap_top = false
+		cm.cap_bottom = false
+		if not _HL:
+			mi.mesh = cm
+		var m := _beam_mat(sp[2] as Color)
+		mi.material_override = m
+		mi.position.y = h * 0.5
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mats.append(m)
+	var ring := MeshInstance3D.new()
+	ring.name = "BeamRing"
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.75
+	tm.outer_radius = 1.0
+	tm.rings = 20 if lite else 28
+	tm.ring_segments = 4
+	if not _HL:
+		ring.mesh = tm
+	var rm := _beam_mat(Color(1.0, 0.35, 0.15, 0.8))
+	ring.material_override = rm
+	ring.scale = Vector3(1.1, 0.12, 1.1)
+	ring.position.y = 0.04
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	mats.append(rm)
+	if not lite and not _HL:
+		var l := OmniLight3D.new()
+		l.name = "BeamLight"
+		l.light_color = Color(1.0, 0.3, 0.15)
+		l.light_energy = 1.6
+		l.omni_range = 4.5
+		l.shadow_enabled = false
+		l.position.y = 1.2
+		root.add_child(l)
+	root.ready.connect(FxModels._beam_go.bind(root, mats, ring))
+	return root
+
+static func _beam_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	m.disable_receive_shadows = true
+	m.albedo_color = c
+	m.set_meta("no_ol", true)
+	return m
+
+static func _beam_go(root: Node3D, mats: Array, ring: Node3D) -> void:
+	if not is_instance_valid(root):
+		return
+	for i in mats.size():
+		var m := mats[i] as StandardMaterial3D
+		var a := m.albedo_color.a
+		var tw := root.create_tween().set_loops()
+		tw.tween_property(m, "albedo_color:a", a * 0.45, 0.06 + 0.02 * i)
+		tw.tween_property(m, "albedo_color:a", a, 0.05 + 0.03 * i)
+	if is_instance_valid(ring):
+		var tr := root.create_tween().set_loops()
+		tr.tween_property(ring, "scale", Vector3(1.35, 0.12, 1.35), 0.22).from(Vector3(0.8, 0.12, 0.8))
