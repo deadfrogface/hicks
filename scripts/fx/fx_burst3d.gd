@@ -13,7 +13,19 @@ static func _autofree(n: Node, t: float) -> void:
 ## Perf: Mesh/Material/Kurve pro Variante einmal bauen statt pro Burst; Gradient pro Farbe cachen.
 ## Max. MAX_LIVE gleichzeitige Bursts, darueber werden kleine Bursts verworfen bzw. Partikel reduziert.
 const MAX_LIVE := 48
+## Perf-Budget nach Splitscreen-Views (Fx._perf_tick setzt views): ab 3 Views weniger Bursts/Partikel/Blitzlichter.
+const MAX_LIVE_LITE := 22
+const MAX_FLASH := 4
+const MAX_FLASH_LITE := 2
+static var views := 1
 static var _live := 0
+static var _flash_live := 0
+
+static func lite() -> bool:
+	return views >= 3
+
+static func max_live() -> int:
+	return MAX_LIVE_LITE if lite() else MAX_LIVE
 static var _meshes := {}
 static var _curves := {}
 static var _grads := {}
@@ -61,13 +73,16 @@ static func _dec() -> void:
 	_live = maxi(0, _live - 1)
 
 static func make(pos: Vector3, color: Color, n: int, power: float, smoke: bool) -> Node3D:
-	if DisplayServer.get_name() == "headless" or (_live >= MAX_LIVE and n < 20):
+	var cap := max_live()
+	if DisplayServer.get_name() == "headless" or (_live >= cap and n < 20) or _live >= cap * 2:
 		# Dummy-Renderer bzw. Budget voll -> leerer Platzhalter
 		var dummy := Node3D.new()
 		dummy.position = pos
 		_autofree(dummy, 0.1)
 		return dummy
-	if _live > MAX_LIVE / 2:
+	if lite():
+		n = maxi(2, int(n * 0.55))
+	if _live > cap / 2:
 		n = maxi(2, n / 2)
 	_live += 1
 	var p := CPUParticles3D.new()
@@ -87,6 +102,7 @@ static func make(pos: Vector3, color: Color, n: int, power: float, smoke: bool) 
 	p.scale_amount_curve = _curve(smoke)
 	p.color_ramp = _grad(color)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.set_meta("fx_budgeted", true)
 	p.emitting = true
 	p.tree_exited.connect(FxBurst3D._dec)
 	_autofree(p, p.lifetime + 0.3)
@@ -120,8 +136,22 @@ static func _ring_go(mi: MeshInstance3D, m: StandardMaterial3D, radius: float, l
 	tw.tween_property(m, "albedo_color:a", 0.0, life)
 	tw.chain().tween_callback(mi.queue_free)
 
+static func _flash_dec() -> void:
+	_flash_live = maxi(0, _flash_live - 1)
+
 static func flash_light(pos: Vector3, color: Color, range_m: float) -> Node3D:
+	if _flash_live >= (MAX_FLASH_LITE if lite() else MAX_FLASH):
+		# Licht-Budget voll (jedes Omni kostet im Compatibility-Renderer einen Extra-Pass pro Objekt und View)
+		var dummy := Node3D.new()
+		dummy.position = pos
+		_autofree(dummy, 0.1)
+		return dummy
+	_flash_live += 1
 	var l := OmniLight3D.new()
+	l.name = "FxFlash"
+	l.tree_exited.connect(FxBurst3D._flash_dec)
+	if lite():
+		range_m *= 0.75
 	l.position = pos + Vector3(0, 1.0, 0)
 	l.light_color = color
 	l.omni_range = range_m

@@ -67,12 +67,14 @@ static func merge_static(node: Node3D, skip: Array = []) -> MeshInstance3D:
 		_collect_static(ch, Transform3D.IDENTITY, skip, items)
 	for it: Array in items:
 		var mi: MeshInstance3D = it[0]
-		var k := _mat_key(mi.material_override)
+		# Outline (next_pass) bleibt erhalten -> auch schon umrandete Deko laesst sich mergen (aus v1.3.0-perf-Branch)
+		var np: Material = (mi.material_override as BaseMaterial3D).next_pass
+		var k := _mat_key(mi.material_override) + "|np%d" % (np.get_instance_id() if np else 0)
 		if not groups.has(k):
 			var mm := (mi.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
 			mm.vertex_color_use_as_albedo = true
 			mm.albedo_color = Color.WHITE
-			mm.next_pass = null
+			mm.next_pass = np
 			if mi.material_override.has_meta("no_ol"):
 				mm.set_meta("no_ol", true)
 			groups[k] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "m": mm}
@@ -1121,6 +1123,7 @@ static func eisdiele(rect: Rect2) -> Node3D:
 	# Kuehle Lichter
 	for i in 4:
 		var l := OmniLight3D.new()
+		l.name = "Glow%d" % i  # Fx-Licht-Budget (4P)
 		l.light_color = [Color(0.6, 0.85, 1.0), Color(1, 0.7, 0.85)][i % 2]
 		l.light_energy = 1.4
 		l.omni_range = 12.0
@@ -1623,7 +1626,28 @@ static func cantine(rect: Rect2) -> Node3D:
 		sphere(root, "Bulb%d" % i, 0.2, lp + Vector3(0, -0.3, 0), mat(Color(1, 0.95, 0.7), 0.2, 3.0))
 	_decor(root, rect, steel)
 	_props(root, rect)
+	merge_scenery(root, ["Floor", "OuterFloor", "Wall0", "Wall1", "Wall2", "Wall3"])
 	return root
+
+## Perf (4P-Splitscreen): statische Arena-Deko verschmelzen (Kantine ~250 Einzel-Meshes -> wenige Draws pro View).
+## Knoten mit Skript (zerstoerbare Props) samt Teilbaum bleiben unangetastet; keep = Top-Level-Meshes, die
+## arena_theme einzeln braucht (Floor-Shader, Wall0-3 umfaerben, OuterFloor bleibt in allen Themes sichtbar).
+static func merge_scenery(root: Node3D, keep: Array = []) -> void:
+	if _HL:
+		return
+	var nodes: Array[Node] = [root]
+	var i := 0
+	while i < nodes.size():
+		var n := nodes[i]
+		i += 1
+		for c in n.get_children():
+			if c is Node3D and c.get_script() == null and not (c is CPUParticles3D) and not (c is MeshInstance3D and c.get_child_count() == 0):
+				nodes.append(c)
+	for n in nodes:
+		if is_instance_valid(n) and n != root and not (n is MeshInstance3D):
+			merge_static(n as Node3D)
+	if not keep.is_empty():
+		merge_static(root, keep)
 
 ## Zerstoerbare Props im Feld: 2 Chili-Kisten, 1 Wasserfass (Logik in prop.gd)
 static func _props(root: Node3D, rect: Rect2) -> void:
@@ -4314,14 +4338,12 @@ static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String 
 			i += 1
 			var cx := sx * (hx - 0.08)
 			var cz := sz * (hz - 0.08)
-			var post := Node3D.new()
-			post.name = "Post%d" % i
-			post.position = Vector3(cx, deck, cz)
-			root.add_child(post)
-			box(post, "Pole", Vector3(0.09, 0.85, 0.09), Vector3(0, 0.42, 0), ink)
-			var strip := box(post, "Strip", Vector3(0.05, 0.78, 0.05), Vector3(sx * 0.05, 0.44, sz * 0.05), glow)
+			# Perf: Pfosten-Teile direkt an root -> werden unten mit verschmolzen
+			var pp := Vector3(cx, deck, cz)
+			box(root, "Pole%d" % i, Vector3(0.09, 0.85, 0.09), pp + Vector3(0, 0.42, 0), ink)
+			var strip := box(root, "Strip%d" % i, Vector3(0.05, 0.78, 0.05), pp + Vector3(sx * 0.05, 0.44, sz * 0.05), glow)
 			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var cap := cyl(post, "Cap", 0.07, 0.07, 0.08, Vector3(0, 0.88, 0), glow)
+			var cap := cyl(root, "Cap%d" % i, 0.07, 0.07, 0.08, pp + Vector3(0, 0.88, 0), glow)
 			cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var side_h := maxf(deck - 0.1, 0.2)
 			var side := box(root, "Down%d" % i, Vector3(0.05, side_h, 0.05), Vector3(sx * (hx + 0.02), deck - side_h * 0.5, sz * (hz + 0.02)), glow)
@@ -4400,6 +4422,12 @@ static func tier2_mark(size: Vector3, base: float, axis: Vector2, theme: String 
 		lamp.position = Vector3(0, deck + 0.7, 0)
 		lamp.shadow_enabled = false
 		root.add_child(lamp)
+	# Perf: statische Teile verschmelzen (Sign/JumpFrom bleiben als animierte Pivots, FloorPrint/T2Light einzeln)
+	merge_static(root, ["FloorPrint"])
+	merge_static(sign)
+	merge_static(mark)
+	for n in [sign, mark]:
+		(n as Node3D).add_to_group("fx_lod")
 	# force: Namen fuer Animation behalten
 	outline(root, OL_PROP, INK, true)
 	return root

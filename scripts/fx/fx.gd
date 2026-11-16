@@ -26,6 +26,135 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
+	if not FxModels._HL:
+		get_tree().node_added.connect(_on_node_added)
+
+# ---------------- Perf-Governor (4P-Splitscreen) ----------------
+## Ab 3 Views (FxBurst3D.lite): One-Shot-Partikel ~60 %, max LITE_OMNI_MAX Deko-Omnis (naechste zu Spielern),
+## LOD-Sichtweite fuer Gruppe "fx_lod". 1-2 Spieler: unveraendert.
+const LITE_OMNI_MAX := 4
+const LITE_PART_SCALE := 0.6
+const LOD_RANGE := 24.0
+const LOD_MARGIN := 3.0
+const BUDGET_LIGHTS := ["PickLight", "PadLight", "T2Light", "RageLight", "SizzleLight", "FxLamp", "ThemePulse", "Glow"]
+var _lite := false
+var _lod_n := -1
+var _blights: Array = []  # untyped: may hold freed lights
+
+func _on_node_added(n: Node) -> void:
+	if n is OmniLight3D:
+		var nm := String(n.name).rstrip("0123456789")
+		if BUDGET_LIGHTS.has(nm):
+			_blights.append(n)
+		return
+	if not _lite or not (n is CPUParticles3D):
+		return
+	var p := n as CPUParticles3D
+	if p.one_shot and p.amount >= 6 and not p.has_meta("fx_budgeted"):
+		p.set_meta("fx_budgeted", true)
+		p.amount = maxi(3, int(float(p.amount) * LITE_PART_SCALE))
+
+func _perf_tick() -> void:
+	var n := 0
+	for pl in _players:
+		if is_instance_valid(pl) and pl is Node3D:
+			n += 1
+	FxBurst3D.views = maxi(1, n)
+	var lite := FxBurst3D.lite() and not FxModels._HL
+	var lods := get_tree().get_nodes_in_group("fx_lod")
+	if lite != _lite or lods.size() != _lod_n:
+		_lite = lite
+		_lod_n = lods.size()
+		for l in lods:
+			_apply_lod(l)
+	_light_budget()
+
+func _apply_lod(n) -> void:
+	if not is_instance_valid(n) or not (n is Node):
+		return
+	var gis: Array = (n as Node).find_children("*", "GeometryInstance3D", true, false)
+	if n is GeometryInstance3D:
+		gis.append(n)
+	for g in gis:
+		var gi := g as GeometryInstance3D
+		gi.visibility_range_end = LOD_RANGE if _lite else 0.0
+		gi.visibility_range_end_margin = LOD_MARGIN if _lite else 0.0
+
+func _cmp_first(a: Array, b: Array) -> bool:
+	return float(a[0]) < float(b[0])
+
+func _light_budget() -> void:
+	var live: Array = []
+	for l in _blights:
+		if is_instance_valid(l) and l is OmniLight3D:
+			live.append(l)
+	_blights = live
+	if not _lite:
+		for l in _blights:
+			if (l as Node).has_meta("fx_boff"):
+				(l as Node).remove_meta("fx_boff")
+				(l as OmniLight3D).visible = true
+		return
+	var rows: Array = []
+	for l in _blights:
+		var li := l as OmniLight3D
+		if not li.is_inside_tree() or not (li.visible or li.has_meta("fx_boff")):
+			continue
+		var best := 1e9
+		for pl in _players:
+			if is_instance_valid(pl) and pl is Node3D:
+				best = minf(best, li.global_position.distance_squared_to((pl as Node3D).global_position))
+		rows.append([best, li])
+	rows.sort_custom(_cmp_first)
+	for i in rows.size():
+		var li2 := rows[i][1] as OmniLight3D
+		if i < LITE_OMNI_MAX:
+			if li2.has_meta("fx_boff"):
+				li2.remove_meta("fx_boff")
+				li2.visible = true
+		elif li2.visible:
+			li2.visible = false
+			li2.set_meta("fx_boff", true)
+
+# ---------------- Staub-Pool (Jump/Land, feste Node-Anzahl) ----------------
+const DUST_POOL := 8
+var _dustp: Array = []  # untyped: may hold freed objects
+var _dustp_i := 0
+
+## true = Pool hat uebernommen; false = Aufrufer baut selbst (headless)
+func _pooled_dust(pos: Vector3, color: Color, n: int, power: float) -> bool:
+	if FxModels._HL:
+		return false
+	_dustp = _alive(_dustp)
+	if _dustp.size() < DUST_POOL:
+		var np := FxBurst3D.make(Vector3.ZERO, color, 12, 0.8, true)
+		if not (np is CPUParticles3D):
+			np.free()  # Dummy (Budget voll), nie im Baum
+			return false
+		var cp := np as CPUParticles3D
+		# Pool-Node zaehlt nicht gegen das Burst-Budget
+		if cp.tree_exited.is_connected(FxBurst3D._dec):
+			cp.tree_exited.disconnect(FxBurst3D._dec)
+		FxBurst3D._dec()
+		for c in cp.get_children():
+			if c is Timer:
+				cp.remove_child(c)
+				c.queue_free()
+		cp.name = "FxDust"
+		cp.emitting = false
+		_fx_parent().add_child(cp)
+		_dustp.append(cp)
+	var e := _dustp[_dustp_i % _dustp.size()] as CPUParticles3D
+	_dustp_i += 1
+	var amt := maxi(3, int(float(n) * (LITE_PART_SCALE if _lite else 1.0)))
+	if e.amount != amt:
+		e.amount = amt
+	e.initial_velocity_min = 2.0 * power * 0.4
+	e.initial_velocity_max = 8.0 * power * 0.4
+	e.color_ramp = FxBurst3D._grad(color)
+	e.global_position = pos + Vector3(0, 0.5, 0)
+	e.restart()
+	return true
 
 # ---------------- Boss-Arena-Look ----------------
 var _boss_amt := 0.0
@@ -1080,13 +1209,15 @@ static func _plat_height(n, xz: Vector2) -> float:
 
 func jump_dust(pos: Vector3) -> void:
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 10, 0.7, true))
+	if not _pooled_dust(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 10, 0.7):
+		par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.1, Color(0.75, 0.62, 0.45), 10, 0.7, true))
 	par.add_child(FxBurst3D.ring(pos, Color(0.85, 0.75, 0.55, 0.7), 1.3, 0.22))
 
 func land_dust(pos: Vector3, strength: float = 1.0) -> void:
 	var s := clampf(strength, 0.35, 2.0)
 	var par := _fx_parent()
-	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.7, 0.58, 0.42), int(12.0 * s), 0.55 + 0.4 * s, true))
+	if not _pooled_dust(pos + Vector3.UP * 0.12, Color(0.7, 0.58, 0.42), int(12.0 * s), 0.55 + 0.4 * s):
+		par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.12, Color(0.7, 0.58, 0.42), int(12.0 * s), 0.55 + 0.4 * s, true))
 	par.add_child(FxBurst3D.ring(pos, Color(0.8, 0.7, 0.5, 0.75), 1.1 + 1.2 * s, 0.2 + 0.1 * s))
 	if s > 1.15:
 		shake(0.12 * s)
@@ -2087,6 +2218,7 @@ func _physics_process(delta: float) -> void:
 		if p is Node3D and p.get_node_or_null("FxBlob") == null:
 			blob_shadow(p)
 	_ensure_plat_reg()
+	_perf_tick()
 	_hook_jump_pads()
 	_hook_tier2_markers()
 	_hook_high_picks()
