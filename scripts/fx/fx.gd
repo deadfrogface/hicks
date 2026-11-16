@@ -921,6 +921,45 @@ func build_stairs(run: float, h: float, width: float, theme: String = "kueche") 
 	return FxModels.stairs_look(run, h, width, theme)
 func build_bridge(length: float, h: float, width: float, theme: String = "kueche") -> Node3D:
 	return FxModels.bridge_look(length, h, width, 0.3, theme)
+func build_jump_pad(radius: float, theme: String = "kueche") -> Node3D:
+	return FxModels.jump_pad(radius, theme)
+func jump_pad_boost(pos: Vector3) -> void:
+	var par := _fx_parent()
+	par.add_child(FxBurst3D.ring(pos, Color(1.0, 0.85, 0.3, 0.95), 2.2, 0.35))
+	par.add_child(FxBurst3D.ring(pos + Vector3.UP * 0.4, Color(1.0, 0.7, 0.2, 0.8), 1.4, 0.28))
+	par.add_child(FxBurst3D.make(pos + Vector3.UP * 0.2, Color(1.0, 0.85, 0.35), 16, 1.1, false))
+	if not FxModels._HL:
+		par.add_child(FxBurst3D.flash_light(pos, Color(1.0, 0.8, 0.3), 5.0))
+	# Short rising pillar
+	var holder := Node3D.new()
+	holder.name = "PadBoost"
+	holder.position = pos
+	par.add_child(holder)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(1.0, 0.85, 0.3, 0.7)
+	pm.emission_enabled = true
+	pm.emission = Color(1.0, 0.8, 0.2)
+	pm.emission_energy_multiplier = 3.0
+	pm.disable_receive_shadows = true
+	var pillar := FxModels.cyl(holder, "Pillar", 0.35, 0.55, 3.2, Vector3(0, 1.6, 0), pm)
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(pillar, "scale", Vector3(0.15, 1.3, 0.15), 0.4).from(Vector3(1.1, 0.25, 1.1)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pm, "albedo_color:a", 0.0, 0.4).from(0.7)
+	tw.chain().tween_callback(holder.queue_free)
+	shake(0.18)
+func build_boss_target(r: float = 1.8) -> Node3D:
+	return FxModels.boss_target(r)
+func animate_boss_target(m, k: float = 0.0) -> void:
+	if is_instance_valid(m) and m is Node3D:
+		FxModels.animate_boss_target(m, k, _time)
+func build_knoedel() -> Node3D:
+	return FxModels.outline(FxModels.knoedel(), 0.035)
+func animate_knoedel(m, st: int = 0, k: float = 0.0) -> void:
+	if is_instance_valid(m) and m is Node3D:
+		FxModels.animate_knoedel(m, st, k, _time)
 
 ## Oberflaechenhoehe unter xz (Plattform/Rampe/Treppe/Bruecke), sonst 0 (Boden).
 static func height_at(xz: Vector2) -> float:
@@ -1041,10 +1080,211 @@ func _blob_tick() -> void:
 func _on_player_jumped(p) -> void:
 	if is_instance_valid(p) and p is Node3D:
 		jump_dust((p as Node3D).global_position)
+		_juice_set(p, "up")
 
 func _on_player_landed(p, fall_speed = 0.0) -> void:
 	if is_instance_valid(p) and p is Node3D:
 		land_dust((p as Node3D).global_position, clampf(absf(float(fall_speed)) / 12.0, 0.4, 1.8))
+		_juice_set(p, "land", clampf(absf(float(fall_speed)) / 12.0, 0.4, 1.8))
+
+# [player, mode, t, str]  — untyped, players can vanish
+var _juice: Array = []
+var _pads_vis: Array = []
+
+func _juice_set(p, mode: String, strength: float = 1.0) -> void:
+	var i := 0
+	while i < _juice.size():
+		var row = _juice[i]
+		if not is_instance_valid(row[0]) or row[0] == p:
+			if not is_instance_valid(row[0]):
+				_juice.remove_at(i)
+				continue
+			row[1] = mode
+			row[2] = 0.0
+			row[3] = strength
+			return
+		i += 1
+	_juice.append([p, mode, 0.0, strength])
+
+func _jump_juice_tick(delta: float) -> void:
+	var i := 0
+	while i < _juice.size():
+		var row = _juice[i]
+		var p = row[0]
+		if not is_instance_valid(p) or not (p is Node3D):
+			_juice.remove_at(i)
+			continue
+		row[2] = float(row[2]) + delta
+		var mode := str(row[1])
+		var t := float(row[2])
+		var vis = p.get("visual") if "visual" in p else null
+		if not is_instance_valid(vis):
+			vis = p.get_node_or_null("PlayerModel")
+		if not is_instance_valid(vis) or not (vis is Node3D):
+			i += 1
+			continue
+		var rig = (vis as Node3D).get_node_or_null("Rig")
+		if not is_instance_valid(rig) or not (rig is Node3D):
+			rig = vis
+		var sxz := 1.0
+		var sy := 1.0
+		var air := false
+		if "jumping" in p:
+			air = bool(p.get("jumping"))
+		elif p is CharacterBody3D:
+			air = not (p as CharacterBody3D).is_on_floor()
+		if mode == "up" or (mode != "land" and air):
+			if t < 0.08:
+				sxz = 1.22
+				sy = 0.72
+			else:
+				var going_up := true
+				if "velocity" in p and p.velocity is Vector3:
+					going_up = p.velocity.y > 0.4
+				sxz = 0.82
+				sy = 1.22 if going_up else 1.08
+			if not air and t > 0.1 and mode == "up":
+				row[1] = "idle"
+		elif mode == "land":
+			var u := clampf(t / 0.22, 0.0, 1.0)
+			var s := 1.0 - u
+			var st := float(row[3])
+			sxz = 1.0 + 0.28 * s * st
+			sy = 1.0 - 0.22 * s * st
+			if u >= 1.0:
+				row[1] = "idle"
+		else:
+			sxz = 1.0
+			sy = 1.0
+			if t > 0.4:
+				(rig as Node3D).scale = Vector3.ONE
+				_juice_trail(vis as Node3D, Color.WHITE, false)
+				_juice.remove_at(i)
+				continue
+		(rig as Node3D).scale = Vector3(sxz, sy, sxz)
+		var col := Color(0.95, 0.9, 0.75)
+		if "pid" in p:
+			col = player_color(int(p.get("pid")))
+		_juice_trail(vis as Node3D, col, air or mode == "up")
+		i += 1
+
+func _juice_trail(vis: Node3D, col: Color, on: bool) -> void:
+	var tr = vis.get_node_or_null("FxAirTrail")
+	if not is_instance_valid(tr):
+		if not on:
+			return
+		var p := CPUParticles3D.new()
+		p.name = "FxAirTrail"
+		p.amount = 14
+		p.lifetime = 0.28
+		p.explosiveness = 0.0
+		p.local_coords = false
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = 0.18
+		p.direction = Vector3(0, -1, 0)
+		p.spread = 28.0
+		p.gravity = Vector3(0, -2.0, 0)
+		p.initial_velocity_min = 0.3
+		p.initial_velocity_max = 1.1
+		p.position = Vector3(0, 0.7, 0)
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.07
+		mesh.height = 0.14
+		mesh.radial_segments = 6
+		mesh.rings = 3
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.vertex_color_use_as_albedo = true
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.disable_receive_shadows = true
+		mesh.material = mt
+		if not FxModels._HL:
+			p.mesh = mesh
+		var g := Gradient.new()
+		g.set_color(0, Color(col.r, col.g, col.b, 0.7))
+		g.set_color(g.get_point_count() - 1, Color(col.r, col.g, col.b, 0.0))
+		p.color_ramp = g
+		var cv := Curve.new()
+		cv.add_point(Vector2(0, 1.0))
+		cv.add_point(Vector2(1, 0.15))
+		p.scale_amount_curve = cv
+		vis.add_child(p)
+		tr = p
+	if tr is CPUParticles3D:
+		(tr as CPUParticles3D).emitting = on
+
+func _on_jump_pad_used(pad = null, _player = null) -> void:
+	var pos := Vector3.ZERO
+	if is_instance_valid(pad) and pad is Node3D:
+		pos = (pad as Node3D).global_position
+	jump_pad_boost(pos)
+
+func _hook_jump_pads() -> void:
+	var nodes: Array = []
+	nodes.append_array(get_tree().get_nodes_in_group("jump_pads"))
+	for n in get_tree().get_nodes_in_group("platforms"):
+		if is_instance_valid(n) and n.has_meta("jump_pad") and bool(n.get_meta("jump_pad")):
+			nodes.append(n)
+	for n in nodes:
+		_maybe_decor_pad(n)
+
+func _maybe_decor_pad(n) -> void:
+	if not is_instance_valid(n) or not (n is Node3D):
+		return
+	if n.has_meta("fx_pad_vis") and n.get_meta("fx_pad_vis"):
+		return
+	var existing = n.find_child("JumpPadLook", true, false)
+	if is_instance_valid(existing):
+		n.set_meta("fx_pad_vis", true)
+		_pads_vis.append(existing)
+		return
+	var r := 0.9
+	if n.has_meta("radius"):
+		r = float(n.get_meta("radius"))
+	var theme := "kueche"
+	if n.has_meta("theme"):
+		theme = str(n.get_meta("theme"))
+	var vis := build_jump_pad(r, theme)
+	var top := 0.0
+	if n.has_meta("top"):
+		top = float(n.get_meta("top"))
+	vis.position.y = top
+	n.add_child(vis)
+	n.set_meta("fx_pad_vis", true)
+	_pads_vis.append(vis)
+
+func _pad_vis_tick() -> void:
+	var i := 0
+	while i < _pads_vis.size():
+		var vis = _pads_vis[i]
+		if not is_instance_valid(vis) or not (vis is Node3D):
+			_pads_vis.remove_at(i)
+			continue
+		FxModels.animate_jump_pad(vis, _time)
+		i += 1
+
+func _hook_high_picks() -> void:
+	for pk in get_tree().get_nodes_in_group("pickups"):
+		if not is_instance_valid(pk) or not (pk is Node3D):
+			continue
+		var vis = pk.get("visual") if "visual" in pk else null
+		if not is_instance_valid(vis) or not (vis is Node3D):
+			continue
+		if vis.has_meta("fx_high_done"):
+			continue
+		var gp: Vector3 = (pk as Node3D).global_position
+		var h := maxf(gp.y, height_at(Vector2(gp.x, gp.z)))
+		if h >= 2.6:
+			vis.set_meta("fx_pillar_h", 2.15)
+			vis.set_meta("fx_high_done", true)
+			var l = vis.get_node_or_null("PickLight")
+			if is_instance_valid(l) and l is OmniLight3D:
+				(l as OmniLight3D).light_energy = 3.6
+				(l as OmniLight3D).omni_range = 9.0
+		elif h >= 0.8:
+			vis.set_meta("fx_pillar_h", 1.35)
+			vis.set_meta("fx_high_done", true)
 func build_doener() -> Node3D: return FxModels.outline(FxModels.doener(), FxModels.OL_PICK)
 func build_bullet(pid: int) -> Node3D:
 	var m := FxModels.bullet(player_color(pid))
@@ -1413,6 +1653,8 @@ func _physics_process(delta: float) -> void:
 	_revive_tick()
 	_perk_tick()
 	_theme_tick(delta)
+	_jump_juice_tick(delta)
+	_pad_vis_tick()
 	_hook_t -= delta
 	if _hook_t > 0.0:
 		return
@@ -1436,6 +1678,8 @@ func _physics_process(delta: float) -> void:
 		if p is Node3D and p.get_node_or_null("FxBlob") == null:
 			blob_shadow(p)
 	_ensure_plat_reg()
+	_hook_jump_pads()
+	_hook_high_picks()
 	var gm := get_tree().get_first_node_in_group("game")
 	if gm and gm.has_signal("perk_chosen") and not gm.is_connected("perk_chosen", _on_perk_chosen):
 		gm.connect("perk_chosen", _on_perk_chosen)
@@ -1454,6 +1698,8 @@ func _physics_process(delta: float) -> void:
 		wv.connect("boss_spawned", _on_boss_spawned)
 	if gm and gm.has_signal("boss_phase_changed") and not gm.is_connected("boss_phase_changed", _on_game_boss_phase):
 		gm.connect("boss_phase_changed", _on_game_boss_phase)
+	if gm and gm.has_signal("jump_pad_used") and not gm.is_connected("jump_pad_used", _on_jump_pad_used):
+		gm.connect("jump_pad_used", _on_jump_pad_used)
 	for b in get_tree().get_nodes_in_group("bosses"):
 		if b is Node3D and b.has_signal("phase_changed") and not b.is_connected("phase_changed", _on_boss_phase):
 			b.connect("phase_changed", _on_boss_phase.bind(b))

@@ -948,9 +948,13 @@ static func animate_pickup(model: Node3D, t: float) -> void:
 	var g = model.get_node_or_null("Glow")
 	if is_instance_valid(g):
 		g.scale = Vector3(pulse, 1.0, pulse)
+	var hmul := 1.0
+	if model.has_meta("fx_pillar_h"):
+		hmul = float(model.get_meta("fx_pillar_h"))
 	var pil = model.get_node_or_null("Pillar")
 	if is_instance_valid(pil):
-		pil.scale = Vector3(pulse, 1.0 + 0.08 * sin(t * 3.2), pulse)
+		pil.scale = Vector3(pulse, (1.0 + 0.08 * sin(t * 3.2)) * hmul, pulse)
+		pil.position.y = 1.7 * hmul
 	var l = model.get_node_or_null("PickLight")
 	if is_instance_valid(l):
 		l.light_energy = 1.7 + 1.0 * pulse
@@ -3724,25 +3728,39 @@ static func platform(size: Vector3, theme: String = "kueche") -> Node3D:
 	root.name = "PlatformLook"
 	var col: Dictionary = _plat_cols(theme)
 	var h := size.y
-	var body_m: Material = toon(col["body"])
+	var body_c: Color = (col["body"] as Color).darkened(0.22)
+	var body_m: Material = toon(body_c)
 	if float(col["ice"]) > 0.5:
-		var icy := mat(col["body"], 0.25, 0.15)
+		var icy := mat(body_c, 0.25, 0.15)
 		icy.metallic = 0.15
 		body_m = icy
-	box(root, "Body", size, Vector3(0, h * 0.5, 0), body_m)
+	# Body ends below the deck so it does not z-fight the Top slab (walk surface ~ y=h).
+	var bh := maxf(h - 0.07, 0.08)
+	box(root, "Body", Vector3(size.x, bh, size.z), Vector3(0, 0.02 + bh * 0.5, 0), body_m)
+	# Darker sides: height reads from the high camera
+	var side_m: Material = toon(body_c.darkened(0.42))
+	var st := 0.06
+	var sh := maxf(bh - 0.04, 0.06)
+	box(root, "SideN", Vector3(size.x + 0.02, sh, st), Vector3(0, 0.02 + sh * 0.5, size.z * 0.5 + st * 0.4), side_m)
+	box(root, "SideS", Vector3(size.x + 0.02, sh, st), Vector3(0, 0.02 + sh * 0.5, -size.z * 0.5 - st * 0.4), side_m)
+	box(root, "SideE", Vector3(st, sh, size.z + 0.02), Vector3(size.x * 0.5 + st * 0.4, 0.02 + sh * 0.5, 0), side_m)
+	box(root, "SideW", Vector3(st, sh, size.z + 0.02), Vector3(-size.x * 0.5 - st * 0.4, 0.02 + sh * 0.5, 0), side_m)
+	# Deck: bottom ~h-0.05, top ~h+0.01 (flush with collision, no overlap with Body)
 	var top_m: Material = toon(col["top"]) if float(col["ice"]) < 0.5 else mat(col["top"], 0.2, 0.25)
-	box(root, "Top", Vector3(size.x + 0.1, 0.09, size.z + 0.1), Vector3(0, h + 0.02, 0), top_m)
-	var em := mat(col["edge"], 0.35, 0.7)
-	var ew := 0.09
-	box(root, "EdgeN", Vector3(size.x + 0.14, 0.07, ew), Vector3(0, h + 0.06, size.z * 0.5 + 0.02), em)
-	box(root, "EdgeS", Vector3(size.x + 0.14, 0.07, ew), Vector3(0, h + 0.06, -size.z * 0.5 - 0.02), em)
-	box(root, "EdgeE", Vector3(ew, 0.07, size.z + 0.14), Vector3(size.x * 0.5 + 0.02, h + 0.06, 0), em)
-	box(root, "EdgeW", Vector3(ew, 0.07, size.z + 0.14), Vector3(-size.x * 0.5 - 0.02, h + 0.06, 0), em)
-	box(root, "Band", Vector3(size.x + 0.05, 0.1, size.z + 0.05), Vector3(0, h * 0.38, 0), toon(col["band"]))
+	box(root, "Top", Vector3(size.x + 0.12, 0.06, size.z + 0.12), Vector3(0, h - 0.02, 0), top_m)
+	box(root, "Lip", Vector3(size.x + 0.08, 0.04, size.z + 0.08), Vector3(0, h - 0.07, 0), toon(col["band"]))
+	var em := mat(col["edge"], 0.3, 1.35)
+	var ew := 0.12
+	box(root, "EdgeN", Vector3(size.x + 0.16, 0.08, ew), Vector3(0, h + 0.03, size.z * 0.5 + 0.03), em)
+	box(root, "EdgeS", Vector3(size.x + 0.16, 0.08, ew), Vector3(0, h + 0.03, -size.z * 0.5 - 0.03), em)
+	box(root, "EdgeE", Vector3(ew, 0.08, size.z + 0.16), Vector3(size.x * 0.5 + 0.03, h + 0.03, 0), em)
+	box(root, "EdgeW", Vector3(ew, 0.08, size.z + 0.16), Vector3(-size.x * 0.5 - 0.03, h + 0.03, 0), em)
+	box(root, "Band", Vector3(size.x + 0.05, 0.1, size.z + 0.05), Vector3(0, maxf(h * 0.38, 0.12), 0), toon(col["band"]))
 	var bm := toon(col["band"])
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			box(root, "Foot", Vector3(0.28, 0.14, 0.28), Vector3(sx * (size.x * 0.5 - 0.18), 0.07, sz * (size.z * 0.5 - 0.18)), bm)
+	_drop_shadow(root, Vector2(size.x + 1.6, size.z + 1.6), Vector3(0, 0.02, 0), 0.38)
 	outline(root, OL_PROP)
 	return root
 
@@ -3757,16 +3775,68 @@ static func ramp(size: Vector3, theme: String = "kueche") -> Node3D:
 	mi.name = "Wedge"
 	if not _HL:
 		mi.mesh = _wedge_mesh(run, h, w)
-	mi.material_override = toon(col["body"])
+	mi.material_override = toon((col["body"] as Color).darkened(0.18))
 	root.add_child(mi)
 	var hyp := sqrt(run * run + h * h)
 	var ang := -atan2(h, run)
-	var strip := box(root, "Rail", Vector3(hyp, 0.05, 0.07), Vector3(run * 0.5, h * 0.5 + 0.03, w * 0.5 + 0.02), mat(col["edge"], 0.35, 0.55))
+	var nrm := Vector3(h, run, 0).normalized()
+	# Walk surface slightly above the wedge so the path reads and does not z-fight
+	var walk := box(root, "Walk", Vector3(hyp, 0.04, w * 0.92), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.035, toon(col["top"]))
+	walk.rotation.z = ang
+	var tm := toon((col["band"] as Color).lightened(0.08))
+	var steps := maxi(3, int(round(hyp / 0.55)))
+	for i in steps:
+		var u := (float(i) + 0.5) / float(steps)
+		var p := Vector3(run * u, h * (1.0 - u), 0) + nrm * 0.05
+		var td := box(root, "Tread%d" % i, Vector3(0.08, 0.03, w * 0.88), p, tm)
+		td.rotation.z = ang
+	# Chevrons point uphill (toward x=0, the platform edge)
+	var em := mat(col["edge"], 0.3, 1.1)
+	var nche := maxi(2, int(round(hyp / 1.4)))
+	for i in nche:
+		var u := 0.2 + 0.6 * (float(i) + 0.5) / float(nche)
+		var p := Vector3(run * u, h * (1.0 - u), 0) + nrm * 0.07
+		var a1 := box(root, "ChL%d" % i, Vector3(0.38, 0.04, 0.1), p + Vector3(0, 0, 0.18), em)
+		a1.rotation = Vector3(0, 0.55, ang)
+		var a2 := box(root, "ChR%d" % i, Vector3(0.38, 0.04, 0.1), p + Vector3(0, 0, -0.18), em)
+		a2.rotation = Vector3(0, -0.55, ang)
+	var strip := box(root, "Rail", Vector3(hyp, 0.06, 0.08), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.04 + Vector3(0, 0, w * 0.5 + 0.02), em)
 	strip.rotation.z = ang
-	var strip2 := box(root, "Rail2", Vector3(hyp, 0.05, 0.07), Vector3(run * 0.5, h * 0.5 + 0.03, -w * 0.5 - 0.02), mat(col["edge"], 0.35, 0.55))
+	var strip2 := box(root, "Rail2", Vector3(hyp, 0.06, 0.08), Vector3(run * 0.5, h * 0.5, 0) + nrm * 0.04 + Vector3(0, 0, -w * 0.5 - 0.02), em)
 	strip2.rotation.z = ang
+	_drop_shadow(root, Vector2(run + 0.8, w + 1.0), Vector3(run * 0.5, 0.02, 0), 0.32)
 	outline(root, OL_PROP)
 	return root
+
+static func _drop_shadow(parent: Node3D, size: Vector2, pos: Vector3, a: float) -> void:
+	var shad := MeshInstance3D.new()
+	shad.name = "DropShadow"
+	var qm := QuadMesh.new()
+	qm.size = size
+	qm.orientation = PlaneMesh.FACE_Y
+	if not _HL:
+		shad.mesh = qm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color.WHITE
+	sm.disable_receive_shadows = true
+	var tex := GradientTexture2D.new()
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.98, 0.5)
+	tex.width = 128
+	tex.height = 128
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0, 0, 0, a))
+	grad.add_point(0.55, Color(0, 0, 0, a * 0.65))
+	grad.set_color(grad.get_point_count() - 1, Color(0, 0, 0, 0))
+	tex.gradient = grad
+	sm.albedo_texture = tex
+	shad.material_override = sm
+	shad.position = pos
+	shad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(shad)
 
 ## Keil: steile Seite bei x=0 (Hoehe h), faellt nach +X auf 0 ab, Breite z=width.
 static func _wedge_mesh(run: float, h: float, w: float) -> ArrayMesh:
@@ -3841,3 +3911,283 @@ static func bridge_look(length: float, h: float, width: float, thick: float, the
 			box(root, "Post", Vector3(0.16, h, 0.16), Vector3(sx * (length * 0.5 - 0.15), h * 0.5, sz * (width * 0.5 - 0.1)), post)
 	outline(root, OL_PROP)
 	return root
+
+
+## Soft floor-shadow helper already defined above (_drop_shadow).
+
+## Sprungpolster: leuchtende Scheibe, Pulse-Ring, Pfeil nach oben. Origin = Bodenmitte.
+static func jump_pad(radius: float, theme: String = "kueche") -> Node3D:
+	var root := Node3D.new()
+	root.name = "JumpPadLook"
+	var col: Dictionary = _plat_cols(theme)
+	var edge: Color = col["edge"]
+	var r := maxf(radius, 0.35)
+	var base := cyl(root, "Base", r * 1.05, r * 1.12, 0.1, Vector3(0, 0.05, 0), toon((col["body"] as Color).darkened(0.1)))
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var top := cyl(root, "Top", r * 0.92, r * 0.96, 0.05, Vector3(0, 0.11, 0), mat(edge, 0.25, 2.2))
+	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var glow := MeshInstance3D.new()
+	glow.name = "Glow"
+	var gm := CylinderMesh.new()
+	gm.top_radius = r * 1.05
+	gm.bottom_radius = r * 1.05
+	gm.height = 0.04
+	gm.radial_segments = 20
+	gm.rings = 1
+	if not _HL:
+		glow.mesh = gm
+	var gmat := StandardMaterial3D.new()
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.albedo_color = Color(edge.r, edge.g, edge.b, 0.55)
+	gmat.emission_enabled = true
+	gmat.emission = edge
+	gmat.emission_energy_multiplier = 2.8
+	gmat.disable_receive_shadows = true
+	glow.material_override = gmat
+	glow.position.y = 0.14
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(glow)
+	var ring := torus(root, "Ring", r * 0.55, r * 0.82, Vector3(0, 0.16, 0), mat(edge, 0.2, 3.0))
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ring2 := torus(root, "Ring2", r * 0.22, r * 0.42, Vector3(0, 0.18, 0), mat(Color(1, 1, 0.7).lerp(edge, 0.4), 0.2, 2.4))
+	ring2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Up-arrow (local +Y)
+	var arrow := Node3D.new()
+	arrow.name = "Arrow"
+	arrow.position.y = 0.28
+	root.add_child(arrow)
+	var am := mat(Color(1.0, 0.95, 0.55).lerp(edge, 0.35), 0.2, 3.2)
+	box(arrow, "Shaft", Vector3(0.12, 0.28, 0.12), Vector3(0, 0.1, 0), am)
+	var head := box(arrow, "Head", Vector3(0.32, 0.14, 0.32), Vector3(0, 0.3, 0), am)
+	head.rotation.y = PI / 4.0
+	# Flatten head into a diamond chevron
+	head.scale = Vector3(1.0, 0.7, 1.0)
+	_drop_shadow(root, Vector2(r * 2.6, r * 2.6), Vector3(0, 0.02, 0), 0.3)
+	if not _HL:
+		var l := OmniLight3D.new()
+		l.name = "PadLight"
+		l.light_color = edge
+		l.light_energy = 1.8
+		l.omni_range = 4.5 + r
+		l.position.y = 0.45
+		l.shadow_enabled = false
+		root.add_child(l)
+	outline(root, OL_PROP)
+	return root
+
+static func animate_jump_pad(model: Node3D, t: float) -> void:
+	if not is_instance_valid(model):
+		return
+	var pulse := 0.5 + 0.5 * sin(t * 6.0)
+	var ring = model.get_node_or_null("Ring")
+	if is_instance_valid(ring) and ring is Node3D:
+		(ring as Node3D).rotation.y = t * 1.8
+		(ring as Node3D).scale = Vector3.ONE * (1.0 + 0.12 * pulse)
+	var ring2 = model.get_node_or_null("Ring2")
+	if is_instance_valid(ring2) and ring2 is Node3D:
+		(ring2 as Node3D).rotation.y = -t * 2.4
+		(ring2 as Node3D).scale = Vector3.ONE * (1.0 + 0.08 * (1.0 - pulse))
+	var glow = model.get_node_or_null("Glow")
+	if is_instance_valid(glow) and glow is Node3D:
+		(glow as Node3D).scale = Vector3(1.0 + 0.1 * pulse, 1.0, 1.0 + 0.1 * pulse)
+	var arrow = model.get_node_or_null("Arrow")
+	if is_instance_valid(arrow) and arrow is Node3D:
+		(arrow as Node3D).position.y = 0.28 + 0.08 * pulse
+	var l = model.get_node_or_null("PadLight")
+	if is_instance_valid(l) and l is OmniLight3D:
+		(l as OmniLight3D).light_energy = 1.4 + 1.1 * pulse
+
+## Landezonen-Telegraph (Knoedel u. a.). Unshaded Decal, Origin = Boden, Radius r.
+static func boss_target(r: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "BossTarget"
+	var rad := maxf(r, 0.4)
+	var fill := MeshInstance3D.new()
+	fill.name = "Fill"
+	var cm := CylinderMesh.new()
+	cm.top_radius = rad
+	cm.bottom_radius = rad
+	cm.height = 0.025
+	cm.radial_segments = 28
+	cm.rings = 1
+	if not _HL:
+		fill.mesh = cm
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(1.0, 0.35, 0.08, 0.32)
+	fm.disable_receive_shadows = true
+	fill.material_override = fm
+	fill.position.y = 0.03
+	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(fill)
+	var rim := MeshInstance3D.new()
+	rim.name = "Rim"
+	var tm := TorusMesh.new()
+	tm.inner_radius = rad * 0.86
+	tm.outer_radius = rad * 1.02
+	tm.rings = 24
+	tm.ring_segments = 8
+	if not _HL:
+		rim.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.albedo_color = Color(1.0, 0.55, 0.12, 0.85)
+	rm.emission_enabled = true
+	rm.emission = Color(1.0, 0.4, 0.05)
+	rm.emission_energy_multiplier = 2.4
+	rm.disable_receive_shadows = true
+	rim.material_override = rm
+	rim.position.y = 0.04
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(rim)
+	var inner := MeshInstance3D.new()
+	inner.name = "Inner"
+	var tm2 := TorusMesh.new()
+	tm2.inner_radius = rad * 0.28
+	tm2.outer_radius = rad * 0.42
+	tm2.rings = 16
+	tm2.ring_segments = 6
+	if not _HL:
+		inner.mesh = tm2
+	var im := StandardMaterial3D.new()
+	im.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	im.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	im.albedo_color = Color(1.0, 0.85, 0.3, 0.7)
+	im.disable_receive_shadows = true
+	inner.material_override = im
+	inner.position.y = 0.045
+	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(inner)
+	# Crosshair ticks (no outline: unshaded)
+	var tick_m := StandardMaterial3D.new()
+	tick_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tick_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tick_m.albedo_color = Color(1.0, 0.9, 0.4, 0.8)
+	tick_m.set_meta("no_ol", true)
+	for i in 4:
+		var ang := float(i) * PI * 0.5
+		var tick := box(root, "Tick%d" % i, Vector3(0.08, 0.03, rad * 0.22), Vector3(sin(ang) * rad * 0.58, 0.05, cos(ang) * rad * 0.58), tick_m)
+		tick.rotation.y = ang
+		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+static func animate_boss_target(model: Node3D, k: float, t: float) -> void:
+	if not is_instance_valid(model):
+		return
+	var kk := clampf(k, 0.0, 1.0)
+	var blink := 0.55 + 0.45 * absf(sin(t * (6.0 + 14.0 * kk)))
+	var fill = model.get_node_or_null("Fill")
+	if is_instance_valid(fill) and fill is MeshInstance3D:
+		var mat0 = (fill as MeshInstance3D).material_override
+		if mat0:
+			mat0.albedo_color.a = 0.16 + 0.28 * blink * kk
+	var rim = model.get_node_or_null("Rim")
+	if is_instance_valid(rim) and rim is MeshInstance3D:
+		var mat1 = (rim as MeshInstance3D).material_override
+		if mat1:
+			mat1.albedo_color.a = 0.4 + 0.5 * blink
+			if "emission_energy_multiplier" in mat1:
+				mat1.emission_energy_multiplier = 1.4 + 2.0 * blink
+		(rim as Node3D).rotation.y = t * (1.2 + 2.0 * kk)
+	var inner = model.get_node_or_null("Inner")
+	if is_instance_valid(inner) and inner is Node3D:
+		(inner as Node3D).rotation.y = -t * 2.5
+		(inner as Node3D).scale = Vector3.ONE * (0.85 + 0.25 * blink)
+
+## Knoedel-Hopser: Semmelknoedel mit Gesicht. Outline 0.035, Gesicht ohne Outline (detail/toon_detail).
+static func knoedel() -> Node3D:
+	var root := Node3D.new()
+	root.name = "KnoedelModel"
+	_shadow(root, 0.7)
+	var squash := Node3D.new()
+	squash.name = "Squash"
+	root.add_child(squash)
+	var dough := toon(Color(0.93, 0.82, 0.55))
+	var dough_d := toon(Color(0.78, 0.64, 0.42))
+	var flour := toon(Color(0.97, 0.92, 0.78))
+	var body := sphere(squash, "Body", 0.65, Vector3(0, 0.62, 0), dough, Vector3(1.05, 0.92, 1.05))
+	body.name = "Body"
+	sphere(squash, "Belly", 0.42, Vector3(0, 0.38, -0.12), flour, Vector3(1.05, 0.7, 0.9))
+	# Falten oben
+	for i in 6:
+		var a := float(i) * TAU / 6.0 + 0.2
+		sphere(squash, "Fold%d" % i, 0.16, Vector3(cos(a) * 0.36, 1.08, sin(a) * 0.36), dough_d, Vector3(1.1, 0.7, 1.1))
+	sphere(squash, "Crown", 0.22, Vector3(0, 1.16, 0), dough_d, Vector3(1.15, 0.7, 1.15))
+	# Petersilie
+	var herb := toon(Color(0.28, 0.62, 0.22))
+	box(squash, "Parsley", Vector3(0.12, 0.16, 0.04), Vector3(0.08, 1.32, 0.04), herb)
+	box(squash, "Parsley2", Vector3(0.04, 0.14, 0.12), Vector3(0.02, 1.3, -0.02), herb)
+	# Gesicht (-Z), ohne Outline
+	var face := Node3D.new()
+	face.name = "Face"
+	face.position = Vector3(0, 0.72, 0)
+	squash.add_child(face)
+	for side: float in [-1.0, 1.0]:
+		var eye := sphere(face, "Eye%d" % int(side), 0.14, Vector3(side * 0.24, 0.06, -0.60), detail(Color.WHITE, 0.3))
+		sphere(eye, "Pupil", 0.07, Vector3(0, -0.01, -0.1), detail(Color(0.12, 0.07, 0.05), 0.25))
+		var brow := box(face, "Brow%d" % int(side), Vector3(0.22, 0.04, 0.04), Vector3(side * 0.24, 0.22, -0.62), toon_detail(Color(0.45, 0.28, 0.16)))
+		brow.rotation.z = side * 0.18
+		sphere(face, "Blush%d" % int(side), 0.08, Vector3(side * 0.34, -0.1, -0.52), detail(Color(1.0, 0.55, 0.5, 0.85), 0.5))
+	var mouth := box(face, "Mouth", Vector3(0.22, 0.055, 0.045), Vector3(0, -0.16, -0.64), detail(Color(0.45, 0.15, 0.12), 0.6))
+	mouth.name = "Mouth"
+	# Kleine Armstummel
+	for side: float in [-1.0, 1.0]:
+		sphere(squash, "Arm%d" % int(side), 0.16, Vector3(side * 0.62, 0.58, 0.05), dough, Vector3(0.9, 0.7, 0.85))
+	return root
+
+## st: 0 idle, 1 crouch, 2 air, 3 land. k 0..1. Squash bleibt massvoll (Gegner skaliert schon den Holder).
+static func animate_knoedel(model: Node3D, st: int, k: float, t: float) -> void:
+	if not is_instance_valid(model):
+		return
+	var sq = model.get_node_or_null("Squash")
+	if not is_instance_valid(sq):
+		sq = model
+	var kk := clampf(k, 0.0, 1.0)
+	var sx := 1.0
+	var sy := 1.0
+	var face_x := 0.0
+	var mouth_s := Vector3(1.0, 1.0, 1.0)
+	var brow := 0.18
+	match st:
+		1:
+			sx = 1.0 + 0.12 * kk
+			sy = 1.0 - 0.16 * kk
+			face_x = 0.12 * kk
+			mouth_s = Vector3(1.0 + 0.2 * kk, 0.55, 1.0)
+			brow = 0.18 + 0.35 * kk
+		2:
+			sx = 0.92
+			sy = 1.12
+			face_x = -0.08
+			mouth_s = Vector3(0.7, 1.5, 1.0)
+			brow = -0.15
+		3:
+			var rec := 1.0 - kk
+			sx = 1.0 + 0.16 * rec
+			sy = 1.0 - 0.14 * rec
+			face_x = 0.06 * rec
+			mouth_s = Vector3(1.15, 0.7 + 0.5 * kk, 1.0)
+			brow = 0.25 * rec
+		_:
+			var wob := sin(t * 8.0) * 0.03
+			sx = 1.0 + wob
+			sy = 1.0 - wob
+			mouth_s = Vector3(1.0, 0.9 + 0.2 * absf(sin(t * 3.0)), 1.0)
+	(sq as Node3D).scale = Vector3(sx, sy, sx)
+	var face = model.get_node_or_null("Squash/Face")
+	if is_instance_valid(face) and face is Node3D:
+		(face as Node3D).rotation.x = face_x
+		var mo = face.get_node_or_null("Mouth")
+		if is_instance_valid(mo) and mo is Node3D:
+			(mo as Node3D).scale = mouth_s
+		for side: int in [-1, 1]:
+			var br = face.get_node_or_null("Brow%d" % side)
+			if is_instance_valid(br) and br is Node3D:
+				(br as Node3D).rotation.z = float(side) * brow
+			var eye = face.get_node_or_null("Eye%d" % side)
+			if is_instance_valid(eye) and eye is Node3D:
+				var squint := 0.55 if st == 1 else (1.15 if st == 2 else 1.0)
+				(eye as Node3D).scale.y = squint
