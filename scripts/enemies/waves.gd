@@ -40,6 +40,10 @@ const ZAUSEL := preload("res://scenes/enemies/zausel.tscn")
 var _scoop_tier := 3
 const ICE := preload("res://scripts/enemies/ice_patch.gd")
 const CANNON := preload("res://scripts/enemies/softeis_cannon.gd")
+const WORLD_ELITE := preload("res://scripts/enemies/world_elite.gd")
+## Welt-Elite je Arena (ab W6): Wirt-Typen + Variante (siehe world_elite.gd)
+const WE_HOSTS := {"kueche": ["bear", "hedgehog"], "nachtmarkt": ["popcorn", "lantern", "bear", "hedgehog"], "eisdiele": ["rutsch", "bear", "frog"]}
+const WE_KIND := {"kueche": "walze", "nachtmarkt": "boeller", "eisdiele": "frost"}
 const NODE_CAP := 1500   # ab hier keine neuen Gegner (Perf), ausser es leben < 4
 
 @export var arena := Rect2(-18, -12, 36, 24)  # XZ-Bereich in Metern
@@ -493,8 +497,10 @@ func _spawn(kind: String, at = null) -> Node:
 			e.max_hp *= 1.1
 			e.speed *= 1.12
 		if kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"]: e.max_hp *= 0.6 if is_solo() else 1.0
+		var wek := _world_elite_roll(kind)
+		if wek != "": _make_world_elite(e, wek)
 		# Elite ab Welle 6: groesser, zaeher, haerter
-		if not kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
+		elif not kind in ["grillmaster", "eiskoenig", "suppenkasper", "zausel"] and wave >= (8 if is_solo() else 6) and randf() < clampf(0.08 + (wave - 6) * 0.03, 0.0, minf(0.5, 0.3 + maxi(0, wave - 10) * 0.04)) * (2.5 if kind == "llama" and wave >= 7 else (0.0 if kind == "llama" else 1.0)):
 			e.max_hp *= 2.2
 			e.contact_damage *= 1.5
 			e.score = int(e.score * 3)
@@ -543,3 +549,31 @@ func _pretzel_squad(lead: Node3D) -> void:
 		_target().add_child(m)
 		if m.has_meta("elite") and m.get("visual") is Node3D:
 			m.visual.scale *= 1.35
+
+## Welt-Elite wuerfeln: ab W6, nur Wirt-Typen der aktuellen Arena, ~10 % (+0,5 %/Welle, max 14 %), solo x0.6,
+## gleichzeitig max 1 (1-2P) bzw. 2 (3-4P). Test: HICKS_WE=1 -> 60 %.
+func _world_elite_roll(kind: String) -> String:
+	if wave < 6 or versus_mode(): return ""
+	var ar := _arena()
+	if not WE_HOSTS.has(ar) or not kind in WE_HOSTS[ar]: return ""
+	if get_tree().get_nodes_in_group("world_elites").size() >= (2 if player_count() >= 3 else 1): return ""
+	var ch := minf(0.10 + (wave - 6) * 0.005, 0.14) * (0.6 if is_solo() else 1.0)
+	if OS.get_environment("HICKS_WE") == "1": ch = 0.6
+	return WE_KIND[ar] if randf() < ch else ""
+
+func _make_world_elite(e: Node3D, wek: String) -> void:
+	e.max_hp *= 1.9
+	e.score = int(e.score * 3)
+	e.set_meta("elite", true)
+	e.set_meta("world_elite", wek)
+	e.add_to_group("elites")
+	e.add_to_group("world_elites")
+	var c: Node = WORLD_ELITE.new()
+	c.kind = wek
+	c.dmg_mult = 0.7 if is_solo() else 1.0
+	c.name = "WorldElite"
+	e.add_child(c)
+	e.set("world_elite", c)
+	var sx := get_node_or_null("/root/Sfx")
+	if sx: sx.play("elite_spawn", e.position)
+	if OS.get_environment("HICKS_WE_LOG") == "1": print("WORLD_ELITE spawn ", wek, " w", wave, " ", e.name)

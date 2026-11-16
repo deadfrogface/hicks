@@ -26,6 +26,7 @@ var _contact_cd := 0.0
 var _mats: Array[StandardMaterial3D] = []
 var _flash_on := false
 var model: Node3D = null   # Art-Modell aus Fx.build_* (schaut nach -Z)
+var world_elite: Node = null   # Welt-Elite-Komponente (world_elite.gd), setzt waves.gd
 
 func _ready() -> void:
 	hp = max_hp
@@ -380,6 +381,7 @@ func _physics_process(delta: float) -> void:
 	_contact_cd = maxf(_contact_cd - delta, 0.0)
 	var v := think(delta)
 	if has_meta("gold_elite") and _elite_tick(delta): v = Vector3.ZERO
+	if world_elite != null: v = world_elite.steer(v, delta)
 	if has_meta("straggler") and hover <= 0.0:
 		var sp := nearest_player()
 		if sp:
