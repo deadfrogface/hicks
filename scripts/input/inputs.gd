@@ -1728,25 +1728,47 @@ func _nearest_rival(me: Node, from: Vector3):
 
 ## Bot-Sprung: Ziel höher (Plattform), Stufe vor den Füßen oder festgelaufen -> "jump" (Kante, Cooldown 0.7 s).
 ## Richtung Rampenfuß -> Rampe hoch, wenn goal auf einer Plattform deutlich höher liegt; sonst ZERO.
-func _bot_climb(pos: Vector3, goal: Vector3) -> Vector2:
+## Etage 2 (tier 2, keine Rampe): erst auf die Eltern-Plattform, dann an edge+axis*1.4 Anlauf und springen (b.climb_jump).
+func _bot_climb(pos: Vector3, goal: Vector3, b: Dictionary = {}) -> Vector2:
 	var g = _game_node()
 	var pls = g.get("platforms") if g else null
 	if not (pls is Array):
 		return Vector2.ZERO
 	var gx := Vector2(goal.x, goal.z)
 	var p := Vector2(pos.x, pos.z)
+	var best = null
 	for pl in pls:
-		if not (pl is Dictionary and pl.get("rect") is Rect2 and pl.get("ramp") is Rect2):
+		if not (pl is Dictionary and pl.get("rect") is Rect2 and pl.get("ramp") is Rect2) or pl.get("bridge", false):
 			continue
-		if not pl.rect.has_point(gx) or float(pl.top) < pos.y + 0.8 or pl.rect.has_point(p):
-			continue
-		var ax: Vector2 = pl.axis
-		var edge: Vector2 = pl.edge
-		var foot: Vector2 = edge + ax * float(pl.run)
-		var tgt := (edge - ax * 1.0) if (pl.ramp.has_point(p) or p.distance_to(foot) < 1.2) else (foot + ax * 0.8)
-		var v := tgt - p
-		return v.normalized() if v.length() > 0.05 else Vector2.ZERO
-	return Vector2.ZERO
+		if pl.rect.has_point(gx) and float(pl.top) > pos.y + 0.8 and (best == null or float(pl.top) > float(best.top)):
+			best = pl
+	if best == null:
+		return Vector2.ZERO
+	var ax: Vector2 = best.axis
+	var edge: Vector2 = best.edge
+	var tgt: Vector2
+	if int(best.get("tier", 1)) == 2:
+		var par = null
+		for pl in pls:
+			if pl is Dictionary and pl.get("node") == best.get("parent"):
+				par = pl
+		if par == null:
+			return Vector2.ZERO
+		if not (par.rect.has_point(p) and pos.y > float(par.top) - 0.4):
+			return _bot_climb(pos, Vector3(par.rect.get_center().x, float(par.top), par.rect.get_center().y), b)
+		var stage := edge + ax * 1.4
+		if p.distance_to(stage) > 0.7:
+			tgt = stage
+		else:
+			tgt = best.rect.get_center()
+			b["climb_jump"] = true
+	elif best.rect.has_point(p):
+		return Vector2.ZERO
+	else:
+		var foot: Vector2 = edge + ax * float(best.run)
+		tgt = (edge - ax * 1.0) if (best.ramp.has_point(p) or p.distance_to(foot) < 1.2) else (foot + ax * 0.8)
+	var v := tgt - p
+	return v.normalized() if v.length() > 0.05 else Vector2.ZERO
 
 ## Boss-Ringe (10 m/s, treffen nur |dy|<1) und Dönerspieß (trifft nur y < boss+1.6): kurz vorher springen.
 func _boss_jump_dodge(pos: Vector3) -> bool:
@@ -1777,6 +1799,9 @@ func _boss_jump_dodge(pos: Vector3) -> bool:
 func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vector2, tgts: Array) -> void:
 	var dt := get_process_delta_time()
 	b["jcd"] = float(b.get("jcd", 0.0)) - dt
+	b["jhold"] = float(b.get("jhold", 0.0)) - dt
+	if b["jhold"] > 0.0:   # halten = volle Sprunghöhe (Core: JUMP_CUT beim Loslassen)
+		act["jump"] = true
 	var g = _game_node()
 	if b["jcd"] > 0.0:
 		return
@@ -1784,7 +1809,7 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 	var here: float = g.ground_height(pos) if hg else 0.0
 	if pos.y > here + 0.3:   # in der Luft
 		return
-	var want := _boss_jump_dodge(pos)
+	var want := _boss_jump_dodge(pos) or bool(b.get("climb_jump", false))
 	for tg in tgts:
 		if tg is Node3D and is_instance_valid(tg) and tg != n:
 			var hd: float = tg.global_position.y - pos.y
@@ -1797,15 +1822,16 @@ func _bot_jump(b: Dictionary, act: Dictionary, n: Node3D, pos: Vector3, mv: Vect
 		if step > 0.35 and step < 2.2:
 			want = true
 		# festgelaufen: will laufen, kommt aber kaum vom Fleck
-		var lp: Vector3 = b.get("jlp", pos)
-		b["jst"] = (float(b.get("jst", 0.0)) + dt) if lp.distance_to(pos) < 0.02 else 0.0
+		var vel = n.get("velocity")
+		var hv := Vector2(vel.x, vel.z).length() if vel is Vector3 else 9.0
+		b["jst"] = (float(b.get("jst", 0.0)) + dt) if (hv < 0.4 and mv.length() > 0.5) else 0.0
 		if b["jst"] > 0.6:
 			want = true
 			b["jst"] = 0.0
-	b["jlp"] = pos
 	if want and randf() < 0.5 + 0.5 * BOT_SKILL:
 		act["jump"] = true
 		b["jcd"] = 0.7
+		b["jhold"] = 0.45
 
 func _bot_think(pid: int) -> void:
 	var b: Dictionary = _bot[pid]
@@ -1814,6 +1840,7 @@ func _bot_think(pid: int) -> void:
 		act[a] = false
 	act["emote"] = false
 	b["act"] = act
+	b["climb_jump"] = false
 	var flee := false
 	var far := false
 	var n = _player_node(pid)
@@ -1862,7 +1889,7 @@ func _bot_think(pid: int) -> void:
 	# Ziel oben auf Plattform (Revive/Pickup): über die Rampe statt drunter kreisen
 	var up = dn if (dn and dn != n) else pk
 	if up is Node3D:
-		var cl := _bot_climb(pos, up.global_position)
+		var cl := _bot_climb(pos, up.global_position, b)
 		if cl != Vector2.ZERO:
 			mv = cl + mv * 0.2
 	# Gefahren ausweichen (Boss-Slam/Spasmus, Maulwurf-Warnring, Gruppe "hazards")
