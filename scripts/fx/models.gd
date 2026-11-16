@@ -1077,6 +1077,23 @@ static func arena(size: Vector2) -> Node3D:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.55, 0.45, 0.7)
 	env.ambient_light_energy = 0.35
+	# Weicheres Licht: Umgebungslicht teils aus einem prozeduralen Himmel (oben warm-hell, Horizont/unten kuehler)
+	# statt nur einer Einheitsfarbe -> Figuren/Plattformen bekommen sanfte Verlaeufe. Hintergrund bleibt Farbe;
+	# arena_theme.gd setzt weiterhin ambient_light_color/energy je Theme (wird mit dem Himmel gemischt).
+	if Gfx.level() >= 1:
+		var sky_m := ProceduralSkyMaterial.new()
+		sky_m.sky_top_color = Color(0.6, 0.55, 0.48)
+		sky_m.sky_horizon_color = Color(0.38, 0.36, 0.46)
+		sky_m.ground_horizon_color = Color(0.26, 0.24, 0.32)
+		sky_m.ground_bottom_color = Color(0.12, 0.11, 0.17)
+		sky_m.sun_angle_max = 0.0
+		var sky := Sky.new()
+		sky.sky_material = sky_m
+		sky.radiance_size = Sky.RADIANCE_SIZE_32
+		sky.process_mode = Sky.PROCESS_MODE_QUALITY
+		env.sky = sky
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
 	env.glow_intensity = 0.4

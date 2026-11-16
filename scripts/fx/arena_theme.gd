@@ -68,6 +68,9 @@ func set_theme(name: String, instant := false) -> void:
 		props[[we.environment, "ambient_light_color"]] = cfg[7]
 		props[[we.environment, "ambient_light_energy"]] = cfg[8]
 		props[[we.environment, "glow_intensity"]] = cfg[9]
+		# Himmels-Umgebungslicht (models.arena, ab Grafik MITTEL): nachts kaum, sonst sanft
+		if we.environment.sky != null:
+			props[[we.environment, "ambient_light_sky_contribution"]] = {"nachtmarkt": 0.15, "eisdiele": 0.4}.get(name, 0.45)
 		if FOG.has(name):
 			var fg: Array = FOG[name]
 			props[[we.environment, "fog_light_color"]] = fg[0]
