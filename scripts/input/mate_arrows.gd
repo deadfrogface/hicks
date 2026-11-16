@@ -47,6 +47,7 @@ func _draw_arrows() -> void:
 			var behind := cam.is_position_behind(qp)
 			var sp2 := rect.position + cam.unproject_position(qp) * k
 			var inner := rect.grow(-EDGE)
+			if not sp2.is_finite() or inner.size.x < 4.0 or inner.size.y < 4.0: continue
 			if not behind and inner.has_point(sp2):
 				_c.draw_arc(sp2 + Vector2(0, -28), 14.0 + 4.0 * pulse, 0, TAU, 24, col, 3.0)
 				continue
@@ -61,6 +62,7 @@ func _draw_arrows() -> void:
 			var tip := center + dir * s
 			var side := dir.orthogonal()
 			var sz := 16.0 + 4.0 * pulse
+			if not tip.is_finite() or not dir.is_finite(): continue
 			var pts := PackedVector2Array([tip + dir * sz, tip - dir * sz * 0.6 + side * sz * 0.8, tip - dir * sz * 0.6 - side * sz * 0.8])
 			_c.draw_colored_polygon(pts, col)
 			_c.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0, 0, 0, pulse), 2.0)
