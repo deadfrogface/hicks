@@ -366,7 +366,40 @@ func die() -> void:
 	fx_burst(color, 14)
 	_drop_loot()
 	died.emit(self)
+	_fling_corpse()
 	queue_free()
+
+## Juice: das Modell fliegt in Schussrichtung weg (Bogen, Drehung, schrumpft) statt einfach zu verschwinden.
+## Laeuft unabhaengig vom (sofort entfernten) Gegner-Node; Bosse haben eigene Todes-Inszenierungen.
+func _fling_corpse() -> void:
+	if visual == null or not is_instance_valid(visual) or not visual.is_inside_tree() or is_in_group("bosses"):
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	var host := get_parent()
+	if host == null:
+		return
+	var dir := flat(knockback)
+	if dir.length() < 0.5:
+		dir = Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+	dir = dir.normalized()
+	var corpse := Node3D.new()
+	corpse.name = "Corpse"
+	host.add_child(corpse)
+	corpse.global_transform = visual.global_transform
+	visual.reparent(corpse, true)
+	var p0 := corpse.position
+	var dist := clampf(knockback.length() * 0.18, 1.2, 3.2)
+	var spin_axis := dir.cross(Vector3.UP).normalized()
+	var tw := corpse.create_tween().set_parallel(true)
+	tw.tween_property(corpse, "position:x", p0.x + dir.x * dist, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(corpse, "position:z", p0.z + dir.z * dist, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(corpse, "rotation", corpse.rotation + spin_axis * randf_range(2.2, 3.4), 0.45)
+	tw.tween_property(corpse, "scale", Vector3.ONE * 0.25, 0.45).set_ease(Tween.EASE_IN)
+	var up := corpse.create_tween()   # Bogen: hoch, dann runter
+	up.tween_property(corpse, "position:y", p0.y + 1.1, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	up.tween_property(corpse, "position:y", p0.y + 0.1, 0.27).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.chain().tween_callback(corpse.queue_free)
 
 ## Kill-Drops (Damiano: mehr Wasser/Chili): normal 5 %, Elite 40 %, Boss 1x Chili + 1x Wasser.
 ## Kommt zusaetzlich zum Timer-Spawn in game.gd. Kein Drop im Versus, Deckel ueber Gruppe "pickups".

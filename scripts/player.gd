@@ -439,6 +439,8 @@ func _provoke() -> void:
 		perfect_count += 1
 		heat = maxf(0.0, heat - PERFECT_COOL)   # Timing wird belohnt
 		G.fx("pop_text", [global_position + Vector3.UP * 2.9, "PERFEKT!", Color("ffe14a")])
+		G.fx("shake", [5.0])
+		if is_instance_valid(_game_ref) and _game_ref.has_method("hitstop"): _game_ref.hitstop(0.04)
 	else:
 		heat += PROVOKE_HEAT * heat_mul         # Spammen heizt auf -> Wasser/Ueberhitzung als Preis
 	do_hiccup()
@@ -479,7 +481,7 @@ func do_hiccup() -> void:
 		if not vs:
 			b.life = randf_range(0.42, 0.55) * (SOLO_PELLET_RANGE if solo else 1.0)
 			b.radius = 0.24
-			b.knock = PELLET_KNOCK
+			b.knock = PELLET_KNOCK * (1.7 if _perfect else 1.0)
 			b.falloff = true
 		get_parent().add_child(b)
 	G.fx("burst", [muzzle, Color(1.0, 0.75, 0.3), 6])
