@@ -5612,7 +5612,7 @@ func _gen_boss_spiess(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var k := float(i) / m
 		var f := lerpf(38.0, 70.0 * fast, sqrt(k))
 		ph = fmod(ph + f / R, 1.0)
-		mo[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.6 + Synth.osc(1, fmod(ph * 2.0, 1.0)) * 0.2) * minf(k * 6.0, 1.0) * (1.0 - k) * (0.7 + 0.3 * sin(TAU * f * 0.25 * float(i) / R))
+		mo[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.6 + Synth.osc(1, fmod(ph * 2.0, 1.0), 0.5, 2.0 * f / R) * 0.2) * minf(k * 6.0, 1.0) * (1.0 - k) * (0.7 + 0.3 * sin(TAU * f * 0.25 * float(i) / R))
 	Synth.mix_into(b, Synth.resonate(mo, 300.0, 520.0, 400.0), int(0.35 * R), 0.4)
 	Synth.mix_into(b, Synth.sweep(0.25, 90.0, 55.0, 0, 0.003, 0.1), int(0.36 * R), 0.4)
 	return Synth.fade_tail(b, 0.08)

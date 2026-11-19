@@ -181,10 +181,6 @@ static func _flash_go(sp: Sprite3D) -> void:
 	tw.tween_property(sp, "modulate:a", 0.0, 0.22)
 	tw.tween_callback(sp.queue_free)
 
-static func _light_go(l: OmniLight3D) -> void:
-	var tw := l.create_tween()
-	tw.tween_property(l, "light_energy", 0.0, 0.3)
-	tw.tween_callback(l.queue_free)
 
 static func pop_text(pos: Vector3, text: String, color: Color) -> Node3D:
 	var lb := Label3D.new()

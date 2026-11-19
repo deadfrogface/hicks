@@ -69,11 +69,19 @@ static func dyn_tick(delta: float) -> void:
 	s.sort()
 	var avg := s[int(s.size() * 0.75)]
 	_dts.clear()
+	# Ziel = Bildschirmfrequenz bzw. FPS-Limit (max. 60): ein 50-Hz-Bildschirm mit VSync liefert immer 20 ms und
+	# darf die Aufloesung NICHT dauerhaft senken. 7 % Toleranz.
+	var target := 60.0
+	var hz := DisplayServer.screen_get_refresh_rate()
+	if hz > 1.0: target = minf(target, hz)
+	if Engine.max_fps > 0: target = minf(target, float(Engine.max_fps))
+	var bad := 1.0 / (target * 0.93)
+	var good := 1.0 / (target * 1.07)
 	var old := dyn_scale
-	if avg > 1.0 / 56.0 and dyn_scale > 0.6:
-		dyn_scale = maxf(0.6, dyn_scale - (0.15 if avg > 1.0 / 40.0 else 0.08))
+	if avg > bad and dyn_scale > 0.6:
+		dyn_scale = maxf(0.6, dyn_scale - (0.15 if avg > bad * 1.4 else 0.08))
 		_good = 0.0
-	elif avg < 1.0 / 64.0:
+	elif avg < good or (avg < bad * 0.9 and dyn_scale < 1.0):
 		_good += 1.0
 		if _good >= 2.0 and dyn_scale < 1.0:
 			dyn_scale = minf(1.0, dyn_scale + 0.05)

@@ -371,6 +371,21 @@ func _near_point() -> Vector3:
 		if ok: return c
 	return Vector3.INF
 
+## Waehrend der Ansage kann ein Spieler auf den Spawn-Punkt zugelaufen sein: unter 4 m wird der Punkt vom
+## naechsten Spieler weg auf 5 m geschoben (innerhalb der Arena), damit niemand ohne Vorwarnung Kontaktschaden bekommt.
+func _push_from_players(pos: Vector3) -> Vector3:
+	var a := arena.grow(-1.0)
+	for p in get_tree().get_nodes_in_group("players"):
+		if not (p is Node3D) or not is_instance_valid(p) or p.get("alive") == false: continue
+		var d := Vector2(pos.x - p.global_position.x, pos.z - p.global_position.z)
+		if d.length() < 4.0:
+			var dir := d.normalized() if d.length() > 0.05 else Vector2.RIGHT.rotated(randf() * TAU)
+			var np := Vector2(p.global_position.x, p.global_position.z) + dir * 5.0
+			if not a.has_point(np): np = Vector2(p.global_position.x, p.global_position.z) - dir * 5.0
+			np = Vector2(clampf(np.x, a.position.x, a.end.x), clampf(np.y, a.position.y, a.end.y))
+			return Vector3(np.x, pos.y, np.y)
+	return pos
+
 func _edge_point() -> Vector3:
 	if randf() < NEAR_SPAWN_CHANCE:
 		var np := _near_point()
@@ -435,6 +450,7 @@ func _tel_ring(pos: Vector3, col: Color) -> void:
 func _tel_spawn(kind: String, pos: Vector3, col: Color) -> void:
 	pending = maxi(0, pending - 1)
 	if not running or not is_inside_tree(): return
+	pos = _push_from_players(pos)
 	_spawn(kind, pos)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("burst"): fx.burst(pos + Vector3.UP * 0.5, col, 10)

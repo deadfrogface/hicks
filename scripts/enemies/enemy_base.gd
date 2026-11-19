@@ -285,6 +285,13 @@ static func hurt_player(p: Node, amount: float, source = null) -> void:
 		p.hp -= amount
 
 var _hit_fx_frame := -1
+var _xhit_frame := -1
+## true nur beim ersten Aufruf pro Physik-Frame (Schrotgarbe: Zusatz-Treffer-Sounds nicht pro Kugel)
+func hit_once() -> bool:
+	var f := Engine.get_physics_frames()
+	if f == _xhit_frame: return false
+	_xhit_frame = f
+	return true
 func take_damage(amount: float, source = null) -> void:
 	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	if dead: return
@@ -389,7 +396,7 @@ func _fling_corpse() -> void:
 	corpse.global_transform = visual.global_transform
 	visual.reparent(corpse, true)
 	var p0 := corpse.position
-	var dist := clampf(knockback.length() * 0.18, 1.2, 3.2)
+	var dist := clampf(knockback.length() * 0.3, 1.4, 4.0)
 	var spin_axis := dir.cross(Vector3.UP).normalized()
 	var tw := corpse.create_tween().set_parallel(true)
 	tw.tween_property(corpse, "position:x", p0.x + dir.x * dist, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)

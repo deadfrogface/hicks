@@ -38,15 +38,15 @@ func _ready() -> void:
 	add_child(v)
 
 static var _game: Node
-static var _fx_frame := -1
-static var _fx_n := 0
-static func _fx_ok() -> bool:
+static var _fx_cnt := {}   # pid -> [frame, n]: max. 2 Treffer-Partikel pro Frame und Schuetze
+func _fx_ok() -> bool:
 	var f := Engine.get_physics_frames()
-	if f != _fx_frame:
-		_fx_frame = f
-		_fx_n = 0
-	_fx_n += 1
-	return _fx_n <= 2
+	var c: Array = _fx_cnt.get(pid, [-1, 0])
+	if c[0] != f:
+		c = [f, 0]
+	c[1] += 1
+	_fx_cnt[pid] = c
+	return c[1] <= 2
 
 ## Perf: Gruppen einmal pro Frame (Inputs-Cache), Game-Ref gecacht, look_at nur einmal (Flugrichtung konstant).
 func _enter_tree() -> void:
@@ -97,13 +97,14 @@ func _physics_process(dt: float) -> void:
 		var dz := ep.z - pz
 		if dx * dx + dz * dz < rr * rr and absf(py - ep.y - rr) < rr + V_TOL:
 			var d := dmg * (lerpf(0.45, 1.0, clampf(life / maxf(_life0, 0.01), 0.0, 1.0)) if falloff else 1.0)
+			# Rueckstoss VOR dem Schaden: toetet der Treffer, fliegt die Leiche mit diesem Schwung weg
+			if is_instance_valid(e) and e.get("knockback") is Vector3:
+				var km = e.get("knock_mult")
+				e.knockback += Vector3(vel.x, 0, vel.z).normalized() * knock * (float(km) if km != null else 1.0)
 			if is_instance_valid(shooter) and shooter.has_method("deal"):
 				shooter.deal(e, d)
 			elif e.has_method("take_damage"):
 				e.take_damage(d, shooter)
-			if is_instance_valid(e) and e.get("knockback") is Vector3:
-				var km = e.get("knock_mult")
-				e.knockback += Vector3(vel.x, 0, vel.z).normalized() * knock * (float(km) if km != null else 1.0)
 			# Schrotgarbe: 7-10 Kugeln treffen oft im selben Frame -> nur 2 Partikel/Sounds pro Frame und Schuetze
 			if _fx_ok():
 				G.fx("burst", [global_position, color, 4])   # Treffer-Sound spielt der Gegner selbst (nicht doppelt)

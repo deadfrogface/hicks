@@ -50,7 +50,7 @@ func take_damage(amount: float, source = null) -> void:
 	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	if state == S.BLINK: return
 	super.take_damage(amount, source)
-	if not dead: sfx("lg_hit")
+	if not dead and hit_once(): sfx("lg_hit")
 
 ## Spieler-Hicks abonnieren (Hotjoin-fest, gebundene Methode).
 func _hook_players() -> void:

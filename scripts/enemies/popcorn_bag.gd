@@ -41,7 +41,7 @@ func build_visual() -> void:
 func take_damage(amount: float, source = null) -> void:
 	if typeof(source) == TYPE_OBJECT and not is_instance_valid(source): source = null
 	super.take_damage(amount, source)
-	if not dead: sfx("pc_hit")
+	if not dead and hit_once(): sfx("pc_hit")
 
 func think(delta: float) -> Vector3:
 	timer -= delta

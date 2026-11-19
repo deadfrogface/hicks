@@ -968,7 +968,7 @@ func gpu_warmup(world: Node3D) -> void:
 		fb.position = Vector3(-3 + pid, 0.5, -3)
 		w.add_child(fb)
 		fb.add_child(build_bullet(pid))
-	# Punktlicht -> "omni-beleuchtete" Shader-Varianten gleich mit kompilieren
+	# Punktlicht -> "omni-beleuchtete" Shader-Varianten (Laternen, Deko-Lichter) gleich mit kompilieren
 	var ol := OmniLight3D.new()
 	ol.position = Vector3(0, 3, 0)
 	ol.omni_range = 12.0
@@ -3288,18 +3288,26 @@ const ARENA_COL := {"kueche": Color(1, 0.85, 0.5), "nachtmarkt": Color(1, 0.6, 0
 ## Vollbild-Blitz (CanvasLayer + ColorRect), selbst freigebend
 ## Fotosensitivitaet: hoechstens 1 Vollbild-Blitz pro 0.6 s, max. 45 % Deckkraft (kein Aufschaukeln zu Flackern)
 var _sflash_ms := -10000
+var _sflash_rect = null   # untyped: kann frei werden
 func screen_flash(col: Color, dur := 0.5, a := 0.7) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var now := Time.get_ticks_msec()
+	a = minf(a, 0.45)
 	if now - _sflash_ms < 600:
+		# Zu dicht: nicht neu aufblitzen (kein Flackern), aber den laufenden Blitz umfaerben/verlaengern
+		if is_instance_valid(_sflash_rect):
+			var r := _sflash_rect as ColorRect
+			r.color = Color(col, maxf(r.color.a, a * 0.5))
+			var tw2 := r.create_tween()
+			tw2.tween_property(r, "color:a", 0.0, dur).set_ease(Tween.EASE_OUT)
 		return
 	_sflash_ms = now
-	a = minf(a, 0.45)
 	var layer := CanvasLayer.new()
 	layer.layer = 80
 	var cr := ColorRect.new()
 	cr.color = Color(col, a)
+	_sflash_rect = cr
 	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cr.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(cr)
