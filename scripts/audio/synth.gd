@@ -29,16 +29,36 @@ static func env_ad(t: float, attack: float, decay: float) -> float:
 
 
 ## Oscillator sample for phase in [0,1). wave: 0 sine, 1 square, 2 triangle, 3 saw.
-static func osc(wave: int, phase: float, duty: float = 0.5) -> float:
+## dt = Phasenschritt pro Sample (f / RATE). Mit dt > 0 werden Rechteck und Saegezahn per PolyBLEP
+## bandbegrenzt: die harten Spruenge erzeugten bei 22 kHz starkes Aliasing (kratziger, "billiger" Klang).
+static func osc(wave: int, phase: float, duty: float = 0.5, dt: float = 0.0) -> float:
 	match wave:
 		0:
 			return sin(TAU * phase)
 		1:
-			return 1.0 if phase < duty else -1.0
+			var sq := 1.0 if phase < duty else -1.0
+			if dt > 0.0:
+				sq += _blep(phase, dt) - _blep(fposmod(phase - duty, 1.0), dt)
+			return sq
 		2:
 			return 4.0 * absf(phase - 0.5) - 1.0
 		_:
-			return 2.0 * phase - 1.0
+			var sw := 2.0 * phase - 1.0
+			if dt > 0.0:
+				sw -= _blep(phase, dt)
+			return sw
+
+
+## PolyBLEP-Korrektur an einer Sprungstelle (phase 0), Breite dt auf beiden Seiten.
+static func _blep(t: float, dt: float) -> float:
+	dt = minf(dt, 0.5)
+	if t < dt:
+		var x := t / dt
+		return x + x - x * x - 1.0
+	if t > 1.0 - dt:
+		var y := (t - 1.0) / dt
+		return y * y + y + y + 1.0
+	return 0.0
 
 
 ## Pitch sweep tone: frequency glides exponentially from f0 to f1 over the duration.
@@ -51,7 +71,7 @@ static func sweep(seconds: float, f0: float, f1: float, wave: int, attack: float
 		var k := float(i) / maxf(n - 1, 1)
 		var f := f0 * pow(f1 / f0, k)
 		ph = fmod(ph + f / RATE, 1.0)
-		b[i] = osc(wave, ph, duty) * env_ad(t, attack, decay)
+		b[i] = osc(wave, ph, duty, f / RATE) * env_ad(t, attack, decay)
 	return b
 
 

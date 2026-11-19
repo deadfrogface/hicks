@@ -1652,7 +1652,54 @@ func blob_shadow(parent: Node3D) -> Node3D:
 	parent.add_child(sh)
 	lay_on_surface(sh, parent.global_position, 0.035)
 	_blobs.append([parent, sh, parent.global_position])
+	if parent.has_method("hick_progress"):
+		_add_hick_ring(parent)
 	return sh
+
+## Hicks-Ring unter Spielern (shaders/hick_ring.gdshader): zeigt die Hicks-Ladung + PERFEKT-Fenster direkt am
+## Charakter (Timing fuer das aktive Schiessen), 1 Quad pro Spieler.
+var _rings: Array = []   # [player, MeshInstance3D, ShaderMaterial]
+static var _ring_mesh: QuadMesh
+func _add_hick_ring(p: Node3D) -> void:
+	if FxModels._HL:
+		return
+	if _ring_mesh == null:
+		_ring_mesh = QuadMesh.new()
+		_ring_mesh.size = Vector2(2.1, 2.1)
+		_ring_mesh.orientation = PlaneMesh.FACE_Y
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/hick_ring.gdshader")
+	var pid = p.get("pid")
+	sm.set_shader_parameter("col", player_color(int(pid) if pid != null else 0))
+	var zone = p.get("PERFECT_AT")
+	sm.set_shader_parameter("zone", float(zone) if zone != null else 0.8)
+	sm.render_priority = 2
+	var mi := MeshInstance3D.new()
+	mi.name = "FxHickRing"
+	mi.mesh = _ring_mesh
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.top_level = true
+	p.add_child(mi)
+	_rings.append([p, mi, sm])
+
+func _ring_tick() -> void:
+	var i := 0
+	while i < _rings.size():
+		var it: Array = _rings[i]
+		if not is_instance_valid(it[0]) or not is_instance_valid(it[1]):
+			if is_instance_valid(it[1]): (it[1] as Node).queue_free()
+			_rings.remove_at(i)
+			continue
+		var p := it[0] as Node3D
+		var mi := it[1] as MeshInstance3D
+		var alive: bool = p.get("alive") != false and not (p.has_method("is_grabbed") and p.call("is_grabbed"))
+		mi.visible = alive
+		if alive:
+			var blob := p.get_node_or_null("FxBlob") as Node3D
+			mi.global_position = (blob.global_position if blob else p.global_position) + Vector3.UP * 0.012
+			(it[2] as ShaderMaterial).set_shader_parameter("prog", float(p.call("hick_progress")))
+		i += 1
 
 func _blob_tick() -> void:
 	var i := 0
@@ -2653,6 +2700,7 @@ var _hicks_count := {}
 func _physics_process(delta: float) -> void:
 	_boss_arena(delta)
 	_blob_tick()
+	_ring_tick()
 	_chunk_tick(delta)
 	_burp_watch()
 	_frost_tick(delta)

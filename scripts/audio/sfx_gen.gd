@@ -430,7 +430,7 @@ func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float
 		var f := f0 * (1.0 + glide * pow(k, 0.55)) * (1.0 + vib_depth * sin(TAU * vib_rate * t))
 		var prev_ph := ph
 		ph = fmod(ph + f / R, 1.0)
-		var s := Synth.osc(3, ph) * saw + (Synth.osc(1, ph, duty) - (2.0 * duty - 1.0)) * (1.0 - saw)   # DC-free pulse
+		var s := Synth.osc(3, ph, 0.5, f / R) * saw + (Synth.osc(1, ph, duty, f / R) - (2.0 * duty - 1.0)) * (1.0 - saw)   # DC-free pulse
 		if rasp > 0.0:
 			# scratchy: period-doubling (every other cycle quieter) + breath noise
 			if ph < prev_ph:
@@ -567,7 +567,7 @@ func _gen_burp(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 		var f := f0 * (1.0 + 0.25 * sin(PI * k) - 0.3 * k) * (1.0 + jit * 0.25)
 		ph = fmod(ph + f / R, 1.0)
 		var e := minf(t / 0.03, 1.0) * (1.0 - k) * (0.75 + 0.25 * sin(TAU * 11.0 * t))
-		src[i] = (Synth.osc(3, ph) * 0.7 + Synth.osc(1, ph, 0.3) * 0.3) * e
+		src[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.7 + Synth.osc(1, ph, 0.3, f / R) * 0.3) * e
 	var a := Synth.resonate(src, 500.0, 350.0, 120.0)
 	var c := Synth.resonate(src, 1100.0, 800.0, 200.0)
 	for i in n:
@@ -616,7 +616,7 @@ func _gen_boss(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 		p3 = fmod(p3 + f * 0.497 / R, 1.0)
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.2
 		var e := minf(t / 0.08, 1.0) * pow(1.0 - k, 1.5)
-		b[i] = (Synth.osc(3, p1) + Synth.osc(3, p2) + Synth.osc(1, p3) * 0.8 + lp * 0.8) * e
+		b[i] = (Synth.osc(3, p1, 0.5, f / R) + Synth.osc(3, p2, 0.5, f * 1.013 / R) + Synth.osc(1, p3, 0.5, f * 0.497 / R) * 0.8 + lp * 0.8) * e
 	return Synth.resonate(b, 700.0, 400.0, 300.0)
 
 
@@ -641,10 +641,10 @@ func _gen_igel_fart(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var f := lerpf(f0, f_end, k * k) * (1.0 + jit * 0.3)
 		ph = fmod(ph + f / R, 1.0)
 		fph = fmod(fph + flap0 * (1.0 - 0.4 * k) / R, 1.0)
-		var flap := 0.55 + 0.45 * Synth.osc(1, fph, 0.6)          # lip flapping
+		var flap := 0.55 + 0.45 * Synth.osc(1, fph, 0.6, flap0 * (1.0 - 0.4 * k) / R)          # lip flapping
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
 		var e := minf(t / 0.015, 1.0) * (1.0 - pow(k, 3.0))
-		b[i] = (Synth.osc(3, ph) * 0.6 + Synth.osc(1, ph, 0.2) * 0.3 + lp * 0.5) * flap * e
+		b[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.6 + Synth.osc(1, ph, 0.2, f / R) * 0.3 + lp * 0.5) * flap * e
 	var f1 := Synth.resonate(b, 400.0, 300.0 if v != 2 else 900.0, 150.0)
 	for i in n:
 		b[i] = f1[i] + b[i] * 0.15
@@ -682,7 +682,7 @@ func _gen_frog_yawn(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 		ph = fmod(ph + f / R, 1.0)
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.4
 		var e := minf(t / 0.12, 1.0) * minf((1.0 - k) / 0.25, 1.0)
-		src[i] = (Synth.osc(3, ph) * 0.7 + lp * (0.25 + 0.4 * k)) * e
+		src[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.7 + lp * (0.25 + 0.4 * k)) * e
 	# formants: F1 opens (300->850) then closes, done in two halves
 	var half := n / 2
 	var a := Synth.resonate(src.slice(0, half), 320.0, 850.0, 110.0)
@@ -763,7 +763,7 @@ func _gen_life_lost(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 			var f := Synth.midi_hz(notes[j]) * (1.0 + vib) * (1.0 - 0.03 * float(q) / m * (1 if j == 3 else 0))
 			ph = fmod(ph + f / R, 1.0)
 			var e := minf(t / 0.03, 1.0) * minf(float(m - q) / (0.04 * R), 1.0)
-			src[i] = Synth.osc(3, ph) * e
+			src[i] = Synth.osc(3, ph, 0.5, f / R) * e
 			i += 1
 	var a := Synth.resonate(src, 600.0, 450.0, 140.0)
 	var c := Synth.resonate(src, 1100.0, 900.0, 220.0)
@@ -825,7 +825,7 @@ func _gen_game_over(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 				f *= 1.0 - 0.05 * t / lens[i]     # each note sags ("wah")
 			ph = fmod(ph + f / R, 1.0)
 			var e := minf(t / 0.02, 1.0) * minf(float(n - q) / (0.05 * R), 1.0) * (0.8 + 0.2 * sin(PI * minf(t / 0.3, 1.0)))
-			tone[q] = (Synth.osc(1, ph, 0.25) * 0.6 + Synth.osc(3, ph) * 0.4) * e
+			tone[q] = (Synth.osc(1, ph, 0.25, f / R) * 0.6 + Synth.osc(3, ph, 0.5, f / R) * 0.4) * e
 		Synth.mix_into(b, tone, int(at * R), 0.5)
 		var bass := Synth.sweep(lens[i] - 0.02, Synth.midi_hz(mel[i] - 24), Synth.midi_hz(mel[i] - 25), 2, 0.01, lens[i] * 0.8)
 		Synth.mix_into(b, bass, int(at * R), 0.6)
@@ -994,7 +994,7 @@ func _gen_elite_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 			var k := float(i) / tone.size()
 			p1 = fmod(p1 + f * (1.0 + 0.06 * k) / R, 1.0)
 			p2 = fmod(p2 + f * 1.01 * (1.0 + 0.06 * k) / R, 1.0)
-			tone[i] = (Synth.osc(3, p1) + Synth.osc(3, p2)) * pow(k, 1.6)
+			tone[i] = (Synth.osc(3, p1, 0.5, f * (1.0 + 0.06 * k) / R) + Synth.osc(3, p2, 0.5, f * 1.01 * (1.0 + 0.06 * k) / R)) * pow(k, 1.6)
 		Synth.mix_into(b, tone, 0, 0.11)
 	Synth.mix_into(b, Synth.resonate(Synth.noise(swell_len, swell_len, 0.01, 0.6, rng), 500.0, 3800.0, 400.0), 0, 1.6)
 	var hit_at := int(swell_len * R)
@@ -1324,7 +1324,7 @@ func _voiced(rng: RandomNumberGenerator, p: int, dur: float, f_curve: Callable, 
 		var f: float = f_curve.call(k) * (1.0 + vib_depth * sin(TAU * vib_rate * t) * minf(t / 0.08, 1.0))
 		var prev := ph
 		ph = fmod(ph + f / R, 1.0)
-		var x := Synth.osc(3, ph) * saw + (Synth.osc(1, ph, duty) - (2.0 * duty - 1.0)) * (1.0 - saw)
+		var x := Synth.osc(3, ph, 0.5, f / R) * saw + (Synth.osc(1, ph, duty, f / R) - (2.0 * duty - 1.0)) * (1.0 - saw)
 		if rasp > 0.0:
 			if ph < prev:
 				odd = not odd
@@ -1473,7 +1473,7 @@ func _gen_whale_spawn(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var f: float = f0 * (1.0 + 0.7 * sin(PI * minf(k * 1.3, 1.0))) * (1.0 + 0.015 * sin(TAU * 5.5 * t))
 		ph = fmod(ph + f / R, 1.0)
 		var e := minf(t / 0.15, 1.0) * minf((dur - t) / 0.4, 1.0)
-		src[i] = (Synth.osc(3, ph) * 0.4 + sin(TAU * ph) * 0.6) * e
+		src[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.4 + sin(TAU * ph) * 0.6) * e
 	var call := Synth.resonate(src, 500.0, 800.0, 200.0)
 	for i in call.size():
 		call[i] = call[i] + src[i] * 0.25
@@ -1515,7 +1515,7 @@ func _gen_whale_die(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var t := float(i) / R
 		var k := float(i) / src.size()
 		ph = fmod(ph + f0 * (1.0 - 0.6 * k) * (1.0 + 0.02 * sin(TAU * 4.0 * t)) / R, 1.0)
-		src[i] = (sin(TAU * ph) * 0.7 + Synth.osc(3, ph) * 0.3) * minf(t / 0.05, 1.0) * (1.0 - k)
+		src[i] = (sin(TAU * ph) * 0.7 + Synth.osc(3, ph, 0.5, f0 * (1.0 - 0.6 * k) * (1.0 + 0.02 * sin(TAU * 4.0 * t)) / R) * 0.3) * minf(t / 0.05, 1.0) * (1.0 - k)
 	Synth.mix_into(b, Synth.resonate(src, 600.0, 350.0, 220.0), 0, 2.0)
 	Synth.mix_into(b, Synth.sweep(0.6, 90.0, 30.0, 0, 0.003, 0.25), int(0.9 * R), 0.9)
 	Synth.mix_into(b, Synth.noise(0.8, 0.005, 0.3, 0.9, rng), int(0.9 * R), 0.8)
@@ -1597,7 +1597,7 @@ func _gen_chain_zap(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var hp := w - prev
 		prev = w
 		ph = fmod(ph + fb / R, 1.0)
-		var buzz := Synth.osc(1, ph, 0.12) * 0.5
+		var buzz := Synth.osc(1, ph, 0.12, fb / R) * 0.5
 		var e := minf(t / 0.002, 1.0) * (1.0 - k) * (1.0 - k)
 		b[i] = (hp * 0.9 * gate + buzz * (0.6 + 0.4 * gate)) * e
 	Synth.mix_into(b, Synth.sweep(0.14, 3400.0 + 300.0 * v, 700.0, 1, 0.001, 0.05, 0.3), 0, 0.35)
@@ -1719,7 +1719,7 @@ func _erhu(freq: float, from_f: float, samples: int) -> PackedFloat32Array:
 		var rel := samples - i
 		if rel < 800:
 			e *= float(rel) / 800.0
-		src[i] = (Synth.osc(3, ph) + nz * 0.15) * e
+		src[i] = (Synth.osc(3, ph, 0.5, f / R) + nz * 0.15) * e
 	var a := Synth.resonate(src, 900.0, 900.0, 300.0)
 	var b := Synth.resonate(src, 2400.0, 2400.0, 600.0)
 	for i in samples:
@@ -1911,7 +1911,7 @@ func _gen_softserve_tell(rng: RandomNumberGenerator, v: int) -> PackedFloat32Arr
 		var t := float(i) / R
 		var f := lerpf(90.0, 260.0 + 30.0 * v, pow(t / dur, 1.5))
 		ph = fmod(ph + f / R, 1.0)
-		b[i] += Synth.osc(1, ph, 0.3) * 0.25 * minf(t / 0.05, 1.0)
+		b[i] += Synth.osc(1, ph, 0.3, f / R) * 0.25 * minf(t / 0.05, 1.0)
 	var gl := Synth.noise(dur, 0.1, dur, 1.0, rng)
 	for i in gl.size():
 		gl[i] *= 0.5 + 0.5 * sin(TAU * (9.0 + 14.0 * float(i) / gl.size()) * float(i) / R)
@@ -2003,7 +2003,7 @@ func _night_bed(out: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 			for i in src.size():
 				var t := float(i) / R
 				ph = fmod(ph + fg * (1.0 + 0.1 * sin(PI * t / dur)) / R, 1.0)
-				src[i] = Synth.osc(3, ph) * sin(PI * t / dur)
+				src[i] = Synth.osc(3, ph, 0.5, fg * (1.0 + 0.1 * sin(PI * t / dur)) / R) * sin(PI * t / dur)
 			var syl := Synth.resonate(src, vw[0], vw[0] * rng.randf_range(0.9, 1.1), 120.0)
 			var syl2 := Synth.resonate(src, vw[1], vw[1], 200.0)
 			for i in syl.size():
@@ -2095,7 +2095,7 @@ func _gen_grillmeister_throw(rng: RandomNumberGenerator, v: int) -> PackedFloat3
 		var t := float(i) / R
 		var flap := 0.5 + 0.5 * sin(TAU * (13.0 + 3.0 * v) * t)
 		ph = fmod(ph + (120.0 + 60.0 * flap) / R, 1.0)
-		w[i] = Synth.osc(3, ph) * flap * minf(t / 0.03, 1.0) * (1.0 - float(i) / n)
+		w[i] = Synth.osc(3, ph, 0.5, (120.0 + 60.0 * flap) / R) * flap * minf(t / 0.03, 1.0) * (1.0 - float(i) / n)
 	Synth.mix_into(b, Synth.resonate(w, 500.0, 700.0, 200.0), int(0.05 * R), 1.2)
 	return b
 
@@ -2185,7 +2185,7 @@ func _gen_hicks_pickle(rng: RandomNumberGenerator, p: int, v: int) -> PackedFloa
 		var t := float(i) / R
 		var k := float(i) / n
 		ph = fmod(ph + f0 * (1.0 - 0.18 * k) * (1.0 + 0.06 * sin(TAU * 38.0 * t)) / R, 1.0)
-		sq[i] = (sin(TAU * ph) + 0.3 * Synth.osc(1, ph, 0.2)) * minf(t / 0.004, 1.0) * (1.0 - k)
+		sq[i] = (sin(TAU * ph) + 0.3 * Synth.osc(1, ph, 0.2, f0 * (1.0 - 0.18 * k) * (1.0 + 0.06 * sin(TAU * 38.0 * t)) / R)) * minf(t / 0.004, 1.0) * (1.0 - k)
 	Synth.mix_into(b, sq, int(dur * 0.85 * R), 0.32 if v % 2 == 0 else 0.22)
 	return b
 
@@ -2460,7 +2460,7 @@ func _gen_mole_burp(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
 		var f := f0 * (1.0 + 0.35 * sin(PI * minf(k * 1.6, 1.0)) - 0.35 * k) * (1.0 + jit * 0.3)
 		ph = fmod(ph + f / R, 1.0)
 		var e := minf(t / 0.015, 1.0) * pow(1.0 - k, 0.7) * (0.7 + 0.3 * sin(TAU * 17.0 * t))
-		src[i] = (Synth.osc(3, ph) * 0.75 + Synth.osc(1, ph, 0.25) * 0.25) * e
+		src[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.75 + Synth.osc(1, ph, 0.25, f / R) * 0.25) * e
 	var a := Synth.resonate(src, 420.0, 300.0, 110.0)
 	var c := Synth.resonate(src, 850.0, 650.0, 160.0)
 	var b := Synth.buf(dur + 0.2)
@@ -2512,8 +2512,8 @@ func _vox(keys: Array, rng: RandomNumberGenerator, chip := 0.25, quant := true) 
 		f0 *= 1.0 + 0.012 * sin(TAU * 5.5 * t)
 		ph = fmod(ph + f0 / R, 1.0)
 		var am := 1.0 - bz * (0.5 + 0.5 * sin(TAU * 28.0 * t))
-		src[i] = (Synth.osc(3, ph) * 0.7 + (Synth.osc(1, ph, 0.25) + 0.5) * 0.3) * voiced * am
-		chipb[i] = (Synth.osc(1, ph, 0.5)) * voiced * am
+		src[i] = (Synth.osc(3, ph, 0.5, f0 / R) * 0.7 + (Synth.osc(1, ph, 0.25, f0 / R) + 0.5) * 0.3) * voiced * am
+		chipb[i] = (Synth.osc(1, ph, 0.5, f0 / R)) * voiced * am
 		var w := rng.randf_range(-1.0, 1.0)
 		hiss[i] = (w - prev) * hs
 		prev = w
@@ -3334,7 +3334,7 @@ func _song_boss(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator, 
 			var k := float(i) / n
 			var f := Synth.midi_hz(76 + tr) * (1.0 + 0.25 * (0.5 - 0.5 * cos(TAU * 4.0 * k)))
 			ph = fmod(ph + f / Synth.RATE, 1.0)
-			out[i] += Synth.osc(1, ph, 0.5) * 0.04 * (0.5 + 0.5 * sin(TAU * 2.0 * k))
+			out[i] += Synth.osc(1, ph, 0.5, f / Synth.RATE) * 0.04 * (0.5 + 0.5 * sin(TAU * 2.0 * k))
 
 
 ## Wasabi whale boss theme in D "in" pentatonic (WHALE_TRANSPOSE per phase).
@@ -3365,7 +3365,7 @@ func _song_whale(out: PackedFloat32Array, STEP: int, rng: RandomNumberGenerator,
 		var w := 0.5 - 0.5 * cos(TAU * wob_per_beat * beat_pos)
 		var cut := (90.0 + 1100.0 * w * w) / R
 		var c := 1.0 - exp(-TAU * cut)
-		var x := Synth.osc(3, ph) * 0.8 + Synth.osc(1, ph, 0.5) * 0.2
+		var x := Synth.osc(3, ph, 0.5, f / R) * 0.8 + Synth.osc(1, ph, 0.5, f / R) * 0.2
 		lp1 += (x - lp1) * c
 		lp2 += (lp1 - lp2) * c
 		var in_bar := float(i % bar_len) / bar_len
@@ -3932,7 +3932,7 @@ func _cowbell(accent: bool) -> PackedFloat32Array:
 	for i in n:
 		var t := float(i) / R
 		var e := exp(-t / (0.05 if accent else 0.035))
-		b[i] = (Synth.osc(1, fmod(t * 587.0, 1.0)) + Synth.osc(1, fmod(t * 845.0, 1.0))) * 0.5 * e
+		b[i] = (Synth.osc(1, fmod(t * 587.0, 1.0), 0.5, 587.0 / Synth.RATE) + Synth.osc(1, fmod(t * 845.0, 1.0), 0.5, 845.0 / Synth.RATE)) * 0.5 * e
 	return b
 
 
@@ -3951,7 +3951,7 @@ func _trumpet(freq: float, samples: int, hold: bool = false) -> PackedFloat32Arr
 		var rel := samples - i
 		if rel < 250:
 			e *= float(rel) / 250.0
-		b[i] = (Synth.osc(1, ph, 0.33) * 0.6 + Synth.osc(3, ph) * 0.4) * e
+		b[i] = (Synth.osc(1, ph, 0.33, f / R) * 0.6 + Synth.osc(3, ph, 0.5, f / R) * 0.4) * e
 	return b
 
 
@@ -3997,7 +3997,7 @@ func _chip_note(freq: float, samples: int, wave: int, duty: float, hic: bool) ->
 		var rel := samples - i
 		if rel < 200:
 			e *= float(rel) / 200.0
-		b[i] = Synth.osc(wave, ph, duty) * e
+		b[i] = Synth.osc(wave, ph, duty, f / R) * e
 	return b
 
 
@@ -4226,7 +4226,7 @@ func _tuba(freq: float, samples: int) -> PackedFloat32Array:
 		var rel := samples - i
 		if rel < 300:
 			e *= float(rel) / 300.0
-		b[i] = (Synth.osc(2, ph) * 0.65 + Synth.osc(1, ph, 0.4) * 0.2 + sin(TAU * ph) * 0.4) * e
+		b[i] = (Synth.osc(2, ph) * 0.65 + Synth.osc(1, ph, 0.4, freq * (1.0 - 0.03 * exp(-t / 0.02)) / R) * 0.2 + sin(TAU * ph) * 0.4) * e
 	return Synth.resonate(b, 300.0, 300.0, 400.0)
 
 
@@ -4242,7 +4242,7 @@ func _bassoon(freq: float, samples: int) -> PackedFloat32Array:
 		var rel := samples - i
 		if rel < 300:
 			e *= float(rel) / 300.0
-		b[i] = Synth.osc(1, ph, 0.18) * e
+		b[i] = Synth.osc(1, ph, 0.18, freq * (1.0 + 0.008 * sin(TAU * 5.0 * t) * minf(t / 0.2, 1.0)) / R) * e
 	var a := Synth.resonate(b, 480.0, 480.0, 160.0)
 	var c := Synth.resonate(b, 1150.0, 1150.0, 300.0)
 	for i in samples:
@@ -4400,7 +4400,7 @@ func _calliope(freq: float, samples: int, seed_v: int = 1) -> PackedFloat32Array
 		var rel := samples - i
 		if rel < 250:
 			e *= float(rel) / 250.0
-		b[i] = (Synth.osc(1, ph, 0.42) * 0.45 + sin(TAU * ph) * 0.4 + sin(TAU * ph2) * 0.25 + nz * 0.08) * e
+		b[i] = (Synth.osc(1, ph, 0.42, f / R) * 0.45 + sin(TAU * ph) * 0.4 + sin(TAU * ph2) * 0.25 + nz * 0.08) * e
 	return b
 
 
@@ -5096,7 +5096,7 @@ func _gen_powerup_turbo(rng: RandomNumberGenerator, v: int) -> PackedFloat32Arra
 		ph = fmod(ph + f / R, 1.0)
 		ph2 = fmod(ph2 + f * 1.5 / R, 1.0)
 		var e := minf(k / 0.1, 1.0) * (1.0 - maxf(k - 0.85, 0.0) / 0.15)
-		tone[i] = tanh((Synth.osc(3, ph) * 0.6 + Synth.osc(1, ph2, 0.3) * 0.3) * 1.8) * e
+		tone[i] = tanh((Synth.osc(3, ph, 0.5, f / R) * 0.6 + Synth.osc(1, ph2, 0.3, f * 1.5 / R) * 0.3) * 1.8) * e
 	Synth.mix_into(b, tone, 0, 0.35)
 	Synth.mix_into(b, Synth.resonate(Synth.noise(0.6, 0.3, 0.25, 1.0, rng), 600.0, 5000.0, 1500.0), int(0.15 * R), 0.45)   # whoosh
 	Synth.mix_into(b, Synth.sweep(0.08, 180.0, 60.0, 0, 0.001, 0.03), int(0.55 * R), 0.45)   # exhaust pop
@@ -5271,7 +5271,7 @@ func _gull(f0: float, dur: float, peak: float, rng: RandomNumberGenerator) -> Pa
 		var f := f0 * (1.0 + peak * sin(PI * minf(k * 1.3, 1.0))) * (1.0 - 0.25 * maxf(k - 0.6, 0.0)) * (1.0 + 0.03 * sin(TAU * 28.0 * t))
 		ph = fmod(ph + f / R, 1.0)
 		var e := minf(t / 0.015, 1.0) * minf(float(n - i) / (0.06 * R), 1.0)
-		b[i] = (Synth.osc(1, ph, 0.18) * 0.6 + Synth.osc(3, ph) * 0.4 + rng.randf_range(-0.15, 0.15)) * e
+		b[i] = (Synth.osc(1, ph, 0.18, f / R) * 0.6 + Synth.osc(3, ph, 0.5, f / R) * 0.4 + rng.randf_range(-0.15, 0.15)) * e
 	return Synth.resonate(b, 2600.0, 2200.0, 1800.0)
 
 
@@ -5612,7 +5612,7 @@ func _gen_boss_spiess(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
 		var k := float(i) / m
 		var f := lerpf(38.0, 70.0 * fast, sqrt(k))
 		ph = fmod(ph + f / R, 1.0)
-		mo[i] = (Synth.osc(3, ph) * 0.6 + Synth.osc(1, fmod(ph * 2.0, 1.0)) * 0.2) * minf(k * 6.0, 1.0) * (1.0 - k) * (0.7 + 0.3 * sin(TAU * f * 0.25 * float(i) / R))
+		mo[i] = (Synth.osc(3, ph, 0.5, f / R) * 0.6 + Synth.osc(1, fmod(ph * 2.0, 1.0)) * 0.2) * minf(k * 6.0, 1.0) * (1.0 - k) * (0.7 + 0.3 * sin(TAU * f * 0.25 * float(i) / R))
 	Synth.mix_into(b, Synth.resonate(mo, 300.0, 520.0, 400.0), int(0.35 * R), 0.4)
 	Synth.mix_into(b, Synth.sweep(0.25, 90.0, 55.0, 0, 0.003, 0.1), int(0.36 * R), 0.4)
 	return Synth.fade_tail(b, 0.08)
@@ -5927,7 +5927,7 @@ func _zgroan(rng: RandomNumberGenerator, dur: float, f0: float, f1: float, va: V
 		ph = fmod(ph + f / R, 1.0)
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
 		var e := minf(t / 0.05, 1.0) * minf((dur - t) / 0.12, 1.0)
-		src[i] = (Synth.osc(3, ph) * (1.0 - breath) + lp * breath * 2.0) * e
+		src[i] = (Synth.osc(3, ph, 0.5, f / R) * (1.0 - breath) + lp * breath * 2.0) * e
 	var a := Synth.resonate(src.duplicate(), va.x, vb.x, 120.0)
 	var b := Synth.resonate(src, va.y, vb.y, 200.0)
 	for i in n:
