@@ -1,21 +1,27 @@
-## HICKS! v1.3.1
+## HICKS! v1.4.0
 
 Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schuss.
 
-**Inhalt**
-- Story-Intro im Scharf-Imbiss (überspringbar mit X/Enter/Options)
-- Spielfiguren Kemal, Lena, Jay, Olli mit Doppelflinte; Schrotgarbe mit Distanz-Abfall und Rückstoß
-- Gegner: Kotz-, Spuck- und Grab-Zombies, Grabscher, Knödel-Hopser, Poltergeister, Elite-Gegner je Arena; Themen-Wellen „Zombie-Horde“ und „Geisterstunde“
-- Boss „Der untote Dönermann“ mit Dönerspieß-Phase, Wasabi-Wal, Minibosse
-- Ebenen: Turm mit Rampe, 2. Etage, Brücken, Sprungpolster; Springen (L1 / Leertaste) und Stampfer-Landung mit Flächenschaden
-- Scharf-Döner heilt, heizt aber ein; Chili/Wasser-Rhythmus-Layer in der Musik
-- 1–4 Spieler Splitscreen (Solo, Koop, Daily, Versus), Tastenbelegung pro Spieler
+**Neu: aktives Schießen**
+- Neue Taste **Hicks!** (Linksklick / F, Pad Viereck bzw. X): den Hicks ab 35 % Ladung selbst auslösen
+- **PERFEKT**: kurz bevor der Hicks von selbst kommt drücken → +50 % Schaden, 2 Extra-Schrote, mehr Rückstoß, kühlt ab
+- Zu früh drücken heizt auf – Dauerfeuer kostet Hitze
+- **Hicks-Ring** am Boden unter jedem Spieler zeigt die Ladung, das PERFEKT-Fenster leuchtet gold
+- Besiegte Gegner fliegen in Schussrichtung weg
 
-**Performance & Fixes**
-- Schatten wurden doppelt gerendert (Aufhelllicht warf mit) – behoben; bis zu 60 % weniger Draw-Calls
-- Kein Ruckler mehr beim ersten Auftauchen eines Gegnertyps (Modelle/Shader werden beim Start vorbereitet)
-- HUD ohne Ruckler, Kantinen-Deko zusammengefasst, Schrotkugeln teilen Mesh/Material
-- Musik läuft lückenlos: auch im Warte-Bildschirm nach dem Intro und nach der Rückkehr ins Titelmenü
-- Bots hängen nicht mehr beim Klettern auf die 2. Etage; Boss-Balance für 3–4 Spieler
+**Mehr Action**
+- Gegner tauchen meist in der Nähe der Spieler auf (mit Boden-Ansage) statt am Arena-Rand, kommen dichter nacheinander
+- Kamera-Zoom (NAH / NORMAL / WEIT) im Pausemenü
+
+**Grafik & Performance**
+- 3D in voller Bildschirmauflösung statt hochskaliertem 720p, Kantenglättung (MSAA)
+- Grafikstufen NIEDRIG / MITTEL / HOCH im Pausemenü, automatische Auflösungsanpassung bei zu niedriger Bildrate
+- Keine Hänger mehr beim Schießen (Blitze ohne echte Lichter) und weniger Ruckler am Anfang (Shader-Vorlauf)
+- Figuren als ein Mesh mit Skelett, Schrotkugeln gesammelt gezeichnet → deutlich weniger Draw-Calls
+- Neue Geister (Laken mit Geister-Shader), schönere Figuren, Plattform-Oberflächen je Arena, weicheres Licht
+
+**Sicherheit & Audio**
+- Flackern in der „Geisterstunde“ entfernt (vorher Vollbild-Flackern mit 3–4 Hz), Vollbild-Blitze begrenzt
+- Weniger Klangbrei (keine doppelten Treffer-Sounds), alle Sounds und Musik ohne kratziges Aliasing neu erzeugt
 
 **Download:** `HICKS_windows.zip` (HICKS.exe) bzw. `HICKS_linux.zip` (HICKS.x86_64) – entpacken, starten.
