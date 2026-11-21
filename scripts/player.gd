@@ -581,6 +581,7 @@ func deal(e: Node, dmg: float) -> void:
 		_rum("kill")
 		_streak += 1
 		_streak_t = 0.6
+		_multi_kill(e)
 		var boss_kill := G.is_boss(e)
 		if _streak >= 3 or boss_kill:
 			var gm = get_tree().get_first_node_in_group("game")
@@ -592,6 +593,20 @@ func deal(e: Node, dmg: float) -> void:
 			score += gc.add_combo(e.global_position if is_instance_valid(e) else global_position)
 	elif was_alive and is_instance_valid(e):
 		InfectScript.apply(e, self)
+
+## Mehrfach-Kill in einer Salve (Fenster 0.6 s = Schrot-Flugzeit): Ansage + Bonus, ab 3 Bildschirm-Wackeln.
+const MULTI_NAMES := ["", "", "DOPPEL!", "DREIFACH!", "VIERFACH!", "MASSAKER!"]
+const MULTI_COLS := ["", "", "9fe8ff", "7dff7a", "ffb020", "ff4a4a"]
+func _multi_kill(e: Node) -> void:
+	if _streak < 2:
+		return
+	var k := mini(_streak, 5)
+	var bonus := 25 * (_streak - 1) * _streak   # 2: 50, 3: 150, 4: 300, 5: 500 ...
+	score += bonus
+	var at: Vector3 = (e as Node3D).global_position if is_instance_valid(e) and e is Node3D else global_position
+	# ueber der Combo-Anzeige (2.6 m), Ton kommt schon von game.add_combo
+	G.fx("pop_text", [at + Vector3.UP * 3.5, "%s +%d" % [MULTI_NAMES[k], bonus], Color(MULTI_COLS[k])])
+	if k >= 3: G.fx("shake", [2.0 + k])
 
 ## Koop "Hicks-Revive": teammate within HICK_REVIVE_RANGE aims at me and keeps hiccuping
 ## -> fills the same revive bar from range (2 s). Team-wide max 1x per wave (game.hick_revive_ready()).
