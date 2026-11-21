@@ -129,8 +129,20 @@ func _process(delta: float) -> void:
 	if to_spawn.size() > 0:
 		spawn_timer -= delta
 		if spawn_timer <= 0 and alive_enemies() + pending < max_alive() and (alive_enemies() < 4 or get_tree().get_node_count() < NODE_CAP):
-			_announce(to_spawn.pop_front())
-			spawn_timer = maxf(0.2, 0.65 - wave * 0.03 - maxi(0, wave - 3) * 0.05)   # dichter (frueher 0.9 s Grundtakt)
+			var first: String = to_spawn.pop_front()
+			var at := _announce(first)
+			# Rudel: normale Gegner kommen zu 2-3 nebeneinander (Ansage gleichzeitig) -> echte Gruppen statt Einzelgaenger
+			var pack := 1
+			if not SOLO_KINDS.has(first) and at != Vector3.INF:
+				var want := 1 + (1 if randf() < 0.35 + wave * 0.06 else 0) + (1 if player_count() >= 3 and randf() < 0.6 else 0)
+				while pack < want and to_spawn.size() > 0 and not SOLO_KINDS.has(String(to_spawn[0])) \
+						and alive_enemies() + pending < max_alive():
+					var off := Vector2(1.7, 0.0).rotated(TAU * pack / 3.0 + randf() * 0.5)
+					_announce(to_spawn.pop_front(), _pack_point(at, off))
+					pack += 1
+			# Takt: mehr Spieler = schneller nachlegen; Rudel zaehlt anteilig
+			var pfac := 1.0 + 0.2 * (player_count() - 1)
+			spawn_timer = maxf(0.2, 0.65 - wave * 0.03 - maxi(0, wave - 3) * 0.05) * (1.0 + 0.6 * (pack - 1)) / pfac
 		return
 	_straggler(delta)
 	if alive_enemies() == 0 and pending == 0:
@@ -419,9 +431,23 @@ func _edge2() -> Vector2:
 		2: return Vector2(arena.position.x + 1.0, randf_range(arena.position.y, arena.end.y))
 		_: return Vector2(arena.end.x - 1.0, randf_range(arena.position.y, arena.end.y))
 
-## Bodenmarker + Puff, dann erst Gegner spawnen (faire Ansage).
-func _announce(kind: String) -> void:
-	var pos := _edge_point()
+## Diese Gegner kommen nie im Rudel (Bosse, Mini-Bosse, Turm-Posten)
+const SOLO_KINDS := ["boss", "perch", "grillmaster", "eiskoenig", "suppenkasper", "zausel"]
+
+## Platz fuer ein Rudel-Mitglied neben at (in der Arena, nicht in Plattformen), sonst INF -> eigener Punkt
+func _pack_point(at: Vector3, off: Vector2) -> Vector3:
+	var g := get_tree().get_first_node_in_group("game")
+	var a := arena.grow(-1.2)
+	for k in 3:
+		var c := at + Vector3(off.x, 0.0, off.y).rotated(Vector3.UP, k * 1.1)
+		if not a.has_point(Vector2(c.x, c.z)): continue
+		if g and g.has_method("solid_at") and g.solid_at(c + Vector3.UP * 0.3): continue
+		return c
+	return Vector3.INF
+
+## Bodenmarker + Puff, dann erst Gegner spawnen (faire Ansage). Gibt den Spawn-Punkt zurueck (Boss/sofort: INF).
+func _announce(kind: String, at := Vector3.INF) -> Vector3:
+	var pos := at if at != Vector3.INF else _edge_point()
 	if kind == "perch":
 		var tw := _tower()
 		if tw.is_empty(): kind = _pick_kind(wave)   # Turm weg (Arenawechsel): normaler Spawn
@@ -431,13 +457,14 @@ func _announce(kind: String) -> void:
 			pos = Vector3(randf_range(r.position.x, r.end.x), top, randf_range(r.position.y, r.end.y))
 	if kind == "boss" or telegraph <= 0.0:
 		_spawn(kind, pos)
-		return
+		return Vector3.INF
 	pending += 1
 	var col: Color = {"bear": Color(0.7, 0.5, 0.3), "ghost": Color(0.85, 0.9, 1.0), "hedgehog": Color(0.6, 0.45, 0.2), "frog": Color(0.4, 0.9, 0.4), "llama": Color(0.95, 0.9, 0.7), "mole": Color(0.5, 0.35, 0.25), "mint": Color(0.55, 1.0, 0.8), "pretzel": Color(0.75, 0.5, 0.2), "grillmaster": Color(1, 0.5, 0.2), "scoop": Color(1, 0.75, 0.82), "eiskoenig": Color(0.6, 0.9, 1.0), "suppenkasper": Color(1, 0.65, 0.3), "zausel": Color(1, 0.6, 0.85), "lantern": Color(1, 0.7, 0.25), "popcorn": Color(0.95, 0.3, 0.3), "rutsch": Color(0.7, 0.9, 1.0), "moewe": Color(0.92, 0.95, 1.0), "grabscher": Color(0.5, 0.65, 0.4), "knoedel": Color(0.93, 0.82, 0.55)}.get(kind, Color.WHITE)
 	var fx := get_node_or_null("/root/Fx")
 	if fx and fx.has_method("ring"): fx.ring(pos + Vector3.UP * 0.05, col, 1.2)
 	get_tree().create_timer(telegraph * 0.5).timeout.connect(_tel_ring.bind(pos, col))
 	get_tree().create_timer(telegraph).timeout.connect(_tel_spawn.bind(kind, pos, col))
+	return pos
 
 ## Bound methods statt Lambdas: Verbindung faellt beim Freigeben automatisch weg.
 func _on_died(en) -> void:
