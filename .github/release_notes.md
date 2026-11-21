@@ -12,6 +12,8 @@ Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schus
 **Mehr Action**
 - Gegner tauchen meist in der Nähe der Spieler auf (mit Boden-Ansage) statt am Arena-Rand, kommen dichter nacheinander
 - Kamera-Zoom (NAH / NORMAL / WEIT) im Pausemenü
+- Gegner kommen in **Rudeln** (2–3 nebeneinander), bei mehr Spielern schneller nacheinander
+- **Mehrfach-Kills** pro Salve: DOPPEL! / DREIFACH! / VIERFACH! / MASSAKER! mit Bonuspunkten
 
 **Grafik & Performance**
 - 3D in voller Bildschirmauflösung statt hochskaliertem 720p, Kantenglättung (MSAA)
