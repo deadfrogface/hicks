@@ -1,0 +1,25 @@
+{
+  "project": "Hicks!",
+  "stage": "Release-reif",
+  "updated": "2026-11-27T09:00:00.000Z",
+  "now": "Release vorbereiten: Steam-Seite, kostenlose Demo und Trailer.",
+  "next": [
+    "Steam-Seite mit Capsule-Bildern und Trailer anlegen",
+    "Kostenlose Demo bauen (8–12 Wochen vor Release online)",
+    "Für das nächste Steam Next Fest anmelden",
+    "10-Sekunden-Chaos-Clips für TikTok und Shorts schneiden"
+  ],
+  "blockers": [
+    "Steam-Direct-Gebühr (100 $) zahlst du, sobald der Release-Termin feststeht"
+  ],
+  "tagline": "Chaotischer 3D-Twin-Stick-Shooter für 1–4 Spieler im lokalen Splitscreen – jeder Hicks ist ein Schuss.",
+  "color": "#d08a4a",
+  "icon": "art/icon.png",
+  "log": [
+    {
+      "date": "2026-11-27",
+      "summary": "Statusdatei für DFF Studios angelegt (Stand, nächste Schritte, Aussehen).",
+      "by": "Claude Code"
+    }
+  ]
+}
