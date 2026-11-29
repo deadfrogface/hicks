@@ -1630,9 +1630,10 @@ static func cantine(rect: Rect2) -> Node3D:
 	if not _HL: floor_mi.mesh = pm
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/arena_floor.gdshader")
-	sm.set_shader_parameter("tiles", size / 1.5)
-	sm.set_shader_parameter("col_a", Color(0.6, 0.58, 0.52))
-	sm.set_shader_parameter("col_b", Color(0.32, 0.5, 0.48))
+	# ruhiger Boden (wenig Kontrast/Saettigung), damit Figuren und Gegner sich abheben
+	sm.set_shader_parameter("tiles", size / 2.0)
+	sm.set_shader_parameter("col_a", Color(0.56, 0.54, 0.5))
+	sm.set_shader_parameter("col_b", Color(0.43, 0.52, 0.5))
 	floor_mi.material_override = sm
 	floor_mi.position = Vector3(c.x, 0, c.y)
 	root.add_child(floor_mi)

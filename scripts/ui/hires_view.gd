@@ -9,6 +9,7 @@ var viewport := SubViewport.new()
 var views := 1
 var _tex := TextureRect.new()
 var _last := Vector2i.ZERO
+static var _sharpen: Shader
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -20,6 +21,10 @@ func _init() -> void:
 	_tex.stretch_mode = TextureRect.STRETCH_SCALE
 	_tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if _sharpen == null: _sharpen = load("res://shaders/upscale_sharpen.gdshader")
+	var sm := ShaderMaterial.new()
+	sm.shader = _sharpen
+	_tex.material = sm
 	add_child(_tex)
 
 func _ready() -> void:
@@ -41,3 +46,6 @@ func refresh() -> void:
 		_last = want
 		viewport.size = want
 	viewport.msaa_3d = Gfx.msaa(views)
+	# Nachschaerfen nur bei hochskaliertem Bild (Render-Skalierung < 1)
+	var up := 1.0 - clampf(Gfx.render_scale(), 0.0, 1.0)
+	(_tex.material as ShaderMaterial).set_shader_parameter("amount", clampf(up * 2.0, 0.0, 0.7))

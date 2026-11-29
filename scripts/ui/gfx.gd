@@ -78,8 +78,10 @@ static func dyn_tick(delta: float) -> void:
 	var bad := 1.0 / (target * 0.93)
 	var good := 1.0 / (target * 1.07)
 	var old := dyn_scale
-	if avg > bad and dyn_scale > 0.6:
-		dyn_scale = maxf(0.6, dyn_scale - (0.15 if avg > bad * 1.4 else 0.08))
+	# Untergrenze: insgesamt nie unter ~52 % (NIEDRIG 0.7 x 0.75, sonst 0.6) – darunter wird es Pixelbrei
+	var lo := 0.75 if level() == 0 else 0.6
+	if avg > bad and dyn_scale > lo:
+		dyn_scale = maxf(lo, dyn_scale - (0.15 if avg > bad * 1.4 else 0.08))
 		_good = 0.0
 	elif avg < good or (avg < bad * 0.9 and dyn_scale < 1.0):
 		_good += 1.0

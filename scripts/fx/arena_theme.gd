@@ -11,7 +11,7 @@ var _spin: Array[Node3D] = []
 var _t := 0.0
 # Thema -> [wand, boden_a, boden_b, kachel_m, frost, sun_e, sun_col, amb_col, amb_e, glow, banner, banner_col]
 const T := {
-	"cantine": [null, Color(0.6, 0.58, 0.52), Color(0.32, 0.5, 0.48), 1.5, 0.0, 0.9, Color(1.0, 0.92, 0.8), Color(0.55, 0.45, 0.7), 0.35, 0.4, "KANTINE!", Color.WHITE],
+	"cantine": [null, Color(0.56, 0.54, 0.5), Color(0.43, 0.52, 0.5), 2.0, 0.0, 0.9, Color(1.0, 0.92, 0.8), Color(0.55, 0.45, 0.7), 0.35, 0.4, "KANTINE!", Color.WHITE],
 	"nachtmarkt": [Color(0.42, 0.24, 0.14), Color(0.34, 0.29, 0.26), Color(0.24, 0.2, 0.2), 0.9, 0.0, 0.3, Color(0.65, 0.7, 0.95), Color(0.42, 0.34, 0.5), 0.5, 0.8, "NACHTMARKT!", Color(1, 0.7, 0.2)],
 	"eisdiele": [Color(0.9, 0.55, 0.7), Color(0.62, 0.78, 0.88), Color(0.38, 0.6, 0.78), 1.2, 1.0, 0.7, Color(0.85, 0.93, 1.0), Color(0.55, 0.62, 0.85), 0.4, 0.6, "EISDIELE!", Color(0.5, 0.85, 1.0)],
 }
