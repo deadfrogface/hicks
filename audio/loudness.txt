@@ -92,20 +92,20 @@ chili_v2                     -5.4    -14.0    -18.5
 water_v0                     -5.6    -14.0    -18.6
 water_v1                     -6.1    -14.0    -18.1
 water_v2                     -5.5    -14.0    -17.6
-burp_v0                      -1.9    -12.0    -15.7
+burp_v0                      -2.0    -12.0    -15.7
 burp_v1                      -4.3    -12.0    -15.6
 burp_v2                      -4.3    -12.0    -15.4
-explode_v0                   -5.7    -12.0    -20.8
-explode_v1                   -5.7    -12.0    -21.0
-explode_v2                   -5.8    -12.0    -21.0
+explode_v0                   -5.1    -12.0    -20.8
+explode_v1                   -5.0    -12.0    -21.2
+explode_v2                   -4.4    -12.0    -21.0
 enemy_die_v0                 -7.3    -12.0    -14.9
 enemy_die_v1                 -7.1    -12.0    -14.8
 enemy_die_v2                 -7.3    -12.0    -14.9
-boss_v0                      -3.1    -12.0    -16.8
-boss_v1                      -3.8    -12.0    -17.1
-boss_v2                      -3.6    -12.0    -16.8
-igel_fart_v0                 -3.7    -14.0    -16.8
-igel_fart_v1                 -3.4    -14.0    -16.4
+boss_v0                      -3.4    -12.0    -16.8
+boss_v1                      -3.6    -12.0    -17.2
+boss_v2                      -3.9    -12.0    -16.8
+igel_fart_v0                 -4.2    -14.0    -16.6
+igel_fart_v1                 -4.2    -14.0    -16.2
 igel_fart_v2                 -3.3    -14.0    -18.6
 igel_roll_v0                 -0.4    -13.5    -16.0
 igel_roll_v1                 -0.5    -12.3    -14.4
@@ -130,11 +130,11 @@ combo_v7                     -7.8    -15.0    -19.9
 life_lost_v0                 -6.5    -12.0    -14.7
 life_lost_v1                 -6.1    -12.0    -14.8
 life_lost_v2                 -6.8    -12.0    -14.0
-boss_stinger_v0              -6.2    -13.0    -20.3
-boss_stinger_v1              -6.5    -13.0    -20.1
-boss_stinger_v2              -5.8    -13.0    -19.7
-boss_stinger_v3              -6.0    -13.0    -19.6
-game_over_v0                 -6.3    -13.0    -18.4
+boss_stinger_v0              -5.2    -13.0    -20.2
+boss_stinger_v1              -5.9    -13.0    -20.0
+boss_stinger_v2              -6.1    -13.0    -19.7
+boss_stinger_v3              -5.9    -13.0    -19.5
+game_over_v0                 -5.4    -13.0    -18.4
 victory_v0                   -4.4    -13.0    -21.1
 llama_spit_v0                -0.9    -12.0    -16.9
 llama_spit_v1                -0.8    -12.0    -17.3
@@ -145,9 +145,9 @@ puddle_splat_v2              -2.3    -12.0    -20.6
 puddle_step_v0               -3.7    -14.0    -19.8
 puddle_step_v1               -1.5    -14.0    -18.3
 puddle_step_v2               -2.5    -14.0    -19.4
-elite_spawn_v0               -4.8    -13.0    -22.5
-elite_spawn_v1               -5.3    -13.0    -22.5
-elite_spawn_v2               -4.1    -13.0    -22.6
+elite_spawn_v0               -4.9    -13.0    -22.4
+elite_spawn_v1               -5.3    -13.0    -22.4
+elite_spawn_v2               -3.8    -13.0    -22.4
 elite_hit_v0                 -0.9    -12.0    -19.4
 elite_hit_v1                 -0.7    -12.0    -19.4
 elite_hit_v2                 -0.9    -12.0    -19.3
@@ -157,9 +157,9 @@ elite_die_v2                 -4.8    -12.0    -19.8
 elite_tell_v0                -1.2    -12.0    -16.7
 elite_tell_v1                -0.6    -12.0    -16.6
 elite_tell_v2                -0.8    -12.0    -16.7
-elite_stomp_v0               -4.8    -12.0    -20.9
-elite_stomp_v1               -4.2    -12.0    -20.8
-elite_stomp_v2               -4.4    -12.0    -20.8
+elite_stomp_v0               -3.4    -12.0    -20.8
+elite_stomp_v1               -4.2    -12.0    -21.0
+elite_stomp_v2               -3.9    -12.0    -20.8
 ui_move_v0                   -7.9    -15.0    -16.3
 ui_move_v1                   -7.9    -15.0    -16.3
 ui_move_v2                   -8.1    -15.0    -16.3
@@ -173,9 +173,9 @@ mega_hicks_v0                -5.1    -12.0    -20.4
 mega_hicks_v1                -5.7    -12.0    -20.7
 mega_hicks_v2                -6.0    -12.0    -21.2
 mega_hicks_v3                -5.9    -12.0    -21.1
-mega_hicks_v4                -4.7    -12.0    -20.8
-mega_hicks_v5                -4.9    -12.0    -21.0
-mega_hicks_v6                -5.8    -12.0    -21.9
+mega_hicks_v4                -4.2    -12.0    -20.7
+mega_hicks_v5                -4.6    -12.0    -20.8
+mega_hicks_v6                -5.9    -12.0    -21.9
 mega_hicks_v7                -5.9    -12.0    -21.4
 overheat_v0                  -5.7    -14.0    -20.6
 overheat_v1                  -5.0    -14.0    -19.1
@@ -185,17 +185,17 @@ overheat_v4                  -5.6    -14.0    -20.9
 overheat_v5                  -4.7    -14.0    -19.3
 overheat_v6                  -6.1    -14.0    -20.7
 overheat_v7                  -4.6    -14.0    -19.0
-mole_dig_v0                  -7.5    -14.0    -19.3
-mole_dig_v1                  -5.4    -14.0    -19.1
-mole_dig_v2                  -5.2    -14.0    -18.7
-mole_emerge_v0               -5.6    -12.0    -19.5
-mole_emerge_v1               -5.8    -12.0    -19.5
-mole_emerge_v2               -5.6    -12.0    -19.8
-mole_warn_v0                 -4.3    -14.0    -19.1
-mole_warn_v1                 -4.7    -14.0    -18.6
-mole_burp_v0                 -5.1    -12.0    -18.3
-mole_burp_v1                 -4.3    -12.0    -18.4
-mole_burp_v2                 -5.7    -12.0    -18.8
+mole_dig_v0                  -4.7    -14.0    -19.2
+mole_dig_v1                  -5.4    -14.0    -18.9
+mole_dig_v2                  -3.9    -14.0    -18.7
+mole_emerge_v0               -3.7    -12.0    -19.7
+mole_emerge_v1               -3.0    -12.0    -19.6
+mole_emerge_v2               -4.6    -12.0    -20.0
+mole_warn_v0                 -4.0    -14.0    -19.2
+mole_warn_v1                 -4.5    -14.0    -18.7
+mole_burp_v0                 -1.5    -12.0    -18.0
+mole_burp_v1                 -1.3    -12.0    -18.1
+mole_burp_v2                 -2.0    -12.0    -18.4
 announce_wave_v0             -5.1    -13.0    -20.6
 announce_wave_v1             -5.4    -13.0    -20.8
 announce_wave_v2             -5.1    -13.0    -20.2
@@ -205,17 +205,17 @@ announce_wave_v5             -4.7    -13.0    -20.4
 announce_wave_v6             -4.3    -13.0    -20.4
 announce_wave_v7             -4.4    -13.0    -20.5
 announce_boss_v0             -3.3    -13.0    -20.3
-announce_last_player_v0      -4.3    -13.0    -19.7
-announce_last_player_v1      -4.3    -13.0    -19.8
-announce_last_player_v2      -4.3    -13.0    -19.7
-announce_last_player_v3      -4.3    -13.0    -20.1
-announce_last_player_v4      -4.3    -13.0    -20.0
+announce_last_player_v0      -4.6    -13.0    -19.4
+announce_last_player_v1      -4.6    -13.0    -19.6
+announce_last_player_v2      -4.6    -13.0    -19.5
+announce_last_player_v3      -4.7    -13.0    -19.9
+announce_last_player_v4      -4.7    -13.0    -19.9
 announce_revive_v0           -7.9    -13.0    -21.3
 announce_revive_v1           -7.7    -13.0    -21.6
 announce_revive_v2           -7.9    -13.0    -21.6
 announce_revive_v3           -7.8    -13.0    -21.9
 announce_revive_v4           -7.8    -13.0    -22.1
-highscore_v0                 -4.5    -13.0    -21.2
+highscore_v0                 -3.9    -13.0    -21.5
 barrel_hit_v0                -1.7    -12.0    -19.7
 barrel_hit_v1                -0.9    -12.1    -19.3
 barrel_hit_v2                -3.0    -12.0    -19.0
@@ -263,7 +263,7 @@ whale_spawn_v2               -2.8    -12.0    -18.7
 whale_spout_v0               -2.7    -14.0    -24.9
 whale_spout_v1               -4.9    -14.0    -25.1
 whale_spout_v2               -4.5    -14.0    -25.7
-whale_hit_v0                 -4.0    -12.0    -17.3
+whale_hit_v0                 -4.1    -12.0    -17.3
 whale_hit_v1                 -4.6    -12.0    -17.3
 whale_hit_v2                 -4.8    -12.0    -17.1
 whale_die_v0                 -4.3    -12.0    -17.2
@@ -276,9 +276,9 @@ whale_stinger_v3             -6.5    -13.0    -17.8
 whale_dive_v0                -5.1    -14.0    -22.1
 whale_dive_v1                -4.8    -14.0    -22.1
 whale_dive_v2                -3.9    -14.0    -22.3
-whale_crash_v0               -3.0    -12.0    -22.0
-whale_crash_v1               -5.2    -12.0    -23.3
-whale_crash_v2               -4.9    -12.0    -24.0
+whale_crash_v0               -2.4    -12.0    -22.2
+whale_crash_v1               -3.9    -12.0    -23.3
+whale_crash_v2               -3.5    -12.0    -24.1
 sprint_start_v0              -3.6    -14.0    -19.6
 sprint_start_v1              -2.1    -14.0    -19.3
 sprint_start_v2              -4.5    -14.0    -19.3
@@ -330,7 +330,7 @@ stall_creak_v0               -3.0    -14.0    -17.0
 stall_creak_v1               -2.6    -14.0    -16.6
 stall_creak_v2               -2.1    -14.0    -16.6
 stall_crash_v0               -3.8    -12.0    -22.7
-stall_crash_v1               -5.9    -12.0    -23.4
+stall_crash_v1               -5.8    -12.0    -23.4
 stall_crash_v2               -3.6    -12.0    -22.9
 grillmeister_throw_v0        -3.1    -14.0    -19.1
 grillmeister_throw_v1        -2.6    -14.0    -19.1
@@ -338,9 +338,9 @@ grillmeister_throw_v2        -1.7    -14.0    -18.8
 grillmeister_sizzle_v0       -4.8    -14.0    -22.9
 grillmeister_sizzle_v1       -3.0    -14.0    -22.6
 grillmeister_sizzle_v2       -5.3    -14.0    -22.5
-grillmeister_intro_v0        -4.6    -13.0    -19.7
-grillmeister_intro_v1        -4.7    -13.0    -19.4
-grillmeister_die_v0          -5.2    -12.0    -23.4
+grillmeister_intro_v0        -2.9    -13.0    -19.5
+grillmeister_intro_v1        -2.7    -13.0    -19.2
+grillmeister_die_v0          -4.9    -12.0    -23.5
 grillmeister_die_v1          -6.4    -12.0    -22.4
 grillmeister_die_v2          -2.7    -12.0    -22.3
 grillmeister_hit_v0          -4.8    -12.0    -16.7
@@ -376,10 +376,10 @@ softserve_tell_v2            -7.9    -14.0    -14.9
 scoop_spawn_v0               -3.5    -12.0    -19.1
 scoop_spawn_v1               -1.2    -12.0    -19.4
 scoop_spawn_v2               -3.7    -12.0    -19.2
-arena_kueche_v0              -4.6    -13.0    -19.0
-arena_kueche_v1              -4.3    -13.0    -19.0
-arena_kueche_v2              -4.7    -13.0    -18.6
-arena_kueche_v3              -4.1    -13.0    -18.7
+arena_kueche_v0              -4.5    -13.0    -19.1
+arena_kueche_v1              -4.5    -13.0    -19.0
+arena_kueche_v2              -4.8    -13.0    -18.7
+arena_kueche_v3              -4.3    -13.0    -18.9
 arena_kueche_v4              -3.8    -13.0    -18.7
 arena_kueche_v5              -4.0    -13.0    -18.7
 arena_kueche_v6              -3.7    -13.0    -19.1
@@ -397,8 +397,8 @@ arena_eisdiele_v3            -2.8    -13.0    -19.8
 arena_eisdiele_v4            -2.5    -13.0    -19.6
 arena_eisdiele_v5            -3.4    -13.0    -19.5
 arena_eisdiele_v6            -3.0    -13.0    -19.9
-eiskoenig_intro_v0           -5.4    -13.0    -20.7
-eiskoenig_intro_v1           -5.6    -13.0    -21.7
+eiskoenig_intro_v0           -4.7    -13.0    -21.0
+eiskoenig_intro_v1           -6.0    -13.0    -21.9
 eiskoenig_frost_tell_v0      -3.4    -14.0    -21.7
 eiskoenig_frost_tell_v1      -4.2    -14.0    -21.9
 eiskoenig_frost_tell_v2      -2.0    -14.0    -22.0
@@ -414,8 +414,8 @@ eiskoenig_hit_v2             -1.3    -12.0    -17.7
 eiskoenig_die_v0             -4.6    -12.0    -23.4
 eiskoenig_die_v1             -4.7    -12.0    -23.7
 eiskoenig_die_v2             -5.1    -12.0    -23.5
-suppenkasper_intro_v0        -6.6    -13.0    -16.6
-suppenkasper_intro_v1        -6.0    -13.0    -16.7
+suppenkasper_intro_v0        -3.5    -13.0    -16.7
+suppenkasper_intro_v1        -4.5    -13.0    -16.9
 suppenkasper_throw_v0        -3.2    -14.0    -20.3
 suppenkasper_throw_v1        -4.8    -14.0    -19.7
 suppenkasper_throw_v2        -4.3    -14.0    -20.1
@@ -474,7 +474,7 @@ miniboss_rage_v2             -3.7    -12.0    -17.1
 versus_round_start_v0        -4.1    -15.0    -21.5
 versus_round_start_v1        -3.9    -15.0    -21.3
 versus_round_start_v2        -3.8    -15.0    -21.1
-versus_round_start_v3        -7.8    -15.0    -23.7
+versus_round_start_v3        -6.5    -15.0    -23.9
 versus_round_win_v0          -5.1    -13.0    -19.2
 versus_round_win_v1          -5.5    -13.0    -19.1
 versus_round_win_v2          -9.6    -13.0    -20.7
@@ -482,10 +482,10 @@ versus_round_win_v3          -5.6    -13.0    -19.1
 versus_round_draw_v0         -6.7    -13.0    -14.5
 versus_round_draw_v1         -7.4    -13.0    -15.7
 versus_round_draw_v2         -7.2    -13.0    -14.8
-versus_match_win_v0          -4.9    -13.0    -20.4
-versus_match_win_v1          -3.6    -13.0    -20.2
-versus_match_win_v2          -4.2    -13.0    -20.4
-versus_match_win_v3          -4.8    -13.0    -20.4
+versus_match_win_v0          -4.2    -13.0    -20.1
+versus_match_win_v1          -2.6    -13.0    -20.2
+versus_match_win_v2          -4.4    -13.0    -19.7
+versus_match_win_v3          -4.1    -13.0    -20.2
 popcorn_spawn_v0             -0.6    -12.2    -16.6
 popcorn_spawn_v1             -0.7    -12.1    -16.7
 popcorn_spawn_v2             -0.5    -12.2    -16.9
@@ -504,9 +504,9 @@ popcorn_die_v2               -3.8    -12.0    -22.8
 rutschkugel_spawn_v0         -4.2    -12.0    -20.5
 rutschkugel_spawn_v1         -4.5    -12.0    -20.4
 rutschkugel_spawn_v2         -4.1    -12.0    -20.4
-rutschkugel_tell_v0          -5.6    -14.0    -19.3
-rutschkugel_tell_v1          -6.0    -14.0    -19.6
-rutschkugel_tell_v2          -6.6    -14.0    -19.6
+rutschkugel_tell_v0          -5.8    -14.0    -19.3
+rutschkugel_tell_v1          -5.6    -14.0    -19.6
+rutschkugel_tell_v2          -5.9    -14.0    -19.6
 rutschkugel_roll_v0          -3.2    -14.0    -20.5
 rutschkugel_roll_v1          -3.7    -14.0    -21.0
 rutschkugel_roll_v2          -1.0    -14.0    -20.1
@@ -530,7 +530,7 @@ shield_break_v1              -2.6    -12.0    -18.9
 shield_break_v2              -2.9    -12.0    -18.8
 zapfenmoewe_spawn_v0         -2.6    -12.0    -16.2
 zapfenmoewe_spawn_v1         -2.5    -12.0    -16.2
-zapfenmoewe_spawn_v2         -3.0    -12.0    -16.2
+zapfenmoewe_spawn_v2         -3.0    -12.0    -16.1
 zapfenmoewe_tell_v0          -4.4    -12.0    -15.6
 zapfenmoewe_tell_v1          -5.2    -12.0    -15.4
 zapfenmoewe_tell_v2          -5.0    -12.0    -15.6
@@ -548,7 +548,7 @@ eiszapfen_impact_v1          -3.4    -12.0    -20.7
 eiszapfen_impact_v2          -3.1    -12.0    -20.6
 mod_eiszeit_v0               -2.8    -13.0    -17.3
 mod_nachtschicht_v0          -4.1    -13.0    -16.2
-mod_glaskanone_v0            -6.7    -13.0    -22.1
+mod_glaskanone_v0            -5.3    -13.0    -22.3
 mod_dauerhicks_v0            -6.2    -13.0    -19.0
 mod_turbo_v0                 -6.6    -13.0    -19.7
 mod_gurkenregen_v0           -5.2    -13.0    -18.4
@@ -574,25 +574,25 @@ laternengeist_die_v2         -1.5    -12.0    -16.3
 laternengeist_ember_hit_v0     -0.5    -12.2    -15.2
 laternengeist_ember_hit_v1     -0.5    -12.2    -15.2
 laternengeist_ember_hit_v2     -0.5    -12.3    -14.0
-go_record_v0                 -6.0    -13.0    -22.6
+go_record_v0                 -6.0    -13.0    -22.7
 go_mvp_v0                    -6.3    -15.0    -19.6
 go_mvp_v1                    -6.2    -15.0    -19.5
 go_mvp_v2                    -6.0    -15.0    -19.6
 go_mvp_v3                    -6.7    -15.0    -19.6
-versus_match_draw_v0         -6.8    -13.0    -17.8
+versus_match_draw_v0         -5.5    -13.0    -17.8
 vs_podium_v0                 -4.6    -15.0    -23.3
 vs_podium_v1                 -4.2    -15.0    -23.5
-vs_podium_v2                 -6.1    -15.0    -22.3
+vs_podium_v2                 -5.8    -15.0    -22.4
 boss_tell_v0                 -3.6    -12.0    -14.6
-boss_tell_v1                 -5.7    -12.0    -15.5
+boss_tell_v1                 -3.1    -12.0    -15.3
 boss_tell_v2                 -2.1    -12.0    -14.5
 boss_lock_v0                 -2.9    -12.0    -16.6
 boss_lock_v1                 -3.8    -12.0    -17.2
-boss_phase_v0                -5.7    -12.0    -20.2
-boss_phase_v1                -5.1    -12.0    -20.6
-boss_phase_v2                -4.9    -12.0    -21.2
-boss_spiess_v0               -3.9    -12.0    -19.4
-boss_spiess_v1               -2.8    -12.0    -18.3
+boss_phase_v0                -2.1    -12.0    -20.3
+boss_phase_v1                -2.8    -12.0    -20.8
+boss_phase_v2                -4.0    -12.0    -21.3
+boss_spiess_v0               -3.9    -12.0    -19.3
+boss_spiess_v1               -3.0    -12.0    -18.2
 boss_spiess_hit_v0           -2.3    -12.0    -21.4
 boss_spiess_hit_v1           -1.4    -12.0    -21.4
 boss_spiess_hit_v2           -1.9    -12.0    -21.3
@@ -602,19 +602,19 @@ jump_v2                      -6.3    -15.0    -20.7
 jump_v3                      -6.0    -15.0    -20.6
 land_v0                      -1.5    -12.0    -20.3
 land_v1                      -2.7    -12.0    -20.9
-land_v2                      -5.0    -12.0    -21.3
+land_v2                      -5.5    -12.0    -21.2
 land_v3                      -1.8    -12.0    -20.2
 land_v4                      -4.3    -12.0    -20.9
-land_v5                      -4.9    -12.0    -21.3
+land_v5                      -4.8    -12.0    -21.3
 chili_pickup_v0              -6.1    -15.0    -19.0
 chili_pickup_v1              -5.4    -15.0    -19.1
 chili_pickup_v2              -6.1    -15.0    -19.0
 water_pickup_v0              -7.1    -15.0    -20.3
 water_pickup_v1              -6.6    -15.0    -20.3
 water_pickup_v2              -6.7    -15.0    -20.3
-stomp_v0                     -5.4    -12.0    -20.5
-stomp_v1                     -4.5    -12.0    -20.2
-stomp_v2                     -5.8    -12.0    -20.2
+stomp_v0                     -1.3    -12.0    -20.6
+stomp_v1                     -1.7    -12.0    -20.5
+stomp_v2                     -2.5    -12.0    -20.4
 fall_respawn_v0              -7.2    -15.0    -18.7
 plat_step_v0                 -5.5    -15.0    -20.0
 plat_step_v1                 -4.8    -15.0    -20.0
@@ -624,30 +624,30 @@ plat_step_v4                 -2.3    -15.0    -20.0
 plat_step_v5                 -3.1    -15.0    -20.0
 plat_step_v6                 -2.3    -15.0    -20.0
 plat_step_v7                 -1.0    -15.0    -20.1
-plat_step_v8                 -3.7    -15.0    -20.1
-plat_step_v9                 -3.2    -15.0    -20.1
-plat_step_v10                -3.6    -15.0    -20.1
-plat_step_v11                -2.0    -15.0    -20.1
+plat_step_v8                 -3.9    -15.0    -20.1
+plat_step_v9                 -3.5    -15.0    -20.1
+plat_step_v10                -3.8    -15.0    -20.1
+plat_step_v11                -2.2    -15.0    -20.1
 kn_crouch_v0                 -2.4    -12.0    -13.4
 kn_crouch_v1                 -2.7    -12.0    -13.3
 kn_crouch_v2                 -2.1    -12.0    -13.2
 kn_jump_v0                   -5.8    -12.0    -17.7
 kn_jump_v1                   -5.2    -12.0    -17.7
 kn_jump_v2                   -5.9    -12.0    -17.7
-kn_land_v0                   -4.2    -12.0    -20.8
-kn_land_v1                   -1.8    -12.0    -21.1
-kn_land_v2                   -3.9    -12.0    -20.6
+kn_land_v0                   -2.9    -12.0    -20.8
+kn_land_v1                   -2.6    -12.0    -21.1
+kn_land_v2                   -3.8    -12.0    -20.7
 jump_pad_v0                  -5.2    -12.0    -18.7
 jump_pad_v1                  -4.7    -12.0    -18.2
 jump_pad_v2                  -4.9    -12.0    -17.7
-gr_spawn_v0                  -7.1    -12.0    -14.1
+gr_spawn_v0                  -6.9    -12.0    -14.1
 gr_spawn_v1                  -7.4    -12.0    -14.0
 gr_spawn_v2                  -7.5    -12.0    -14.4
 gr_dig_v0                    -5.8    -12.0    -18.1
 gr_dig_v1                    -2.2    -12.0    -17.8
 gr_dig_v2                    -5.1    -12.0    -17.9
-gr_crack_v0                  -7.7    -14.0    -17.3
-gr_crack_v1                  -8.5    -14.0    -17.4
+gr_crack_v0                  -6.4    -14.0    -17.3
+gr_crack_v1                  -6.0    -14.0    -17.3
 gr_burst_v0                  -4.7    -12.0    -17.6
 gr_burst_v1                  -6.1    -12.0    -17.7
 gr_burst_v2                  -4.8    -12.0    -17.7
@@ -663,23 +663,23 @@ gr_die_v2                    -6.7    -12.0    -16.8
 gr_break_v0                  -3.1    -12.0    -17.2
 gr_break_v1                  -3.0    -12.0    -17.4
 gr_break_v2                  -2.6    -12.0    -16.9
-wave_zombies_v0              -8.2    -13.0    -16.0
+wave_zombies_v0              -3.0    -13.0    -15.8
 wave_geister_v0              -4.7    -13.0    -17.7
-elite_walze_tell_v0          -3.2    -12.0    -17.3
-elite_walze_tell_v1          -2.7    -12.0    -17.0
-elite_walze_v0               -3.0    -12.0    -19.7
-elite_walze_v1               -3.2    -12.0    -20.0
-elite_walze_v2               -2.7    -12.0    -20.1
+elite_walze_tell_v0          -3.2    -12.0    -17.2
+elite_walze_tell_v1          -2.4    -12.0    -16.9
+elite_walze_v0               -3.1    -12.0    -19.7
+elite_walze_v1               -3.6    -12.0    -19.9
+elite_walze_v2               -3.0    -12.0    -20.0
 elite_boeller_tell_v0        -0.7    -12.0    -14.5
 elite_boeller_tell_v1        -0.7    -12.0    -14.6
-elite_boeller_v0             -3.3    -12.0    -21.9
-elite_boeller_v1             -2.7    -12.0    -21.9
-elite_boeller_v2             -3.5    -12.0    -21.9
+elite_boeller_v0             -2.5    -12.0    -22.0
+elite_boeller_v1             -3.2    -12.0    -22.0
+elite_boeller_v2             -3.7    -12.0    -22.0
 elite_frost_tell_v0          -2.6    -12.0    -16.4
 elite_frost_tell_v1          -2.6    -12.0    -16.4
-elite_frost_v0               -6.3    -12.0    -22.1
-elite_frost_v1               -6.1    -12.0    -22.1
-elite_frost_v2               -6.1    -12.0    -22.0
+elite_frost_v0               -4.8    -12.0    -22.2
+elite_frost_v1               -5.7    -12.0    -22.2
+elite_frost_v2               -5.2    -12.0    -22.1
 edge_teeter_v0               -8.8    -14.0    -19.2
 edge_teeter_v1               -8.7    -14.0    -19.2
 edge_teeter_v2               -8.8    -14.0    -19.2
@@ -691,9 +691,9 @@ drop_ping_v2                 -6.8    -15.0    -20.4
 drop_ping_v3                 -7.3    -15.0    -20.3
 drop_ping_v4                 -6.1    -15.0    -18.5
 drop_ping_v5                 -5.7    -15.0    -18.5
-heartbeat_v0                 -7.4    -14.0    -21.0
-heartbeat_v1                 -7.3    -14.0    -21.0
-heartbeat_v2                 -7.5    -14.0    -21.0
+heartbeat_v0                 -5.7    -14.0    -20.7
+heartbeat_v1                 -6.4    -14.0    -20.8
+heartbeat_v2                 -6.0    -14.0    -20.7
 ui_join_v0                   -5.9    -15.0    -19.8
 ui_join_v1                   -6.3    -15.0    -19.7
 ui_join_v2                   -5.9    -15.0    -19.6
@@ -854,58 +854,58 @@ music/sprint_p3             -10.3    -22.9    -27.0
 # sub% = energy share < 150 Hz; S = shared sub budget (max 4 non-priority, -3 dB per doubling)
 # sound          cat      st_max   gain  prio     eff d_hicks   peak  sub%   lim len/flags
   suppenkasper_die impact    -12.0    1.0   yes    -9.5    +2.5   -3.6    12     1 2.40s S
-  mega_hicks     impact    -12.0    1.0   yes    -9.5    +2.5   -4.7    32     4 1.50s S
   eiskoenig_die  impact    -12.0    1.0   yes    -9.5    +2.5   -4.6    28     1 2.10s S
+  mega_hicks     impact    -12.0    1.0   yes    -9.5    +2.5   -4.2    32     4 1.50s S
   whale_die      impact    -12.0    2.0     -   -10.0    +2.0   -3.3    17     1 2.80s S
   miniboss_rage  voice     -12.0    0.0   yes   -10.5    +1.5   -3.7    20     1 0.95s 
-  stomp          impact    -12.0    0.0   yes   -10.5    +1.5   -4.5    72     2 1.10s S
   life_lost      voice     -12.0    0.0   yes   -10.5    +1.5   -6.1     5     - 1.20s 
   chain_chord    jingle    -13.0    1.0   yes   -10.5    +1.5   -3.8     2     1 1.90s 
-  mole_burp      impact    -12.0    0.0   yes   -10.5    +1.5   -4.3    60     3 1.28s S
   zuckerwatte_die impact    -12.0    0.0   yes   -10.5    +1.5   -3.0     9     1 1.50s 
-  whale_crash    impact    -12.0    1.0     -   -11.0    +1.0   -3.0    51     2 1.80s S
+  stomp          impact    -12.0    0.0   yes   -10.5    +1.5   -1.3    60     2 1.10s S
+  mole_burp      impact    -12.0    0.0   yes   -10.5    +1.5   -1.3    49     3 1.28s S
   grillmeister_die impact    -12.0    1.0     -   -11.0    +1.0   -2.7    34     1 1.60s S
+  whale_crash    impact    -12.0    1.0     -   -11.0    +1.0   -2.4    48     2 1.80s S
   whale_spawn    voice     -12.0    1.0     -   -11.0    +1.0   -1.6     9     1 2.30s 
-  wave_zombies   jingle    -13.0    0.0   yes   -11.5    +0.5   -8.2    75     1 2.10s 
+  grillmeister_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -2.7    50     1 2.60s 
+  game_over      jingle    -13.0    0.0   yes   -11.5    +0.5   -5.4    44     1 3.60s 
   announce_revive jingle    -13.0    0.0   yes   -11.5    +0.5   -7.7    13     - 1.70s 
-  game_over      jingle    -13.0    0.0   yes   -11.5    +0.5   -6.3    47     1 3.60s 
+  eiskoenig_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -4.7    45     1 2.70s 
   announce_wave  jingle    -13.0    0.0   yes   -11.5    +0.5   -4.3    26     - 1.50s 
-  eiskoenig_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -5.4    45     1 2.70s 
+  versus_match_win jingle    -13.0    0.0   yes   -11.5    +0.5   -2.6    47     1 3.50s 
   zuckerwatte_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -4.4    15     1 2.70s 
   wave_geister   jingle    -13.0    0.0   yes   -11.5    +0.5   -4.7    11     1 2.30s 
-  highscore      jingle    -13.0    0.0   yes   -11.5    +0.5   -4.5    46     - 3.60s 
-  boss_stinger   jingle    -13.0    0.0   yes   -11.5    +0.5   -5.8    44     1 2.00s 
   victory        jingle    -13.0    0.0   yes   -11.5    +0.5   -4.4    29     1 2.40s 
-  grillmeister_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -4.6    54     1 2.60s 
-  announce_last_player jingle    -13.0    0.0   yes   -11.5    +0.5   -4.3    42     - 2.10s 
-  suppenkasper_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -6.0    62     1 2.60s 
+  announce_last_player jingle    -13.0    0.0   yes   -11.5    +0.5   -4.6    40     - 2.10s 
   announce_boss  jingle    -13.0    0.0   yes   -11.5    +0.5   -3.3    10     - 2.60s 
-  versus_match_win jingle    -13.0    0.0   yes   -11.5    +0.5   -3.6    52     1 3.50s 
-  boss_spiess    impact    -12.0   -1.0   yes   -11.5    +0.5   -2.8    46     1 1.50s S
+  boss_stinger   jingle    -13.0    0.0   yes   -11.5    +0.5   -5.2    42     1 2.00s 
+  highscore      jingle    -13.0    0.0   yes   -11.5    +0.5   -3.9    44     - 3.60s 
+  suppenkasper_intro jingle    -13.0    0.0   yes   -11.5    +0.5   -3.5    54     1 2.60s 
+  boss_spiess    impact    -12.0   -1.0   yes   -11.5    +0.5   -3.0    43     1 1.50s S
+  wave_zombies   jingle    -13.0    0.0   yes   -11.5    +0.5   -3.0    61     1 2.10s 
   gr_grab        voice     -12.0    0.0     -   -12.0    +0.0   -5.2    27     2 0.65s 
   emote          voice     -12.0    0.0     -   -12.0    +0.0   -2.3     6     4 1.25s 
   stall_crash    impact    -12.0    0.0     -   -12.0    +0.0   -3.6    33     2 1.40s S
-  elite_boeller  impact    -12.0    0.0     -   -12.0    +0.0   -2.7    40     2 1.00s S
+  elite_boeller  impact    -12.0    0.0     -   -12.0    +0.0   -2.5    39     2 1.00s S
   shield_break   impact    -12.0    0.0     -   -12.0    +0.0   -2.4    10     3 0.70s 
   scoop_die      impact    -12.0    0.0     -   -12.0    +0.0   -2.4    11     3 0.80s 
   hicks          voice     -12.0    0.0     -   -12.0    +0.0   -0.7     5     8 0.53s 
   pickle_pickup  voice     -12.0    0.0     -   -12.0    -0.0   -1.0     6     2 1.25s 
   pretzel_die    impact    -12.0    0.0     -   -12.0    -0.0   -0.9     6     3 1.00s 
-  elite_spawn    jingle    -13.0   -1.0   yes   -12.5    -0.5   -4.1    36     2 0.95s S
   versus_round_win jingle    -13.0   -1.0   yes   -12.5    -0.5   -5.1    20     1 1.05s 
-  boss_phase     impact    -12.0   -2.0   yes   -12.5    -0.5   -4.9    63     1 1.40s S
+  elite_spawn    jingle    -13.0   -1.0   yes   -12.5    -0.5   -3.8    36     2 0.95s S
   revive         jingle    -13.0   -1.0   yes   -12.5    -0.5   -2.5     3     2 1.10s 
-  versus_match_draw jingle    -13.0    0.0     -   -13.0    -1.0   -6.8    44     1 2.40s 
-  elite_walze    impact    -12.0   -1.0     -   -13.0    -1.0   -2.7    44     2 0.85s S
-  mole_emerge    impact    -12.0   -1.0     -   -13.0    -1.0   -5.6    51     3 0.60s S
-  explode        impact    -12.0   -1.0     -   -13.0    -1.0   -5.7    47     4 1.00s S
+  boss_phase     impact    -12.0   -2.0   yes   -12.5    -0.5   -2.1    54     1 1.40s S
+  versus_match_draw jingle    -13.0    0.0     -   -13.0    -1.0   -5.5    42     1 2.40s 
   elite_die      impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    30     3 1.00s S
+  elite_walze    impact    -12.0   -1.0     -   -13.0    -1.0   -3.0    42     2 0.85s S
   whale_stinger  jingle    -13.0    0.0     -   -13.0    -1.0   -5.1    21     1 2.10s 
-  elite_stomp    impact    -12.0   -1.0     -   -13.0    -1.0   -4.2    50     2 0.80s 
-  boss           impact    -12.0   -1.0     -   -13.0    -1.0   -3.1    45     - 1.30s S
+  explode        impact    -12.0   -1.0     -   -13.0    -1.0   -4.4    44     4 1.00s S
+  elite_stomp    impact    -12.0   -1.0     -   -13.0    -1.0   -3.4    47     2 0.80s 
+  boss           impact    -12.0   -1.0     -   -13.0    -1.0   -3.4    42     - 1.30s S
+  mole_emerge    impact    -12.0   -1.0     -   -13.0    -1.0   -3.0    48     3 0.60s S
   zuckerwatte_split impact    -12.0   -1.0     -   -13.0    -1.0   -2.6     1     2 0.40s 
   barrel_break   impact    -12.0   -1.0     -   -13.0    -1.0   -1.0    12     3 1.20s S
-  burp           voice     -12.0   -1.0     -   -13.0    -1.0   -1.9    33     4 0.66s 
+  burp           voice     -12.0   -1.0     -   -13.0    -1.0   -2.0    33     4 0.66s 
   crate_break    impact    -12.0   -1.0     -   -13.0    -1.0   -1.7     5     3 0.95s S
   mint_die       impact    -12.0   -1.0     -   -13.0    -1.0   -1.2     4     3 1.10s 
   scoop_split    impact    -12.0   -1.0     -   -13.0    -1.0   -1.1     4     3 0.50s 
@@ -913,11 +913,11 @@ music/sprint_p3             -10.3    -22.9    -27.0
   llama_spit     voice     -12.0   -1.0     -   -13.0    -1.0   -0.7     5     - 0.79s 
   versus_round_draw jingle    -13.0   -2.0   yes   -13.5    -1.5   -6.7    28     1 0.90s 
   go_record      jingle    -13.0   -2.0   yes   -13.5    -1.5   -6.0    37     1 1.70s 
-  elite_frost    impact    -12.0   -1.5     -   -13.5    -1.5   -6.1    43     2 1.10s S
+  elite_frost    impact    -12.0   -1.5     -   -13.5    -1.5   -4.8    42     2 1.10s S
   arena_kueche   jingle    -13.0   -2.0   yes   -13.5    -1.5   -3.7    36     1 1.80s 
   perk_offer     jingle    -13.0   -2.0   yes   -13.5    -1.5   -2.6     0     1 1.05s 
   arena_eisdiele jingle    -13.0   -2.0   yes   -13.5    -1.5   -2.5    21     1 1.95s 
-  boss_tell      voice     -12.0   -3.0   yes   -13.5    -1.5   -2.1    28     2 0.90s 
+  boss_tell      voice     -12.0   -3.0   yes   -13.5    -1.5   -2.1    25     2 0.90s 
   arena_nachtmarkt jingle    -13.0   -2.0   yes   -13.5    -1.5   -1.6    24     1 1.85s 
   whale_dive     ambient   -14.0    0.0     -   -14.0    -2.0   -3.9    14     2 1.70s 
   laternengeist_blink voice     -12.0   -2.0     -   -14.0    -2.0   -6.1     0     3 0.34s 
@@ -927,7 +927,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   frog_yawn      voice     -12.0   -2.0     -   -14.0    -2.0   -3.8    14     - 1.24s 
   eiskoenig_frost ambient   -14.0    0.0     -   -14.0    -2.0   -4.8    27     2 1.15s S
   grillmeister_sizzle ambient   -14.0    0.0     -   -14.0    -2.0   -3.0    13     2 1.10s 
-  elite_walze_tell voice     -12.0   -2.0     -   -14.0    -2.0   -2.7    39     2 0.80s 
+  elite_walze_tell voice     -12.0   -2.0     -   -14.0    -2.0   -2.4    38     2 0.80s 
   whale_spout    ambient   -14.0    0.0     -   -14.0    -2.0   -2.7     6     2 1.60s 
   gr_break       impact    -12.0   -2.0     -   -14.0    -2.0   -2.6     2     2 0.60s 
   whale_suck     ambient   -14.0    0.0     -   -14.0    -2.0   -2.8    19     2 2.05s 
@@ -942,30 +942,30 @@ music/sprint_p3             -10.3    -22.9    -27.0
   pretzel_rage   voice     -12.0   -2.0     -   -14.0    -2.0   -1.1    12     2 0.75s 
   boss_lock      impact    -12.0   -4.0   yes   -14.5    -2.5   -2.9     4     2 0.45s 
   kn_crouch      voice     -12.0   -2.5     -   -14.5    -2.5   -2.1     9     2 0.55s 
-  mod_glaskanone jingle    -13.0   -2.0     -   -15.0    -3.0   -6.7    52     1 1.30s 
   suppenkasper_steam_tell ambient   -14.0   -1.0     -   -15.0    -3.0   -2.0     1     2 1.00s 
   zuckerwatte_tell ambient   -14.0   -1.0     -   -15.0    -3.0   -3.2     2     2 0.80s 
+  mole_warn      ambient   -14.0   -1.0     -   -15.0    -3.0   -4.0    39     3 0.78s 
   mod_eiszeit    jingle    -13.0   -2.0     -   -15.0    -3.0   -2.8     0     1 1.40s 
   mod_gurkenregen jingle    -13.0   -2.0     -   -15.0    -3.0   -5.2     7     1 1.40s 
   laternengeist_die impact    -12.0   -3.0     -   -15.0    -3.0   -1.1     2     3 0.95s 
   zapfenmoewe_tell voice     -12.0   -3.0     -   -15.0    -3.0   -4.4     2     2 0.45s 
   suppenkasper_steam ambient   -14.0   -1.0     -   -15.0    -3.0   -3.7     1     2 0.95s 
-  gr_crack       ambient   -14.0   -1.0     -   -15.0    -3.0   -7.7    49     3 0.78s 
   gr_die         impact    -12.0   -3.0     -   -15.0    -3.0   -4.3    32     3 0.95s 
+  gr_crack       ambient   -14.0   -1.0     -   -15.0    -3.0   -6.0    46     3 0.78s 
+  mod_glaskanone jingle    -13.0   -2.0     -   -15.0    -3.0   -5.3    50     1 1.30s 
   gr_release     voice     -12.0   -3.0     -   -15.0    -3.0   -7.6    27     2 0.45s 
   laternengeist_shot impact    -12.0   -3.0     -   -15.0    -3.0   -3.6    12     3 0.45s 
-  mole_warn      ambient   -14.0   -1.0     -   -15.0    -3.0   -4.3    39     3 0.78s 
   mod_dauerhicks jingle    -13.0   -2.0     -   -15.0    -3.0   -6.2    20     1 1.40s 
   enemy_die      impact    -12.0   -3.0     -   -15.0    -3.0   -7.1    31     5 0.42s 
   mod_generic    jingle    -13.0   -2.0     -   -15.0    -3.0   -5.5    23     1 1.10s 
   popcorn_die    impact    -12.0   -3.0     -   -15.0    -3.0   -3.5    27     2 0.90s 
   mod_nachtschicht jingle    -13.0   -2.0     -   -15.0    -3.0   -4.1    11     1 1.50s 
   mod_turbo      jingle    -13.0   -2.0     -   -15.0    -3.0   -6.6    35     1 1.25s 
-  igel_fart      ambient   -14.0   -1.0     -   -15.0    -3.0   -3.3    47     3 0.78s 
+  igel_fart      ambient   -14.0   -1.0     -   -15.0    -3.0   -3.3    45     3 0.78s 
   rutschkugel_die impact    -12.0   -3.0     -   -15.0    -3.0   -3.0    12     3 0.90s 
+  kn_land        impact    -12.0   -3.0     -   -15.0    -3.0   -2.6    42     3 0.55s S
   eiskoenig_frost_tell ambient   -14.0   -1.0     -   -15.0    -3.0   -2.0     0     2 0.90s 
   zapfenmoewe_die impact    -12.0   -3.0     -   -15.0    -3.0   -1.6    29     2 1.00s 
-  kn_land        impact    -12.0   -3.0     -   -15.0    -3.0   -1.8    44     3 0.55s S
   chain_zap      impact    -12.0   -3.0     -   -15.0    -3.0   -1.7    27     4 0.51s 
   hit            impact    -12.0   -3.0     -   -15.0    -3.0   -1.4    14     6 0.13s 
   boss_spiess_hit impact    -12.0   -3.0     -   -15.0    -3.0   -1.4    16     2 0.50s 
@@ -977,8 +977,8 @@ music/sprint_p3             -10.3    -22.9    -27.0
   ui_unpause     ui        -15.0   -2.0   yes   -15.5    -3.5   -8.1     2     1 0.22s 
   perk_pick      ui        -15.0   -2.0   yes   -15.5    -3.5   -6.4     0     4 0.55s 
   ui_join        ui        -15.0   -2.0   yes   -15.5    -3.5   -5.9     1     2 0.55s 
+  versus_round_start ui        -15.0   -2.0   yes   -15.5    -3.5   -3.8    16     2 0.90s 
   fall_respawn   ui        -15.0   -2.0   yes   -15.5    -3.5   -7.2     1     2 1.05s 
-  versus_round_start ui        -15.0   -2.0   yes   -15.5    -3.5   -3.8    17     2 0.90s 
   ui_select      ui        -15.0   -2.0   yes   -15.5    -3.5   -6.4     0     2 0.26s 
   ui_pause       ui        -15.0   -2.0   yes   -15.5    -3.5   -8.2     2     1 0.30s 
   elite_boeller_tell voice     -12.0   -3.5     -   -15.5    -3.5   -0.7     0     2 0.85s 
@@ -987,7 +987,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   laternengeist_spawn voice     -12.0   -4.0     -   -16.0    -4.0   -4.1     1     2 0.85s 
   gr_dig         impact    -12.0   -4.0     -   -16.0    -4.0   -2.2    20     2 0.55s 
   grillmeister_hit impact    -12.0   -4.0     -   -16.0    -4.0   -4.5    23     3 0.18s 
-  whale_hit      impact    -12.0   -4.0     -   -16.0    -4.0   -4.0    28     3 0.25s 
+  whale_hit      impact    -12.0   -4.0     -   -16.0    -4.0   -4.1    28     3 0.25s 
   water_pickup   ui        -15.0   -1.0     -   -16.0    -4.0   -6.6     0     2 0.48s 
   water          ambient   -14.0   -2.0     -   -16.0    -4.0   -5.5     1     - 0.42s 
   pretzel_spawn  voice     -12.0   -4.0     -   -16.0    -4.0   -8.3     0     1 0.90s 
@@ -1011,7 +1011,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   rutschkugel_spawn voice     -12.0   -5.0     -   -17.0    -5.0   -4.1     7     2 0.60s 
   pretzel_whistle voice     -12.0   -5.0     -   -17.0    -5.0   -8.4     0     2 0.60s 
   scoop_roll     ambient   -14.0   -3.0     -   -17.0    -5.0   -3.6    26     2 0.60s 
-  mole_dig       ambient   -14.0   -3.0     -   -17.0    -5.0   -5.2    65     3 0.70s 
+  mole_dig       ambient   -14.0   -3.0     -   -17.0    -5.0   -3.9    53     3 0.70s 
   pickup         ambient   -14.0   -3.0     -   -17.0    -5.0   -6.8     1     3 0.12s 
   softserve_tell ambient   -14.0   -3.0     -   -17.0    -5.0   -6.9    29     2 0.75s 
   tutorial_prompt ui        -15.0   -2.0     -   -17.0    -5.0   -6.1     0     1 0.85s 
@@ -1021,7 +1021,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   stall_creak    ambient   -14.0   -3.0     -   -17.0    -5.0   -2.1     4     2 1.20s 
   eiszapfen_tell ambient   -14.0   -3.0     -   -17.0    -5.0   -2.0     0     3 0.92s 
   grill_burn     ambient   -14.0   -3.0     -   -17.0    -5.0   -1.7     1     3 0.60s 
-  land           impact    -12.0   -5.0     -   -17.0    -5.0   -1.5    28     3 0.65s 
+  land           impact    -12.0   -5.0     -   -17.0    -5.0   -1.5    27     3 0.65s 
   zuckerwatte_hit impact    -12.0   -5.0     -   -17.0    -5.0   -1.2    17     3 0.14s 
   shot           impact    -12.0   -5.0     -   -17.0    -5.0   -1.1    19     8 0.34s 
   laternengeist_hit impact    -12.0   -5.0     -   -17.0    -5.0   -0.8     8     3 0.20s 
@@ -1029,13 +1029,13 @@ music/sprint_p3             -10.3    -22.9    -27.0
   popcorn_spawn  voice     -12.1   -5.0     -   -17.1    -5.1   -0.5     1     2 0.70s 
   ui_leave       ui        -15.0   -4.0   yes   -17.5    -5.5   -4.8     1     2 0.50s 
   go_mvp         ui        -15.0   -4.0   yes   -17.5    -5.5   -6.0     0     2 0.95s 
-  vs_podium      ui        -15.0   -4.0   yes   -17.5    -5.5   -4.2    25     4 0.50s 
+  vs_podium      ui        -15.0   -4.0   yes   -17.5    -5.5   -4.2    24     4 0.50s 
   igel_roll      impact    -12.7   -5.0     -   -17.7    -5.7   -0.4     0     3 0.09s 
   ice_slide      ambient   -14.0   -4.0     -   -18.0    -6.0   -4.2     1     2 0.80s 
   laternengeist_tell ambient   -14.0   -4.0     -   -18.0    -6.0   -3.9     1     2 0.48s 
   overheat       ambient   -14.0   -4.0     -   -18.0    -6.0   -4.6     0     2 0.75s 
-  gr_spawn       voice     -12.0   -6.0     -   -18.0    -6.0   -7.1    37     2 0.85s 
-  rutschkugel_tell ambient   -14.0   -4.0     -   -18.0    -6.0   -5.6    43     2 0.68s 
+  gr_spawn       voice     -12.0   -6.0     -   -18.0    -6.0   -6.9    37     2 0.85s 
+  rutschkugel_tell ambient   -14.0   -4.0     -   -18.0    -6.0   -5.6    42     2 0.68s 
   zapfenmoewe_hit impact    -12.0   -6.0     -   -18.0    -6.0   -1.3    16     2 0.25s 
   rutschkugel_hit impact    -12.0   -6.0     -   -18.0    -6.0   -0.9     2     2 0.18s 
   popcorn_tell   ambient   -14.0   -4.0     -   -18.0    -6.0   -0.8     0     2 0.88s 
@@ -1050,7 +1050,7 @@ music/sprint_p3             -10.3    -22.9    -27.0
   sprint_start   ambient   -14.0   -7.0     -   -21.0    -9.0   -2.1     4     4 0.32s 
   zuckerwatte_flock_die ui        -15.0   -6.0     -   -21.0    -9.0   -3.9     0     3 0.05s 
   jump           ui        -15.0   -7.0     -   -22.0   -10.0   -6.0     2     3 0.30s 
-  heartbeat      ambient   -14.0   -8.0     -   -22.0   -10.0   -7.3    43     4 0.40s 
+  heartbeat      ambient   -14.0   -8.0     -   -22.0   -10.0   -5.7    41     4 0.40s 
   combo_tick     ui        -15.0   -7.0     -   -22.0   -10.0   -3.4     1     3 0.12s 
   stats_tick     ui        -15.0   -8.0     -   -23.0   -11.0   -5.8     0     3 0.09s 
   edge_teeter    ambient   -14.0   -9.0     -   -23.0   -11.0   -8.7     0     2 0.50s 

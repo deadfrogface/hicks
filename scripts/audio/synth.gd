@@ -228,3 +228,59 @@ static func fade_head(b: PackedFloat32Array, seconds: float = 0.001) -> PackedFl
 	for j in n:
 		b[j] *= float(j) / n
 	return b
+
+
+## Laptop-Bass ("fehlender Grundton"): Kleine Lautsprecher (z. B. ThinkPad) geben unter ~250 Hz kaum etwas
+## wieder -> Explosionen/Stampfer verschwanden. Der Tiefbass (< ~180 Hz) wird verzerrt; die dabei entstehenden
+## Obertoene (2f, 3f, 4f ...) werden bandbegrenzt (200 Hz .. 1.5 kHz) beigemischt. Das Ohr ergaenzt den
+## Grundton, auf Kopfhoerern bleibt der echte Bass erhalten. Staerke nach Bassanteil des Sounds (0 bei wenig Bass).
+static func laptop_bass(b: PackedFloat32Array, strength: float = 2.0) -> PackedFloat32Array:
+	var n := b.size()
+	if n == 0:
+		return b
+	var a_lp := 1.0 - exp(-TAU * 180.0 / RATE)
+	var a_hp := 1.0 - exp(-TAU * 250.0 / RATE)
+	var a_lp2 := 1.0 - exp(-TAU * 1500.0 / RATE)
+	var low := PackedFloat32Array()
+	low.resize(n)
+	var l1 := 0.0
+	var l2 := 0.0
+	var e_low := 0.0
+	var e_all := 0.0
+	var pk_in := 0.0
+	for i in n:
+		l1 += (b[i] - l1) * a_lp
+		l2 += (l1 - l2) * a_lp
+		low[i] = l2
+		e_low += l2 * l2
+		e_all += b[i] * b[i]
+		pk_in = maxf(pk_in, absf(b[i]))
+	var ratio := e_low / maxf(e_all, 1e-9)
+	var amt := strength * clampf((ratio - 0.4) / 0.45, 0.0, 1.0)
+	if amt <= 0.0:
+		return b
+	var pk := 1e-4
+	for i in n:
+		pk = maxf(pk, absf(low[i]))
+	# stark + asymmetrisch verzerren (viele Obertoene bis in den Laptop-Bereich), dann 2-polig 250 Hz..1.5 kHz
+	var bias := tanh(0.35)
+	var h1 := 0.0
+	var h2 := 0.0
+	var o1 := 0.0
+	var o2 := 0.0
+	var pk_out := 1e-4
+	for i in n:
+		var s := (tanh(low[i] / pk * 12.0 + 0.35) - bias) * pk
+		h1 += (s - h1) * a_hp
+		var x1 := s - h1
+		h2 += (x1 - h2) * a_hp
+		var x2 := x1 - h2
+		o1 += (x2 - o1) * a_lp2
+		o2 += (o1 - o2) * a_lp2
+		b[i] += o2 * amt
+		pk_out = maxf(pk_out, absf(b[i]))
+	# gleiche Spitze wie vorher (Lautheits-Normierung folgt in SfxGen.make)
+	var g := pk_in / pk_out
+	for i in n:
+		b[i] *= g
+	return b

@@ -333,6 +333,7 @@ func make(key: String) -> PackedFloat32Array:
 		return Synth.buf(0.05)
 	var b: PackedFloat32Array = call("_gen_" + sname, rng, vv)
 	Synth.normalize(b)
+	Synth.laptop_bass(b)   # Bass-Obertoene fuer kleine Lautsprecher (nur bei basslastigen Sounds)
 	Synth.fade_head(b)
 	Synth.loudness(b, LOUDNESS_DB[CATEGORY.get(sname, "impact")], PEAK_CEILING)
 	return Synth.fade_tail(b)
