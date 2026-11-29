@@ -68,8 +68,9 @@ func _ready() -> void:
 	FxModels.box(self, "LedgeTrim", Vector3(18, 0.12, 0.12), Vector3(0, 1.0, -2.45), FxModels.toon(Color(1.0, 0.8, 0.2)))
 	for i in 4:
 		var f: Node3D = Fx.build_player(i)
-		f.position = Vector3(-2.7 + i * 1.8, 0.0, 0.3 * (1 - abs(i - 1.5) / 1.5))
-		f.rotation.y = PI
+		# links/rechts neben dem Logo (Mitte ist vom Schriftzug verdeckt), leicht zur Mitte gedreht
+		f.position = Vector3([-4.3, -2.75, 2.75, 4.3][i], 0.0, [0.1, 0.5, 0.5, 0.1][i])
+		f.rotation.y = PI + [0.35, 0.15, -0.15, -0.35][i]
 		add_child(f)
 		_figs.append(f)
 	var cols := [Color(1, 0.3, 0.3), Color(0.3, 0.6, 1), Color(0.4, 1, 0.4), Color(1, 0.85, 0.2)]
