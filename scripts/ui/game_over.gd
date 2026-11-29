@@ -125,8 +125,10 @@ func _show() -> void:
 			for p in get_tree().get_nodes_in_group(grp):
 				stats.append({"pid": int(UiUtil.prop(p, ["pid"], 0)), "score": int(UiUtil.prop(p, ["score"], 0)), "kills": int(UiUtil.prop(p, ["kills"], 0)), "hicks": int(UiUtil.prop(p, ["hicks_n"], 0)), "revives": int(UiUtil.prop(p, ["revives_n"], 0)), "perks": UiUtil.prop(p, ["perks"], {})})
 	stats.sort_custom(func(a, b): return int(a.get("pid", 0)) < int(b.get("pid", 0)))
-	unlock_new = Unlocks.last_new.duplicate()
-	unlock_goal = Unlocks.next_goal()
+	# nur wenn diese Runde gezaehlt wurde (Versus zaehlt nicht -> sonst alte Meldung)
+	var counted: bool = g != null and g.get("_hs_recorded") == true and g.get("versus") != true
+	unlock_new = Unlocks.last_new.duplicate() if counted else []
+	unlock_goal = Unlocks.next_goal() if counted else []
 	UiUtil.sfx("explode")
 	var fx := UiUtil.autoload("Fx")
 	if fx and fx.has_method("shake"):
