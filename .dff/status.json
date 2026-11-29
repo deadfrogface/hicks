@@ -1,0 +1,31 @@
+{
+  "project": "Hicks!",
+  "stage": "Release-reif",
+  "updated": "2026-11-27T11:01:03.500Z",
+  "now": "Release vorbereiten nach Fahrplan: Steamworks-Konto bis 15.12., Steam-Seite bis 03.01., Next-Fest-Anmeldung bis 10.01.2027.",
+  "next": [
+    "Steamworks-Konto anlegen und Steam Direct zahlen (bis 15.12.2026)",
+    "Steam-Seite „Demnächst verfügbar“ mit Capsules und Trailer (bis 03.01.2027)",
+    "Für das Steam Next Fest Februar 2027 anmelden (Anmeldeschluss 10.01.2027)",
+    "Demo bauen und bis 08.02.2027 einreichen",
+    "Chaos-Clips für den Devlog-Kanal schneiden"
+  ],
+  "blockers": [
+    "Steamworks-Konto und Steam-Direct-Gebühr (100 $) – machst du selbst, bis 15.12.2026"
+  ],
+  "tagline": "Chaotischer 3D-Twin-Stick-Shooter für 1–4 Spieler im lokalen Splitscreen – jeder Hicks ist ein Schuss.",
+  "color": "#d08a4a",
+  "icon": "art/icon.png",
+  "log": [
+    {
+      "date": "2026-11-27",
+      "summary": "Fahrplan festgelegt: Next Fest Februar 2027, Release im April 2027.",
+      "by": "Claude Code"
+    },
+    {
+      "date": "2026-11-27",
+      "summary": "Statusdatei für DFF Studios angelegt (Stand, nächste Schritte, Aussehen).",
+      "by": "Claude Code"
+    }
+  ]
+}
