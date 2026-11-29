@@ -1,7 +1,7 @@
 {
   "project": "Hicks!",
   "stage": "Release-reif",
-  "updated": "2026-11-29T19:54:38.000Z",
+  "updated": "2026-11-29T23:04:04.000Z",
   "now": "Polish für die Next-Fest-Demo: Spielgefühl, Lesbarkeit, Meta-Progression (Hüte); Release v1.4.0 wartet auf GitHub-Billing.",
   "next": [
     "Steamworks-Konto anlegen und Steam Direct zahlen (bis 15.12.2026)",
@@ -18,6 +18,11 @@
   "color": "#d08a4a",
   "icon": "art/icon.png",
   "log": [
+    {
+      "date": "2026-11-29",
+      "summary": "Schuss-Sound als echter Schrotflinten-Knall neu gebaut (vorher Laser-Piu mit Knacken), Titelbild zeigt alle vier Freunde.",
+      "by": "Claude Code"
+    },
     {
       "date": "2026-11-29",
       "summary": "8 freischaltbare Hüte mit Meilensteinen (Pausemenü-Auswahl, Game-Over-Anzeige) eingebaut.",

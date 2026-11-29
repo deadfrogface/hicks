@@ -30,5 +30,6 @@ Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schus
 **Sicherheit & Audio**
 - Flackern in der „Geisterstunde“ entfernt (vorher Vollbild-Flackern mit 3–4 Hz), Vollbild-Blitze begrenzt
 - Weniger Klangbrei (keine doppelten Treffer-Sounds), alle Sounds und Musik ohne kratziges Aliasing neu erzeugt
+- Neuer Schrotflinten-Knall statt Laser-„Piu“ (ohne Knacken, auch auf Laptop-Lautsprechern hörbar)
 
 **Download:** `HICKS_windows.zip` (HICKS.exe) bzw. `HICKS_linux.zip` (HICKS.x86_64) – entpacken, starten.

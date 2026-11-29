@@ -478,44 +478,20 @@ func _hicks_once(rng: RandomNumberGenerator, mul: float, player: int, dur: float
 
 
 func _gen_shot(rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
-	# 7 transients so 4P dauerfeuer doesn't turn into a machine gun. Same ~0.14 s / impact loudness.
-	# 0 tight click+sweep, 1 airy puff, 2 woody thump, 3 bright spit, 4 double-tick, 5 wet pop, 6 thin zip
-	var style := v % 7
-	var b := Synth.buf(0.15)
-	match style:
-		0:
-			Synth.mix_into(b, Synth.sweep(0.13, rng.randf_range(1200.0, 1550.0), rng.randf_range(200.0, 300.0), 1, 0.0015, 0.045, 0.45), 0, 1.0)
-			Synth.mix_into(b, Synth.noise(0.028, 0.0006, 0.008, 0.85, rng), 0, 0.55)
-			b[0] += 0.55
-		1:
-			Synth.mix_into(b, Synth.noise(0.07, 0.002, 0.028, 0.7, rng), 0, 0.85)
-			Synth.mix_into(b, Synth.sweep(0.11, rng.randf_range(900.0, 1200.0), rng.randf_range(160.0, 240.0), 2, 0.003, 0.055, 0.3), 0, 0.45)
-		2:
-			Synth.mix_into(b, Synth.sweep(0.12, rng.randf_range(280.0, 360.0), rng.randf_range(90.0, 140.0), 0, 0.001, 0.05), 0, 0.9)
-			Synth.mix_into(b, Synth.noise(0.035, 0.0008, 0.012, 0.45, rng), 0, 0.4)
-			b[0] += 0.35
-		3:
-			Synth.mix_into(b, Synth.sweep(0.10, rng.randf_range(1700.0, 2200.0), rng.randf_range(400.0, 600.0), 1, 0.001, 0.03, 0.2), 0, 1.0)
-			Synth.mix_into(b, Synth.noise(0.022, 0.0004, 0.006, 0.95, rng), 0, 0.65)
-			b[0] += 0.7
-		4:
-			Synth.mix_into(b, Synth.sweep(0.06, rng.randf_range(1300.0, 1600.0), rng.randf_range(280.0, 400.0), 1, 0.001, 0.02, 0.35), 0, 0.85)
-			Synth.mix_into(b, Synth.noise(0.018, 0.0005, 0.006, 0.8, rng), 0, 0.5)
-			var t2 := int(0.028 * Synth.RATE)
-			Synth.mix_into(b, Synth.sweep(0.07, rng.randf_range(1100.0, 1400.0), rng.randf_range(220.0, 320.0), 1, 0.001, 0.025, 0.3), t2, 0.7)
-			Synth.mix_into(b, Synth.noise(0.016, 0.0005, 0.005, 0.8, rng), t2, 0.4)
-			b[0] += 0.45
-			if t2 < b.size():
-				b[t2] += 0.4
-		5:
-			Synth.mix_into(b, Synth.sweep(0.13, rng.randf_range(700.0, 900.0), rng.randf_range(140.0, 200.0), 0, 0.0015, 0.05), 0, 0.7)
-			var pop := Synth.resonate(Synth.noise(0.05, 0.0005, 0.015, 0.6, rng), 900.0, 500.0, 200.0)
-			Synth.mix_into(b, pop, 0, 0.7)
-			b[0] += 0.5
-		6:
-			Synth.mix_into(b, Synth.sweep(0.11, rng.randf_range(2000.0, 2600.0), rng.randf_range(600.0, 900.0), 3, 0.0008, 0.035, 0.15), 0, 0.85)
-			Synth.mix_into(b, Synth.noise(0.016, 0.0003, 0.005, 1.0, rng), 0, 0.35)
-	return b
+	# Schrotflinte (frueher Laser-"Piu" mit Einzelsample-Knacks): heller Knall + Druckwelle + tiefer Wumms
+	# + dunkler Raumhall. 7 Varianten unterscheiden sich in Tonhoehe/Helligkeit -> 4P-Dauerfeuer klingt nicht
+	# wie ein Maschinengewehr. Kein Einzelsample-Impuls (das war ein hoerbares Knacken).
+	var k := float(v % 7) / 6.0
+	# Spektrum auf Laptop-Lautsprecher abgestimmt: Schwerpunkt ~1 kHz, Bass nur ~45 % (vorher 90 % < 150 Hz
+	# -> auf kleinen Lautsprechern fast unhoerbar). "Bauch" bei ~300 Hz traegt den Wumms hoerbar.
+	var b := Synth.buf(0.34)
+	Synth.mix_into(b, Synth.noise(0.05, 0.0006, 0.012, 0.85, rng), 0, 0.7)                        # Knall
+	Synth.mix_into(b, Synth.noise(0.22, 0.0012, 0.05 + 0.01 * k, 0.32 + 0.08 * k, rng), 0, 1.2)   # Druckwelle
+	var body := Synth.normalize(Synth.resonate(Synth.noise(0.18, 0.001, 0.06, 0.6, rng), 300.0 - 40.0 * k, 260.0 - 40.0 * k, 180.0), 1.0)
+	Synth.mix_into(b, body, 0, 0.45)                                                                # Bauch
+	Synth.mix_into(b, Synth.sweep(0.2, rng.randf_range(130.0, 150.0) - 20.0 * k, 48.0, 0, 0.002, 0.05), 0, 0.4)   # Wumms
+	Synth.mix_into(b, Synth.noise(0.34, 0.008, 0.11, 0.06, rng), 0, 0.45)                         # Raum
+	return Synth.fade_tail(Synth.fade_head(b, 0.0008), 0.04)
 
 
 func _gen_hit(rng: RandomNumberGenerator, _v: int) -> PackedFloat32Array:
