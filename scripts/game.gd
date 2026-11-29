@@ -1420,6 +1420,14 @@ func _record_highscore() -> void:
 	run_stats_ready.emit(run_stats())
 	var w: int = int(waves.get("wave")) if waves and waves.get("wave") != null else 0
 	HighscoreScript.record(mode_name(), total_score(), w, best_combo, players.size())
+	# Hut-Freischaltungen (lebenslange Statistik)
+	var run := {"kills": 0, "perfects": 0, "best_wave": w, "max_multi": 0}
+	for p in players.values():
+		if not is_instance_valid(p): continue
+		run.kills += int(p.get("kills"))
+		run.perfects += int(p.get("perfect_count"))
+		run.max_multi = maxi(run.max_multi, int(p.get("best_multi")))
+	Unlocks.record_run(run)
 
 
 ## Hot-leave: remove the player node unless it is the last one.

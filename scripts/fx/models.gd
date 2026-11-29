@@ -3329,11 +3329,15 @@ const FRIENDS := [
 	{"skin": Color(0.98, 0.84, 0.72), "hair": Color(0.85, 0.55, 0.2), "hair_style": 3, "hat": 2, "hat_c": Color(0.2, 0.3, 0.6), "beard": true, "pants": Color(0.3, 0.32, 0.36)},
 ]
 
-static func friend(pid: int, color: Color) -> Node3D:
+static func friend(pid: int, color: Color, hat := -1) -> Node3D:
 	var o: Dictionary = (FRIENDS[pid % FRIENDS.size()] as Dictionary).duplicate()
 	o["shirt"] = color
+	if hat < 0: hat = Unlocks.hat_of(pid)
+	if hat > 0: o["hat"] = 0   # freigeschalteter Hut ersetzt die eigene Kopfbedeckung
 	var root := humanoid(o)
 	root.name = "PlayerModel"
+	if hat > 0:
+		unlock_hat(root.get_node("Rig/Hips/Torso/Neck/Head") as Node3D, hat)
 	var torso := root.get_node("Rig/Hips/Torso") as Node3D
 	var gun := shotgun()
 	gun.position = Vector3(0.1, 0.36, -0.28)
@@ -3348,6 +3352,75 @@ static func friend(pid: int, color: Color) -> Node3D:
 	root.set_meta("arms_fixed", true)
 	skin_humanoid(root)
 	return root
+
+## Freischaltbare Huete (Unlocks.HATS), in Kopf-Koordinaten (Kopfradius ~0.19, Oberkante ~0.21).
+static func unlock_hat(head: Node3D, id: int) -> void:
+	var gold := mat(Color(1.0, 0.78, 0.25), 0.25)
+	gold.metallic = 0.6
+	match id:
+		1:  # Partyhut: Kegel mit Ringen + Bommel
+			var cone := cyl(head, "PartyCone", 0.0, 0.12, 0.3, Vector3(0, 0.33, 0), toon(Color(0.95, 0.3, 0.55)))
+			cone.rotation.z = 0.15
+			for k in 2:
+				var y := 0.25 + 0.08 * k
+				var r := 0.12 * (1.0 - (y - 0.18) / 0.3)
+				cyl(head, "PartyBand%d" % k, r + 0.006, r + 0.012, 0.03, Vector3(-0.15 * (y - 0.18), y, 0), toon(Color(1.0, 0.85, 0.2) if k == 0 else Color(0.3, 0.8, 1.0)))
+			sphere(head, "PartyPom", 0.045, Vector3(-0.045, 0.49, 0), toon(Color(1.0, 0.95, 0.4)))
+		2:  # Kochmuetze: Band + Puffwolke
+			cyl(head, "ChefBand", 0.17, 0.165, 0.1, Vector3(0, 0.2, 0.01), toon(Color(0.97, 0.97, 0.95)))
+			for k in 5:
+				var a := k * TAU / 5.0
+				sphere(head, "ChefPuff%d" % k, 0.1, Vector3(cos(a) * 0.09, 0.33, sin(a) * 0.09 + 0.01), toon(Color(0.98, 0.98, 0.96)))
+			sphere(head, "ChefTop", 0.12, Vector3(0, 0.37, 0.01), toon(Color(0.98, 0.98, 0.96)))
+		3:  # Doener-Spiess: Fleischkegel auf Metallspiess
+			cyl(head, "Skewer", 0.012, 0.012, 0.5, Vector3(0, 0.38, 0), mat(Color(0.75, 0.76, 0.8), 0.3))
+			cyl(head, "Meat", 0.07, 0.13, 0.26, Vector3(0, 0.34, 0), toon(Color(0.62, 0.36, 0.18)))
+			for k in 3:
+				cyl(head, "Crust%d" % k, 0.085 + 0.017 * (2 - k), 0.09 + 0.017 * (2 - k), 0.025, Vector3(0, 0.25 + 0.08 * k, 0), toon(Color(0.42, 0.22, 0.1)))
+			sphere(head, "SkewerTip", 0.025, Vector3(0, 0.64, 0), gold)
+		4:  # Propeller-Muetze
+			var bc := toon(Color(0.95, 0.85, 0.2))
+			sphere(head, "PropCap", 0.205, Vector3(0, 0.08, 0.01), bc, Vector3(1.02, 0.72, 1.02))
+			for k in 4:
+				var a := k * TAU / 4.0
+				sphere(head, "PropSeg%d" % k, 0.06, Vector3(cos(a) * 0.17, 0.12, sin(a) * 0.17), toon([Color(0.9, 0.2, 0.2), Color(0.2, 0.5, 0.95)][k % 2]), Vector3(1, 0.4, 1))
+			cyl(head, "PropStick", 0.012, 0.012, 0.1, Vector3(0, 0.28, 0.01), toon(Color(0.2, 0.2, 0.25)))
+			var blade := toon(Color(0.2, 0.8, 0.4))
+			for side: float in [-1.0, 1.0]:
+				var bl := box(head, "PropBlade%d" % int(side), Vector3(0.2, 0.012, 0.05), Vector3(side * 0.1, 0.33, 0.01), blade)
+				bl.rotation.x = side * 0.25
+		5:  # Wikingerhelm mit Hoernern
+			var steel := mat(Color(0.62, 0.64, 0.7), 0.35)
+			steel.metallic = 0.5
+			sphere(head, "VikHelm", 0.215, Vector3(0, 0.07, 0.01), steel, Vector3(1.02, 0.78, 1.02))
+			cyl(head, "VikRim", 0.218, 0.222, 0.04, Vector3(0, 0.03, 0.01), gold)
+			box(head, "VikNose", Vector3(0.03, 0.12, 0.03), Vector3(0, 0.0, -0.205), steel)
+			var horn := toon(Color(0.96, 0.92, 0.8))
+			for side: float in [-1.0, 1.0]:
+				var h := cyl(head, "Horn%d" % int(side), 0.0, 0.05, 0.22, Vector3(side * 0.24, 0.17, 0.0), horn)
+				h.rotation.z = -side * 0.9
+				sphere(head, "HornBase%d" % int(side), 0.05, Vector3(side * 0.19, 0.1, 0.0), horn)
+		6:  # Heiligenschein (leuchtender Perlenring ueber dem Kopf)
+			var glow := detail(Color(1.0, 0.92, 0.45), 0.3, 2.2)
+			for k in 12:
+				var a := k * TAU / 12.0
+				sphere(head, "Halo%d" % k, 0.03, Vector3(cos(a) * 0.16, 0.36, sin(a) * 0.16 + 0.01), glow)
+		7:  # Chili-Hut: riesige Schote als Muetze
+			var chili := toon(Color(0.88, 0.12, 0.08))
+			var pod := sphere(head, "ChiliPod", 0.15, Vector3(0.0, 0.25, 0.02), chili, Vector3(1.2, 0.8, 1.0))
+			pod.rotation.z = 0.25
+			sphere(head, "ChiliTip", 0.08, Vector3(0.2, 0.2, 0.02), chili, Vector3(1.2, 0.7, 0.8))
+			cyl(head, "ChiliStem", 0.025, 0.04, 0.1, Vector3(-0.13, 0.36, 0.02), toon(Color(0.25, 0.6, 0.2)))
+		8:  # Krone mit Zacken und Edelsteinen
+			cyl(head, "CrownBand", 0.17, 0.165, 0.08, Vector3(0, 0.22, 0.01), gold)
+			var gems := [Color(0.9, 0.1, 0.2), Color(0.2, 0.5, 1.0), Color(0.2, 0.85, 0.35)]
+			for k in 6:
+				var a := k * TAU / 6.0
+				var sp := cyl(head, "CrownSpike%d" % k, 0.0, 0.04, 0.1, Vector3(cos(a) * 0.15, 0.31, sin(a) * 0.15 + 0.01), gold)
+				sp.rotation = Vector3(sin(a) * 0.15, 0, -cos(a) * 0.15)
+				sphere(head, "CrownBall%d" % k, 0.018, Vector3(cos(a) * 0.16, 0.36, sin(a) * 0.16 + 0.01), gold)
+				if k % 2 == 0:
+					sphere(head, "Gem%d" % k, 0.025, Vector3(cos(a) * 0.172, 0.22, sin(a) * 0.172 + 0.01), detail(gems[(k / 2) % 3], 0.15, 0.4))
 
 ## Zombie-Varianten: 0 Schlurfer, 1 Kotz-Zombie (dick), 2 Spuck-Zombie, 3 Grab-Zombie (Erde/Moos)
 const ZOMBIES := [

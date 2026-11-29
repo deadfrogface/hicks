@@ -185,6 +185,18 @@ func ground_height() -> float:
 func is_airborne() -> bool:
 	return not is_on_floor()
 
+## Modell neu bauen (z. B. Hut im Pausemenue gewechselt)
+func rebuild_visual() -> void:
+	var nv = G.fx("build_player", [pid])
+	if nv == null: return
+	if is_instance_valid(visual):
+		nv.transform = visual.transform
+		remove_child(visual)
+		visual.queue_free()
+	visual = nv
+	add_child(visual)
+	G.fx("burst", [global_position + Vector3.UP * 2.0, color, 10])
+
 func _fallback_visual() -> Node3D:
 	var v := Node3D.new()
 	var body := MeshInstance3D.new()
@@ -595,12 +607,14 @@ func deal(e: Node, dmg: float) -> void:
 		InfectScript.apply(e, self)
 
 ## Mehrfach-Kill in einer Salve (Fenster 0.6 s = Schrot-Flugzeit): Ansage + Bonus, ab 3 Bildschirm-Wackeln.
+var best_multi := 0
 const MULTI_NAMES := ["", "", "DOPPEL!", "DREIFACH!", "VIERFACH!", "MASSAKER!"]
 const MULTI_COLS := ["", "", "9fe8ff", "7dff7a", "ffb020", "ff4a4a"]
 func _multi_kill(e: Node) -> void:
 	if _streak < 2:
 		return
 	var k := mini(_streak, 5)
+	best_multi = maxi(best_multi, _streak)
 	var bonus := 25 * (_streak - 1) * _streak   # 2: 50, 3: 150, 4: 300, 5: 500 ...
 	score += bonus
 	var at: Vector3 = (e as Node3D).global_position if is_instance_valid(e) and e is Node3D else global_position

@@ -3,8 +3,8 @@ extends Control
 ## Rechts: Highscore-Tabelle.
 
 const TITLE_SCENE := "res://scenes/ui/title.tscn"
-enum { RESUME, SFXV, MUSICV, AMBV, GFXV, ZOOMV, AIM, RUMBLE, TUTOR, BOTLV, STICKS, DEADZ, P_AIM, P_RUMBLE, P_INVY, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_JUMP, B_RESET, B_PROFILE, TITLE }
-const N_ITEMS := 24
+enum { RESUME, SFXV, MUSICV, AMBV, GFXV, ZOOMV, AIM, RUMBLE, TUTOR, BOTLV, STICKS, DEADZ, P_AIM, P_RUMBLE, P_INVY, HAT, B_CHILI, B_WATER, B_DASH, B_SPRINT, B_RECENTER, B_JUMP, B_RESET, B_PROFILE, TITLE }
+const N_ITEMS := 25
 const POPT := {P_AIM: "aim_assist", P_RUMBLE: "rumble", P_INVY: "invert_y"}
 const BIND := {B_CHILI: "chili", B_WATER: "water", B_DASH: "dash", B_SPRINT: "sprint", B_RECENTER: "recenter", B_JUMP: "jump"}
 var pid := 0
@@ -127,6 +127,15 @@ func _change(d: int) -> void:
 				_set_dz(ip, snappedf(clampf(_get_dz(ip) + d * 0.1, 0.3, 2.0), 0.1))
 			UiUtil.sfx("ui_move")
 			return
+		HAT:
+			# Freigeschaltete Huete durchschalten, Figur sofort neu bauen
+			Unlocks.cycle_hat(pid, d if d != 0 else 1)
+			var g := UiUtil.game()
+			if g and "players" in g and (g.players as Dictionary).has(pid):
+				var pl = g.players[pid]
+				if is_instance_valid(pl) and pl.has_method("rebuild_visual"): pl.rebuild_visual()
+			UiUtil.sfx("ui_move")
+			return
 		P_AIM, P_RUMBLE, P_INVY:
 			var po := UiUtil.autoload("Inputs")
 			if po and po.has_method("step_popt"):
@@ -197,7 +206,7 @@ func _draw() -> void:
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]), PackedColorArray([Color(0.1, 0.03, 0.14, 0.78), Color(0.06, 0.02, 0.1, 0.7), Color(0.03, 0.01, 0.05, 0.82), Color(0.08, 0.02, 0.1, 0.85)]))
 	var inp := UiUtil.autoload("Inputs")
 	var mcol: Color = inp.menu_color() if inp and inp.has_method("menu_color") else UiUtil.ORANGE
-	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["GRAFIK", "< %s >" % Gfx.level_name()], ["KAMERA-ZOOM", "< %s >" % Gfx.zoom_name()], ["ZIELHILFE STAERKE", _aim_text(inp)], ["RUMBLE GESAMT", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["BOTS", ("< %s >" % inp.bot_level_name()) if inp and inp.has_method("bot_level_name") else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["ZIELHILFE P%d" % (pid + 1), _popt(inp, "aim_assist")], ["VIBRATION P%d" % (pid + 1), _popt(inp, "rumble", true)], ["Y INVERT. P%d" % (pid + 1), _popt(inp, "invert_y")], ["CHILI", _gl(inp, "chili")], ["WASSER", _gl(inp, "water")], ["PUPS-DASH", _gl(inp, "dash")], ["SPRINT", _gl(inp, "sprint")], ["KAMERA", _gl(inp, "recenter")], ["SPRUNG", _gl(inp, "jump")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
+	var items := [["WEITER", ""], ["SOUND", _bar(int(opts.get("sfx", 8)))], ["MUSIK", _bar(int(opts.get("music", 7)))], ["UMGEBUNG", _bar(int(opts.get("amb", 7)))], ["GRAFIK", "< %s >" % Gfx.level_name()], ["KAMERA-ZOOM", "< %s >" % Gfx.zoom_name()], ["ZIELHILFE STAERKE", _aim_text(inp)], ["RUMBLE GESAMT", "AUS" if _rumble_level() == 0 else "%d %%" % (_rumble_level() * 25)], ["TUTORIAL", ("AN" if inp.tutorial_enabled else "AUS") if inp and "tutorial_enabled" in inp else "-"], ["BOTS", ("< %s >" % inp.bot_level_name()) if inp and inp.has_method("bot_level_name") else "-"], ["STICKS", ("GETAUSCHT" if inp.swap_sticks else "NORMAL") if inp and "swap_sticks" in inp else "-"], ["DEADZONE P%d" % (pid + 1), ("< x%.1f >" % _get_dz(inp)) if inp and (inp.has_method("get_deadzone") or "deadzone_scale" in inp) else "-"], ["ZIELHILFE P%d" % (pid + 1), _popt(inp, "aim_assist")], ["VIBRATION P%d" % (pid + 1), _popt(inp, "rumble", true)], ["Y INVERT. P%d" % (pid + 1), _popt(inp, "invert_y")], ["HUT P%d" % (pid + 1), "< %s >  %d/%d" % [Unlocks.hat_name(Unlocks.hat_of(pid)), Unlocks.unlocked_count() + 1, Unlocks.HATS.size()]], ["CHILI", _gl(inp, "chili")], ["WASSER", _gl(inp, "water")], ["PUPS-DASH", _gl(inp, "dash")], ["SPRINT", _gl(inp, "sprint")], ["KAMERA", _gl(inp, "recenter")], ["SPRUNG", _gl(inp, "jump")], ["STANDARD", ""], ["PROFIL ZURUECKSETZEN", _profile_text(inp)], ["TITEL", ""]]
 	# Menue-Panel links mit PAUSE-Kopf
 	var rh := minf(42.0, sz.y * 0.72 / items.size())
 	var mx := sz.x * 0.06
@@ -214,7 +223,7 @@ func _draw() -> void:
 	for i in items.size():
 		var p := Vector2(mx + 30, top + i * rh + rh * 0.5)
 		var on := i == sel
-		var sect := i == 1 or i == 15 or i == items.size() - 3
+		var sect := i == 1 or i == 16 or i == items.size() - 3
 		if sect:
 			draw_line(Vector2(mx + 20, top + i * rh + 1), Vector2(mx + mw - 20, top + i * rh + 1), Color(UiUtil.CREAM, 0.12), 1.0)
 		if on:

@@ -125,6 +125,8 @@ func _show() -> void:
 			for p in get_tree().get_nodes_in_group(grp):
 				stats.append({"pid": int(UiUtil.prop(p, ["pid"], 0)), "score": int(UiUtil.prop(p, ["score"], 0)), "kills": int(UiUtil.prop(p, ["kills"], 0)), "hicks": int(UiUtil.prop(p, ["hicks_n"], 0)), "revives": int(UiUtil.prop(p, ["revives_n"], 0)), "perks": UiUtil.prop(p, ["perks"], {})})
 	stats.sort_custom(func(a, b): return int(a.get("pid", 0)) < int(b.get("pid", 0)))
+	unlock_new = Unlocks.last_new.duplicate()
+	unlock_goal = Unlocks.next_goal()
 	UiUtil.sfx("explode")
 	var fx := UiUtil.autoload("Fx")
 	if fx and fx.has_method("shake"):
@@ -251,6 +253,7 @@ func _draw() -> void:
 			UiUtil.text(self, Vector2(lx, ry), rt2, int(18 * k), Color(UiUtil.CREAM, 0.85 * ra), 1, 3)
 	_draw_stats(sz, font, k)
 	_draw_table(sz, font, k)
+	_draw_unlock(sz, k)
 	var py := sz.y * 0.95
 	if is_instance_valid(name_entry):
 		UiUtil.text(self, Vector2(lx, py), "NAME EINGEBEN", int(24 * k), Color(UiUtil.GOLD, 0.6 + 0.4 * sin(t * 5)), 1, 4, UiUtil.bold())
@@ -267,6 +270,34 @@ func _draw() -> void:
 			draw_circle(c, 24, Color(0.25, 0.45, 1, 0.5 + 0.5 * sin(t * 5)))
 			draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color.WHITE, 5)
 			draw_line(c + Vector2(-12, 12), c + Vector2(12, -12), Color.WHITE, 5)
+
+## Freischaltungen (Unlocks): neue Huete gross und bunt, sonst dezent das naechste Ziel mit Fortschritt.
+var unlock_new: Array = []
+var unlock_goal: Array = []
+func _draw_unlock(sz: Vector2, k: float) -> void:
+	var ua := _ease((t - (CNT_START + CNT_DUR) - 0.4) * 2.5)
+	if ua <= 0.0: return
+	var lx := sz.x * 0.36
+	var y := sz.y * 0.875
+	if not unlock_new.is_empty():
+		var names: PackedStringArray = []
+		for id in unlock_new: names.append(Unlocks.hat_name(int(id)))
+		var txt := "NEUER HUT: %s!" % ", ".join(names)
+		var pop := 1.0 + 0.4 * (1.0 - ua) + 0.04 * sin(t * 8.0)
+		var fs := UiUtil.snap_fs(30 * k * pop)
+		var w := UiUtil.text_w(txt, fs, UiUtil.bold())
+		UiUtil.pill(self, Rect2(Vector2(lx - w / 2 - 24 * k, y - fs * 0.95), Vector2(w + 48 * k, fs * 1.3)), UiUtil.PANEL, Color.from_hsv(fmod(t * 0.4, 1.0), 0.5, 1.0), ua)
+		UiUtil.title(self, Vector2(lx, y), txt, fs, Color(UiUtil.GOLD, ua))
+		UiUtil.text(self, Vector2(lx, y + 24 * k), "aufsetzen: Pause > HUT", int(15 * k), Color(UiUtil.CREAM, 0.75 * ua), 1, 3)
+	elif unlock_goal.size() == 3:
+		var id := int(unlock_goal[0])
+		var cur := mini(int(unlock_goal[1]), int(unlock_goal[2]))
+		var txt := "NAECHSTER HUT: %s  -  %s  (%d/%d)" % [Unlocks.hat_name(id), String(Unlocks.HATS[id][3]), cur, int(unlock_goal[2])]
+		UiUtil.text(self, Vector2(lx, y), txt, int(17 * k), Color(UiUtil.CREAM, 0.8 * ua), 1, 3)
+		var bw := 260.0 * k
+		var r := Rect2(Vector2(lx - bw / 2, y + 10 * k), Vector2(bw, 6 * k))
+		draw_rect(r, Color(0, 0, 0, 0.4 * ua))
+		draw_rect(Rect2(r.position, Vector2(bw * float(cur) / maxf(1.0, float(unlock_goal[2])), r.size.y)), Color(UiUtil.GOLD, ua))
 
 static func _ease(x: float) -> float:
 	var v := clampf(x, 0.0, 1.0)

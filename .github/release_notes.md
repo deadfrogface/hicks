@@ -15,12 +15,17 @@ Vier Freunde, Scharf-Döner, eine Schrotflinte – und jeder Hicks ist ein Schus
 - Gegner kommen in **Rudeln** (2–3 nebeneinander), bei mehr Spielern schneller nacheinander
 - **Mehrfach-Kills** pro Salve: DOPPEL! / DREIFACH! / VIERFACH! / MASSAKER! mit Bonuspunkten
 
+**Neu: Hüte freischalten**
+- 8 selbstgebaute Hüte (Partyhut, Kochmütze, Döner-Spieß, Propeller, Wikinger, Heiligenschein, Chili-Hut, Krone) – freigeschaltet durch Meilensteine (Wellen, Kills, PERFEKT, MASSAKER)
+- Aufsetzen im Pausemenü unter **HUT** (pro Spieler), Game-Over zeigt neue Hüte und das nächste Ziel
+
 **Grafik & Performance**
 - 3D in voller Bildschirmauflösung statt hochskaliertem 720p, Kantenglättung (MSAA)
 - Grafikstufen NIEDRIG / MITTEL / HOCH im Pausemenü, automatische Auflösungsanpassung bei zu niedriger Bildrate
 - Keine Hänger mehr beim Schießen (Blitze ohne echte Lichter) und weniger Ruckler am Anfang (Shader-Vorlauf)
 - Figuren als ein Mesh mit Skelett, Schrotkugeln gesammelt gezeichnet → deutlich weniger Draw-Calls
 - Neue Geister (Laken mit Geister-Shader), schönere Figuren, Plattform-Oberflächen je Arena, weicheres Licht
+- Ruhigerer Kantinenboden: Figuren und Gegner heben sich besser ab; Nachschärfen bei reduzierter Auflösung
 
 **Sicherheit & Audio**
 - Flackern in der „Geisterstunde“ entfernt (vorher Vollbild-Flackern mit 3–4 Hz), Vollbild-Blitze begrenzt
