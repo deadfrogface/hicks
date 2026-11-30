@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "at": "2026-11-30T07:51:32.478Z",
+  "engine": "Godot 4.3",
+  "score": 67,
+  "auto": [
+    {
+      "id": "engine",
+      "label": "Godot-Version einheitlich (Projekt, CI, Editor 4.7)",
+      "state": "warn",
+      "detail": "Projekt 4.3, CI 4.3, Editor am Laptop 4.7.2"
+    },
+    {
+      "id": "godot3",
+      "label": "Keine Godot-3-APIs",
+      "state": "ok",
+      "detail": "nichts gefunden"
+    },
+    {
+      "id": "typed",
+      "label": "GDScript streng typisiert",
+      "state": "ok",
+      "detail": "99 % der Funktionen mit Rückgabetyp, 95 % der Variablen mit Typ"
+    },
+    {
+      "id": "tests",
+      "label": "Kernlogik mit automatischen Tests (in CI, Testanzahl > 0)",
+      "state": "warn",
+      "detail": "nur Smoke-Test beim Build, keine Unit-Tests"
+    },
+    {
+      "id": "git",
+      "label": "Git sauber: Import-Cache ignoriert, große Binärdateien über LFS",
+      "state": "warn",
+      "detail": "*.import steht in .gitignore (Godot 4 braucht die .import-Dateien im Repo); 835 Binärdateien mit 86 MB ohne Git LFS"
+    },
+    {
+      "id": "secrets",
+      "label": "Keine Signierschlüssel oder Zugangsdaten im Repo",
+      "state": "ok",
+      "detail": "nichts gefunden"
+    },
+    {
+      "id": "audio",
+      "label": "Audio: OGG, keine KI-Stimmen, eigenes Hauptthema",
+      "state": "bad",
+      "detail": "825 von 825 Dateien als WAV (86 MB) – Musik als OGG Vorbis spart Platz; Sprachausgabe per TTS im Code; 19 Ansage-/Stimmdateien – menschlich eingesprochen?; Musik und Klänge per Code erzeugt (144 Musikdateien) – Hauptthema von Hand nachbearbeiten"
+    },
+    {
+      "id": "prose",
+      "label": "Keine Claude-Prosa in Spieler- und Store-Texten",
+      "state": "ok",
+      "detail": "keine typischen Floskeln gefunden"
+    },
+    {
+      "id": "theme",
+      "label": "UI über ein zentrales Theme (einheitlich in Menü, HUD, Spiel)",
+      "state": "warn",
+      "detail": "Theme wird im Code gebaut – keine zentrale .tres-Ressource"
+    },
+    {
+      "id": "shader",
+      "label": "Gemeinsamer Post-Processing-Shader bindet den Stil",
+      "state": "ok",
+      "detail": "daily_overlay.gdshader, phase_flash.gdshader, screen_fx.gdshader, theme_overlay.gdshader"
+    },
+    {
+      "id": "juice",
+      "label": "Spielgefühl-Bausteine vorhanden",
+      "state": "ok",
+      "detail": "da: Hitstop, Screen-Shake, Input-Puffer, Coyote Time, Tonhöhen-Variation (Coyote Time nur bei Sprüngen nötig)"
+    },
+    {
+      "id": "telemetry",
+      "label": "Playtest-Telemetrie (Sitzungsdauer, Tode, Leerlauf als CSV)",
+      "state": "ok",
+      "detail": "Logger gefunden"
+    },
+    {
+      "id": "loc",
+      "label": "Lokalisierung vorbereitet (Texte über Übersetzungsdateien)",
+      "state": "warn",
+      "detail": "tr() im Code, aber keine Übersetzungsdateien"
+    },
+    {
+      "id": "rails",
+      "label": "ARCHITECTURE.md und Claude-Leitplanken in CLAUDE.md",
+      "state": "warn",
+      "detail": "ARCHITECTURE.md fehlt, Leitplanken in CLAUDE.md"
+    },
+    {
+      "id": "size",
+      "label": "Keine Riesendateien (wartbar für eigene Bugfixes)",
+      "state": "bad",
+      "detail": "scripts/audio/sfx_gen.gd (295 KB), scripts/fx/models.gd (233 KB), scripts/audio/sfx.gd (230 KB), scripts/fx/fx.gd (197 KB), scripts/input/inputs.gd (111 KB)"
+    }
+  ]
+}
