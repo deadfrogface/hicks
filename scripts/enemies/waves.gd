@@ -95,6 +95,16 @@ func start() -> void:
 	if sw.is_valid_int() and int(sw) > 1: wave = int(sw) - 1
 	_cleared_wave = wave   # Startwelle zaehlt nicht als geklaert
 
+## Demo (Demo.enabled()): nach der letzten erlaubten Welle Wellen anhalten und Demo-Ende zeigen.
+func _demo_end() -> void:
+	running = false
+	to_spawn.clear()
+	var host := get_tree().current_scene if get_tree().current_scene else get_parent()
+	if host and host.get_node_or_null("DemoEnd") == null:
+		var d := DemoEnd.new()
+		d.name = "DemoEnd"
+		host.add_child(d)
+
 func stop() -> void:
 	running = false
 	pending = 0
@@ -139,6 +149,9 @@ func _process(delta: float) -> void:
 			wave_cleared.emit(wave)
 		gap -= delta
 		if gap <= -(pause_between * (0.5 if is_solo() else 1.0)) or wave == 0 and gap <= 0:
+			if not Demo.wave_allowed(wave + 1):
+				_demo_end()
+				return
 			_begin_wave(wave + 1)
 
 ## Nachzuegler (kein Boss): ist nur noch 1-2 Gegner uebrig und nichts mehr im Spawn, nach 20 s meta "straggler"

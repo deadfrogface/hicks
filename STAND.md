@@ -11,6 +11,6 @@ HICKS! – Godot-4-3D-Splitscreen-Partyshooter für 1–4 Spieler („jeder Hick
 **Wartet auf dich:**
 - Steamworks-Konto und 100 $ Steam Direct – machst du selbst
 
-Spiel-Check: 63 % (offen: alles per Code generiert inkl. Ansagen → Steam-KI-Angabe klären; keine Übersetzungen; sehr große Skripte; Godot 4.3 statt 4.7).
+Spiel-Check: 83 % (02.12.2026, PRs #3–#5). Offen: WAV statt OGG/kein LFS, nur 2 von 7 Sprachen, Hauptthema von Hand, Steam-KI-Angabe klären. Demo-Build und Steam-Entwürfe (`store/`) liegen bereit.
 
 Laufender Stand für Claude und DFF Studios: `.dff/status.json` (falls vorhanden).
