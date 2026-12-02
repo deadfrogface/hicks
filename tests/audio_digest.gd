@@ -17,6 +17,22 @@ static func digest_keys(gen: RefCounted, keys: Array) -> String:
 	return ctx.finish().hex_encode()
 
 
+## Plattformfester Fingerabdruck: Länge exakt, mittlerer Betrag und Energie gerundet auf 6 Stellen.
+## Exakte Prüfsummen über Float-Samples weichen zwischen Windows und Linux ab (sin/exp der C-Bibliothek).
+static func fingerprint(gen: RefCounted, keys: Array) -> Dictionary:
+	var out := {}
+	for k: String in keys:
+		var b: PackedFloat32Array = gen.make(k)
+		var sa := 0.0
+		var sq := 0.0
+		for s in b:
+			sa += absf(s)
+			sq += s * s
+		var n := maxi(b.size(), 1)
+		out[k] = [b.size(), snappedf(sa / n, 0.000001), snappedf(sq / n, 0.000001)]
+	return out
+
+
 static func all_keys() -> Array:
 	var keys := []
 	for arr: Array in SfxGen.hicks_keys():
@@ -43,4 +59,6 @@ func _initialize() -> void:
 			ctx.update(tr_name.to_utf8_buffer())
 			ctx.update(gen.render_music_pcm(tr_name))
 		print("MUSIK %d Spuren: %s (%d ms)" % [tracks.size(), ctx.finish().hex_encode(), Time.get_ticks_msec() - t0])
+	if OS.get_environment("HICKS_DIGEST_FP") == "1":
+		print(JSON.stringify(fingerprint(gen, keys), "", false))
 	quit()
