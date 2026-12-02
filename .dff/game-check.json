@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "at": "2026-12-02T10:05:09.805Z",
+  "at": "2026-12-02T10:12:57.108Z",
   "engine": "Godot 4.7",
   "score": 83,
   "auto": [
@@ -43,8 +43,8 @@
     {
       "id": "audio",
       "label": "Audio: OGG, keine KI-Stimmen, eigenes Hauptthema",
-      "state": "bad",
-      "detail": "825 von 825 Dateien als WAV (86 MB) – Musik als OGG Vorbis spart Platz; Sprachausgabe per TTS im Code; 19 Ansage-/Stimmdateien – menschlich eingesprochen?; Musik und Klänge per Code erzeugt (144 Musikdateien) – Hauptthema von Hand nachbearbeiten"
+      "state": "warn",
+      "detail": "825 von 825 Dateien als WAV (86 MB) – Musik als OGG Vorbis spart Platz; 19 Ansage-/Stimmdateien – menschlich eingesprochen?; Musik und Klänge per Code erzeugt (144 Musikdateien) – Hauptthema von Hand nachbearbeiten"
     },
     {
       "id": "prose",
@@ -73,8 +73,8 @@
     {
       "id": "telemetry",
       "label": "Playtest-Telemetrie (Sitzungsdauer, Tode, Leerlauf als CSV)",
-      "state": "ok",
-      "detail": "Logger gefunden"
+      "state": "warn",
+      "detail": "kein Logger – für Tempo-Auswertung einbauen"
     },
     {
       "id": "loc",
