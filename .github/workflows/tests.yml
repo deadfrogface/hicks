@@ -1,0 +1,28 @@
+name: Tests
+# Unit-Tests (eigener Läufer tests/run_tests.gd, ohne Addon) mit Godot 4.7.2.
+# Spart Actions-Minuten: nur nach dem Merge auf master (bei Code-Änderungen) oder auf Knopfdruck.
+on:
+  push:
+    branches: [master]
+    paths: ["scripts/**", "scenes/**", "tests/**", "project.godot"]
+  workflow_dispatch:
+
+jobs:
+  tests:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot (Version wie im Editor)
+        env:
+          GV: "4.7.2"
+        run: |
+          set -e
+          cd /tmp
+          curl -sSL -o g.zip "https://github.com/godotengine/godot-builds/releases/download/${GV}-stable/Godot_v${GV}-stable_linux.x86_64.zip"
+          unzip -q g.zip && sudo mv "Godot_v${GV}-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Import
+        run: godot --headless --import --quit || true
+      - name: Unit-Tests (Anzahl steht in der letzten Zeile)
+        run: godot --headless --path . -s res://tests/run_tests.gd

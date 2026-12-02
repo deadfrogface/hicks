@@ -32,6 +32,8 @@ jobs:
           cp templates/linux_release.x86_64 templates/windows_release_x86_64.exe templates/version.txt ~/.local/share/godot/export_templates/${GV}.stable/
       - name: Build (Import, Smoke-Test, Export)
         run: DIRTY=1 GODOT=/usr/local/bin/godot bash scripts/ui/build.sh
+      - name: Unit-Tests
+        run: godot --headless --path . -s res://tests/run_tests.gd
       - name: Version bestimmen
         id: ver
         env:
