@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "at": "2026-11-30T07:51:32.478Z",
-  "engine": "Godot 4.3",
-  "score": 67,
+  "at": "2026-12-02T10:05:09.805Z",
+  "engine": "Godot 4.7",
+  "score": 83,
   "auto": [
     {
       "id": "engine",
       "label": "Godot-Version einheitlich (Projekt, CI, Editor 4.7)",
-      "state": "warn",
-      "detail": "Projekt 4.3, CI 4.3, Editor am Laptop 4.7.2"
+      "state": "ok",
+      "detail": "Projekt 4.7, Editor am Laptop 4.7.2"
     },
     {
       "id": "godot3",
@@ -26,13 +26,13 @@
       "id": "tests",
       "label": "Kernlogik mit automatischen Tests (in CI, Testanzahl > 0)",
       "state": "warn",
-      "detail": "nur Smoke-Test beim Build, keine Unit-Tests"
+      "detail": "9 Testdateien, aber nicht in CI"
     },
     {
       "id": "git",
       "label": "Git sauber: Import-Cache ignoriert, große Binärdateien über LFS",
       "state": "warn",
-      "detail": "*.import steht in .gitignore (Godot 4 braucht die .import-Dateien im Repo); 835 Binärdateien mit 86 MB ohne Git LFS"
+      "detail": "835 Binärdateien mit 86 MB ohne Git LFS"
     },
     {
       "id": "secrets",
@@ -55,8 +55,8 @@
     {
       "id": "theme",
       "label": "UI über ein zentrales Theme (einheitlich in Menü, HUD, Spiel)",
-      "state": "warn",
-      "detail": "Theme wird im Code gebaut – keine zentrale .tres-Ressource"
+      "state": "ok",
+      "detail": "1 Theme-Ressourcen, aber nicht als Projekt-Theme gesetzt"
     },
     {
       "id": "shader",
@@ -80,19 +80,19 @@
       "id": "loc",
       "label": "Lokalisierung vorbereitet (Texte über Übersetzungsdateien)",
       "state": "warn",
-      "detail": "tr() im Code, aber keine Übersetzungsdateien"
+      "detail": "Übersetzungen eingetragen – Ziel 7–13"
     },
     {
       "id": "rails",
       "label": "ARCHITECTURE.md und Claude-Leitplanken in CLAUDE.md",
-      "state": "warn",
-      "detail": "ARCHITECTURE.md fehlt, Leitplanken in CLAUDE.md"
+      "state": "ok",
+      "detail": "ARCHITECTURE.md da, Leitplanken in CLAUDE.md"
     },
     {
       "id": "size",
       "label": "Keine Riesendateien (wartbar für eigene Bugfixes)",
-      "state": "bad",
-      "detail": "scripts/audio/sfx_gen.gd (295 KB), scripts/fx/models.gd (233 KB), scripts/audio/sfx.gd (230 KB), scripts/fx/fx.gd (197 KB), scripts/input/inputs.gd (111 KB)"
+      "state": "ok",
+      "detail": "alle Code-Dateien unter 60 KB"
     }
   ]
 }
