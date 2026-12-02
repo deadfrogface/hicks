@@ -264,7 +264,12 @@ static func snap_fs(size: float) -> int:
 		return maxi(6, s)
 	return int(round(s / 4.0)) * 4
 
+## Übersetzung über lang/texte.csv (Schlüssel = deutscher Text). Ohne Eintrag bleibt der Text unverändert.
+static func t(s: String) -> String:
+	return String(TranslationServer.translate(s))
+
 static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align: int = 0, outline: int = -1, f: Font = null) -> float:
+	s = t(s)
 	var font: Font = f if f != null else ThemeDB.fallback_font
 	size = snap_fs(size)
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -277,6 +282,7 @@ static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color,
 
 ## Ueberschrift: fett, mit weichem Schlagschatten.
 static func title(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align: int = 1) -> float:
+	s = t(s)
 	var f := bold()
 	size = snap_fs(size)
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -288,6 +294,7 @@ static func title(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color
 	return w
 
 static func text_w(s: String, size: int, f: Font = null) -> float:
+	s = t(s)
 	var font: Font = f if f != null else ThemeDB.fallback_font
 	return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 

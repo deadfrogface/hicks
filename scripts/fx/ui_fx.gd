@@ -61,12 +61,25 @@ static func _box(bg: Color, border: Color, bw: int, radius: int, shadow: float =
 	sb.anti_aliasing = true
 	return sb
 
-## Gemeinsames Theme (Panel, Button, Label, LineEdit, ProgressBar). Einmal gebaut, geteilt.
+## Zentrales Theme als Ressource (im Editor bearbeitbar). Neu erzeugen aus build_theme():
+##   godot --headless --path . -s res://scripts/fx/bake_theme.gd
+const THEME_PATH := "res://art/ui_theme.tres"
+
+
+## Gemeinsames Theme (Panel, Button, Label, LineEdit, ProgressBar). Einmal geladen, geteilt.
+## Die Schrift (FontVariation auf der eingebauten Schrift) setzt der Code, sie liegt nicht in der .tres.
 static func theme() -> Theme:
 	if _theme != null:
 		return _theme
-	var th := Theme.new()
+	var th: Theme = load(THEME_PATH) if ResourceLoader.exists(THEME_PATH) else build_theme()
 	th.default_font = font()
+	_theme = th
+	return th
+
+
+## Baut das Theme ohne Schrift (Quelle für art/ui_theme.tres).
+static func build_theme() -> Theme:
+	var th := Theme.new()
 	th.default_font_size = 22
 	var pnl := _box(PANEL, Color(CREAM, 0.3), 2, 16, 10.0)
 	th.set_stylebox("panel", "Panel", pnl)
@@ -91,7 +104,6 @@ static func theme() -> Theme:
 	th.set_color("caret_color", "LineEdit", GOLD)
 	th.set_stylebox("background", "ProgressBar", _box(Color(INK, 0.8), Color(CREAM, 0.25), 2, 8, 0.0))
 	th.set_stylebox("fill", "ProgressBar", _box(ORANGE, Color(GOLD, 0.8), 0, 8, 0.0))
-	_theme = th
 	return th
 
 ## Vollflaechiger Shader-Hintergrund (ColorRect, Maus ignoriert)

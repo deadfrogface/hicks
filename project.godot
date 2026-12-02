@@ -6,10 +6,11 @@ config_version=5
 config/name="HICKS!"
 run/main_scene="res://scenes/ui/title.tscn"
 config/icon="res://art/icon.png"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
+Lang="*res://scripts/ui/lang.gd"
 Inputs="*res://scripts/input/inputs.gd"
 Fx="*res://scripts/fx/fx.gd"
 Sfx="*res://scripts/audio/sfx.gd"
@@ -26,3 +27,8 @@ window/stretch/aspect="keep"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.08, 0.06, 0.1, 1)
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://lang/texte.de.translation", "res://lang/texte.en.translation")
+locale/fallback="de"

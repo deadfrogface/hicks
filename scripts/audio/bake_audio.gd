@@ -154,10 +154,23 @@ func _collect(per_name: Dictionary, key: String, b: PackedFloat32Array) -> void:
 	per_name[nm] = d
 
 
+## Konstanten eines Skripts inkl. Basisskripten (sfx.gd ist in sfx_teile/ aufgeteilt;
+## get_script_constant_map() liefert nur die eigenen Konstanten).
+static func _consts_with_bases(sc: Script) -> Dictionary:
+	var out := {}
+	while sc != null:
+		var m: Dictionary = sc.get_script_constant_map()
+		for k: Variant in m:
+			if not out.has(k):
+				out[k] = m[k]
+		sc = sc.get_base_script()
+	return out
+
+
 ## Mix table: what each sound really plays at (baked level + sfx.gd GAIN_DB + priority boost).
 func _mix_table(per_name: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
-	var c: Dictionary = load("res://scripts/audio/sfx.gd").get_script_constant_map()
+	var c: Dictionary = _consts_with_bases(load("res://scripts/audio/sfx.gd"))
 	var gain: Dictionary = c.get("GAIN_DB", {})
 	var prio: Array = c.get("PRIORITY", [])
 	var boost: float = c.get("PRIORITY_BOOST_DB", 0.0)

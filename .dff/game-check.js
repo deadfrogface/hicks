@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const VERSION = 1;
-const SKIP = new Set(['.git', '.godot', 'node_modules', 'dist', 'build', 'android', 'ios', '.gradle', 'addons', 'vendor', 'www', 'export']);
+const SKIP = new Set(['.git', '.dff', '.claude', '.godot', 'node_modules', 'dist', 'build', 'android', 'ios', '.gradle', 'addons', 'vendor', 'www', 'export']);
 
 // Menschliche Prüfpunkte aus Launch-Checkliste und Guardrails (gleich für alle Spiele)
 const MANUAL = [
