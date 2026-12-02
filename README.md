@@ -1,6 +1,6 @@
 # HICKS!
 
-Chaotisches 3D-Top-Down-Twin-Stick-Spiel für 1–4 Spieler im Splitscreen (Godot 4.3). Du hast Schluckauf – und jeder Hicks ist ein Schuss. Chili beschleunigt den Hicks, Wasser kühlt und bremst ihn. Alle Grafik, Sounds und Musik sind per Code erzeugt.
+Chaotisches 3D-Top-Down-Twin-Stick-Spiel für 1–4 Spieler im Splitscreen (Godot 4.7). Du hast Schluckauf – und jeder Hicks ist ein Schuss. Chili beschleunigt den Hicks, Wasser kühlt und bremst ihn. Alle Grafik, Sounds und Musik sind per Code erzeugt.
 
 ## Story
 
@@ -14,7 +14,7 @@ Fertige Builds: `dist/HICKS_windows.zip` (HICKS.exe) und `dist/HICKS_linux.zip` 
 
 ## Aus dem Quellcode starten
 
-`./start.sh` (Linux/macOS) bzw. `start.bat` (Windows) – braucht Godot 4.3 im PATH oder `GODOT=/pfad/zu/godot`. Beim ersten Start wird einmal importiert; ohne diesen Import (frischer Clone direkt mit `godot --path .`) fehlen Musik, Sounds und Modelle. Alternativ das Projekt einmal im Godot-Editor öffnen.
+`./start.sh` (Linux/macOS) bzw. `start.bat` (Windows) – braucht Godot 4.7 im PATH oder `GODOT=/pfad/zu/godot`. Beim ersten Start wird einmal importiert; ohne diesen Import (frischer Clone direkt mit `godot --path .`) fehlen Musik, Sounds und Modelle. Alternativ das Projekt einmal im Godot-Editor öffnen.
 
 ## Steuerung
 
@@ -59,7 +59,7 @@ Wellen-Arenen rotieren: Küche (W1–5), Nachtmarkt (W6–10), Eisdiele (W11–1
 
 ## Bauen
 
-Voraussetzung: Godot 4.3 mit Export-Templates.
+Voraussetzung: Godot 4.7 mit Export-Templates.
 
 ```bash
 bash scripts/ui/build.sh   # Import, Headless-Smoke-Test (0/1/2/4 Spieler + Titel), Export, ZIPs in dist/
@@ -75,7 +75,7 @@ Intro-Screenshot (gerendert): `HICKS_SHOT=/tmp/i.png HICKS_SHOT_T=15.5 xvfb-run 
 
 ### Release (CI)
 
-`.github/workflows/release.yml` baut Windows + Linux (Godot 4.3, Import, Smoke-Test, Export) und veröffentlicht ein GitHub-Release mit `HICKS_windows.zip` und `HICKS_linux.zip`. Auslöser:
+`.github/workflows/release.yml` baut Windows + Linux (Godot 4.7, Import, Smoke-Test, Export) und veröffentlicht ein GitHub-Release mit `HICKS_windows.zip` und `HICKS_linux.zip`. Auslöser:
 
 - ein gepushter Tag `v*` (z. B. `git tag v1.2.0 && git push origin v1.2.0`), oder
 - ein Push mit `[release vX.Y.Z]` in der Commit-Nachricht (die Action legt den Tag selbst an).

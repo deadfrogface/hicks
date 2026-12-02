@@ -10,7 +10,7 @@ if [ -z "$GODOT" ]; then
     if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then GODOT="$c"; break; fi
   done
 fi
-[ -z "$GODOT" ] && { echo "Godot 4.3 nicht gefunden – GODOT=/pfad/zu/godot ./start.sh"; exit 1; }
+[ -z "$GODOT" ] && { echo "Godot 4.7 nicht gefunden – GODOT=/pfad/zu/godot ./start.sh"; exit 1; }
 stamp=.godot/.hicks_import_stamp
 if [ ! -f .godot/global_script_class_cache.cfg ] || [ ! -f "$stamp" ] || [ -n "$(find audio art scripts -newer "$stamp" -print -quit)" ]; then
   echo "Importiere Assets (einmalig, ~1 min)..."
