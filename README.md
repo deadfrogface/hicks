@@ -57,6 +57,12 @@ Gegner u. a.: Schlurf-, Kotz-, Spuck- und Grab-Zombies, Poltergeister, Boss „D
 
 Wellen-Arenen rotieren: Küche (W1–5), Nachtmarkt (W6–10), Eisdiele (W11–15), mit Minibossen und Gold-Elites ab W12. Zwischen Wellen gibt's Perks.
 
+## Demo (Steam Next Fest)
+
+Export-Presets „Windows Demo“ und „Linux Demo“ setzen das Feature `demo` (`scripts/demo.gd`): Solo/Koop bis Welle 5
+(Küche + erster Boss), danach Demo-Ende-Bildschirm; Versus frei, Daily gesperrt. Bauen: `DEMO=1 bash scripts/ui/build.sh`
+→ `dist/HICKS_Demo_windows.zip`, `dist/HICKS_Demo_linux.zip`. Ohne Export testen: `HICKS_DEMO=1`. Umfang ist ein Vorschlag.
+
 ## Bauen
 
 Voraussetzung: Godot 4.7 mit Export-Templates.

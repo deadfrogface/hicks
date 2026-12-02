@@ -53,7 +53,9 @@ func _process(delta: float) -> void:
 		UiUtil.sfx("ui_select")
 	_nav()
 	_qa_shot()
-	if UiUtil.any_pressed("confirm"):
+	if UiUtil.any_pressed("confirm") and not Demo.mode_allowed(sel):
+		UiUtil.sfx("ui_error")
+	elif UiUtil.any_pressed("confirm"):
 		var multi := sel == 1 or sel == 3
 		UiUtil.mode = "coop" if multi else "solo"
 		var inp := UiUtil.autoload("Inputs")
@@ -146,6 +148,9 @@ func _draw() -> void:
 				draw_circle(fp + Vector2(-4, -4), 4, Color(1, 1, 1, 0.35))
 		var lbl: String = ["SOLO", "KOOP", "DAILY", "VERSUS"][m]
 		UiUtil.text(self, mc + Vector2(0, 32), lbl, 22, Color(UiUtil.CREAM if on else Color(UiUtil.CREAM, 0.6)), 1, 4, bf)
+		if not Demo.mode_allowed(m):
+			# TODO(Text): Hinweis für gesperrte Modi in der Demo
+			UiUtil.text(self, mc + Vector2(0, -40), "VOLLVERSION", 16, Color(UiUtil.GOLD, 0.9), 1, 3)
 	# Beschreibung der Auswahl / Tages-Modifier
 	var my := sz.y * 0.65 + 66
 	var t1: String = descs[sel]

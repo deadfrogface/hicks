@@ -49,6 +49,12 @@ Regeln:
 - Gegner erben von `enemy_base.gd` (`take_damage`, `radius`); Fx/Sfx-Aufrufe über `call_al()` (tolerant gegenüber 2D/3D).
 - Arena wechselt alle 5 Wellen: Küche → Nachtmarkt → Eisdiele (`game.gd.arena_for_wave`).
 
+## Demo
+
+`scripts/demo.gd` (`Demo`): aktiv mit Feature-Tag `demo` (Export-Presets „… Demo“) oder `HICKS_DEMO=1`.
+`waves.gd` startet keine Welle über `Demo.MAX_WAVE` und zeigt `DemoEnd` (`scripts/ui/demo_end.gd`, pausiert, zurück zum Titel);
+`title.gd` sperrt Modi aus `Demo.LOCKED_MODES` (Daily). Vollversion: `Demo.enabled() == false`, nichts ändert sich.
+
 ## Texte und Sprache
 
 - Spielertexte sind deutsch im Code. `lang/texte.csv` (Schlüssel = deutscher Text, Spalten `de`, `en`) übersetzt alles,
