@@ -3,21 +3,23 @@
 ## Gespeichert in user://hicks_lang.cfg. Ein Menüpunkt dafür fehlt noch (Optionen in pause.gd).
 extends Node
 
-const LANGS := ["de", "en"]
+## Regeln (erlaubte Sprachen, Standard, Vorrang) in scripts/core/lang; hier nur Umgebung, Datei und TranslationServer.
+const LangRules := preload("res://scripts/core/lang/lang_rules.gd")
 const PATH := "user://hicks_lang.cfg"
 
 
 func _enter_tree() -> void:
-	var l := OS.get_environment("HICKS_LANG")
-	if l == "":
+	var env := OS.get_environment("HICKS_LANG")
+	var saved := ""
+	if env == "":
 		var c := ConfigFile.new()
 		if c.load(PATH) == OK:
-			l = str(c.get_value("ui", "lang", "de"))
-	TranslationServer.set_locale(l if l in LANGS else "de")
+			saved = str(c.get_value("ui", "lang", LangRules.default_lang()))
+	TranslationServer.set_locale(LangRules.pick(env, saved))
 
 
 func set_lang(l: String) -> void:
-	if not l in LANGS:
+	if not LangRules.is_valid(l):
 		return
 	TranslationServer.set_locale(l)
 	var c := ConfigFile.new()
