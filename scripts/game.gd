@@ -42,23 +42,17 @@ var solo_lives := SOLO_LIVES
 ## Short freeze-frame for impact. Real-time timer, nested calls keep the longest.
 ## Budget: small hitstops (kills, revive) share a refilling real-time budget + min gap,
 ## so many kills never stack into a stutter. force=true (death, boss kill, explode) always plays.
-const HS_GAP := 0.25          # s real time between non-forced hitstops
-const HS_REFILL := 0.12       # budget seconds per real second
-const HS_MAX := 0.3
-var _hs_budget := HS_MAX
+## Budget-Regel (stapelbar): addons/hitstop (hitstop.json: Abstand, Nachfüllen, Maximum).
+const HitstopBudget := preload("res://addons/hitstop/hitstop_budget.gd")
+var _hs := HitstopBudget.new()
 func hitstop(dur: float = 0.06, scale: float = 0.05, force: bool = false) -> void:
 	var now := Time.get_ticks_msec()
 	if not force:
-		_hs_budget = minf(HS_MAX, _hs_budget + float(now - _hs_last) / 1000.0 * HS_REFILL)
-		if now < _stop_until + int(HS_GAP * 1000.0) and _hs_last > 0:
-			hs_skipped += 1
+		dur = _hs.request(now, dur, _stop_until)
+		hs_skipped = _hs.skipped
+		_hs_last = _hs.last_ms
+		if dur < 0.0:
 			return
-		dur = minf(dur, _hs_budget)
-		if dur < 0.015:
-			hs_skipped += 1
-			return
-		_hs_budget -= dur
-		_hs_last = now
 	var until := now + int(dur * 1000.0)
 	if until <= _stop_until: return
 	_stop_until = until
