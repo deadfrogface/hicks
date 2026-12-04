@@ -1,0 +1,9 @@
+{
+	"_info": "Level-System: Arena-Wechsel und Rutsch-Physik. Werte vom Nutzer im Playtest getunt.",
+	"arena_cycle": ["kueche", "nachtmarkt", "eisdiele"],
+	"arena_every": 5,
+	"traction": {"kueche": 1.0, "nachtmarkt": 1.0, "eisdiele": 0.22},
+	"traction_default": 1.0,
+	"daily_mul": 7,
+	"daily_add": 3
+}

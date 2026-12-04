@@ -23,15 +23,13 @@ const CHAIN_WINDOW := 0.2
 const CHAIN_DMG := 5.0
 const CHAIN_WIDTH := 0.9
 const CHAIN_RANGE := 20.0
-## Arena rotation every ARENA_EVERY waves: kueche W1-5, nachtmarkt W6-10, eisdiele W11-15, cyclic.
-const ARENA_CYCLE := ["kueche", "nachtmarkt", "eisdiele"]
-const ARENA_EVERY := 5
+## Level-System (scripts/core/level): Arena-Wechsel alle 5 Wellen kueche/nachtmarkt/eisdiele, Werte in level.json.
+const LevelRules := preload("res://scripts/core/level/level_rules.gd")
 static func arena_for_wave(n: int) -> String:
-	return ARENA_CYCLE[(maxi(n, 1) - 1) / ARENA_EVERY % ARENA_CYCLE.size()]
+	return LevelRules.arena_for_wave(n)
 ## Rutsch-Physik: 1.0 = grip, lower = slides (player vel lerp rate *= traction). Hazards: player.slip(dur, t).
-const TRACTION := {"kueche": 1.0, "nachtmarkt": 1.0, "eisdiele": 0.22}
 func arena_traction() -> float:
-	return float(TRACTION.get(arena_name, 1.0))
+	return LevelRules.traction(arena_name)
 
 const ARENA := Rect2(-30, -17, 60, 34)
 const ARENA3 := ARENA   # x, z, width, depth in meters (for waves.gd)
@@ -101,9 +99,7 @@ const DAILY_MODS := {
 	"gurkenregen": {"name": "GURKENREGEN", "desc": "Viele Gurkengläser, kein Wasser"},
 }
 static func daily_mod_for(day_seed: int) -> String:
-	var ids := DAILY_MODS.keys()
-	ids.sort()
-	return ids[(day_seed * 7 + 3) % ids.size()]
+	return LevelRules.daily_mod_for(day_seed, DAILY_MODS.keys())
 
 func _ready() -> void:
 	add_to_group("game")
