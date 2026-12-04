@@ -32,6 +32,7 @@ const RUTSCH := preload("res://scenes/enemies/rutsch_kugel.tscn")
 const GRABSCHER := preload("res://scenes/enemies/grabscher.tscn")
 const KNOEDEL := preload("res://scenes/enemies/knoedel.tscn")
 const MOEWE := preload("res://scenes/enemies/zapfen_moewe.tscn")
+const WaveRules := preload("res://scripts/core/waves/wave_rules.gd")
 const VS_HAZ := preload("res://scripts/enemies/vs_hazard.gd")
 const POPCORN := preload("res://scenes/enemies/popcorn_bag.tscn")
 const EISKOENIG := preload("res://scenes/enemies/eiskoenig.tscn")
@@ -122,7 +123,7 @@ func player_count() -> int:
 	return maxi(1, get_tree().get_nodes_in_group("players").size() + get_tree().get_nodes_in_group("downed").size())
 
 func max_alive() -> int:
-	return 8 + 4 * player_count()
+	return WaveRules.max_alive(player_count())
 
 func alive_enemies() -> int:
 	return get_tree().get_nodes_in_group("enemies").size()
@@ -160,7 +161,7 @@ var _strag_t := 0.0
 func _straggler(delta: float) -> void:
 	var es := get_tree().get_nodes_in_group("enemies")
 	var lim := 2 if wave <= 10 else 4   # W11+: Rest-Trupp frueher heranziehen (Ziel <=2,5 min/Welle)
-	if es.size() == 0 or es.size() > lim or pending > 0 or wave % 5 == 0:
+	if es.size() == 0 or es.size() > lim or pending > 0 or WaveRules.is_boss_wave(wave):
 		_strag_t = 0.0
 		return
 	_strag_t += delta
@@ -260,22 +261,18 @@ func _begin_wave(n: int) -> void:
 	var players := maxi(1, get_tree().get_nodes_in_group("players").size())
 	to_spawn.clear()
 	# W11-14: mit 50 % darf 1 Elite dieser Welle oben auf dem Turmdeck spawnen (Test: HICKS_DECK_ELITE=1 -> immer)
-	_deck_elite = 1 if n >= 11 and n <= 15 and n % 5 != 0 and not versus_mode() and (randf() < 0.5 or OS.get_environment("HICKS_DECK_ELITE") == "1") else 0
-	if n % 5 == 0:
+	_deck_elite = 1 if n >= 11 and n <= 15 and not WaveRules.is_boss_wave(n) and not versus_mode() and (randf() < 0.5 or OS.get_environment("HICKS_DECK_ELITE") == "1") else 0
+	if WaveRules.is_boss_wave(n):
 		to_spawn.append("boss")
 		# Endlos ab W20: Boss bekommt Eskorte (Brezel-Trupps, ab W30 Grillmeister)
-		if n >= 20:
-			for i in (0 if is_solo() else 1) + int((n - 20) / 10): to_spawn.append("pretzel")
-			if n >= 30: to_spawn.append("grillmaster")
+		var esc := WaveRules.boss_escort(n, is_solo())
+		for i in int(esc.pretzel): to_spawn.append("pretzel")
+		if esc.grillmaster: to_spawn.append("grillmaster")
 	else:
-		# Endlos ab W11: Anzahl waechst nur noch halb so schnell, dafuer zaeher/haerter/mehr Elites
-		var ne := mini(n, 10) + int(maxi(0, n - 10) * 0.5)
-		var count := 4 + int(ne * 2.5) + int((players - 1) * (2.0 + ne * 0.12))
-		if is_solo(): count = maxi(3, int(round(count * (0.8 if n < 5 else (0.65 if n < 8 else minf(1.0, 0.65 + 0.07 * (n - 7)))))))   # W8+ sanft statt Sprung 0.65->1.0
-		elif players >= 3 and n >= 6 and n < 10: count = int(round(count * (0.7 + 0.08 * (n - 6))))   # 3-4P: Nachtmarkt-Einstieg W6-9 weicher (QA: GO W6-7, Ziel W8-10)
-		if n > 10: count = int(round(count * 0.55))   # W11+: weniger, dafuer zaeher/schneller (Ziel <=2,5 min/Welle)
+		# Anzahl (Solo/Team/Endlos-Faktoren) aus scripts/core/waves (waves.json)
+		var count := WaveRules.enemy_count(n, players, is_solo())
 		wave_theme = _theme_for(n)
-		if wave_theme == "geister": count = int(round(count * 0.9))
+		count = WaveRules.themed_count(count, wave_theme)
 		for i in count:
 			to_spawn.append(_theme_kind(n) if wave_theme != "" else _pick_kind(n))
 		# Mini-Bosse je Arena in der 4. Welle des 5er-Blocks (W9 Grillmeister, W14 Eiskoenig, ...)
@@ -290,20 +287,16 @@ func _begin_wave(n: int) -> void:
 		# Turm-Posten ab W3: genau 1 Fernkaempfer oben auf dem Turmdeck (nicht Versus/Boss, nur mit Turm)
 		if n >= 3 and not versus_mode() and not _tower().is_empty():
 			to_spawn.insert(mini(2, to_spawn.size()), "perch")
-	if n % 5 == 0: wave_theme = ""
+	if WaveRules.is_boss_wave(n): wave_theme = ""
 	spawn_timer = 0.3
 	if wave_theme != "": _announce_theme(n)
 	var sx := get_node_or_null("/root/Sfx")
 	if sx and sx.has_method("music_wave"): sx.music_wave(n)
-	if n % 5 != 0 and sx and sx.has_method("announce"): sx.announce("wave", n)
+	if not WaveRules.is_boss_wave(n) and sx and sx.has_method("announce"): sx.announce("wave", n)
 	wave_started.emit(n)
 
 func _theme_for(n: int) -> String:
-	if versus_mode(): return ""
-	match n % 10:
-		2: return "zombies"
-		3, 7: return "geister"
-	return ""
+	return WaveRules.theme_for(n, versus_mode())
 
 func versus_mode() -> bool:
 	var g := get_tree().get_first_node_in_group("game")
@@ -557,7 +550,7 @@ func _spawn(kind: String, at = null) -> Node:
 				e.set_meta("gold_elite", true)
 			var sx := get_node_or_null("/root/Sfx")
 			if sx: sx.play("elite_spawn", e.position)
-	if _deck_elite > 0 and not perch_r.has_area() and e.has_meta("elite") and kind != "pretzel" and wave % 5 != 0:
+	if _deck_elite > 0 and not perch_r.has_area() and e.has_meta("elite") and kind != "pretzel" and not WaveRules.is_boss_wave(wave):
 		var tw := _tower()
 		if not tw.is_empty():
 			_deck_elite -= 1
