@@ -1,0 +1,11 @@
+{
+	"_info": "Sammel-System: was ein Pickup bewirkt, Aufheb-Höhe, Farben und Modell-Bauer je Art.",
+	"pick_dy": 1.0,
+	"sour_time": 5.0,
+	"effects": {"gurke": "sour", "doener": "doener", "turbo": "powerup", "schild": "powerup", "chili": "item", "water": "item"},
+	"effect_default": "item",
+	"builders": {"chili": "build_chili", "water": "build_water", "gurke": "build_gurke", "turbo": "build_turbo", "schild": "build_schild", "doener": "build_doener"},
+	"builder_default": "build_chili",
+	"burst_colors": {"chili": "ff3020", "gurke": "6ad13a", "turbo": "ffe14a", "schild": "7af0ff", "doener": "ffb347"},
+	"burst_default": "40a0ff"
+}

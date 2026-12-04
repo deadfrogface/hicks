@@ -1,0 +1,7 @@
+{
+	"_info": "Hitstop-Budget: kleine Freeze-Frames teilen sich ein nachfüllendes Echtzeit-Budget plus Mindestabstand.",
+	"gap": 0.25,
+	"refill": 0.12,
+	"max": 0.3,
+	"min_dur": 0.015
+}

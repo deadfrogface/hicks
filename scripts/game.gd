@@ -23,15 +23,13 @@ const CHAIN_WINDOW := 0.2
 const CHAIN_DMG := 5.0
 const CHAIN_WIDTH := 0.9
 const CHAIN_RANGE := 20.0
-## Arena rotation every ARENA_EVERY waves: kueche W1-5, nachtmarkt W6-10, eisdiele W11-15, cyclic.
-const ARENA_CYCLE := ["kueche", "nachtmarkt", "eisdiele"]
-const ARENA_EVERY := 5
+## Level-System (scripts/core/level): Arena-Wechsel alle 5 Wellen kueche/nachtmarkt/eisdiele, Werte in level.json.
+const LevelRules := preload("res://scripts/core/level/level_rules.gd")
 static func arena_for_wave(n: int) -> String:
-	return ARENA_CYCLE[(maxi(n, 1) - 1) / ARENA_EVERY % ARENA_CYCLE.size()]
+	return LevelRules.arena_for_wave(n)
 ## Rutsch-Physik: 1.0 = grip, lower = slides (player vel lerp rate *= traction). Hazards: player.slip(dur, t).
-const TRACTION := {"kueche": 1.0, "nachtmarkt": 1.0, "eisdiele": 0.22}
 func arena_traction() -> float:
-	return float(TRACTION.get(arena_name, 1.0))
+	return LevelRules.traction(arena_name)
 
 const ARENA := Rect2(-30, -17, 60, 34)
 const ARENA3 := ARENA   # x, z, width, depth in meters (for waves.gd)
@@ -44,23 +42,17 @@ var solo_lives := SOLO_LIVES
 ## Short freeze-frame for impact. Real-time timer, nested calls keep the longest.
 ## Budget: small hitstops (kills, revive) share a refilling real-time budget + min gap,
 ## so many kills never stack into a stutter. force=true (death, boss kill, explode) always plays.
-const HS_GAP := 0.25          # s real time between non-forced hitstops
-const HS_REFILL := 0.12       # budget seconds per real second
-const HS_MAX := 0.3
-var _hs_budget := HS_MAX
+## Budget-Regel (stapelbar): addons/hitstop (hitstop.json: Abstand, Nachfüllen, Maximum).
+const HitstopBudget := preload("res://addons/hitstop/hitstop_budget.gd")
+var _hs := HitstopBudget.new()
 func hitstop(dur: float = 0.06, scale: float = 0.05, force: bool = false) -> void:
 	var now := Time.get_ticks_msec()
 	if not force:
-		_hs_budget = minf(HS_MAX, _hs_budget + float(now - _hs_last) / 1000.0 * HS_REFILL)
-		if now < _stop_until + int(HS_GAP * 1000.0) and _hs_last > 0:
-			hs_skipped += 1
+		dur = _hs.request(now, dur, _stop_until)
+		hs_skipped = _hs.skipped
+		_hs_last = _hs.last_ms
+		if dur < 0.0:
 			return
-		dur = minf(dur, _hs_budget)
-		if dur < 0.015:
-			hs_skipped += 1
-			return
-		_hs_budget -= dur
-		_hs_last = now
 	var until := now + int(dur * 1000.0)
 	if until <= _stop_until: return
 	_stop_until = until
@@ -101,9 +93,7 @@ const DAILY_MODS := {
 	"gurkenregen": {"name": "GURKENREGEN", "desc": "Viele Gurkengläser, kein Wasser"},
 }
 static func daily_mod_for(day_seed: int) -> String:
-	var ids := DAILY_MODS.keys()
-	ids.sort()
-	return ids[(day_seed * 7 + 3) % ids.size()]
+	return LevelRules.daily_mod_for(day_seed, DAILY_MODS.keys())
 
 func _ready() -> void:
 	add_to_group("game")

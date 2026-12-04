@@ -1,14 +1,14 @@
 {
   "project": "Hicks!",
   "stage": "Release-reif",
-  "updated": "2026-12-02T10:11:59.000Z",
-  "now": "Spiel-Check auf 83 %, Godot 4.7, Demo-Build und Steam-Seite vorbereitet (PR #3, #4, #5) – warten auf Review/Merge.",
+  "updated": "2026-12-04T11:03:37.460Z",
+  "now": "Systeme getrennt (PR claude/systeme-trennen): Level, Wellen, Spieler, Sammeln, Sprache, Speichern, Hitstop als eigene Kern-/addons-Systeme mit JSON-Werten – wartet auf Review.",
   "next": [
+    "PR „Systeme trennen“ prüfen und mergen (Verhalten unverändert, 45 Tests)",
     "PRs #3 → #4 → #5 prüfen und mergen (Reihenfolge wichtig), danach Projekt einmal im Godot-4.7-Editor öffnen",
     "Steamworks-Konto anlegen und Steam Direct zahlen (bis 15.12.2026)",
     "Steam-Seite „Demnächst verfügbar“ nach store/ (Capsules, Screenshots, Trailer, Texte) bis 03.01.2027",
-    "Demo-Umfang im Playtest festlegen (Vorschlag: bis Welle 5, Daily gesperrt), Demo bis 08.02.2027 einreichen",
-    "Next-Fest-Anmeldung bis 10.01.2027"
+    "Demo-Umfang im Playtest festlegen (Vorschlag: bis Welle 5, Daily gesperrt), Demo bis 08.02.2027 einreichen"
   ],
   "blockers": [
     "Steamworks-Konto und Steam-Direct-Gebühr (100 $) – machst du selbst, bis 15.12.2026",
@@ -19,6 +19,11 @@
   "color": "#d08a4a",
   "icon": "art/icon.png",
   "log": [
+    {
+      "date": "2026-12-04",
+      "summary": "Systeme getrennt: 5 Kern-Systeme (scripts/core) + 2 stapelbare addons mit JSON-Werten, Abhängigkeits-Test, Tests 22 → 45, Systemkarte in ARCHITECTURE.md.",
+      "by": "Claude Code"
+    },
     {
       "date": "2026-12-02",
       "summary": "Spiel-Check 67 → 83 %: Godot 4.7, große Skripte aufgeteilt, 22 Tests, de/en-Texte, Theme-Ressource, ARCHITECTURE.md, Demo-Build mit Feature-Flag, Steam-Seite als Entwurf in store/.",

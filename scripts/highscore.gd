@@ -3,6 +3,8 @@ class_name Highscore
 ## Highscore.record(mode, score, wave, combo, players) -> rank 0..4 or -1
 ## mode "daily" = own table per date (key daily_YYYY-MM-DD). Bots/QA/shots/headless/--quit-after (HICKS_BOT/QA/TEST/SHOT) write to a separate test file.
 ## Highscore.table(mode) -> Array[{score, wave, combo, players, date, id, name}]
+## Aufbau: reine Tabellenregeln in addons/score_table (stapelbar), hier nur Speichern (ConfigFile) und Pfade.
+const ScoreTable := preload("res://addons/score_table/score_table.gd")
 const PATH := "user://hicks_scores.cfg"
 const TEST_PATH := "user://hicks_scores_test.cfg"
 const SIZE := 5
@@ -15,9 +17,7 @@ static func set_last_name(n: String) -> void:
 	if last_rank < 0 or last_key == "": return
 	var c := ConfigFile.new()
 	c.load(_path())
-	var t: Array = c.get_value("top", last_key, [])
-	for e in t:
-		if int(e.get("id", 0)) == last_id: e["name"] = n
+	var t: Array = ScoreTable.rename_entry(c.get_value("top", last_key, []), last_id, n)
 	c.set_value("top", last_key, t)
 	c.save(_path())
 
@@ -44,15 +44,13 @@ static func record(mode: String, score: int, wave: int, combo: int = 0, players:
 	c.load(_path())
 	var t: Array = c.get_value("top", key, [])
 	var id := Time.get_ticks_usec() ^ randi()
-	t.append({"score": score, "wave": wave, "combo": combo, "players": players,
-		"date": Time.get_date_string_from_system(), "id": id, "name": _auto_name()})
+	var entry := {"score": score, "wave": wave, "combo": combo, "players": players,
+		"date": Time.get_date_string_from_system(), "id": id, "name": _auto_name()}
 	last_key = key
 	last_id = id
-	t.sort_custom(func(x, y): return int(x.score) > int(y.score) or (int(x.score) == int(y.score) and int(x.wave) > int(y.wave)))
-	t = t.slice(0, SIZE)
-	for i in t.size():
-		if int(t[i].id) == id: last_rank = i
-	c.set_value("top", key, t)
+	var res := ScoreTable.insert(t, entry, SIZE)
+	last_rank = res.rank
+	c.set_value("top", key, res.table)
 	c.save(_path())
 	return last_rank
 

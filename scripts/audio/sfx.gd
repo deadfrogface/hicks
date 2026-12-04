@@ -37,7 +37,7 @@
 ##   ambience crossfades to the night-market loop (crowd babble, lantern hum, wok sizzles). Other
 ##   arena -> back. Hazards: loop_start("grill_sizzle", node, dur) / loop_stop(node), play("grill_burn"),
 ##   play("stall_creak"), play("stall_crash").
-## Arena rotation (game.ARENA_CYCLE kueche W1-5 / nachtmarkt W6-10 / eisdiele W11-15, cyclic): every
+## Arena rotation (LevelRules: kueche W1-5 / nachtmarkt W6-10 / eisdiele W11-15, cyclic): every
 ##   arena_changed crossfades music family + ambience at the next bar; the new track starts with a
 ##   one-bar stinger arena_<target> (v = stage: key + tempo of the target music, ducks music/ambience),
 ##   not on the first arena of a game. Arena-bound loops (grill_sizzle, ice_slide, scoop_roll) left

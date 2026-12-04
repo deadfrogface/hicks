@@ -1,0 +1,5 @@
+{
+	"_info": "Sprach-System: erlaubte Sprachen und Standard. Texte stehen in lang/texte.csv.",
+	"langs": ["de", "en"],
+	"default": "de"
+}
