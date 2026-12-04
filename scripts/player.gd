@@ -7,13 +7,13 @@ signal died(player: Node)
 
 const G := preload("res://scripts/game.gd")
 const BulletScript := preload("res://scripts/bullet.gd")
+## Regeln und Werte (Schluckauf, Hitze, Essen, Wiederbeleben, Perks): scripts/core/player (player.json)
+const PlayerRules := preload("res://scripts/core/player/player_rules.gd")
 const InfectScript := preload("res://scripts/infect.gd")
 const SPEED := 8.0
 const DASH_SPEED := 22.0
 const DASH_TIME := 0.18
 const DASH_CD := 0.8
-const HICK_MIN := 0.6
-const HICK_MAX := 2.0
 const BOOM_RADIUS := 6.0
 const BURP_RADIUS := 2.2
 const GRAVITY := 24.0
@@ -58,8 +58,6 @@ const PELLETS := 7
 const PELLET_SPREAD := 0.42
 const PELLET_DMG := 1.35
 const PELLET_KNOCK := 2.2
-## Doener: heilt, ist aber scharf (Hitze + Tempo)
-const DOENER_HEAL := 35.0
 ## 1P: Schrot reicht weiter + etwas staerker (Bot-Sim skill 0.5 starb sonst schon in W3)
 const SOLO_PELLET_RANGE := 1.25
 const SOLO_PELLET_DMG := 1.15
@@ -129,26 +127,22 @@ var heat_mul := 1.0
 var speed_mul := 1.0
 var shield_t := 0.0
 var revive_t := 0.0        # coop: alive teammate stands close -> revive
-const REVIVE_TIME := 2.0
 const REVIVE_RANGE := 1.8
-## Coop: every extra down in the same wave makes the next revive slower (reset on wave clear)
-const REVIVE_STEP := 0.75
-const REVIVE_MAX := 4.25
+## Coop: every extra down in the same wave makes the next revive slower (reset on wave clear) -> PlayerRules.revive_time
 var downs := 0
 ## Perks (game.choose_perk): level per id. hicks: hiccup rate, chili: tempo decay slower, revive: helping speed.
 var perks := {"hicks": 0, "chili": 0, "revive": 0, "range": 0, "water": 0, "hp": 0}
 func add_perk(id: String) -> int:
 	perks[id] = int(perks.get(id, 0)) + 1
 	if id == "hp":
-		max_hp += HP_PERK
-		hp = minf(hp + HP_PERK, max_hp)
+		max_hp += PlayerRules.num("perk_hp")
+		hp = minf(hp + PlayerRules.num("perk_hp"), max_hp)
 	return perks[id]
-const HP_PERK := 20.0
 func perk(id: String) -> int:
 	return int(perks.get(id, 0))
 
 func revive_time() -> float:
-	return minf(REVIVE_MAX, REVIVE_TIME + REVIVE_STEP * maxi(0, downs - 1))
+	return PlayerRules.revive_time(downs)
 
 func _ready() -> void:
 	add_to_group("players")
@@ -214,22 +208,22 @@ func _fallback_visual() -> Node3D:
 	return v
 
 func _next_hiccup() -> void:
-	hick_interval = randf_range(HICK_MIN, HICK_MAX) / tempo / (2.0 if sour_t > 0.0 else 1.0) / (1.0 + 0.12 * perk("hicks")) / hick_mul
+	hick_interval = PlayerRules.hick_interval(randf_range(PlayerRules.num("hick_min"), PlayerRules.num("hick_max")), tempo, sour_t > 0.0, perk("hicks"), hick_mul)
 	hick_timer = hick_interval
 
 func hick_progress() -> float:
 	return clampf(1.0 - hick_timer / maxf(hick_interval, 0.01), 0.0, 1.0)
 
 func powerup(kind: String) -> void:
-	if kind == "turbo": turbo_t = 6.0
-	elif kind == "schild": shield_t = 8.0
+	if kind == "turbo": turbo_t = PlayerRules.powerup_time(kind)
+	elif kind == "schild": shield_t = PlayerRules.powerup_time(kind)
 	else: return
 	powerup_changed.emit(kind, true)
 	Sfx.play("powerup_" + kind, self, pid)
 
 func add_item(kind: String) -> void:
-	if kind == "chili": chilis = mini(chilis + 1, 9)
-	else: waters = mini(waters + 1, 9)
+	if kind == "chili": chilis = mini(chilis + 1, PlayerRules.item_cap())
+	else: waters = mini(waters + 1, PlayerRules.item_cap())
 	Sfx.play("hit", self, pid)
 
 ## Rutsch-Physik: arena traction (game.arena_traction()) * hazard slip. slip(dur, t) e.g. ice patch: slip(0.3, 0.15).
@@ -352,27 +346,30 @@ func _update_visual() -> void:
 
 func eat_chili() -> void:
 	chilis -= 1
-	tempo = minf(tempo + 0.6, 3.5)
-	heat += 22.0 * heat_mul
-	hick_timer = minf(hick_timer, 0.25)
+	var r := PlayerRules.eat_chili(tempo, heat, heat_mul, hick_timer)
+	tempo = r.tempo
+	heat = r.heat
+	hick_timer = r.hick_timer
 	Sfx.play("chili", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("ff4020"), 10])
 	_rum("chili")
 
 func eat_doener() -> void:
-	hp = minf(max_hp, hp + DOENER_HEAL)
-	heat = minf(heat + 12.0 * heat_mul, 95.0)
-	tempo = minf(tempo + 0.25, 3.5)
+	var r := PlayerRules.eat_doener(hp, max_hp, tempo, heat, heat_mul)
+	hp = r.hp
+	heat = r.heat
+	tempo = r.tempo
 	Sfx.play("chili", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("ffb347"), 14])
-	G.fx("pop_text", [global_position + Vector3.UP * 2.4, "SCHARF DÖNER! +%d" % int(DOENER_HEAL), Color("ffb347")])
+	G.fx("pop_text", [global_position + Vector3.UP * 2.4, "SCHARF DÖNER! +%d" % int(PlayerRules.num("doener_heal")), Color("ffb347")])
 	_rum("chili")
 
 func drink_water() -> void:
 	_rum("water")
 	waters -= 1
-	heat = maxf(0.0, heat - 40.0 * (1.0 + 0.3 * perk("water")))
-	tempo = maxf(tempo - 0.5, 0.45)
+	var r := PlayerRules.drink_water(tempo, heat, perk("water"))
+	heat = r.heat
+	tempo = r.tempo
 	Sfx.play("water", self, pid)
 	G.fx("burst", [global_position + Vector3.UP, Color("40a0ff"), 10])
 
@@ -535,7 +532,7 @@ func explode() -> void:
 
 ## Heat multiplier for hicks kills: <50% x1, 50-80% x2, >=80% x3
 func heat_mult() -> int:
-	return 3 if heat >= 80.0 else (2 if heat >= 50.0 else 1)
+	return PlayerRules.heat_mult(heat)
 
 ## All player damage to enemies goes through here so kills get credited.
 func deal(e: Node, dmg: float) -> void:
