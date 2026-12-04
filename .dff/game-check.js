@@ -75,7 +75,7 @@ function check(dir) {
   const godot = has(/^project\.godot$/);
   const pj = godot ? read(path.join(dir, 'project.godot')) : read(path.join(dir, 'package.json'));
   const engine = godot ? 'Godot ' + ((/config\/features=PackedStringArray\("([\d.]+)"/.exec(pj) || [])[1] || '4') : (/capacitor/i.test(pj) ? 'Web/Capacitor' : 'Web');
-  const code = files.filter(f => /\.(gd|cs|js|ts|mjs)$/i.test(f.rel) && !/\.min\.js$/.test(f.rel) && f.size < 600000 && !/(^|\/)(test|tests)\//.test(f.rel));
+  const code = files.filter(f => /\.(gd|cs|js|jsx|ts|tsx|mjs)$/i.test(f.rel) && !/\.min\.js$/.test(f.rel) && f.size < 600000 && !/(^|\/)(test|tests|__tests__)\//.test(f.rel));
   const src = code.map(f => ({ f, t: read(f.abs) }));
   const A = [];
 
@@ -105,10 +105,10 @@ function check(dir) {
   }
   // 4. Automatische Tests (Testanzahl > 0 in CI)
   {
-    const tests = files.filter(f => /(^|\/)(test|tests|spec)\/.*\.(gd|js|ts|mjs|py)$|\.(test|spec)\.(js|ts|mjs)$|^addons\/(gut|gdUnit4)\//i.test(f.rel));
+    const tests = files.filter(f => /(^|\/)(test|tests|spec)\/.*\.(gd|js|ts|mjs|py)$|\.(test|spec)\.(js|jsx|ts|tsx|mjs)$|^addons\/(gut|gdUnit4)\//i.test(f.rel));
     const fw = fs.existsSync(path.join(dir, 'addons', 'gut')) ? 'GUT' : fs.existsSync(path.join(dir, 'addons', 'gdUnit4')) ? 'GdUnit4' : '';
     const ci = files.filter(f => /^\.github\/workflows\//.test(f.rel)).map(f => read(f.abs)).join('\n');
-    const ciTests = /(gut|gdunit|npm (run )?test|node --test|pytest|vitest|jest)/i.test(ci);
+    const ciTests = /(gut|gdunit|run_tests\.gd|npm (run )?test|node --test|pytest|vitest|jest)/i.test(ci);
     const smoke = /smoke|qa\.gd|--headless/i.test(ci + files.filter(f => /build\.sh$/.test(f.rel)).map(f => read(f.abs)).join('\n'));
     A.push(item('tests', 'Kernlogik mit automatischen Tests (in CI, Testanzahl > 0)', tests.length && ciTests ? 'ok' : tests.length || smoke ? 'warn' : 'bad',
       tests.length ? tests.length + ' Testdateien' + (fw ? ' (' + fw + ')' : '') + (ciTests ? ', laufen in CI – Anzahl im Log prüfen' : ', aber nicht in CI') : smoke ? 'nur Smoke-Test beim Build, keine Unit-Tests' : 'keine Tests gefunden'));
@@ -155,7 +155,7 @@ function check(dir) {
   // 9. UI-Konsistenz: zentrales Theme
   {
     const themeFiles = files.filter(f => /\.tres$/i.test(f.rel) && /\[gd_resource type="Theme"/.test(read(f.abs).slice(0, 200)));
-    const projTheme = godot && /gui\/theme\/custom=/.test(pj);
+    const projTheme = godot && (/gui\/theme\/custom=/.test(pj) || /^\[gui\][^[]*^theme\/custom=/m.test(pj));
     const css = !godot && files.some(f => /(theme|tokens|variables)\.(css|scss|js)$/i.test(f.rel) || (/\.css$/.test(f.rel) && /:root\s*\{[^}]*--/.test(read(f.abs))));
     const codeTheme = godot && src.some(({ t }) => /Theme\.new\(\)/.test(t));
     A.push(item('theme', 'UI über ein zentrales Theme (einheitlich in Menü, HUD, Spiel)', projTheme || themeFiles.length || css ? 'ok' : codeTheme ? 'warn' : 'bad',

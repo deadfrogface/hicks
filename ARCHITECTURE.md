@@ -49,6 +49,48 @@ Regeln:
 - Gegner erben von `enemy_base.gd` (`take_damage`, `radius`); Fx/Sfx-Aufrufe über `call_al()` (tolerant gegenüber 2D/3D).
 - Arena wechselt alle 5 Wellen: Küche → Nachtmarkt → Eisdiele (`game.gd.arena_for_wave`).
 
+## Systemkarte (Systeme trennen, 12/2026)
+
+Schichten, Abhängigkeiten nur nach innen: **Szenen/UI → Adapter → Kern**. Der Kern kennt weder Szenen noch Autoloads.
+
+```
+ Szenen/UI (scripts/*.gd, scripts/ui, scripts/fx, scripts/audio, scripts/enemies)
+   game.gd ──signale──> HUD / Fx / Sfx      player.gd   pickup.gd   waves.gd
+      │                                        │           │           │
+ Adapter (Speicher, Sprache, Zeit)             │           │           │
+   highscore.gd (ConfigFile)  ui/lang.gd (TranslationServer, user://)  │
+      │                          │             │           │           │
+ Kern – reine Regeln, Werte in JSON (scripts/core/<system>)            │
+   level/ ◄── game.gd        lang/ ◄── Lang   player/ ◄─┘  pickups/ ◄─┘ waves/ ◄─┘
+ Stapelbar – ohne Projekt-Bezug (addons/<system>, in andere Spiele kopierbar)
+   score_table/ ◄── highscore.gd      hitstop/ ◄── game.gd
+```
+
+| System | Ordner (Einstieg, Werte) | Aufgabe | Benutzt von | Test |
+|---|---|---|---|---|
+| Level | `scripts/core/level/level_rules.gd`, `level.json` | Arena je Welle, Bodenhaftung, Tages-Modifier-Wahl | `game.gd` | `test_sys_level.gd` |
+| Gegner/Wellen | `scripts/core/waves/wave_rules.gd`, `waves.json` | Gegneranzahl, Bosswellen, Themen, Boss-Eskorte, max. lebend | `waves.gd` | `test_sys_wellen.gd` |
+| Spieler | `scripts/core/player/player_rules.gd`, `player.json` | Schluckauf-Takt, Hitze-Multiplikator, Essen/Trinken, Wiederbeleben, Perks, Power-ups | `player.gd` | `test_sys_spieler.gd` |
+| Sammeln | `scripts/core/pickups/pickup_rules.gd`, `pickups.json` | Wirkung je Pickup, Farbe, Modell-Bauer, Aufheb-Höhe | `pickup.gd` | `test_sys_sammeln.gd` |
+| Lokalisierung | `scripts/core/lang/lang_rules.gd`, `lang.json` | erlaubte Sprachen, Standard, Vorrang Umgebung > Einstellung | Autoload `Lang` | `test_sys_sprache_regeln.gd`, `test_sprache.gd` |
+| Speichern | `addons/score_table/score_table.gd` (+ Adapter `scripts/highscore.gd`) | Top-N einfügen/sortieren/kappen, Namen setzen; Adapter speichert | `Highscore` | `test_sys_speichern.gd`, `test_highscore.gd` |
+| Spielgefühl | `addons/hitstop/hitstop_budget.gd`, `hitstop.json` | Hitstop-Budget (Abstand, Nachfüllen, Maximum) | `game.gd` | `test_sys_hitstop.gd` |
+| UI | `scripts/ui/*` | HUD, Menüs; hört auf Signale von `game.gd` und liest dessen Konstanten (Reflexion) | – | `test_theme.gd` |
+
+### Abhängigkeitsregeln (geprüft von `tests/test_abhaengigkeiten.gd`)
+
+1. Kern (`scripts/core/<system>`) und stapelbare Systeme (`addons/<system>`) erben nur von `RefCounted`: keine Knoten, kein `get_tree`,
+   keine Autoloads (`Fx`, `Sfx`, `Inputs`, `Lang`), kein `OS`/`Engine`/`FileAccess`/`ConfigFile`/`TranslationServer`, keine Szenen, kein `class_name`
+   (Einbinden per `preload`, damit nichts vom globalen Klassen-Cache abhängt).
+2. Ein System lädt nur Dateien aus seinem eigenen Ordner (seine JSON). Kein System kennt ein anderes; verbunden wird in der Szene.
+3. Genau ein Einstieg (`.gd`) je System, eigene `.json` mit den Werten, eigener Test in `tests/`.
+4. Spielcode greift nicht auf Innereien (`_cfg`) zu, nur auf die statischen Funktionen.
+5. Zufall, Zeit, Fx/Sfx und Knoten bleiben in der Szene; der Kern bekommt Würfe/Zeiten als Parameter (gleiche Zufallsreihenfolge wie vorher).
+6. Konstanten, die HUD/Titel/Wellen/Fx/Sfx per `get_script_constant_map()` lesen (`ARENA`, `DAILY_MODS`, `PERKS`, `VS_*`, `PERK_TIMEOUT`), bleiben in `game.gd`.
+
+Neues System: Ordner unter `scripts/core/` (projektbezogen) oder `addons/` (wiederverwendbar), Einstieg + JSON + Test, Zeile in der Tabelle oben.
+Werte ändern (Balance): nur die JSON – getunt wird im Playtest vom Nutzer.
+
 ## Demo
 
 `scripts/demo.gd` (`Demo`): aktiv mit Feature-Tag `demo` (Export-Presets „… Demo“) oder `HICKS_DEMO=1`.
